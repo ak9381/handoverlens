@@ -12,6 +12,7 @@ import type { FlatType } from '@app/core/layout';
 import { BASE, BOARD, boardFor, buildWalls, crewAt, furnish, H, itemView, outwardOf, SLAB, unitView, unitWalls, type Board, type Box, type Seg } from './unitGeometry';
 import type { ReplayState, ReplayUnitItem } from '@app/core/replay';
 import { useScene, type Palette } from './colors';
+import { dprCap } from './webgl';
 
 const FLY_MS = 800;
 const FADE_MS = 200;
@@ -55,15 +56,17 @@ function photoTexture(src: string, tag?: string): Promise<THREE.CanvasTexture> {
       const iw = img.naturalWidth || W;
       const ih = img.naturalHeight || Hh;
       const k = Math.max(W / iw, Hh / ih);
-      g.fillStyle = '#FFFFFF';
+      const css = getComputedStyle(document.documentElement);
+      const paper = css.getPropertyValue('--hl-on-stamp').trim();
+      g.fillStyle = paper;
       g.fillRect(0, 0, W, Hh);
       g.drawImage(img, (W - iw * k) / 2, (Hh - ih * k) / 2, iw * k, ih * k);
       if (tag) {
-        g.font = `600 40px ${getComputedStyle(document.body).fontFamily || 'sans-serif'}`;
+        g.font = `700 40px ${getComputedStyle(document.body).fontFamily || 'sans-serif'}`;
         const tw = g.measureText(tag).width;
-        g.fillStyle = 'rgba(30,31,33,0.78)';
+        g.fillStyle = css.getPropertyValue('--hl-stamp').trim();
         g.fillRect(20, Hh - 80, tw + 36, 60);
-        g.fillStyle = '#FFFFFF';
+        g.fillStyle = paper;
         g.textBaseline = 'middle';
         g.fillText(tag, 38, Hh - 50);
       }
@@ -480,7 +483,7 @@ export default function UnitModel3D({ type: t, items, states: replayStates, curr
     const m = {
       wall: new THREE.MeshStandardMaterial({ color: S.slab, roughness: 0.9 }),
       glass: new THREE.MeshStandardMaterial({ color: S.glass, roughness: 0.18, metalness: 0.15, transparent: true, opacity: 0.55, depthWrite: false }),
-      ao: new THREE.MeshBasicMaterial({ color: '#000000', alphaMap: aoTexture(), transparent: true, opacity: 0.22, depthWrite: false }),
+      ao: new THREE.MeshBasicMaterial({ color: S.shade, alphaMap: aoTexture(), transparent: true, opacity: 0.22, depthWrite: false }),
     };
     return m;
   }, [S]);
@@ -534,7 +537,7 @@ export default function UnitModel3D({ type: t, items, states: replayStates, curr
     >
       <Canvas
         shadows
-        dpr={[1, 1.75]}
+        dpr={dprCap()}
         camera={{ fov: 34, near: 0.1, far: 300, position: [0, 20, 20] }}
         gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
         onCreated={({ camera, size: sz }) => {
@@ -553,7 +556,7 @@ export default function UnitModel3D({ type: t, items, states: replayStates, curr
         <directionalLight position={[-5, 4, -3]} intensity={S.fill} />
         {/* The unit alone on the tower's plain gray backdrop, a soft contact shadow under the slab. */}
         <color attach="background" args={[S.sky]} />
-        <ContactShadows position={[0, -SLAB - BASE - 0.01, 0]} scale={Math.max(t.w, t.d) * 1.8} blur={2.4} far={2} opacity={0.4} resolution={512} frames={1} color="#1E1F21" />
+        <ContactShadows position={[0, -SLAB - BASE - 0.01, 0]} scale={Math.max(t.w, t.d) * 1.8} blur={2.4} far={2} opacity={0.4} resolution={512} frames={1} color={S.shade} />
         {/* The floor slab, as each floor of the tower has, then a floor per room on it. */}
         <mesh position={[0, -SLAB - BASE / 2, 0]} receiveShadow castShadow>
           <boxGeometry args={[t.w + 0.4, BASE, t.d + 0.4]} />

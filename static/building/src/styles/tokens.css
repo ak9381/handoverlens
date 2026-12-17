@@ -61,6 +61,8 @@
   --scene-verified: #2F6B45;
   --scene-pin: #B3261E;
   --scene-pinRing: #F3F5F6;
+  /* the contact shadow under a model and the baked wall foot: dark in both themes */
+  --scene-shade: #13171A;
   /* a unit that does not match the selection, the floor or the filter: still there, nearly gone */
   --scene-ghost-opacity: 0.08;
   /* a ghosted unit's edge line stays visible while its face fades */
@@ -123,6 +125,7 @@ html[data-color-mode='dark'] {
   --scene-verified: #7CC096;
   --scene-pin: #E5776D;
   --scene-pinRing: #111416;
+  --scene-shade: #050607;
   color-scheme: dark;
 }
 @font-face {

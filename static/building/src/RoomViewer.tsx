@@ -15,6 +15,7 @@ import { Spinner } from './ui';
 import Dollhouse from './Dollhouse';
 import { isTap, PinLabel, round3 } from './RoomPin';
 import { useScene } from './colors';
+import { dprCap } from './webgl';
 
 type Loaded = { root: THREE.Group; radius: number; center: THREE.Vector3 };
 type Mode = 'dollhouse' | 'scan';
@@ -188,7 +189,7 @@ function ScanView({ issueKey, scan, canPin, onPin }: Props) {
       <Canvas
         flat
         data-testid="room3d-canvas"
-        dpr={[1, 1.75]}
+        dpr={dprCap()}
         camera={{ fov: 50 }}
         gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }}
         raycaster={{ params: { Points: { threshold: room.radius / 60 }, Mesh: {}, Line: { threshold: 1 }, LOD: {}, Sprite: {} } }}

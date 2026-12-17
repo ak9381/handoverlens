@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Edges, Html } from '@react-three/drei';
 import * as THREE from 'three';
@@ -9,6 +9,7 @@ import { bucketColor, toneColor, useScene, type Bucket, type Palette } from './c
 import { lineOf, toneOf } from './tone';
 import { unitCount } from './words';
 import { fitView } from './unitGeometry';
+import { dprCap } from './webgl';
 import { behindTower, placeTags, rowCount, rowTags, type TagAt } from './tagPlace';
 
 export type TowerProps = {
@@ -78,6 +79,26 @@ function CameraRig({ selectedFloor }: { selectedFloor: number | null }) {
     look.current.lerp(targetLook, k);
     camera.lookAt(look.current);
   });
+  return null;
+}
+
+/**
+ * The canvas renders on demand: a change of what is drawn, a pointer move, a drag or a turn buys two seconds of frames,
+ * longer than any ease here takes to settle (camera, opacity, lift and turn all reach 99.8 percent inside one second).
+ */
+function Settle({ kick, deps }: { kick: { current: () => void }; deps: unknown[] }) {
+  const invalidate = useThree((t) => t.invalidate);
+  const clock = useThree((t) => t.clock);
+  const size = useThree((t) => t.size);
+  const until = useRef(0);
+  kick.current = () => {
+    // From rest, restart the clock so the first frame's step is one frame, not the whole pause (an ease would jump).
+    if (performance.now() >= until.current) clock.getDelta();
+    until.current = performance.now() + 2000;
+    invalidate();
+  };
+  useEffect(() => kick.current(), [...deps, size.width, size.height]);
+  useFrame(() => void (performance.now() < until.current && invalidate()));
   return null;
 }
 
@@ -166,7 +187,7 @@ const hatches = new Map<string, THREE.CanvasTexture>();
 /** Diagonal stripes of a state color on its own pale tint: held money reads as hatched, as on the bars beside the tower. */
 function hatch(color: string): THREE.CanvasTexture {
   const k = color;
-  const ground = `#${new THREE.Color(color).lerp(new THREE.Color('#FFFFFF'), 0.7).getHexString()}`;
+  const ground = `#${new THREE.Color(color).lerp(new THREE.Color(1, 1, 1), 0.7).getHexString()}`;
   let t = hatches.get(k);
   if (!t) {
     const c = document.createElement('canvas');
@@ -565,8 +586,6 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
   useFrame((_, dt) => {
     if (!group.current) return;
     const r = rotation.current;
-    // The money lens keeps the side with the dollars toward you: no idle turn.
-    if (selectedFloor === null && !money && performance.now() - r.idleSince > 5000) r.target += dt * 0.06;
     // The money tower opens already turned, as its camera fits at once (MoneyRig).
     if (money && !turned.current) {
       group.current.rotation.y = r.target;
@@ -591,7 +610,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
     {money && <MoneyRig money={money} selectedFloor={selectedFloor} group={group} anchors={anchors} dom={tagDom} />}
     <group ref={group}>
       {/* A soft contact shadow so the tower stands: drawn once, it turns with the tower, so it costs no frame after. */}
-      <ContactShadows position={[0, 0.01, 0]} scale={Math.max(PLATE.w, PLATE.d) * 2.2} blur={2.4} far={10} opacity={0.4} resolution={512} frames={1} color="#1E1F21" />
+      <ContactShadows position={[0, 0.01, 0]} scale={Math.max(PLATE.w, PLATE.d) * 2.2} blur={2.4} far={10} opacity={0.4} resolution={512} frames={1} color={S.shade} />
       {/* podium */}
       <mesh position={[0, TOWER.podiumHeight / 2, 0]} castShadow receiveShadow>
         <boxGeometry args={[PLATE.w - 1.2, TOWER.podiumHeight - 0.2, PLATE.d - 1.2]} />
@@ -654,6 +673,14 @@ export function litFloors(m: MoneyLens): { lo: number; hi: number } | undefined 
 export default function Tower3D(props: TowerProps) {
   const S = useScene();
   const wrap = useRef<HTMLDivElement>(null);
+  const kick = useRef<() => void>(() => {});
+  // A hidden page draws nothing.
+  const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
+  useEffect(() => {
+    const seen = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', seen);
+    return () => document.removeEventListener('visibilitychange', seen);
+  }, []);
   const layer = useRef<HTMLDivElement>(null);
   const tagDom = useRef<TagDom>({ tags: new Map(), lines: new Map(), layer }).current;
   const money = props.money;
@@ -665,11 +692,14 @@ export default function Tower3D(props: TowerProps) {
     if (!el) return;
     let down: { x: number } | null = null;
     const onDown = (e: PointerEvent) => {
+      kick.current();
       down = { x: e.clientX };
       props.dragState.current.moved = false;
     };
+    const onHoverMove = () => kick.current();
     const onMove = (e: PointerEvent) => {
       if (!down) return;
+      kick.current();
       const dx = e.clientX - down.x;
       if (Math.abs(dx) > 4) props.dragState.current.moved = true;
       props.rotation.current.target += dx * 0.008;
@@ -681,15 +711,18 @@ export default function Tower3D(props: TowerProps) {
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      kick.current();
       props.rotation.current.target += (e.deltaY + e.deltaX) * 0.0025;
       props.rotation.current.idleSince = performance.now();
     };
     el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointermove', onHoverMove);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointermove', onHoverMove);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       el.removeEventListener('wheel', onWheel);
@@ -697,12 +730,13 @@ export default function Tower3D(props: TowerProps) {
   }, [props.dragState, props.rotation]);
   return (
     <div ref={wrap} className="hl-canvas" data-testid="tower-canvas" data-colors={drawn} data-retain={money?.floors ? JSON.stringify(money.floors) : undefined}>
-      <Canvas shadows frameloop={props.paused ? 'never' : 'always'} dpr={[1, 1.75]} camera={{ fov: 34, near: 1, far: 900, position: [98, 54, 98] }} gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }} onCreated={({ scene }) => void ((window as unknown as { __hlTower3d?: THREE.Scene }).__hlTower3d = scene)} onPointerMissed={() => props.onHover(null)}>
+      <Canvas shadows frameloop={props.paused || hidden ? 'never' : 'demand'} dpr={dprCap()} camera={{ fov: 34, near: 1, far: 900, position: [98, 54, 98] }} gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }} onCreated={({ scene }) => void ((window as unknown as { __hlTower3d?: THREE.Scene }).__hlTower3d = scene)} onPointerMissed={() => props.onHover(null)}>
         <fog attach="fog" args={[S.sky, 160, 420]} />
         <hemisphereLight args={[S.hemiSky, S.hemiGround, S.hemi]} />
         <directionalLight position={[60, 110, 40]} intensity={S.sun} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-80} shadow-camera-right={80} shadow-camera-top={90} shadow-camera-bottom={-40} shadow-bias={-0.0004} />
         <directionalLight position={[-50, 40, -30]} intensity={S.fill} />
         {!money && <CameraRig selectedFloor={props.selectedFloor} />}
+        <Settle kick={kick} deps={[props.selectedFloor, props.selectedUnit, props.hoverUnit, props.money, props.rules, props.units, props.paused, hidden, S]} />
         <FpsWatch onSlow={props.onSlow} />
         {/* The tower alone on a plain gray backdrop: no site, no neighbours (its contact shadow turns with it). */}
         <color attach="background" args={[S.sky]} />

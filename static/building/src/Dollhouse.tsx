@@ -8,7 +8,8 @@ import { ContactShadows, OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import { floorFinishOf, wallPieces, type LayoutCategory, type RoomLayout, type WallHole, type WallPiece } from '@app/core/roomLayout';
 import { isTap, PinLabel, round3 } from './RoomPin';
-import { useScene } from './colors';
+import { useScene, type Palette } from './colors';
+import { dprCap } from './webgl';
 import { feetInches } from './words';
 
 /** Walls facing the camera stop here, in metres above the floor. */
@@ -18,14 +19,13 @@ const T = 0.1;
 const SLAB = 0.08;
 const CAP = 0.03;
 const UP = new THREE.Vector3(0, 1, 0);
-const C = { wall: '#EFECE5', cap: '#8A857A', slab: '#D6D1C6', door: '#1E1F21', glass: '#D3D8DA', frame: '#F8F6F1' };
-/** The paper palette as warm greys: fixtures paper, furniture and fabric in steps of grey, the TV ink. Only the floor keeps its wood or tile. */
-const CATEGORY: Record<LayoutCategory, string> = {
-  bathtub: '#F8F6F1', sink: '#F8F6F1', toilet: '#F8F6F1',
-  storage: '#B3AEA3', table: '#B3AEA3', chair: '#8F8A80', stairs: '#B3AEA3',
-  bed: '#E8E4DB', sofa: '#8A857A',
-  refrigerator: '#D6D1C6', stove: '#D6D1C6', oven: '#D6D1C6', dishwasher: '#D6D1C6', washerDryer: '#D6D1C6',
-  fireplace: '#6B675E', television: '#1E1F21',
+/** The scene tones, as on the unit model: fixtures paper, furniture and fabric in steps of grey, the TV ink. Only the floor keeps its wood or tile. */
+const CATEGORY: Record<LayoutCategory, keyof Palette> = {
+  bathtub: 'clear', sink: 'clear', toilet: 'clear',
+  storage: 'core', table: 'core', chair: 'glass', stairs: 'core',
+  bed: 'slab', sofa: 'unitEdge',
+  refrigerator: 'core', stove: 'core', oven: 'core', dishwasher: 'core', washerDryer: 'core',
+  fireplace: 'unitEdge', television: 'wall',
 };
 const WATER = new Set<LayoutCategory>(['bathtub', 'sink']);
 
@@ -372,7 +372,8 @@ function WallMesh({ w, cut, mats }: { w: Wall; cut: boolean; mats: Mats }) {
 function Thing({ t }: { t: Thing }) {
   const [w, h, d] = t.size;
   const r = Math.min(0.05, Math.min(w, h, d) * 0.22);
-  const colour = CATEGORY[t.category];
+  const S = useScene();
+  const colour = S[CATEGORY[t.category]];
   if (t.category === 'toilet' && d > 0.3 && h > 0.3) {
     // RoomPlan gives one box; a cistern at the back (local -z) and a lower bowl in front read as a toilet at a glance.
     const tank = Math.min(0.2, d * 0.3);
@@ -396,7 +397,7 @@ function Thing({ t }: { t: Thing }) {
       {/* Tubs and basins get a shallow inset on top, so they read as what they are. */}
       {WATER.has(t.category) && w > 0.2 && d > 0.2 && (
         <RoundedBox args={[w - 0.12, 0.02, d - 0.12]} radius={0.008} smoothness={2} position={[0, h / 2 - 0.004, 0]}>
-          <meshStandardMaterial color="#E8E4DB" roughness={0.25} />
+          <meshStandardMaterial color={S.slab} roughness={0.25} />
         </RoundedBox>
       )}
     </group>
@@ -418,21 +419,21 @@ export default function Dollhouse({ issueKey, layout, pin, canPin, onPin, childr
     // RoomPlan does not say what the floor is: a wet room (by its fixtures or name) gets tile, any other room wood.
     const floor = finish === 'tile' ? new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.55 }) : new THREE.MeshStandardMaterial({ map: oakTexture(), roughness: 0.78 });
     return {
-      wall: new THREE.MeshStandardMaterial({ color: C.wall, roughness: 0.92 }),
-      cap: new THREE.MeshStandardMaterial({ color: C.cap, roughness: 0.9 }),
-      glass: new THREE.MeshStandardMaterial({ color: C.glass, emissive: '#B3AEA3', emissiveIntensity: 0.35, roughness: 0.1, transparent: true, opacity: 0.72, depthWrite: false }),
-      frame: new THREE.MeshStandardMaterial({ color: C.frame, roughness: 0.5 }),
-      door: new THREE.MeshBasicMaterial({ color: C.door, transparent: true, opacity: 0.55, depthWrite: false }),
-      slab: new THREE.MeshStandardMaterial({ color: C.slab, roughness: 0.95 }),
+      wall: new THREE.MeshStandardMaterial({ color: S.slab, roughness: 0.92 }),
+      cap: new THREE.MeshStandardMaterial({ color: S.unitEdge, roughness: 0.9 }),
+      glass: new THREE.MeshStandardMaterial({ color: S.glass, emissive: S.glass, emissiveIntensity: 0.35, roughness: 0.1, transparent: true, opacity: 0.72, depthWrite: false }),
+      frame: new THREE.MeshStandardMaterial({ color: S.clear, roughness: 0.5 }),
+      door: new THREE.MeshBasicMaterial({ color: S.wall, transparent: true, opacity: 0.55, depthWrite: false }),
+      slab: new THREE.MeshStandardMaterial({ color: S.core, roughness: 0.95 }),
       floor,
     };
-  }, [finish]);
+  }, [finish, S]);
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
   const floorGeo = useMemo(() => new THREE.ExtrudeGeometry(model.floor, { depth: SLAB, bevelEnabled: false }), [model]);
   useEffect(() => () => floorGeo.dispose(), [floorGeo]);
   // The key light: a primitive so its target sits on the room (RoomPlan rooms are rarely at the origin).
   const keyLight = useMemo(() => {
-    const l = new THREE.DirectionalLight('#FCFBF8', 2.4);
+    const l = new THREE.DirectionalLight(S.hemiSky, 2.4);
     l.position.copy(model.target).add(new THREE.Vector3(-2.2, 5.5, 3.2).multiplyScalar(model.radius / 2));
     l.target.position.copy(model.target);
     l.castShadow = true;
@@ -443,13 +444,13 @@ export default function Dollhouse({ issueKey, layout, pin, canPin, onPin, childr
     const s = model.radius * 1.4;
     Object.assign(l.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 0.1, far: model.radius * 8 });
     return l;
-  }, [model]);
+  }, [model, S]);
   const fill = useMemo(() => {
-    const l = new THREE.DirectionalLight('#E9E5DC', 0.55);
+    const l = new THREE.DirectionalLight(S.hemiSky, 0.55);
     l.position.copy(model.target).add(new THREE.Vector3(3, 2, -2));
     l.target.position.copy(model.target);
     return l;
-  }, [model]);
+  }, [model, S]);
 
   const tap = (e: ThreeEvent<MouseEvent>) => {
     if (!canPin || !e.point || !isTap(down.current, e.nativeEvent)) return;
@@ -466,12 +467,12 @@ export default function Dollhouse({ issueKey, layout, pin, canPin, onPin, childr
         flat
         shadows
         data-testid="room3d-canvas"
-        dpr={[1, 2]}
+        dpr={dprCap()}
         camera={{ fov: 32 }}
         gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }}
         onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
       >
-        <hemisphereLight args={['#FCFBF8', '#4E5054', 1.7]} />
+        <hemisphereLight args={[S.hemiSky, S.podium, 1.7]} />
         <ambientLight intensity={0.35} />
         <primitive object={keyLight} />
         <primitive object={keyLight.target} />
@@ -495,7 +496,7 @@ export default function Dollhouse({ issueKey, layout, pin, canPin, onPin, childr
             </group>
           )}
         </primitive>
-        <ContactShadows position={[model.target.x, model.floorY - SLAB - 0.004, model.target.z]} scale={model.radius * 3.2} blur={2.6} far={1.2} opacity={0.65} resolution={512} frames={1} color="#1E1F21" />
+        <ContactShadows position={[model.target.x, model.floorY - SLAB - 0.004, model.target.z]} scale={model.radius * 3.2} blur={2.6} far={1.2} opacity={0.65} resolution={512} frames={1} color={S.shade} />
         <OrbitControls makeDefault enableDamping enablePan={false} minPolarAngle={0.2} maxPolarAngle={1.38} minDistance={model.radius * 0.8} maxDistance={model.radius * 5} />
         <Fit model={model} />
         <Cutaway model={model} onCut={setCut} />
