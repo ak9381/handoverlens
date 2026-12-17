@@ -64,7 +64,7 @@ public class CrewEvidenceTest {
         assertEquals("$1,548.50 is withheld.", PhoneBlock.withheldText("1548.5", "USD"));
         assertNull(PhoneBlock.withheldText(null, "USD"));
         assertEquals("Your evidence is with the site engineer for review.", PhoneBlock.laborState("waiting", null));
-        assertEquals("Not accepted: Blurry", PhoneBlock.laborState("rejected", "Blurry"));
+        assertEquals("The site engineer did not accept it: blurry.", PhoneBlock.laborState("rejected", "Blurry"));
         assertNull(PhoneBlock.laborState("open", null));
         assertFalse(PhoneBlock.canShow("waiting"));
         assertTrue(PhoneBlock.canShow("open"));

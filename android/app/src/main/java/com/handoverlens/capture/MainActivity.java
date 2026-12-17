@@ -447,7 +447,7 @@ public class MainActivity extends Activity {
             placeBar.setText(w);
         }
         placeBar.setContentDescription(catalog == null ? placeWords() : placeWords() + ". Change unit and room.");
-        if (screen == Screen.CAMERA && statusView != null && status.isEmpty()) setStatus(idleHint());
+        if (screen == Screen.CAMERA && statusView != null && idle(status)) setStatus(idleHint());
     }
 
     private void pickPlace() {
@@ -561,7 +561,7 @@ public class MainActivity extends Activity {
         sl.bottomMargin = dp(214);
         sl.leftMargin = sl.rightMargin = dp(16);
         over.addView(statusView, sl);
-        setStatus(status.isEmpty() ? idleHint() : status);
+        setStatus(idle(status) ? idleHint() : status);
 
         shutter = new Button(this);
         shutter.setBackground(shutterFace(false));
@@ -654,8 +654,13 @@ public class MainActivity extends Activity {
         if (!publicMode && !catalogNote.isEmpty()) return catalogNote;
         // A read card on the camera says enough; the shutter's own word stays.
         if (!publicMode && lookKey != null && walk != null && walk.current() == null) return "";
-        return "Hold the button, point at the problem and say what is wrong.";
+        return IDLE;
     }
+
+    static final String IDLE = "Hold the button, point at the problem and say what is wrong.";
+
+    /** Nothing to say but a hint, which is never news worth keeping (so a read card can hide it on the next draw). */
+    private boolean idle(String s) { return s.isEmpty() || s.equals(IDLE) || s.equals(catalogNote); }
 
     /** An entry over the camera on the photo stamp, 56 dp tall. */
     private TextView entry(Runnable open) {
@@ -1613,7 +1618,7 @@ public class MainActivity extends Activity {
     /** Review the walk: every row, then the one action, Send N items. Back returns to the camera, still in the walk. */
     private void showWalk() {
         if (walk.current() == null) { show(Screen.CAMERA); return; }
-        if (status.equals(idleHint())) status = ""; // the camera's hint is not this screen's news
+        if (idle(status)) status = ""; // the camera's hint is not this screen's news
         frame.setBackgroundColor(Ui.BG);
         LinearLayout outer = column(dp(16));
         padForBars(outer);
@@ -2174,7 +2179,8 @@ public class MainActivity extends Activity {
         if (look != null) {
             TextView lk = text(mid, Look.LABEL + ". " + Look.card(r.key, look, now), Ui.SMALL, look.optBoolean("hazard") ? Ui.INK : Ui.SUBTLE);
             if (look.optBoolean("hazard")) Ui.withMark(lk, Ui.OPEN);
-            lk.setMaxLines(4);
+            lk.setMaxLines(1); // one line in the list; the whole read is on the camera card and read aloud
+            lk.setEllipsize(android.text.TextUtils.TruncateAt.END);
             lk.setContentDescription(Look.LABEL + ". " + Look.card(r.key, look, now));
         }
 

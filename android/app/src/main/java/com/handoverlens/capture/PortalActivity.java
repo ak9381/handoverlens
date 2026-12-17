@@ -467,7 +467,7 @@ public class PortalActivity extends Activity {
             if (held != null) text(col, money(held), Ui.TITLE_S, Ui.INK);
             if ("rejected".equals(labor.get("state"))) Ui.marked(this, col, PhoneBlock.laborState("rejected", labor.get("reason")), Ui.OPEN, Ui.BODY);
             label(col, "Photos of the crew at work that day");
-            for (int i = 0; i < crewShots.size(); i++) shotView(col, crewShots.get(i), "Crew photo " + (i + 1), PhoneBlock.markText((String) crewShots.get(i)[2], day, java.time.ZoneId.systemDefault()));
+            // The way to add a photo comes first, so the photos already taken never push it under the pinned bar.
             if (crewShots.size() < PhoneBlock.CREW_PHOTOS_MAX) {
                 Button take = button(col, "Take a crew photo", false);
                 Ui.outline(take);
@@ -476,6 +476,7 @@ public class PortalActivity extends Activity {
                 Button pick = galleryButton(col, Screen.EVIDENCE, "Choose a photo of the crew at work from the gallery");
                 pick.setOnClickListener(v -> { toSheet = false; gallery(Screen.EVIDENCE); });
             }
+            for (int i = 0; i < crewShots.size(); i++) shotView(col, crewShots.get(i), "Crew photo " + (i + 1), PhoneBlock.markText((String) crewShots.get(i)[2], day, java.time.ZoneId.systemDefault()));
         } else if (evidencePart == 1) {
             col = page("Who worked that day?", bottom);
             EditText names = field(col, "Names, with commas between them", workerNames);
@@ -657,8 +658,9 @@ public class PortalActivity extends Activity {
             if (asks) numbers(col, sp);
             statusView = text(col, "", Ui.BODY, Ui.OPEN_TEXT);
         } else {
-            LinearLayout col = page("Enter the door code.", bottom);
-            doorField = field(col, "Code on this unit's door", door);
+            LinearLayout col = page("Enter the code on this unit's door", bottom);
+            doorField = field(col, null, door);
+            doorField.setHint("The digits on the door's keypad");
             doorField.setInputType(InputType.TYPE_CLASS_NUMBER);
             statusView = text(col, "", Ui.BODY, Ui.OPEN_TEXT);
         }
@@ -1034,7 +1036,7 @@ public class PortalActivity extends Activity {
             shown.setContentDescription("Your photo of the problem");
             col.addView(shown, new LinearLayout.LayoutParams(-1, -2));
         }
-        text(col, "The " + roomOf(asking) + " repair was checked and signed off by someone who did not do it.", Ui.TITLE_S, Ui.INK);
+        text(col, "The " + roomOf(asking).toLowerCase(java.util.Locale.US) + " repair was checked and signed off by someone who did not do it.", Ui.TITLE_S, Ui.INK);
         statusView = text(col, "", Ui.BODY, Ui.OPEN_TEXT);
         LinearLayout row = new LinearLayout(this);
         Button yes = button(null, "Yes, it is fixed", false);
@@ -1051,7 +1053,7 @@ public class PortalActivity extends Activity {
         row.addView(no, nl);
         bottom.addView(row);
         Button pick = galleryButton(bottom, Screen.WORDS, "No, it is not fixed. Choose a photo of what is still wrong from the gallery.");
-        pick.setText("No, photo from the gallery");
+        pick.setText("No, choose a photo of it");
         pick.setOnClickListener(v -> { said = ""; gallery(Screen.WORDS); });
     }
 

@@ -921,7 +921,7 @@ public class SelfCheck extends Instrumentation {
         boolean door = card.door();
         if (door) {
             tap(crew, "Next");
-            run++; check(on(crew, "Enter the door code.") && on(crew, "Record step 6") && !on(crew, "Less"), "claim part 3 is the door code with Record");
+            run++; check(on(crew, "Enter the code on this unit's door") && on(crew, "Record step 6") && !on(crew, "Less"), "claim part 3 is the door code with Record");
             runOnMainSync(() -> { try { java.lang.reflect.Method back = PortalActivity.class.getDeclaredMethod("goBack"); back.setAccessible(true); back.invoke(crew); } catch (Exception e) { throw new RuntimeException(e); } });
             run++; check(on(crew, "What went into step 6?"), "Back steps from the door code to the numbers");
         }
@@ -986,6 +986,19 @@ public class SelfCheck extends Instrumentation {
         runOnMainSync(() -> { try { ((android.widget.EditText) field(m, "note")).setText("The front left burner still will not light"); } catch (Exception e) { throw new RuntimeException(e); } }); // typed, as a person would
         tap(m, "Next");
         run++; check(on(m, "Is it dangerous right now?") && on(m, "Send the re-check"), "re-check part 2 is danger with Send");
+        // The camera's hint stays away while a read card is up, even when it was the last status.
+        runOnMainSync(() -> { try {
+            set(m, "recheck", null);
+            set(m, "status", MainActivity.IDLE);
+            m.looks.put("HL-61", new JSONObject().put("round", 1).put("status", "ready").put("seen", "A brown stain on the ceiling.").put("trade", "mold-water").put("hazard", false).put("question", JSONObject.NULL).put("at", java.time.Instant.now().toString()));
+            m.lookKey = "HL-61";
+            showMain(m, "CAMERA");
+        } catch (Exception e) { throw new RuntimeException(e); } });
+        waitForIdleSync();
+        run++; check(!on(m, MainActivity.IDLE), "the camera hint hides under a read card");
+        runOnMainSync(() -> { try { m.lookKey = null; showMain(m, "CAMERA"); } catch (Exception e) { throw new RuntimeException(e); } });
+        waitForIdleSync();
+        run++; check(on(m, MainActivity.IDLE) || !((String) field(m, "catalogNote")).isEmpty(), "the camera hint shows with no read card");
         runOnMainSync(m::finish);
         return run;
     }
