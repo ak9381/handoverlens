@@ -31,3 +31,6 @@ export type LegalState = { pins: PinnedRules[]; flags: LegalFlag[] };
 export type FlagView = LegalFlag & { byName: string; ackName?: string; canAck: boolean; who: string }; // who: who can acknowledge, in words
 export type PinView = Omit<PinnedRules, 'rules' | 'by'> & { byName: string; rules: number; problems: string[] };
 export type RatesLegal = { rules: LegalRule[]; flags: FlagView[]; stories?: number };
+export const LEGAL_LABEL = 'Indicative, not legal advice.';
+export const NO_RULE = 'No checked rule here.';
+export const FLAGS_MAX = 100; // closed flags beyond this are trimmed oldest first; the audit log keeps them
