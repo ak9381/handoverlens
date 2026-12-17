@@ -209,7 +209,7 @@ export default function Building() {
     setUnitId(id);
     setPlanOpen(true);
   }
-  // A demo unit has its own model: it opens in 3D, with Flat plan one tap away. A builder's own units open on the plan,
+  // A demo unit has its own model: it opens in 3D, with Unit plan one tap away. A builder's own units open on the plan,
   // and so does any unit while raising from the Site tab (the raise is on the plan).
   const has3D = (id: string) => isDemo && !!typeFor(id);
   function openPlan(id: string) {
@@ -488,7 +488,7 @@ export default function Building() {
                     onItem={setUnitItem}
                     actions={
                       // The flat plan keeps tap to raise; its 3D view button comes back here.
-                      <button type="button" className="hl-btn" data-testid="unit-flat-plan" onClick={() => { const id = unitView; setUnitView(null); setUnitItem(undefined); unitViewFrom.current?.focus?.({ preventScroll: true }); openFlat(id); }}>Flat plan</button>
+                      <button type="button" className="hl-btn" data-testid="unit-flat-plan" onClick={() => { const id = unitView; setUnitView(null); setUnitItem(undefined); unitViewFrom.current?.focus?.({ preventScroll: true }); openFlat(id); }}>Unit plan</button>
                     }
                     card={picked && (
                       <div className="hl-plan-snag hl-unit-card" data-testid={`unit-card-${picked.issueKey}`}>
