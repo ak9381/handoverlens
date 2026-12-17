@@ -375,8 +375,11 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
   // List opens the list last looked at (Site at first); Money and Rework are lenses, never behind List.
   const lastList = useRef<DashTab>(isListTab(tab) ? tab : 'site');
   if (isListTab(tab)) lastList.current = tab;
+  // The Rules lens button shows while a flag waits for a second person (or the lens is open): a calm building with only
+  // acknowledged flags keeps its four lenses, and ?tab=rules still opens the lens.
+  const rulesLens = !!legal && (tab === 'rules' || legal.flags.some((f) => !f.ack && !f.closed));
   const lenses = (claims?: number) => onView && (
-    <Lenses view={view} tab={tab} witness={role === 'witness'} claims={claims} rules={!!legal} onItems={() => onView('tower')}
+    <Lenses view={view} tab={tab} witness={role === 'witness'} claims={claims} rules={rulesLens} onItems={() => onView('tower')}
       onLens={(t) => { setTab(t); onView('list'); }}
       onList={() => {
         if (view === 'list' && isListTab(tab)) return onView('tower');
