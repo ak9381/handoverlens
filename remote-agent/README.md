@@ -72,3 +72,24 @@ curl -s https://handoverlens-auditor.<account>.workers.dev/healthz   # ok
 
 No new secret, binding or variable: compare uses the `[ai]` and `[images]` bindings and the caps already in
 `wrangler.toml`. Tests run from the repository root: `npx vitest run tests/compareWorker.test.ts tests/lookWorker.test.ts`.
+
+## Public web app (no install, no sign-in)
+
+The Android app's public mode in a phone browser, served by this Worker on its own origin as static assets
+(`[assets]` in `wrangler.toml`, wrangler 4.171): `web/app.ts` is bundled into `public/app.js` by `web/build.mjs`,
+which `[build]` runs before `wrangler dev` and `wrangler deploy`, and which copies the hand model from
+`android/app/src/main/assets/hand_landmarker.task` (one copy in git). Any path that is not a file, so every
+`/public/*` route, `/look`, `/scan`, `/a2a/json-rpc` and `/healthz`, still reaches `src/worker.ts`.
+
+- Point and speak: the rear camera (video only), MediaPipe's hand landmarker in VIDEO mode on about 5 frames a
+  second, and `web/point.ts`, a line for line port of the Android `Point.java`. Speech is the browser's own
+  recognizer, run on its own; the words can always be typed. No finger seen, or no hand finder: a tap on the photo.
+  "Take a photo instead" opens the phone's camera through `<input capture>` for older phones.
+- The hand finder loads only when the camera screen opens. First load is about 62 KB before compression (page, CSS,
+  script, one font). The hand finder is 17.7 MB (WASM 9.5 MB, model 7.8 MB, loaders 0.3 MB), cached by `public/sw.js`
+  after first use. The service worker never caches `/public/*`.
+- `public/mediapipe/`: `vision_bundle.mjs`, `vision_wasm_internal.js` and `.wasm` from `@mediapipe/tasks-vision`
+  0.10.17 (Apache 2.0, Google), unmodified; see `NOTICE.txt` there for what was checked.
+- Tests: `npx vitest run tests/publicWebPoint.test.ts` (the Point port with SelfCheck's cases, the photo and the
+  request), and `node e2e/public-web.mjs` against `npx wrangler dev --port 8799` (fake camera, mocked `/public/look`,
+  390x844 and 360x573, light and dark).

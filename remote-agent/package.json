@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "scripts": { "deploy": "wrangler deploy", "typecheck": "tsc --noEmit -p ." },
+  "scripts": { "deploy": "wrangler deploy", "build:web": "node web/build.mjs", "typecheck": "tsc --noEmit -p . && tsc --noEmit -p web" },
   "dependencies": { "jose": "^6.3.0" },
   "devDependencies": { "@cloudflare/workers-types": "^5.20261203.1", "typescript": "^5.9.0", "wrangler": "^4.171.0" }
 }

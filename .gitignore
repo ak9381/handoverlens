@@ -70,3 +70,7 @@ docs/private/
 test-results/
 playwright-report/
 e2e/.shots/
+
+# Public web app: built by remote-agent/web/build.mjs
+remote-agent/public/app.js
+remote-agent/public/mediapipe/hand_landmarker.task

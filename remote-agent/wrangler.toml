@@ -5,6 +5,15 @@ name = "handoverlens-auditor"
 main = "src/worker.ts"
 compatibility_date = "2026-12-01"
 
+# The public web app (web/app.ts, built into public/ by web/build.mjs) is served from this Worker's origin as static
+# assets; any path that is not a file (/public/*, /look, /scan, /a2a/json-rpc, /healthz) still reaches src/worker.ts.
+[assets]
+directory = "./public"
+
+[build]
+command = "node web/build.mjs"
+watch_dir = "web"
+
 [vars]
 FORGE_APP_ID = "73a636f3-6033-49a2-9506-a71d123cc880"
 # Room in 3D: scans per day per site, and a deliberately high estimate per scan counted against DAILY_SCAN_USD_CAP.
