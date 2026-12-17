@@ -772,7 +772,7 @@ public class SelfCheck extends Instrumentation {
             runOnMainSync(() -> {
                 try {
                     set(a, "sample", true);
-                    samplePlace(a, "Unit 0101", "Kitchen");
+                    if (!which.equals("look-reports")) samplePlace(a, "Unit 0101", "Kitchen");
                     a.looks.put("HL-61", look);
                     a.lookKey = "HL-61";
                     set(a, "reportRows", rows);

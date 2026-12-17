@@ -2597,6 +2597,7 @@ public class MainActivity extends Activity {
         e.setHint(hint);
         Ui.field(e);
         e.setInputType(InputType.TYPE_CLASS_TEXT | type);
+        e.setTypeface(Ui.SANS); // a password type switches the face to monospace
         e.setText(value);
         parent.addView(e);
         return e;
