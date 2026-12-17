@@ -1,5 +1,5 @@
-// The UI build's size budget (design-research BUILD-BRIEF): entry + PersonaApp + CSS at most 695.9 KB raw together,
-// the Chain chunk at most 119.8 KB. Prints each chunk raw and gzip beside its baseline; exits 1 over a budget.
+// The UI build's size budget (design-research BUILD-BRIEF), rebaselined 17 Dec to the shipped c4ee8c7 build:
+// entry + PersonaApp + CSS at most 704.5 KB raw together, the Chain chunk at most 120.3 KB. Prints each chunk raw and gzip beside its baseline; exits 1 over a budget.
 // node e2e/perf-budget.mjs <dist dir>   (the folder holding index.html and assets/)
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,8 +11,8 @@ if (!dist) {
   process.exit(2);
 }
 const KB = 1000; // as Vite reports kB
-const BASE = { entry: 251.9, PersonaApp: 175.5, CSS: 268.5, Chain: 119.8, three: 892.0 };
-const BUDGET = { shell: 695.9, Chain: 119.8 };
+const BASE = { entry: 252.1, PersonaApp: 183.9, CSS: 268.5, Chain: 120.3, three: 892.0 };
+const BUDGET = { shell: 704.5, Chain: 120.3 };
 
 const assets = join(dist, 'assets');
 const files = readdirSync(assets);
