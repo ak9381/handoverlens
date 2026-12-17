@@ -135,6 +135,8 @@ public class MainActivity extends Activity {
     private TextView reportsEntry;
     private Reports.Row recheck;
     private String verdict, sentRecheckOf;
+    /** Not fixed asks one thing per screen: the words, then whether it is dangerous. */
+    private boolean askDanger;
     private Boolean hazard;
     private boolean sentHazard;
     private EditText note;
@@ -237,6 +239,7 @@ public class MainActivity extends Activity {
     private void goBack() {
         if (publicBack()) return;
         if (screen == Screen.PIN && !sending) retake();
+        else if (screen == Screen.RECHECK && !sending && askDanger) { askDanger = false; show(Screen.RECHECK); }
         else if (screen == Screen.RECHECK && !sending) show(Screen.PIN);
         else if (screen == Screen.CAMERA && recheck != null) { recheck = null; show(Screen.REPORTS); }
         else if (screen == Screen.WAITING || screen == Screen.REPORTS || screen == Screen.WALK) show(Screen.CAMERA);
@@ -410,6 +413,7 @@ public class MainActivity extends Activity {
             try { found = new JiraClient(secrets.site(), secrets.email(), secrets.token()).loadUnits(); } catch (Exception ignored) { }
             final Units.Catalog cat = found != null ? found : Units.demo();
             runOnUiThread(() -> {
+                if (sample) return; // a demo screen keeps its staged unit and room
                 catalog = cat;
                 catalogNote = cat.fromJira ? "" : "No SmartSnagFix project found: using the built-in demo list.";
                 refreshPlace();
@@ -1082,19 +1086,20 @@ public class MainActivity extends Activity {
             if (px < 0) { setStatus("Tap the photo where it is still wrong."); return; }
             verdict = "not_fixed";
             status = "";
+            askDanger = false;
             show(Screen.RECHECK);
         });
         row.addView(not, new LinearLayout.LayoutParams(0, dp(72), 1));
         Button still = button(null, "Still fixed", false, 72);
         Ui.outline(still);
         still.setContentDescription("Still fixed. Next, say what you checked.");
-        still.setOnClickListener(v -> { verdict = "still_fixed"; status = ""; show(Screen.RECHECK); });
+        still.setOnClickListener(v -> { verdict = "still_fixed"; status = ""; askDanger = false; show(Screen.RECHECK); });
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, dp(72), 1);
         sl.leftMargin = dp(10);
         row.addView(still, sl);
     }
 
-    /** A re-check's last screen: the words, whether it is dangerous right now, Send. */
+    /** A re-check's last screens: the words, then (Not fixed only) whether it is dangerous right now, then Send. */
     private void showRecheck() {
         boolean not = "not_fixed".equals(verdict);
         PinImageView photo = new PinImageView(this);
@@ -1103,11 +1108,28 @@ public class MainActivity extends Activity {
         photo.px = px;
         photo.py = py;
         photo.setContentDescription(px < 0 ? "The re-check photo" : "The re-check photo, with the spot marked");
-        LinearLayout col = withPhoto(photo, title(text(null, not ? "Not fixed" : "Still fixed", 24, Ui.INK)), placeBar(false));
-        noteAndTalk(col, not ? "What is still wrong" : "What you checked",
-                not ? "For example: the joint by the drain is still open" : "For example: the joint is dry and sealed", not ? "Say what is still wrong" : "Say what you checked");
-
-        if (not) dangerQuestion(col);
+        boolean danger = not && askDanger;
+        LinearLayout col = withPhoto(photo, title(text(null, danger ? "Is it dangerous right now?" : not ? "What is still wrong?" : "What did you check?", 24, Ui.INK)), placeBar(false));
+        if (danger) {
+            dangerQuestion(col);
+            statusView = text(col, "", 16, Ui.OPEN_TEXT);
+            statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            setStatus(status);
+        } else {
+            noteAndTalk(col, not ? "What is still wrong" : "What you checked",
+                    not ? "For example: the joint by the drain is still open" : "For example: the joint is dry and sealed", not ? "Say what is still wrong" : "Say what you checked");
+        }
+        if (not && !danger) {
+            Button next = button(col, "Next", true, 64);
+            next.setContentDescription("Next: is it dangerous right now?");
+            next.setOnClickListener(v -> {
+                if (note.getText().toString().trim().length() < 5) { setStatus("Say or type what is still wrong, in a few words."); return; }
+                status = "";
+                askDanger = true;
+                show(Screen.RECHECK);
+            });
+            return;
+        }
 
         Button send = button(col, sending ? "Sending" : "Send the re-check", true, 64);
         send.setEnabled(!sending);
@@ -1117,9 +1139,6 @@ public class MainActivity extends Activity {
 
     /** Only for Not fixed: a still fixed item is not a hazard. */
     private void dangerQuestion(LinearLayout col) {
-        TextView ask = text(col, "Is it dangerous right now?", Ui.TITLE_S, Ui.INK);
-        ask.setTypeface(Ui.BOLD);
-        ask.setPadding(0, dp(Ui.GUTTER), 0, dp(4));
         LinearLayout yn = new LinearLayout(this);
         col.addView(yn, new LinearLayout.LayoutParams(-1, -2));
         Button yes = button(null, "Yes", false, 64), no = button(null, "No", false, 64);
@@ -1325,7 +1344,8 @@ public class MainActivity extends Activity {
     }
 
     private void send(Button send) {
-        String text = note.getText().toString().trim();
+        // On the danger screen the words were kept when the words screen closed.
+        String text = (screen == Screen.RECHECK && askDanger ? noteText : note.getText().toString()).trim();
         final String where, words;
         final org.json.JSONObject prop;
         final Reports.Row of = recheck;
@@ -2142,10 +2162,10 @@ public class MainActivity extends Activity {
         mid.addView(line);
         TextView w = Ui.marked(this, line, word, Ui.stateOf(word), Ui.SMALL);
         w.setPadding(0, 0, 0, 0);
-        if (!age.isEmpty()) Ui.mono(text(line, "  " + age, Ui.CAPTION, Ui.SUBTLE)).setPadding(0, 0, 0, 0);
+        if (!age.isEmpty()) text(line, "  changed " + Waiting.spoken(age) + " ago", Ui.SMALL, Ui.SUBTLE).setPadding(0, 0, 0, 0);
         org.json.JSONObject look = looks.get(r.key);
         if (look != null) {
-            TextView lk = text(mid, Look.card(r.key, look, now), Ui.SMALL, look.optBoolean("hazard") ? Ui.INK : Ui.SUBTLE);
+            TextView lk = text(mid, Look.LABEL + ". " + Look.card(r.key, look, now), Ui.SMALL, look.optBoolean("hazard") ? Ui.INK : Ui.SUBTLE);
             if (look.optBoolean("hazard")) Ui.withMark(lk, Ui.OPEN);
             lk.setMaxLines(4);
             lk.setContentDescription(Look.LABEL + ". " + Look.card(r.key, look, now));

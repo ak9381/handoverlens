@@ -337,6 +337,29 @@ public class SelfCheck extends Instrumentation {
     /** Thumbs s1 to s6, so one item shows one photo on every demo screen: HL-62, HL-61, HL-29, HL-10, HL-3, HL-14. */
     private static final String[] SAMPLE_TILES = {"tile-crack", "ceiling-stain", "floor-tile", "bath-fan", "seep", "gas-stove"};
 
+    /** My reports for every demo screen: one status, one date and one photo per key. */
+    private static List<Reports.Row> sampleReports(long now) {
+        long h = 3600_000L, day = 24 * h;
+        List<Reports.Row> rows = new ArrayList<>();
+        rows.add(new Reports.Row("HL-62", "Open", "Unit 0101, Kitchen", "A-01-0101", "Kitchen", now - 2 * h, now - 2 * h, "s1", "s1"));
+        rows.add(new Reports.Row("HL-61", "Being fixed", "Unit 0101, Common bath", "A-01-0101", "Common bath", now - 5 * h, now - 3 * h, "s2", "s2"));
+        rows.add(new Reports.Row("HL-29", "Ready to sign", "Unit 1204, Master bath", "A-12-1204", "Master bath", now - 6 * day, now - day, "s3", "s3"));
+        rows.add(new Reports.Row("HL-14", "Proven", "Unit 1204, Kitchen", "A-12-1204", "Kitchen", now - 6 * day, now - 6 * day, "s6", "s6"));
+        rows.add(new Reports.Row("HL-10", "Came back", "Unit 1401, Common bath", "A-14-1401", "Common bath", now - 9 * day, now - 2 * day, "s4", "s4"));
+        return rows;
+    }
+
+    /** Waiting on me, timed from the same changes as My reports. */
+    private static List<Waiting.Row> sampleWaiting(long now) {
+        long h = 3600_000L, day = 24 * h;
+        List<Waiting.Row> rows = new ArrayList<>();
+        rows.add(new Waiting.Row("HL-61", "Triage", "Unit 0101, Common bath", now - 3 * h, "s2"));
+        rows.add(new Waiting.Row("HL-29", "Witness", "Unit 1204, Master bath", now - day, "s3"));
+        rows.add(new Waiting.Row("HL-10", "Check", "Unit 1401, Common bath", now - 2 * day, "s4"));
+        rows.add(new Waiting.Row("HL-3", "Sign", "Unit 1204, Master bath", now - 3 * day, "s5"));
+        return rows;
+    }
+
     private static void set(Object o, String field, Object v) throws Exception {
         java.lang.reflect.Field f = MainActivity.class.getDeclaredField(field);
         f.setAccessible(true);
@@ -411,14 +434,8 @@ public class SelfCheck extends Instrumentation {
             android.content.Intent i = new android.content.Intent(getTargetContext(), MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
             MainActivity a = (MainActivity) startActivitySync(i);
             long now = System.currentTimeMillis(), day = 86400_000L;
-            List<Reports.Row> rows = new ArrayList<>();
-            rows.add(new Reports.Row("HL-62", "Open", "Unit 0101, Kitchen", "A-01-0101", "Kitchen", now - 2 * 3600_000L, now - 2 * 3600_000L, "s1", "s1"));
-            rows.add(new Reports.Row("HL-61", "Being fixed", "Unit 0101, Common bath", "A-01-0101", "Common bath", now - 2 * 3600_000L - 60_000L, now - 3 * 3600_000L, "s2", "s2"));
-            rows.add(new Reports.Row("HL-29", "Ready to sign", "Unit 1204, Master bath", "A-12-1204", "Master bath", now - 6 * day, now - day, "s3", "s3"));
-            rows.add(new Reports.Row("HL-14", "Proven", "Unit 1204, Kitchen", "A-12-1204", "Kitchen", now - 6 * day, now - 6 * day, "s6", "s6"));
-            rows.add(new Reports.Row("HL-10", "Came back", "Unit 1401, Common bath", "A-14-1401", "Common bath", now - 9 * day, now - 2 * day, "s4", "s4"));
-            List<Waiting.Row> waiting = new ArrayList<>();
-            waiting.add(new Waiting.Row("HL-61", "Triage", "Unit 0101, Common bath", now - 3600_000L, "s2"));
+            List<Reports.Row> rows = sampleReports(now);
+            List<Waiting.Row> waiting = sampleWaiting(now);
             java.util.Map<String, android.graphics.Bitmap> tiles = sampleTiles(SAMPLE_TILES);
             android.graphics.Bitmap photo = sample("gas-stove");
             runOnMainSync(() -> {
@@ -438,9 +455,10 @@ public class SelfCheck extends Instrumentation {
                         set(a, "py", which.equals("recheck-camera") ? -1.0 : 0.56);
                         set(a, "verdict", "not_fixed");
                         set(a, "noteText", which.equals("recheck-pin") ? "" : "The front left burner still will not light");
-                        set(a, "hazard", which.equals("recheck-words") ? Boolean.FALSE : null);
+                        set(a, "hazard", which.equals("recheck-danger") ? Boolean.FALSE : null);
+                        set(a, "askDanger", which.equals("recheck-danger"));
                         set(a, "status", which.equals("recheck-camera") ? "Frame the same spot as the small photo." : "");
-                        screen = which.equals("recheck-camera") ? "CAMERA" : which.equals("recheck-pin") ? "PIN" : which.equals("recheck-words") ? "RECHECK" : "SENT";
+                        screen = which.equals("recheck-camera") ? "CAMERA" : which.equals("recheck-pin") ? "PIN" : which.equals("recheck-words") || which.equals("recheck-danger") ? "RECHECK" : "SENT";
                         if (which.equals("recheck-sent")) {
                             set(a, "recheck", null);
                             set(a, "sentKey", args.getString("key", "HL-63")); // -e key none: no key is shown
@@ -537,13 +555,7 @@ public class SelfCheck extends Instrumentation {
             android.content.Intent i = new android.content.Intent(getTargetContext(), MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
             MainActivity a = (MainActivity) startActivitySync(i);
             long now = System.currentTimeMillis();
-            List<Waiting.Row> rows = new ArrayList<>();
-            if (which.equals("waiting")) {
-                rows.add(new Waiting.Row("HL-61", "Triage", "Unit 0101, Common bath", now - 2 * 3600_000L, "s2"));
-                rows.add(new Waiting.Row("HL-29", "Witness", "Unit 1204, Master bath", now - 86400_000L, "s3"));
-                rows.add(new Waiting.Row("HL-10", "Check", "Unit 1401, Common bath", now - 10 * 86400_000L, "s4"));
-                rows.add(new Waiting.Row("HL-3", "Sign", "Unit 1204, Master bath", now - 3 * 86400_000L, "s5"));
-            }
+            List<Waiting.Row> rows = which.equals("waiting") ? sampleWaiting(now) : new ArrayList<>();
             java.util.Map<String, android.graphics.Bitmap> tiles = sampleTiles(SAMPLE_TILES);
             runOnMainSync(() -> {
                 try {
@@ -767,15 +779,13 @@ public class SelfCheck extends Instrumentation {
             String now = java.time.Instant.now().toString();
             JSONObject ready = new JSONObject().put("round", 1).put("seen", "A brown stain on the ceiling where it meets the wall, with paint lifting.").put("trade", "mold-water").put("hazard", false)
                     .put("question", "Is it wet to the touch now?").put("status", "ready").put("at", now);
-            JSONObject look = which.equals("look-hazard") ? new JSONObject(ready.toString()).put("hazard", true).put("trade", "electrician").put("seen", "Water is dripping onto an open outlet box.").put("question", "Is the power to this room off?")
+            JSONObject look = which.equals("look-hazard") ? new JSONObject(ready.toString()).put("hazard", true).put("trade", "electrician").put("seen", "Water drips from the stain onto the light fixture below it.").put("question", "Is the power to this room off?")
                     : which.equals("look-reading") ? new JSONObject().put("status", "pending").put("seen", "").put("at", now)
                     : which.equals("look-error") ? new JSONObject().put("status", "error").put("seen", "").put("at", now).put("error", "The photo could not be read just now.")
                     : which.equals("look-answer") ? new JSONObject(ready.toString()).put("round", 2).put("status", "pending")
                     : ready;
             long t = System.currentTimeMillis(), day = 86400_000L;
-            List<Reports.Row> rows = new ArrayList<>();
-            rows.add(new Reports.Row("HL-61", "Open", "Unit 0101, Common bath", "A-01-0101", "Common bath", t - 600_000L, t - 600_000L, "s2", "s2"));
-            rows.add(new Reports.Row("HL-29", "Being fixed", "Unit 1204, Master bath", "A-12-1204", "Master bath", t - 2 * day, t - day, "s3", "s3"));
+            List<Reports.Row> rows = sampleReports(t);
             java.util.Map<String, android.graphics.Bitmap> tiles = sampleTiles(SAMPLE_TILES);
             runOnMainSync(() -> {
                 try {
@@ -784,7 +794,7 @@ public class SelfCheck extends Instrumentation {
                     a.looks.put("HL-61", look);
                     a.lookKey = "HL-61";
                     set(a, "reportRows", rows);
-                    set(a, "waitingRows", new ArrayList<Waiting.Row>());
+                    set(a, "waitingRows", sampleWaiting(t));
                     java.lang.reflect.Field f = MainActivity.class.getDeclaredField("thumbs");
                     f.setAccessible(true);
                     ((java.util.Map<String, android.graphics.Bitmap>) f.get(a)).putAll(tiles);
@@ -951,7 +961,9 @@ public class SelfCheck extends Instrumentation {
                         }
                         case "crew-sent": screen = "SENT"; setOn(a, "bmp", photo); setOn(a, "seq", 6); setOn(a, "takenAt", java.time.Instant.now().toString()); setOn(a, "sentText", PhoneBlock.sentWords(6, cards.get("DCP-1").step(6), false)); break;
                         case "home-pin": screen = "PIN"; setOn(a, "bmp", photo); setOn(a, "px", 0.47); setOn(a, "py", 0.64); break;
-                        case "home-words": screen = "WORDS"; setOn(a, "bmp", photo); setOn(a, "room", "Kitchen"); setOn(a, "said", "Water under the kitchen sink, the cabinet floor is wet"); setOn(a, "danger", Boolean.FALSE); break;
+                        case "home-words": screen = "WORDS"; setOn(a, "bmp", photo); setOn(a, "room", "Kitchen"); setOn(a, "said", "Water under the kitchen sink, the cabinet floor is wet"); setOn(a, "danger", Boolean.FALSE); setOn(a, "part", 1); break;
+                        case "home-room": screen = "WORDS"; setOn(a, "bmp", photo); setOn(a, "room", "Kitchen"); setOn(a, "part", 0); break;
+                        case "home-danger": screen = "WORDS"; setOn(a, "bmp", photo); setOn(a, "room", "Kitchen"); setOn(a, "said", "Water under the kitchen sink, the cabinet floor is wet"); setOn(a, "danger", Boolean.FALSE); setOn(a, "part", 2); break;
                         case "home-ask": screen = "ASK"; setOn(a, "asking", reqs.get(0)); break;
                         case "home-done": screen = "DONE"; setOn(a, "bmp", photo); setOn(a, "takenAt", java.time.Instant.now().toString()); setOn(a, "px", 0.47); setOn(a, "py", 0.64); setOn(a, "doneText", "Your report is sent. The site team will look at it."); break;
                         default: break;
