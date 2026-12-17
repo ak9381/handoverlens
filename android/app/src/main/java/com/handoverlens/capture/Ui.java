@@ -128,6 +128,9 @@ final class Ui {
         m.setBounds(0, 0, dp(t.getContext(), MARK), dp(t.getContext(), MARK));
         android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder(" \u2002").append(t.getText());
         b.setSpan(new android.text.style.ImageSpan(m, android.text.style.DynamicDrawableSpan.ALIGN_CENTER), 0, 1, 0);
+        // Wrapped lines start under the words, not under the mark.
+        int hang = dp(t.getContext(), MARK) + Math.round(t.getPaint().measureText("\u2002"));
+        b.setSpan(new android.text.style.LeadingMarginSpan.Standard(0, hang), 0, b.length(), android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE);
         CharSequence spoken = t.getText();
         t.setText(b);
         if (t.getContentDescription() == null) t.setContentDescription(spoken);

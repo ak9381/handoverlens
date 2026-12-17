@@ -31,7 +31,7 @@ final class Public {
     static final String START_TITLE = "SmartSnagFix", START_LEAD = "Point at a problem at home, say what is wrong, and see who nearby can fix it.",
             SIGN_IN = "Sign in", SIGN_IN_WHO = "For staff, crew and residents of a builder on SmartSnagFix.",
             GET_HELP = "Get help with a problem at home", GET_HELP_WHO = "No account and no sign-in.",
-            ZIP_TITLE = "Your ZIP code", ZIP_LEAD = "Saved on this phone. Sent with your photo to find fixers, and not kept.", ZIP_SAVE = "Save my ZIP",
+            ZIP_TITLE = "Your ZIP code", ZIP_LEAD = "Your ZIP is saved on this phone. It goes with each photo read and fixer search, and we do not keep it.", ZIP_SAVE = "Save my ZIP",
             ZIP_BAD = "Type the 5 digits of your ZIP code, like 78701.",
             WORDS_HINT = "For example: water stain on the ceiling under the bathroom", LOOK = "Look at it",
             LOOK_NOTE = "Look at it sends the photo, your words and your ZIP for the read. Nothing is kept.", LOOKING = "Looking",

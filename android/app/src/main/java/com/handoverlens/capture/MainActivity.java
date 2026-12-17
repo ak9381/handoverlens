@@ -2390,8 +2390,8 @@ public class MainActivity extends Activity {
             photo.px = px;
             photo.py = py;
             photo.setContentDescription("Your photo, with the problem marked");
-            photo.setBackgroundColor(Ui.SUNKEN);
-            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, dp(240));
+            photo.setAdjustViewBounds(true); // full width at the photo's own shape
+            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, -2);
             pl.topMargin = dp(Ui.STEP);
             col.addView(photo, pl);
         }
@@ -2631,7 +2631,7 @@ public class MainActivity extends Activity {
      */
     private LinearLayout withPhoto(View photo, View... head) {
         frame.setBackgroundColor(Ui.BG);
-        photo.setBackgroundColor(Ui.SUNKEN);
+        photo.setBackgroundColor(Ui.BG); // no gray bands where the photo's shape leaves room
         boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout outer = column(dp(Ui.GUTTER));
         if (wide) outer.setOrientation(LinearLayout.HORIZONTAL);
