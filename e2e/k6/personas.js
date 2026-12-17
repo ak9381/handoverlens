@@ -67,7 +67,7 @@ const chain = async (page, key) => {
 const msgText = (page) => text(page, '.hl-msg');
 /** The preview's own clock (it can run ahead of this machine's), for a photo's capture time. */
 const previewNow = async (page) => {
-  await page.waitForFunction(() => !!window.__hlTest, null, { timeout: 20000 });
+  await page.waitForFunction(() => !!window.__hlTest, { timeout: 20000 });
   return page.evaluate(() => window.__hlTest.previewNow());
 };
 

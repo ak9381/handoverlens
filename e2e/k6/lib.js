@@ -124,7 +124,7 @@ export const until = (page, fn, arg, timeout = 10000) => page.waitForFunction(fn
  * server and on a production preview alike. Waits for the hook (the mock starts with the page's first call); no
  * import from /src, which a preview does not serve.
  */
-export const testHook = (page) => page.waitForFunction(() => !!window.__hlTest, null, { timeout: 20000 });
+export const testHook = (page) => page.waitForFunction(() => !!window.__hlTest, { timeout: 20000 });
 /** Calls the service the way the UI does (mock mode), as whoever the page is acting as. */
 export const call = async (page, name, payload = {}) => {
   await testHook(page);
@@ -141,6 +141,70 @@ export const asRole = async (page, issueKey, role, name, payload = {}) => {
     return out;
   }, [issueKey, role, name, payload]);
 };
+/** Mock preview only: moves the preview's clock on by ms, as if a hold or cure time had run. */
+export const previewWait = (page, ms) => call(page, 'previewWait', { ms });
+/** Layout shift so far on this page, with its larger entries named, from the observer openPage installs. */
+export async function shiftSoFar(page) {
+  const s = await page.evaluate(() => window.__shifts);
+  return { total: s.reduce((a, x) => a + x.value, 0), big: s.filter((x) => x.value > 0.005).map((x) => `${x.value.toFixed(3)} ${x.node} at ${x.at} ms`).join(', ') };
+}
+/** How far the page scrolls sideways, and the first elements past the right edge. */
+export const sideways = (page) =>
+  page.evaluate(() => {
+    const vw = document.documentElement.clientWidth;
+    const wide = [...document.querySelectorAll('body *')].filter((e) => {
+      const b = e.getBoundingClientRect();
+      return b.width > 0 && b.right > vw + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('[style*="overflow"], [data-scroll-x], table, canvas');
+    }).slice(0, 3).map((e) => `${e.getAttribute('data-testid') || e.className || e.tagName} right ${Math.round(e.getBoundingClientRect().right)}`);
+    return { scroll: document.scrollingElement.scrollWidth - vw, wide };
+  });
+/** En and em dashes and the middle dot: never in visible words (owner's rule). */
+export const BANNED_MARKS = /[–—·]/;
+/** Each place a banned mark shows in the page's visible text, with a few words around it. */
+export const bannedMarks = (page) =>
+  page.evaluate((src) => {
+    const re = new RegExp(src, 'g');
+    const t = document.body.innerText;
+    return [...t.matchAll(re)].slice(0, 5).map((m) => t.slice(Math.max(0, m.index - 30), m.index + 30).replace(/\s+/g, ' '));
+  }, BANNED_MARKS.source);
+/** A full page screenshot to HL_SHOTS (a folder), when set; never throws. */
+export async function snap(page, name) {
+  if (!__ENV.HL_SHOTS) return;
+  try {
+    await page.screenshot({ path: `${__ENV.HL_SHOTS}/${name.replace(/[^a-z0-9-]+/gi, '-').slice(0, 80)}.png`, fullPage: true });
+  } catch {
+    // A closed page or a canvas that will not draw: the check itself still says what failed.
+  }
+}
+
+// ---------- Shared by the persona day-in-the-life files (persona-*.js) ----------
+
+/** A check that leaves a screenshot in HL_SHOTS when it fails. */
+export async function chk(page, cond, msg) {
+  ok(cond, msg);
+  if (!cond) await snap(page, `fail-${msg}`);
+  return !!cond;
+}
+/**
+ * A bug the journey found and cannot get past without changing app code: a check named "FINDING <who>: <what>", so the
+ * summary lists it apart, with a screenshot (finding-<who>.png) kept whether HL_SHOTS is set or not (HL_FINDINGS folder).
+ */
+export async function finding(page, cond, who, what) {
+  ok(cond, `FINDING ${who}: ${what}`);
+  if (!cond) {
+    const dir = __ENV.HL_FINDINGS || __ENV.HL_SHOTS;
+    if (dir) {
+      try {
+        await page.screenshot({ path: `${dir}/finding-${`${who}-${what}`.replace(/[^a-z0-9-]+/gi, '-').slice(0, 90)}.png`, fullPage: true });
+      } catch {
+        // A closed page: the check still names the finding.
+      }
+    }
+  }
+  return !!cond;
+}
+export const go = (page, query) => page.goto(BASE + query, { waitUntil: 'load' });
+/** The punch item as the service returns it (getSnagChain), or undefined. */
 export const chainOf = async (page, key) => {
   const r = await call(page, 'getSnagChain', { issueKey: key });
   return r.ok ? r.data : undefined;

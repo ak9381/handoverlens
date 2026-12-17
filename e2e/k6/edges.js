@@ -26,7 +26,7 @@ const until = (page, fn, arg, timeout = 10000) => page.waitForFunction(fn, { tim
 // The app's own api.ts, by the URL it loaded: after a hot reload that URL carries ?t=, and a bare '/src/api.ts' would be
 // a second copy whose mock, seeing ?reset, wipes the store.
 const call = async (page, name, payload) => {
-  await page.waitForFunction(() => !!window.__hlTest, null, { timeout: 20000 });
+  await page.waitForFunction(() => !!window.__hlTest, { timeout: 20000 });
   return page.evaluate(([n, p]) => window.__hlTest.call(n, p), [name, payload]);
 };
 const errs = (page) => page.evaluate(() => window.__errs);
