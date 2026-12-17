@@ -218,4 +218,10 @@
   .hl-link::before, .hl-cite-tag::before { content: ''; position: absolute; inset: -12px -2px; }
   .hl-ba-stop::before { content: ''; position: absolute; inset: -4px -2px; }
   .hl-chain .hl-btn.subtle::before { content: ''; position: absolute; inset: -6px 0; }
+  /* The door code, its demo "Use it" and the raise card's Urgent: full height on a phone. */
+  .hl-door-input, .hl-input.hl-door-input { min-height: 44px; }
+  .hl-door-demo { align-items: center; }
+  .hl-door-demo .hl-btn.subtle { min-height: 44px; padding: 0 8px; }
+  .hl-urgent { min-height: 44px; margin-top: 4px; }
+  .hl-urgent input[type="checkbox"] { width: 20px; height: 20px; }
 }

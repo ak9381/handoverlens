@@ -202,10 +202,11 @@ export async function createMock() {
   let perCall: MemoryStore = store;
   const cached = new Proxy(store, { get: (_t, prop) => Reflect.get(perCall, prop) }) as MemoryStore;
   const looker = new SampleLooker();
-  const svc = new PhoneDesk({ store: cached, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, graph, looker });
+  // ?lookoff: a site with the photo read off (PHOTO_LOOK=off): no read starts, and the walk shows none.
+  const svc = new PhoneDesk({ store: cached, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, graph, ...(q.has('lookoff') ? {} : { looker }) });
   jira.validator = (k) => svc.validateClose(k);
   const rooms = new RoomScanDesk({ store: cached, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
-  const looks = new PhotoLookDesk({ jira, looker, now, log: () => undefined, claim: (k, v) => store.claimMeta(k, v), done: (k, l) => store.putMeta(activityKey(l.at), lookActivity(k, l)) });
+  const looks = new PhotoLookDesk({ jira, looker, now, log: () => undefined, claim: (k, v) => store.claimMeta(k, v), release: (k) => store.deleteMeta(k), done: (k, l) => store.putMeta(activityKey(l.at), lookActivity(k, l)) });
   // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).
   // ?notadmin (mock only): nobody is a Jira admin, as on a site where QA is not one (who may acknowledge a legal flag).
   if (q.has('notadmin')) jira.admins = new Set();

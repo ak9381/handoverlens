@@ -3,11 +3,11 @@
 // online. Each send carries its own id (clientId), which the server records once, so sending again is safe.
 import { useEffect, useRef, useState } from 'react';
 import type { Result } from '@app/core/types';
-import { call } from './api';
+import { call, isForge } from './api';
 import { backoffMs, flush, retryable, type Box, type Pending } from './phoneMath';
 
 export type { Pending, Box } from './phoneMath';
-export { keptWords, newSendId, waitingLine } from './phoneMath';
+export { keptWords, newSendId, stoppedLine, waitingLine } from './phoneMath';
 /** False only when the device says it is offline. */
 export const online = () => typeof navigator === 'undefined' || navigator.onLine !== false;
 
@@ -42,17 +42,32 @@ export const browserBox: Box = {
   del: async (id) => { memory.delete(id); await run('readwrite', (s) => void s.delete(id)); },
 };
 
+/** Whose sends this page may see and send: the signed-in account (Forge's context), or the preview's person. */
+let me: Promise<string> | null = null;
+const account = () => (me ??= (async () => {
+  if (!isForge) return new URLSearchParams(location.search).get('as') ?? 'local-demo-user';
+  const { view } = await import('@forge/bridge');
+  return String(((await view.getContext()) as { accountId?: string }).accountId ?? '');
+})());
+/** The box as this account sees it: another person's sends on a shared phone are never listed or sent. */
+const mine: Box = { all: async () => { const a = await account(); return (await browserBox.all()).filter((p) => p.account === a); }, put: (p) => browserBox.put(p), del: (id) => browserBox.del(id) };
+
 // ---------- the page's side: send now or keep, and a hook for the waiting line ----------
 const listeners = new Set<() => void>();
 const doneListeners = new Set<(p: Pending, r: Result<unknown>) => void>();
 const changed = () => listeners.forEach((f) => f());
 let flushing: Promise<number> | null = null;
+let woke = false;
 
-/** Sends everything due once (one run at a time), then wakes for the next send's backoff. */
+/**
+ * Sends everything due once (one run at a time), then wakes for the next send's backoff. wake: the page opened, the
+ * phone is back online, or Try again: stopped sends go again.
+ */
 let timer: ReturnType<typeof setTimeout> | undefined;
-export function flushNow(): Promise<number> {
+export function flushNow(wake = false): Promise<number> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(-1);
-  flushing ??= flush(browserBox, (n, p) => call(n, p), Date.now(), (p, r) => doneListeners.forEach((f) => f(p, r))).then((x) => {
+  if (wake && flushing) return flushing.then(() => flushNow(true));
+  flushing ??= flush(mine, (n, p) => call(n, p), Date.now(), (p, r) => doneListeners.forEach((f) => f(p, r)), wake).then((x) => {
     clearTimeout(timer);
     if (x.nextAt !== undefined) timer = setTimeout(() => void flushNow(), Math.max(500, x.nextAt - Date.now()));
     return x.left;
@@ -68,7 +83,7 @@ export function flushNow(): Promise<number> {
  * before it goes, so a page closed mid-send still has it. kept: the screen says it waits instead of showing an answer.
  */
 export async function sendOrKeep<T>(scope: string, name: string, payload: Record<string, unknown> & { clientId: string }, label: string): Promise<{ kept: true } | { kept: false; r: Result<T> }> {
-  const p: Pending = { id: payload.clientId, scope, name, payload, label, at: Date.now() };
+  const p: Pending = { id: payload.clientId, account: await account(), scope, name, payload, label, at: Date.now() };
   await browserBox.put(p);
   changed();
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { kept: true };
@@ -87,7 +102,7 @@ export async function sendOrKeep<T>(scope: string, name: string, payload: Record
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('online', () => void flushNow());
+  window.addEventListener('online', () => void flushNow(true));
   // The line says signal or retry as the device goes on and off line.
   window.addEventListener('offline', changed);
 }
@@ -102,12 +117,14 @@ export function useOutbox(scope: string, onSent?: (p: Pending, r: Result<unknown
   sent.current = onSent;
   useEffect(() => {
     let live = true;
-    const read = () => void browserBox.all().then((all) => live && setItems(all.filter((p) => p.scope.startsWith(scope)).sort((a, b) => a.at - b.at)));
+    const read = () => void mine.all().then((all) => live && setItems(all.filter((p) => p.scope.startsWith(scope)).sort((a, b) => a.at - b.at)));
     const done = (p: Pending, r: Result<unknown>) => { if (p.scope.startsWith(scope)) sent.current?.(p, r); };
     listeners.add(read);
     doneListeners.add(done);
     read();
-    void flushNow();
+    // The first screen of a page load wakes stopped sends; later screens do not.
+    void flushNow(!woke);
+    woke = true;
     return () => {
       live = false;
       listeners.delete(read);

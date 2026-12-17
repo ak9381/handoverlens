@@ -10,10 +10,10 @@ import { call, isForge, openUrl } from './api';
 import type { ContractorListView } from '@app/service/sendList';
 import { dueWords, heldWords } from '@app/core/sendList';
 import './styles/sendlist.css';
-import { cropAround, preparePhoto } from './photo';
+import { preparePhoto } from './photo';
 import LookWatch, { PinPhoto, type Pin } from './LookWatch';
 import { SayButton } from './speech';
-import { keptWords, newSendId, online, sendOrKeep, useOutbox } from './outbox';
+import { newSendId, sendOrKeep, useOutbox } from './outbox';
 import OutboxLine from './OutboxLine';
 import { parseSpoken, spokenNumber } from '@app/core/spoken';
 import type { PhotoLook } from '@app/core/look';
@@ -125,7 +125,8 @@ function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) =
           </div>
         </div>
       )}
-      {v.pinPhoto && !v.look && <OwnerPin photo={v.pinPhoto} onLook={(look) => onChange({ ...v, look, pinPhoto: undefined })} />}
+      {/* A first tap, or one more after a read that failed (the server sends the photo only while a try is left). */}
+      {v.pinPhoto && (!v.look || v.look.status === 'error') && <OwnerPin photo={v.pinPhoto} onLook={(look) => onChange({ ...v, look, pinPhoto: look.status === 'error' && (look.tries ?? 1) < 2 ? v.pinPhoto : undefined })} />}
       {v.look && <LookWatch initial={v.look} answer={(a) => call<{ look: PhotoLook }>('ownerLookAnswer', { requestKey: requestParam(), answer: a })} failText="The photo could not be read. The site team reads your words." />}
       {err && <ErrorMsg message={err} />}
     </div>
@@ -141,8 +142,8 @@ function OwnerPin({ photo, onLook }: { photo: string; onLook: (l: PhotoLook) => 
     if (!spot) return;
     setBusy(true);
     setErr(null);
-    const crop = await cropAround(photo, spot.x, spot.y);
-    const r = await call<{ look: PhotoLook }>('ownerPinLook', { requestKey: requestParam(), pointX: spot.x, pointY: spot.y, ...(crop ? { cropDataUrl: crop } : {}) });
+    // The pin only: the server cuts the square from the stored photo, never from a picture this page sends.
+    const r = await call<{ look: PhotoLook }>('ownerPinLook', { requestKey: requestParam(), pointX: spot.x, pointY: spot.y });
     setBusy(false);
     if (!r.ok) return setErr(r.error.message);
     onLook(r.data.look);
@@ -210,7 +211,7 @@ function ReadingField({ value, onChange, limit }: { value: string; onChange: (v:
   const by = readingStep(limit);
   const said = (t: string) => {
     const n = spokenNumber(t);
-    setHeard(n === undefined ? `No number heard in "${t}". Type it.` : null);
+    setHeard(n === undefined ? `We heard "${t}" but no number, so type the reading in the box.` : null);
     if (n !== undefined) onChange(String(n));
   };
   const n = Number(value);
@@ -312,13 +313,8 @@ function ContractorStep() {
     const sent = await sendOrKeep<{ status: string; claim?: string; notified?: string }>(scope, 'portalRecordStep', { seq: step.seq, ...evidence, ...claim, requestKey: requestParam(), clientId: newSendId() }, `Step ${step.seq}`);
     busyRef.current = false;
     setBusy(false);
-    if (sent.kept) {
-      setMsg({ kind: 'info', text: keptWords(`Step ${step.seq}`, online()) });
-      setPhoto(null);
-      setReading('');
-      setMat('');
-      return;
-    }
+    // Kept: the photo stays on screen and the outbox line below says, once, that it waits.
+    if (sent.kept) return;
     const r = sent.r;
     if (!r.ok) return setFailed(r.error.message);
     if (v?.doorCodes && !numbersOnly) door.keep(door.code);
@@ -350,11 +346,14 @@ function ContractorStep() {
   const zone = zoneOf(v.rules);
   const over = !!step && ((step.crewMax !== undefined && crew !== '' && Number(crew) > step.crewMax) || (!!step.material && mat !== '' && Number(Number(mat).toFixed(2)) > step.material.max));
   const needDoor = !!v.doorCodes && !v.doorToday && !numbersOnly && door.code.trim().length < 6;
-  const queued = !!step && waiting.some((p) => p.payload.seq === step.seq);
+  const waitingStep = step ? waiting.find((p) => p.payload.seq === step.seq) : undefined;
+  const queued = !!waitingStep;
+  // The step's photo while it waits, also after a reload (it is in the outbox).
+  const shown = photo ?? (typeof waitingStep?.payload.dataUrl === 'string' && waitingStep.payload.dataUrl ? waitingStep.payload.dataUrl : null);
   const why = !step
     ? undefined
     : queued
-      ? `Step ${step.seq} waits for signal`
+      ? `Step ${step.seq} is saved on this phone and sends by itself`
     : !photo && !numbersOnly
       ? 'Take a photo first'
       : needDoor
@@ -442,8 +441,8 @@ function ContractorStep() {
             <>
               <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { await onFile(e.target.files?.[0]); e.target.value = ''; }} />
               {/* The frame is where the photo will appear: empty it holds the one button, then the photo fills it. */}
-              <div className={`hl-pframe${photo ? ' has' : ''}`}>
-                {photo && <img src={photo} alt="Your photo for this step" className="hl-portal-thumb" data-testid="portal-thumb" />}
+              <div className={`hl-pframe${shown ? ' has' : ''}`}>
+                {shown && <img src={shown} alt="Your photo for this step" className="hl-portal-thumb" data-testid="portal-thumb" />}
                 <button ref={takeBtn} className={`hl-btn big hl-pframe-btn ${photo ? '' : 'primary'}`} data-testid="portal-photo" onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
                 {stamp && <span className="hl-pframe-stamp">Taken {stamp}</span>}
               </div>
@@ -511,7 +510,7 @@ function ContractorStep() {
       {v.laborAsks && <LaborAsks asks={v.laborAsks} timeZone={zone} onSent={load} send={(_a, body) => call('portalLaborEvidence', { requestKey: requestParam(), ...body })} />}
       {v.waitingOnWitness.length > 0 && <div className="hl-helper">{quick ? 'QA or a witness checks it next.' : `Waiting on the witness for step ${v.waitingOnWitness.join(', ')}.`}</div>}
       {/* Save stays in reach at the bottom, with the reason it is disabled right above it; the two ways out sit under it. */}
-      <OutboxLine scope={scope} testid="portal-waiting" onSent={(p) => { setMsg({ kind: 'success', text: `${p.label} sent.` }); load(); }} />
+      <OutboxLine scope={scope} testid="portal-waiting" onSent={(p) => { setMsg({ kind: 'success', text: `${p.label} sent.` }); setPhoto(null); setReading(''); setMat(''); load(); }} />
       <div className="hl-psave">
         {step && v.planApproved && !recorded && (
           <>

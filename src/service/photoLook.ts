@@ -14,7 +14,7 @@ import type { Jira, LookCall, PhotoLooker } from './ports';
  * and Forge's timeoutSeconds does not apply to it, so a slow read ends as status 'error' (retried once on the item's
  * next event) instead of being killed while 'pending'.
  */
-type Deps = { jira: Jira; looker: PhotoLooker; now?: () => string; log?: (line: string) => void; claim?: (key: string, value: unknown) => Promise<boolean>; deadlineMs?: number; /** Told once per finished round (ready or error): the Agent activity row. Never blocks the read. */ done?: (issueKey: string, look: PhotoLook) => Promise<unknown> };
+type Deps = { jira: Jira; looker: PhotoLooker; now?: () => string; log?: (line: string) => void; claim?: (key: string, value: unknown) => Promise<boolean>; /** Frees a claim whose pending write failed, so the next event can start the read. */ release?: (key: string) => Promise<unknown>; deadlineMs?: number; /** Told once per finished round (ready or error): the Agent activity row. Never blocks the read. */ done?: (issueKey: string, look: PhotoLook) => Promise<unknown> };
 type RoundOne = { crop?: string; frame?: string; pin?: { x: number; y: number }; words: string; room: string };
 type Cap = { text?: string; room?: string; pointX?: number; pointY?: number; recheckOf?: unknown };
 
@@ -55,6 +55,15 @@ export class PhotoLookDesk {
       clearTimeout(timer);
     }
   }
+  /** The pending write after a claim: when it fails, nothing ran, so the claim is freed for the next try. */
+  private async pending(issueKey: string, l: PhotoLook, claimed: string) {
+    try {
+      await this.write(issueKey, l);
+    } catch (e) {
+      await this.deps.release?.(claimed).catch(() => undefined);
+      throw e;
+    }
+  }
   private async write(issueKey: string, l: PhotoLook) {
     await this.deps.jira.setIssueProperty(issueKey, LOOK_PROPERTY, l);
     if (l.status !== 'pending') await this.deps.done?.(issueKey, l).catch(() => undefined);
@@ -76,7 +85,7 @@ export class PhotoLookDesk {
       // Claimed on the state it starts from: a second run that saw the same state stops here.
       if (this.deps.claim && !(await this.deps.claim(`look:${issueKey}:start:${was?.at ?? 'new'}`, { at: startedAt }))) return undefined;
       const pin = typeof c.pointX === 'number' && typeof c.pointY === 'number' ? { x: c.pointX, y: c.pointY } : undefined;
-      return await this.round1(issueKey, was, startedAt, { crop: cap.cropDataUrl, frame: cap.photoDataUrl, pin, words: String(c.text ?? cap.text ?? ''), room: String(c.room ?? '') });
+      return await this.round1(issueKey, was, startedAt, `look:${issueKey}:start:${was?.at ?? 'new'}`, { crop: cap.cropDataUrl, frame: cap.photoDataUrl, pin, words: String(c.text ?? cap.text ?? ''), room: String(c.room ?? '') });
     } catch (e) {
       // The capture itself is already saved; the look stays as it was and the next event tries again.
       this.log(`look ${issueKey}: ${String(e).slice(0, 160)}`);
@@ -93,14 +102,14 @@ export class PhotoLookDesk {
     const was = await this.read(issueKey);
     if (!shouldStartLook(was, Date.parse(startedAt)) || (!input.crop && !input.frame)) return undefined;
     if (this.deps.claim && !(await this.deps.claim(`look:${issueKey}:start:${was?.at ?? 'new'}`, { at: startedAt }))) return undefined;
-    return this.round1(issueKey, was, startedAt, input);
+    return this.round1(issueKey, was, startedAt, `look:${issueKey}:start:${was?.at ?? 'new'}`, input);
   }
 
-  private async round1(issueKey: string, was: PhotoLook | undefined, startedAt: string, i: RoundOne): Promise<PhotoLook> {
+  private async round1(issueKey: string, was: PhotoLook | undefined, startedAt: string, claimed: string, i: RoundOne): Promise<PhotoLook> {
     const tries = (was?.status === 'error' ? was.tries ?? 1 : 0) + 1;
     const from = i.crop ? 'crop' : 'frame';
     const base: PhotoLook = { round: 1, seen: '', trade: '', hazard: false, question: null, answers: [], status: 'pending', model: '', at: this.now(), tries, from, startedAt };
-    await this.write(issueKey, base);
+    await this.pending(issueKey, base, claimed);
     const r = await this.call({
       ...(i.crop ? { crop: i.crop } : {}),
       ...(i.frame ? { frame: i.frame } : {}),
@@ -139,7 +148,7 @@ export class PhotoLookDesk {
     const answers = [...was.answers, { q: was.question!, a: said }];
     const round = was.round + 1;
     // The earlier reading stays on screen while the next round runs.
-    await this.write(issueKey, { ...was, round, answers, status: 'pending', at: this.now(), tries: 1, startedAt, modelMs: undefined });
+    await this.pending(issueKey, { ...was, round, answers, status: 'pending', at: this.now(), tries: 1, startedAt, modelMs: undefined }, `look:${issueKey}:answer:${was.round}`);
     const cap = await this.deps.jira.readCapture(issueKey).catch(() => undefined);
     const c = (cap?.capture ?? {}) as Cap;
     const r = await this.call({ words: String(c.text ?? cap?.text ?? '').slice(0, 2000), room: String(c.room ?? '').slice(0, 80), seen: was.seen, history: answers });

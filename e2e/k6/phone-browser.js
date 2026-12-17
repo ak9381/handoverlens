@@ -22,11 +22,16 @@ async function tapAt(page, testid, x, y) {
   const b = await page.getByTestId(testid).boundingBox();
   await page.mouse.click(b.x + x, b.y + y);
 }
+/** A stand-in for the browser's speech recognition: it "hears" window.__say, so the voice buttons can be checked. */
+const FAKE_SPEECH = "window.SpeechRecognition = window.webkitSpeechRecognition = class { start() { setTimeout(() => { this.onresult && this.onresult({ results: [[{ transcript: window.__say || '' }]] }); this.onend && this.onend(); }, 30); } stop() { this.onend && this.onend(); } };";
 const tall = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(s)].map((e) => Math.round(e.getBoundingClientRect().height)), sel);
 
 async function qa() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&floor=12&flat=A-12-1204&plan=1', '[data-testid="flat-plan"]', { ...PHONE, name: 'walk' });
   try {
+    await context.addInitScript(FAKE_SPEECH);
+    await go(page, '?mock&role=qa&floor=12&flat=A-12-1204&plan=1');
+    await page.getByTestId('flat-plan').waitFor();
     await page.getByTestId('plan-raise').click();
     await page.getByTestId('new-snag').waitFor();
     await pickPhoto(page, '[data-testid="walk-file"]', PHOTO.raise);
@@ -44,7 +49,9 @@ async function qa() {
     await chk(page, read.ok && read.data.look && read.data.look.from === 'crop', `qa walk: ${key} was read from crop.jpg around the tap (${read.ok ? read.data.look && read.data.look.from : read.error.message})`);
     const calls = await page.evaluate(() => window.__hlCalls || []);
     await chk(page, calls.includes('raiseCapture') && !calls.includes('createSnag'), 'qa walk: the raise goes through raiseCapture');
-    await page.getByTestId('look-watch-answer').fill('Yes, it is wet to the touch');
+    await page.evaluate(() => { window.__say = 'Yes it is wet to the touch'; });
+    await page.getByTestId('look-watch-say').click();
+    await chk(page, await until(page, () => document.querySelector('[data-testid="look-watch-answer"]').value === 'Yes it is wet to the touch', null, 3000), 'qa walk: Say the answer fills the answer box');
     await timed('walk-answer', () => page.getByTestId('look-watch-send').click(), visible(page, '[data-testid="look-watch-qa-0"]'));
     await chk(page, (await count(page, '[data-testid="look-watch-hazard"]')) === 1, 'qa walk: the answer runs the next round, and wet now says make it safe');
     const c = await chainOf(page, key);
@@ -58,10 +65,47 @@ async function qa() {
   }
 }
 
+/** Raises one punch item on Unit 1204's plan with a photo and a tap, from the page as it is. */
+async function raiseOne(page, words) {
+  await page.getByTestId('plan-raise').click();
+  await page.getByTestId('new-snag').waitFor();
+  await pickPhoto(page, '[data-testid="walk-file"]', PHOTO.raise);
+  await page.getByTestId('walk-pin').waitFor();
+  await tapAt(page, 'walk-pin', 60, 40);
+  await page.locator('[data-testid="plan-rooms"] button', { hasText: 'Master bath' }).click();
+  await page.locator('#st').fill(words);
+  await page.locator('[data-testid="new-snag"] [data-testid="trade-plumbing"]').click();
+  await page.getByTestId('raise-next').click();
+  await page.getByTestId('raise-toast').waitFor();
+}
+
+/** The read lands 4 s after the raise (?lookdelay=4000): the page says it is reading, then shows it. The read off: none. */
+async function lookTiming() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&floor=12&flat=A-12-1204&plan=1&lookdelay=4000', '[data-testid="flat-plan"]', { ...PHONE, name: 'look-late' });
+  try {
+    await raiseOne(page, 'Brown stain on the ceiling by the fan');
+    await chk(page, (await count(page, '[data-testid="look-watch-pending"]')) === 1, 'qa late read: the page says it is reading the photo');
+    await chk(page, await until(page, () => !!document.querySelector('[data-testid="look-watch-seen"]'), null, 15000), 'qa late read: the reading shows once it lands');
+    await go(page, '?mock&role=qa&floor=12&flat=A-12-1204&plan=1&lookoff');
+    await page.getByTestId('flat-plan').waitFor();
+    await raiseOne(page, 'Grout cracked at the tub edge');
+    await chk(page, /HL-\d+/.test(await text(page, '[data-testid="raise-toast"]')), 'qa read off: the raise still goes through');
+    await page.waitForTimeout(1500);
+    await chk(page, (await count(page, '[data-testid="look-watch"]')) === 0, 'qa read off: no reading is shown or waited for');
+    await screenOk(page, errors, 'qa read timing 390');
+  } finally {
+    await page.close();
+    await context.close();
+  }
+}
+
 async function crew() {
   const q = '?mock&reset&view=portal&request=DCP-1&snag=HL-3';
   const { context, page, errors } = await openPage(browser, q, '[data-testid="portal-step"]', { ...PHONE, name: 'crew' });
   try {
+    await context.addInitScript(FAKE_SPEECH);
+    await go(page, q.replace('&reset', ''));
+    await page.getByTestId('portal-step').waitFor();
     await chk(page, (await count(page, '[data-testid="portal-say"]')) <= 1, 'crew: at most one "Say materials and labor"');
     // The signal drops: the step is kept on the phone, Record waits, the quiet line counts it.
     await context.setOffline(true);
@@ -69,6 +113,9 @@ async function crew() {
     await page.getByTestId('portal-thumb').waitFor();
     if (await page.getByTestId('p-door-demo-use').count()) await page.getByTestId('p-door-demo-use').click();
     await timed('crew-kept', () => page.getByTestId('portal-save').click(), visible(page, '[data-testid="portal-waiting"]'));
+    await chk(page, (await count(page, '[data-testid="portal-thumb"]')) === 1, 'crew offline: the taken photo stays on screen while the step waits');
+    const said = await page.evaluate(() => document.body.innerText.split('\n').filter((l) => /signal/i.test(l)));
+    await chk(page, said.length === 1, `crew offline: the screen says it waits for signal once (${said.join(' | ')})`);
     await chk(page, (await text(page, '[data-testid="portal-waiting"]')) === 'Waiting for signal, 1 to send', `crew offline: the quiet line ("${await text(page, '[data-testid="portal-waiting"]')}")`);
     await chk(page, await page.getByTestId('portal-save').isDisabled(), 'crew offline: Record waits while the step is kept');
     await chk(page, !(await chainOf(page, 'HL-3')).stages.find((s) => s.seq === 3).record, 'crew offline: nothing reached the server yet');
@@ -89,6 +136,20 @@ async function crew() {
   } finally {
     await page.close();
     await context.close();
+  }
+  // A step with a crew and a material (HL-19 step 6): the spoken words fill both, through src/core/spoken.ts.
+  const talk = await browser.newContext({ viewport: PHONE });
+  await talk.addInitScript(FAKE_SPEECH);
+  const p3 = await talk.newPage();
+  try {
+    await p3.goto(BASE + '?mock&reset&view=portal&request=DCP-1&snag=HL-19', { waitUntil: 'load' });
+    await p3.locator('[data-testid="portal-say"]').waitFor();
+    await p3.evaluate(() => { window.__say = 'three guys and one gallon'; });
+    await p3.getByTestId('portal-say').click();
+    await chk(p3, await until(p3, () => document.querySelector('[data-testid="portal-crew"]')?.value === '3' && document.querySelector('[data-testid="portal-mat"]')?.value === '1', null, 3000), 'crew voice: "three guys and one gallon" fills crew 3 and 1 gal of membrane');
+  } finally {
+    await p3.close();
+    await talk.close();
   }
   // A browser that cannot listen: no voice buttons, typing stays.
   const deaf = await browser.newContext({ viewport: PHONE });
@@ -126,5 +187,5 @@ async function resident() {
 }
 
 export default async function () {
-  await runGroups({ qa, crew, resident });
+  await runGroups({ qa, lookTiming, crew, resident });
 }

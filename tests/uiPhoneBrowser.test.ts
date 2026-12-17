@@ -1,7 +1,7 @@
 // The phone browser's own logic: the outbox (kept, sent again, stops when the signal is gone), the crop square around
 // the pin (Look.java's rule) and the photo read's polling schedule (as the phone's).
 import { describe, expect, it } from 'vitest';
-import { backoffMs, cropBox, dataUrlBytes, flush, keptWords, MAX_TRIES, newSendId, retryable, waitingLine, type Box, type Pending } from '../static/building/src/phoneMath';
+import { backoffMs, cropBox, dataUrlBytes, flush, keptWords, MAX_TRIES, newSendId, retryable, stoppedLine, waitingLine, type Box, type Pending } from '../static/building/src/phoneMath';
 import { lookDelay, lookState } from '../static/building/src/phoneMath';
 import type { Result } from '../src/core/types';
 
@@ -9,7 +9,7 @@ const memBox = (items: Pending[]): Box & { items: Map<string, Pending> } => {
   const m = new Map(items.map((p) => [p.id, p]));
   return { items: m, all: async () => [...m.values()], put: async (p) => void m.set(p.id, p), del: async (id) => void m.delete(id) };
 };
-const item = (id: string, at: number): Pending => ({ id, scope: 'portal:DCP-1', name: 'portalRecordStep', payload: { seq: at, clientId: id }, label: `Step ${at}`, at });
+const item = (id: string, at: number): Pending => ({ id, account: 'crew-1', scope: 'portal:DCP-1', name: 'portalRecordStep', payload: { seq: at, clientId: id }, label: `Step ${at}`, at });
 const yes: Result<unknown> = { ok: true, data: { status: 'verified' } };
 const offline: Result<unknown> = { ok: false, error: { code: 'INTERNAL', message: 'Failed to fetch' } };
 
@@ -39,18 +39,23 @@ describe('the outbox', () => {
     expect(await flush(box, async () => { throw new Error('offline'); }, 1000)).toMatchObject({ left: 2 });
   });
 
-  it('a server failure waits its backoff, and after five sends it is dropped with the reason', async () => {
+  it('five tries with no good answer: the send stops, kept with its photo, and goes again on wake', async () => {
     const box = memBox([item('aaaaaaaa1', 1)]);
-    const dropped: string[] = [];
+    const done: string[] = [];
     let now = 0;
     let sends = 0;
-    for (let i = 0; i < 20 && box.items.size; i++) {
-      const x = await flush(box, async () => { sends++; return serverDown; }, now, (_p, r) => dropped.push(r.ok ? 'yes' : r.error.message));
-      if (x.nextAt !== undefined) expect(x.nextAt - now).toBe(backoffMs(box.items.get('aaaaaaaa1')!.tries!));
-      now = x.nextAt ?? now;
+    for (let i = 0; i < 20; i++) {
+      const x = await flush(box, async () => { sends++; return serverDown; }, now, (p) => done.push(p.id));
+      if (x.nextAt === undefined) break;
+      now = x.nextAt;
     }
     expect(sends).toBe(MAX_TRIES);
-    expect(dropped).toEqual(['Jira is not answering.']);
+    expect(done).toEqual([]);
+    expect(box.items.get('aaaaaaaa1')).toMatchObject({ stopped: true, payload: { seq: 1 } });
+    // A timer run leaves it; the page opening or the phone coming online sends it again.
+    expect(await flush(box, async () => { sends++; return yes; }, now + 60_000)).toEqual({ left: 1 });
+    expect(await flush(box, async () => { sends++; return yes; }, now + 60_000, (p) => done.push(p.id), true)).toEqual({ left: 0 });
+    expect(done).toEqual(['aaaaaaaa1']);
     expect([backoffMs(1), backoffMs(4)]).toEqual([2000, 16000]);
   });
 
@@ -72,6 +77,7 @@ describe('the outbox', () => {
     expect(waitingLine(2, true)).toBe('Sending again shortly, 2 to send');
     expect(waitingLine(0, false)).toBe('');
     expect(keptWords('Step 3', true)).not.toMatch(/signal/);
+    expect(stoppedLine(1)).toBe('One send did not go through. It goes again when this page opens or the phone is back online.');
     expect(newSendId()).toMatch(/^[a-z0-9]{8,32}$/);
   });
 });
@@ -90,17 +96,22 @@ describe('crop.jpg around the pin', () => {
 });
 
 describe('the photo read polling', () => {
-  it('every 1.5 s for 20 s, then 5 s to 2 minutes, then stops', () => {
-    expect(lookDelay(0)).toBe(1500);
-    expect(lookDelay(25_000)).toBe(5000);
-    expect(lookDelay(121_000)).toBe(-1);
+  it('first at 4 s, every 3 s to 30 s, every 6 s to 60 s, then stops', () => {
+    expect(lookDelay(0)).toBe(4000);
+    expect(lookDelay(4000)).toBe(3000);
+    expect(lookDelay(31_000)).toBe(6000);
+    expect(lookDelay(60_000)).toBe(-1);
+    let t = 0;
+    let polls = 0;
+    for (let d = lookDelay(t); d > 0; d = lookDelay(t)) { t += d; polls++; }
+    expect(polls).toBeLessThanOrEqual(15);
   });
-  it('a pending read older than 90 s is said as an error', () => {
-    const at = '2026-12-17T10:00:00.000Z';
-    const l = { round: 1, seen: '', trade: '', hazard: false, question: null, answers: [], status: 'pending' as const, model: '', at };
+  it('measures staleness on the page clock from when it first saw the read waiting, never look.at', () => {
+    const l = { round: 1, seen: '', trade: '', hazard: false, question: null, answers: [], status: 'pending' as const, model: '', at: '1999-01-01T00:00:00.000Z' };
     expect(lookState(null, 0)).toBe('pending');
-    expect(lookState(l, Date.parse(at) + 10_000)).toBe('pending');
-    expect(lookState(l, Date.parse(at) + 91_000)).toBe('error');
-    expect(lookState({ ...l, status: 'ready' }, 0)).toBe('ready');
+    expect(lookState(l, 10_000)).toBe('pending');
+    expect(lookState(l, 61_000)).toBe('error');
+    expect(lookState(null, 61_000)).toBe('error');
+    expect(lookState({ ...l, status: 'ready' }, 99_000)).toBe('ready');
   });
 });

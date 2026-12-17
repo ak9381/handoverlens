@@ -54,7 +54,7 @@ describe('the web walk raises with the photo read', () => {
     expect(first.ok && repeat.ok && repeat.data.issueKey).toBe(first.ok ? first.data.issueKey : 'none');
     expect([...w.jira.issues.values()].filter((i) => i.labels?.includes('handoverlens-capture')).length).toBe(1);
     // The send's row expires on its own (KVS ttl), so per-send keys never pile up.
-    expect(w.store.metaTtl.get(`send:${QA.accountId}:walk0002`)).toBe(30);
+    expect(w.store.metaTtl.get(`send:raiseCapture:${QA.accountId}:walk0002`)).toBe(30);
   });
 
   it('refuses a send id or a crop that is not what the phone sends', async () => {
@@ -84,8 +84,73 @@ describe('the web walk raises with the photo read', () => {
     const a = await w.svc.answerPhotoRead(QA, { issueKey: key, answer: 'Yes, wet' });
     expect(a.ok && a.data.look).toMatchObject({ round: 2, seen: 'It is wet.', hazard: true, answers: [{ q: 'Is it wet now?', a: 'Yes, wet' }] });
     expect((await w.svc.answerPhotoRead(QA, { issueKey: key, answer: 'again' })).ok).toBe(false);
-    await w.svc.setPersonaView(QA, { persona: 'tenant', unitId: 'A-14-1401' });
-    expect((await w.svc.answerPhotoRead(QA, { issueKey: key, answer: 'x' })).ok).toBe(false);
+    // The crew on its own item passes the item check; only the site team may answer.
+    const r2 = await w.svc.raiseCapture(QA, { ...raise, rawText: 'Second stain by the vent', cropDataUrl: crop });
+    const k2 = r2.ok ? r2.data.issueKey : '';
+    await new PhotoLookDesk({ jira: w.jira, looker: w.l, log: () => undefined }).onCapture(k2);
+    await w.svc.setActingRole(QA, { role: 'contractor', issueKey: k2, company: 'AquaSeal Contractors' });
+    const crewTry = await w.svc.answerPhotoRead(QA, { issueKey: k2, answer: 'Yes' });
+    expect(!crewTry.ok && crewTry.error.message).toBe('The site team answers the photo read.');
+  });
+});
+
+describe('one send id never makes a second Jira issue', () => {
+  const issues = (w: { jira: { issues: Map<string, { labels?: string[] }> } }) => [...w.jira.issues.values()].filter((i) => i.labels?.includes('handoverlens-capture')).length;
+  const row = 'send:raiseCapture:akash:walk0100';
+
+  it('a run that died after saving the item: the repeat returns that item', async () => {
+    const w = await qaSite();
+    const first = await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0100' });
+    const key = first.ok ? first.data.issueKey : '';
+    await w.store.putMeta(row, { at: '2026-12-06T06:00:00.000Z', issueKey: key });
+    const again = await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0100' });
+    expect(again.ok && again.data.issueKey).toBe(key);
+    expect(issues(w)).toBe(1);
+  });
+
+  it('a run that died after Jira made the issue but before the item: a young row waits, an old one is finished on that issue', async () => {
+    const w = await qaSite();
+    const [key] = await w.jira.createIssues('HL', 'Task', [{ summary: 'made by a run that died', description: '', labels: ['handoverlens-capture'] }]);
+    await w.store.putMeta(row, { at: new Date(8.64e15).toISOString(), issueKey: key });
+    const young = await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0100' });
+    expect(!young.ok && young.error.code).toBe('CONFLICT');
+    await w.store.putMeta(row, { at: '2020-01-01T00:00:00.000Z', issueKey: key });
+    const old = await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0100' });
+    expect(old.ok && old.data.issueKey).toBe(key);
+    expect(await w.store.getSnag(key)).toBeTruthy();
+    expect(issues(w)).toBe(1);
+  });
+
+  it('a save that fails after the issue is made: the row keeps the issue and the next send finishes it', async () => {
+    const w = await qaSite();
+    const atomically = w.store.atomically.bind(w.store);
+    let fail = true;
+    w.store.atomically = async (ops) => {
+      if (fail) { fail = false; throw new Error('storage busy'); }
+      return atomically(ops);
+    };
+    const first = await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0100' });
+    expect(first.ok).toBe(false);
+    expect(await w.store.getMeta(row)).toMatchObject({ stopped: true });
+    const second = await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0100' });
+    expect(second.ok).toBe(true);
+    expect(issues(w)).toBe(1);
+  });
+});
+
+describe('a look claim whose pending write fails is freed', () => {
+  it('the next try can start the read', async () => {
+    const w = await qaSite();
+    const r = await w.svc.raiseCapture(QA, { ...raise, cropDataUrl: crop });
+    const key = r.ok ? r.data.issueKey : '';
+    const set = w.jira.setIssueProperty.bind(w.jira);
+    let broken = true;
+    w.jira.setIssueProperty = async (k, prop, v) => { if (broken && prop === LOOK_PROPERTY) throw new Error('Jira busy'); return set(k, prop, v); };
+    const desk = new PhotoLookDesk({ jira: w.jira, looker: w.l, log: () => undefined, claim: (k, v) => w.store.claimMeta(k, v), release: (k) => w.store.deleteMeta(k) });
+    expect(await desk.onCapture(key)).toBeUndefined();
+    expect(await w.store.getMeta(`look:${key}:start:new`)).toBeUndefined();
+    broken = false;
+    expect((await desk.onCapture(key))?.status).toBe('ready');
   });
 });
 
@@ -101,7 +166,7 @@ describe('the crew step from the outbox', () => {
     expect(one.ok && one.data.status).toBe('verified');
     expect(two).toEqual(one);
     expect((await m.store.listRecords('HL-3')).filter((x) => x.seq === 3).length).toBe(1);
-    expect(m.store.metaTtl.get('send:portal-customer-1:step0003a')).toBe(30);
+    expect(m.store.metaTtl.get('send:portalRecordStep:portal-customer-1:step0003a')).toBe(30);
     expect((await m.svc.portalRecordStep(sub, { ...send, clientId: 'bad id' })).ok).toBe(false);
   });
 });
@@ -125,9 +190,10 @@ describe('the resident taps their own photo in the portal', () => {
     const w = await ownerSite();
     const v = await w.svc.ownerView(owner, { requestKey: 'DCP-9' });
     expect(v.ok && v.data.pinPhoto).toBe(jpeg('owner'));
-    const r = await w.svc.ownerPinLook(owner, { requestKey: 'DCP-9', pointX: 0.4, pointY: 0.5, cropDataUrl: crop });
+    const r = await w.svc.ownerPinLook(owner, { requestKey: 'DCP-9', pointX: 0.4, pointY: 0.5 });
     expect(r.ok && r.data.look).toMatchObject({ status: 'ready', question: 'Is it wet now?' });
-    expect(w.l.calls[0]).toMatchObject({ crop, frame: jpeg('owner'), words: 'It drips when the tap runs.', room: 'Kitchen' });
+    expect(w.l.calls[0]).toMatchObject({ frame: jpeg('owner'), pin: { x: 0.4, y: 0.5 }, words: 'It drips when the tap runs.', room: 'Kitchen' });
+    expect(w.l.calls[0].crop).toBeUndefined();
     expect((await w.jira.getIssueProperty(w.key, LOOK_PROPERTY)) as PhotoLook).toMatchObject({ status: 'ready' });
     const after = await w.svc.ownerView(owner, { requestKey: 'DCP-9' });
     expect(after.ok && after.data.pinPhoto).toBeUndefined();
@@ -135,6 +201,16 @@ describe('the resident taps their own photo in the portal', () => {
     expect((await w.svc.ownerPinLook(owner, { requestKey: 'DCP-9', pointX: 0.4, pointY: 0.5 })).ok).toBe(false);
     const a = await w.svc.ownerLookAnswer(owner, { requestKey: 'DCP-9', answer: 'Yes it is wet' });
     expect(a.ok && a.data.look.round).toBe(2);
+  });
+
+  it('a closed repair takes no tap and no answer', async () => {
+    const w = await ownerSite();
+    await w.svc.ownerPinLook(owner, { requestKey: 'DCP-9', pointX: 0.4, pointY: 0.5 });
+    await w.store.putSnag({ ...(await w.store.getSnag(w.key))!, state: 'closed' });
+    const pin = await w.svc.ownerPinLook(owner, { requestKey: 'DCP-9', pointX: 0.4, pointY: 0.5 });
+    expect(!pin.ok && pin.error.message).toBe('This repair is already closed.');
+    const a = await w.svc.ownerLookAnswer(owner, { requestKey: 'DCP-9', answer: 'Yes' });
+    expect(!a.ok && a.error.message).toBe('This repair is already closed.');
   });
 
   it('only the person who reported it; a tap must be on the photo', async () => {

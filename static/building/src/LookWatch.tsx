@@ -7,7 +7,7 @@ import { lookTradeWords } from '@app/core/look';
 import type { Result } from '@app/core/types';
 import { lookDelay, lookState } from './phoneMath';
 import { SayButton } from './speech';
-import { call } from './api';
+import { call, isForge } from './api';
 import './styles/clip.css';
 
 type Props = {
@@ -25,13 +25,15 @@ export default function LookWatch({ read, initial = null, answer, failText }: Pr
   const [said, setSaid] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const state = lookState(look, now);
+  // How long this page has seen the read waiting, on its own clock.
+  const state = lookState(look, now - since);
   const reader = useRef(read);
   reader.current = read;
   useEffect(() => {
     if (!reader.current || state !== 'pending') return;
     const wait = lookDelay(Date.now() - since);
-    if (wait < 0) return setNow(Date.now() + 90_000 * 2);
+    // Past the cap: one last tick so the state turns to error and failText shows.
+    if (wait < 0) return void setNow(Date.now());
     const t = setTimeout(async () => {
       const l = await reader.current?.();
       if (l) setLook(l);
@@ -56,7 +58,7 @@ export default function LookWatch({ read, initial = null, answer, failText }: Pr
     <section className="hl-agent hl-look hl-look-watch" data-testid="look-watch" data-status={state} aria-live="polite">
       <h3 className="hl-agent-label">What we see (a suggestion)</h3>
       {state === 'pending' && !look?.seen && <p data-testid="look-watch-pending">Reading the photo</p>}
-      {state === 'error' && !look?.seen && <p data-testid="look-watch-error">{failText}</p>}
+      {state === 'error' && <p data-testid="look-watch-error">{failText}</p>}
       {look?.seen && <p data-testid="look-watch-seen">{look.seen}</p>}
       {trade && <p className="sub" data-testid="look-watch-trade">Looks like work for {trade}.</p>}
       {look?.hazard && state === 'ready' && <p className="hl-msg warning" data-testid="look-watch-hazard">Make it safe first. Turn off the water or power if you can.</p>}
@@ -99,8 +101,29 @@ export function PinPhoto({ src, pin, onPin, alt, testid }: { src: string; pin: P
   );
 }
 
-/** One read of the photo read for the staff page (the same role check as the panel's). */
-export const readLook = (issueKey: string) => async () => {
+/**
+ * One read of the photo read for the staff page. In Jira it reads the handoverlens.look property straight from the
+ * browser with requestJira, as the signed-in person (read:jira-work, no new scope): no Forge function runs, so a poll
+ * runs no function invocation. Forge's limits page counts requestJira among the app's network requests, apart from
+ * function invocations:
+ * https://developer.atlassian.com/platform/forge/limits-invocation/ and
+ * https://developer.atlassian.com/platform/forge/apis-reference/ui-api-bridge/requestJira/ . 404: not written yet.
+ * The getPhotoRead resolver stays only where requestJira cannot reach it (the preview, or Jira refusing the read).
+ */
+export const readLook = (issueKey: string) => async (): Promise<PhotoLook | null> => {
+  if (isForge) {
+    try {
+      const { requestJira } = await import('@forge/bridge');
+      const r = await requestJira(`/rest/api/3/issue/${encodeURIComponent(issueKey)}/properties/handoverlens.look`, { headers: { Accept: 'application/json' } });
+      if (r.status === 404) return null;
+      if (r.ok) {
+        const v = ((await r.json()) as { value?: PhotoLook }).value;
+        return v && typeof v.status === 'string' ? v : null;
+      }
+    } catch {
+      // Falls through to the resolver.
+    }
+  }
   const r = await call<{ look?: PhotoLook }>('getPhotoRead', { issueKey });
   return r.ok ? r.data.look ?? null : null;
 };

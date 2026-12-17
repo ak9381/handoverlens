@@ -174,7 +174,7 @@ resolver.define('ownerView', async (req: Req) => service('app').ownerView(caller
 resolver.define('ownerConfirm', async (req: Req) => service('app').ownerConfirm(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 resolver.define('portalRecordStep', async (req: Req) => service('app').portalRecordStep(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 // The resident's tap on their own report's photo, then the photo read on its punch item (checked as ownerView is).
-resolver.define('ownerPinLook', async (req: Req) => service('app').ownerPinLook(caller(req), { ...(req.payload ?? {}), requestKey: portalRequestKey(req) }));
+resolver.define('ownerPinLook', async (req: Req) => service('app').ownerPinLook(caller(req), { pointX: req.payload?.pointX, pointY: req.payload?.pointY, requestKey: portalRequestKey(req) }));
 resolver.define('ownerLookAnswer', async (req: Req) => service('app').ownerLookAnswer(caller(req), { answer: req.payload?.answer, requestKey: portalRequestKey(req) }));
 resolver.define('portalLaborEvidence', async (req: Req) => service('app').portalLaborEvidence(caller(req), { ...(req.payload ?? {}), requestKey: portalRequestKey(req) }));
 resolver.define('draftLocalRules', async (req: Req) => service().draftLocalRules(caller(req), req.payload));
@@ -405,7 +405,7 @@ type IssueEvent = { eventType?: string; issue?: { key?: string; fields?: { label
 // The photo read (Gemma on Workers AI through the chain-auditor remote). The owner can turn it off: PHOTO_LOOK=off.
 // deadlineMs: the trigger runs at most 25 s (timeoutSeconds does not apply to product events); 3 s is kept for the write.
 const LOOK_DEADLINE_MS = 22_000;
-const lookDesk = (startedMs = Date.now()) => (process.env.PHOTO_LOOK === 'off' ? undefined : new PhotoLookDesk({ jira: new ForgeJira('app'), looker: new ForgePhotoLooker(), claim: (k, v) => new KvsStore().claimMeta(k, v), deadlineMs: startedMs + LOOK_DEADLINE_MS,
+const lookDesk = (startedMs = Date.now()) => (process.env.PHOTO_LOOK === 'off' ? undefined : new PhotoLookDesk({ jira: new ForgeJira('app'), looker: new ForgePhotoLooker(), claim: (k, v) => new KvsStore().claimMeta(k, v), release: (k) => new KvsStore().deleteMeta(k), deadlineMs: startedMs + LOOK_DEADLINE_MS,
   // shortcut: one write and no read, so the trigger stays inside its time and its KVS budget; the next Rovo action's row trims the list. Upgrade if photo reads outnumber ACTIVITY_MAX between Rovo calls.
   done: (k, l) => new KvsStore().putMeta(activityKey(l.at), lookActivity(k, l)) }));
 export const captureCreated = async (event: IssueEvent) => {
