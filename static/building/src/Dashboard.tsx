@@ -23,18 +23,27 @@ import { MiniRail } from './viz';
 import RowThumb, { byDecision, fromPhone, overdueWords, type Decision } from './Rows';
 import type { DashView } from './Building';
 import { ClipRow } from './Clip';
+import type { FlagView } from '@app/core/legalTypes';
+import LegalLens, { RulesLensButton } from './LegalLens';
+import { lensSentence } from './legalMath';
+import { AckFlag } from './Rates';
+import { CanvasWait, preload3D } from './TowerBoard';
+import type { RuleTone } from './Tower3D';
+const Tower3D = lazy(preload3D);
 
-export type DashTab = 'site' | 'bills' | 'overview' | 'vp' | 'agent';
+export type DashTab = 'site' | 'bills' | 'overview' | 'vp' | 'agent' | 'rules';
+/** getHome's legal part with the floors each work order covers, for the Rules lens. Absent: no lens. */
+export type HomeLegal = { flags: FlagView[]; woFloors: Record<string, { from: number; to: number }> };
 // The lists behind List. Bills and VP are not lists: they are the Money and Rework lenses beside Items (the tower).
 const TABS: { id: DashTab; label: string }[] = [{ id: 'site', label: 'Site' }, { id: 'overview', label: 'Overview' }, { id: 'agent', label: 'Agent activity' }];
-const LENS_NAME: Partial<Record<DashTab, string>> = { bills: 'Money', vp: 'Rework' };
+const LENS_NAME: Partial<Record<DashTab, string>> = { bills: 'Money', vp: 'Rework', rules: 'Rules' };
 const isListTab = (t: DashTab) => !LENS_NAME[t];
 const TAB_KEY = 'hl-dash-tab';
 /** The tab a role opens on: the approver certifies bills; QA and witnesses work the site. */
 export const tabFor = (role?: Role | null): DashTab => (role === 'approver' ? 'bills' : role === 'vp' ? 'vp' : 'site');
 /** Fired by the demo pill when the role is switched there: the dashboard opens that role's tab. */
 export const TAB_EVENT = 'hl-demo-tab';
-const isTab = (x: unknown): x is DashTab => x === 'site' || x === 'bills' || x === 'overview' || x === 'vp' || x === 'agent';
+const isTab = (x: unknown): x is DashTab => x === 'site' || x === 'bills' || x === 'overview' || x === 'vp' || x === 'agent' || x === 'rules';
 function firstTab(role?: Role | null): DashTab {
   const q = new URLSearchParams(location.search).get('tab');
   if (isTab(q)) return q;
@@ -330,7 +339,7 @@ function Loading() {
  * second tap on List goes back to the tower. The Money and Rework buttons keep the ids of the tabs they replaced, so
  * ?tab=bills and ?tab=vp still open them.
  */
-function Lenses({ view, tab, witness, claims = 0, onItems, onLens, onList }: { view: DashView; tab: DashTab; witness: boolean; claims?: number; onItems: () => void; onLens: (t: DashTab) => void; onList: () => void }) {
+function Lenses({ view, tab, witness, claims = 0, rules, onItems, onLens, onList }: { view: DashView; tab: DashTab; witness: boolean; claims?: number; rules?: boolean; onItems: () => void; onLens: (t: DashTab) => void; onList: () => void }) {
   const lens = (t: DashTab) => view === 'list' && tab === t;
   return (
     <div className="hl-lenses" role="group" aria-label="Show" data-testid="lenses">
@@ -340,6 +349,7 @@ function Lenses({ view, tab, witness, claims = 0, onItems, onLens, onList }: { v
         {claims > 0 && <><span className="hl-dash-count claim">{claims}</span><span className="hl-sr"> to check</span></>}
       </button>
       {!witness && <button type="button" className="hl-viewtoggle" id="dash-tab-vp" aria-pressed={lens('vp')} data-testid="dash-tab-vp" onClick={() => onLens('vp')}>Rework</button>}
+      {rules && <RulesLensButton pressed={lens('rules')} onClick={() => onLens('rules')} />}
       <button type="button" className="hl-viewtoggle" aria-pressed={view === 'list' && isListTab(tab)} data-testid="view-list" onClick={onList}>
         <Icon name="list" size={16} />
         List
@@ -352,7 +362,7 @@ function Lenses({ view, tab, witness, claims = 0, onItems, onLens, onList }: { v
  * `onRaised`: a punch item was raised here, so the host's own unit list (the sidebar) reloads too.
  * `view` tower: the dashboard is the tower (`tower`), with a witness's own decisions first; list: the tabs.
  */
-export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFromTower, onTab, refreshKey, role, view = 'list', onView, tower, title, units = [], can3d = false }: { onOpenSnag: (issueKey: string, unitId: string, role?: Role) => void; onOpenFlat: (unitId: string) => void; onRaised?: () => void; onRaiseFromTower?: () => void; onTab?: (tab: DashTab) => void; refreshKey: number; role?: Role | null; view?: DashView; onView?: (v: DashView) => void; tower?: ReactNode; title?: string; units?: PlanUnit[]; can3d?: boolean }) {
+export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFromTower, onTab, refreshKey, role, view = 'list', onView, tower, title, units = [], can3d = false, legal, onLegal }: { onOpenSnag: (issueKey: string, unitId: string, role?: Role) => void; onOpenFlat: (unitId: string) => void; onRaised?: () => void; onRaiseFromTower?: () => void; onTab?: (tab: DashTab) => void; refreshKey: number; role?: Role | null; view?: DashView; onView?: (v: DashView) => void; tower?: ReactNode; title?: string; units?: PlanUnit[]; can3d?: boolean; legal?: HomeLegal; onLegal?: () => void }) {
   const [d, setD] = useState<Data | null>(null);
   const [crew, setCrew] = useState<MusterToday | null>(null);
   const [changes, setChanges] = useState<ProcedureView | null>(null);
@@ -365,8 +375,11 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
   // List opens the list last looked at (Site at first); Money and Rework are lenses, never behind List.
   const lastList = useRef<DashTab>(isListTab(tab) ? tab : 'site');
   if (isListTab(tab)) lastList.current = tab;
+  // The Rules lens button shows while a flag waits for a second person (or the lens is open): a calm building with only
+  // acknowledged flags keeps its four lenses, and ?tab=rules still opens the lens.
+  const rulesLens = !!legal && (tab === 'rules' || legal.flags.some((f) => !f.ack && !f.closed));
   const lenses = (claims?: number) => onView && (
-    <Lenses view={view} tab={tab} witness={role === 'witness'} claims={claims} onItems={() => onView('tower')}
+    <Lenses view={view} tab={tab} witness={role === 'witness'} claims={claims} rules={rulesLens} onItems={() => onView('tower')}
       onLens={(t) => { setTab(t); onView('list'); }}
       onList={() => {
         if (view === 'list' && isListTab(tab)) return onView('tower');
@@ -548,8 +561,10 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
         <Suspense fallback={<Skeleton lines={6} />}>
         {tab === 'bills' && <Bills refreshKey={refreshKey} rules={d.rules} units={units} role={role} can3d={can3d} onOpenSnag={(k, u) => onOpenSnag(k, u)} onReview={() => setTab('site')} />}
 
-        {tab === 'vp' && role !== 'witness' && <VpView refreshKey={refreshKey} role={role} units={units} can3d={can3d} onOpenSnag={(k, u) => onOpenSnag(k, u)} />}
+        {tab === 'vp' && role !== 'witness' && <VpView refreshKey={refreshKey} role={role} units={units} can3d={can3d} onOpenSnag={(k, u) => onOpenSnag(k, u)} rules={legal && lensSentence(legal.flags, legal.woFloors)} />}
         </Suspense>
+
+        {tab === 'rules' && legal && <RulesLens legal={legal} units={units} can3d={can3d} onChanged={() => onLegal?.()} />}
 
         {tab === 'agent' && <AgentActivity refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />}
 
@@ -594,6 +609,54 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
         </>)}
         </div>
       </div>
+    </div>
+  );
+}
+
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * The Rules lens: the building in the flags' tones (a work order's flag shades the floors it covers), one sentence
+ * under it, and the one flag card a tap opens. No list. Reduced motion and a slow device get the floor grid.
+ */
+function RulesLens({ legal, units, can3d, onChanged }: { legal: HomeLegal; units: PlanUnit[]; can3d: boolean; onChanged: () => void }) {
+  const live = legal.flags.filter((f) => !f.closed);
+  // A flag with no floors (a procedure step, the Local rules page) opens by itself: the sentence names it.
+  const floorless = live.find((f) => !f.ack && !(f.scope.kind === 'wo' && legal.woFloors[f.scope.woId]));
+  const [picked, setPicked] = useState<string | null>(floorless?.id ?? null);
+  const [slow, setSlow] = useState(false);
+  const [hover, setHover] = useState<string | null>(null);
+  const dragState = useRef({ moved: false });
+  const rotation = useRef({ target: -0.55, idleSince: performance.now() });
+  const tone = (f: FlagView): RuleTone => (f.ack ? 'acknowledged' : 'open');
+  const floors = live.flatMap((f) => (f.scope.kind === 'wo' && legal.woFloors[f.scope.woId] ? [{ ...legal.woFloors[f.scope.woId], tone: tone(f), flagId: f.id }] : []));
+  const drawn = units.filter((u) => u.typeId !== 'common' && u.floor >= 1);
+  const tones: Record<string, RuleTone> = {};
+  const flagOf: Record<string, string> = {};
+  for (const u of drawn) {
+    const b = floors.find((x) => x.tone === 'open' && u.floor >= x.from && u.floor <= x.to) ?? floors.find((x) => u.floor >= x.from && u.floor <= x.to);
+    if (b) [tones[u.unitId], flagOf[u.unitId]] = [b.tone, b.flagId];
+  }
+  const sentence = lensSentence(legal.flags, legal.woFloors);
+  const first = (live.find((f) => !f.ack) ?? live[0])?.id;
+  const pick = (unitId: string) => flagOf[unitId] && setPicked(flagOf[unitId]);
+  const flat = slow || !can3d || reducedMotion();
+  const card = live.find((f) => f.id === picked);
+  return (
+    <div className="hl-rules-lens" data-testid="rules-lens" data-view={flat ? 'grid' : '3d'}>
+      {flat ? <LegalLens plan={drawn} units={{}} floors={floors} sentence={sentence} onPick={setPicked} /> : (
+        <>
+          <div className="hl-money-board hl-vp-tower">
+            <Suspense fallback={<CanvasWait />}>
+              <Tower3D units={drawn} rules={tones} selectedFloor={null} selectedUnit={null} hoverUnit={hover} onHover={setHover} onPickUnit={pick} onOpenPlan={pick} onSlow={() => setSlow(true)} dragState={dragState} rotation={rotation} />
+            </Suspense>
+          </div>
+          {first
+            ? <button type="button" className="hl-legal-sentence" data-testid="legal-sentence" onClick={() => setPicked(first)}><Icon name="scale" size={16} /><span>{sentence}</span></button>
+            : <p className="hl-legal-sentence" data-testid="legal-sentence"><Icon name="scale" size={16} /><span>{sentence}</span></p>}
+        </>
+      )}
+      {card && <AckFlag key={card.id} flag={card} onDone={onChanged} />}
     </div>
   );
 }

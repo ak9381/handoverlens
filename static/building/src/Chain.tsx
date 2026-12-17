@@ -14,7 +14,13 @@ import { money } from '@app/core/bill';
 import { crewLine, proofFacts } from '@app/core/proof';
 import { measuresQty } from '@app/core/boq';
 import type { SnagChain } from '@app/service/service';
-import { askAgent, call, isForge, openAgentTab } from './api';
+import { askAgent, call, isForge, legalPart, openAgentTab } from './api';
+import type { Finding, FlagView } from '@app/core/legalTypes';
+import LegalLine from './LegalLine';
+import { AckFlag } from './Rates';
+
+/** getIssuePanel's legal part: each step's findings by seq, and the open flags on the item's procedure. */
+type PanelLegal = { steps: Record<number, Finding[]>; flags: FlagView[] };
 import { preparePhoto } from './photo';
 import { NextStep, RestToggle, keepRest, restWasOpen } from './NextStep';
 import { ErrorMsg, HoldTag, Skeleton, StageLozenge, StateLozenge, Stepper, WhyDisabled, waitingFixture, type WaitingFor } from './ui';
@@ -356,6 +362,8 @@ function keepRefused(issueKey: string, n: number) {
 
 export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, inJira }: { issueKey: string; onChanged?: () => void; roles?: Role[]; hideRoles?: boolean; inJira?: boolean }) {
   const [data, setData] = useState<SnagChain | null>(null);
+  // Comes with the chain in the one panel call, so the rule line and a flag card paint with the band.
+  const [legal, setLegal] = useState<PanelLegal | undefined>();
   const [err, setErr] = useState<string | null>(null);
   const [notIn, setNotIn] = useState(false);
   const [parked, setParked] = useState(false);
@@ -391,7 +399,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     // The thread is read with the chain, so the notified line arrives with the band and never pushes it down.
     // The decision waiting on the viewer comes with the chain, so the card paints with the band and nothing moves.
     // One call for the panel (KVS reads are billed by size): the trail, materials and room cards take their parts from it.
-    const [p, t] = await Promise.all([call<{ chain: Result<SnagChain>; waiting: Result<WaitingFor> }>('getIssuePanel', { issueKey }), call<{ notified?: { names: string[]; at: string } }>('getItemThread', { issueKey })]);
+    const [p, t] = await Promise.all([call<{ chain: Result<SnagChain>; waiting: Result<WaitingFor>; legal?: unknown }>('getIssuePanel', { issueKey }), call<{ notified?: { names: string[]; at: string } }>('getItemThread', { issueKey })]);
     const [r, w] = p.ok ? [p.data.chain, p.data.waiting] : [p, p];
     setNotified(t.ok && t.data.notified?.names.length ? t.data.notified : null);
     setWaiting(w.ok ? w.data ?? null : undefined);
@@ -402,6 +410,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       const d = r.data;
       // QA's triage box shows the resident brief: read it before the panel paints, so the facts below don't move.
       if (d.snag.source === 'tenant' && d.snag.triage === 'pending' && d.viewer?.role === 'qa') await preloadBrief(issueKey);
+      setLegal(p.ok ? legalPart<PanelLegal>(p.data.legal) : undefined);
       setData({ ...d, names: Object.fromEntries(Object.entries(d.names).map(([k, n]) => [k, tidyName(n)])), stages: d.stages.map((s) => ({ ...s, recordedByName: tidyName(s.recordedByName), witnessByName: tidyName(s.witnessByName) })) });
       setErr(null);
     } else setErr(r.error.message);
@@ -782,8 +791,10 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       <NextStep done={done} noDefect={snag.state === 'no_defect'} waits={waits} waitingOn={data.waitingOn} role={role} contractor={workorder?.contractorName} carded={!!card} />
       {card}
       {cardMsg && msgBlock}
+      {/* A procedure page loosened past a rule: its flag sits above the band, where the hold shows. */}
+      {legal?.flags.filter((f) => !f.closed).map((f) => <AckFlag key={f.id} flag={f} onDone={load} />)}
       {strip ? (
-        <StepList {...stepProps} done={done} state={jobState} neutral={neutral} band={band} between={between} gateShown={showGate} cardSeq={cardSeq} cardClaim={!!card && waits?.decision === 'claim'} />
+        <StepList {...stepProps} legal={legal} done={done} state={jobState} neutral={neutral} band={band} between={between} gateShown={showGate} cardSeq={cardSeq} cardClaim={!!card && waits?.decision === 'claim'} />
       ) : (
         <>
           <div className={`hl-jobcard${neutral ? ' neutral' : ''}`} data-state={jobState}>
@@ -1727,7 +1738,7 @@ const TILE_ICON = { done: 'check', wait: 'clock', rejected: 'x', next: 'camera',
  * later steps a lock. Tapping a tile opens its detail under the strip (photo, reading, crew, proof, citation), and the
  * step that needs the viewer opens there by itself: record, witness, confirm the crew or check the claim.
  */
-function StepList({ data, role, busy, act, nextStage, done, state, neutral, band, between, gateShown, cardSeq, cardClaim }: StepProps & { done: boolean; state: 'held' | 'ready' | 'refused' | 'ok' | 'back'; neutral?: boolean; band: React.ReactNode; between: React.ReactNode; gateShown: boolean; cardSeq?: number; cardClaim?: boolean }) {
+function StepList({ data, role, busy, act, nextStage, done, state, neutral, band, between, gateShown, cardSeq, cardClaim, legal }: StepProps & { legal?: PanelLegal; done: boolean; state: 'held' | 'ready' | 'refused' | 'ok' | 'back'; neutral?: boolean; band: React.ReactNode; between: React.ReactNode; gateShown: boolean; cardSeq?: number; cardClaim?: boolean }) {
   const { stages } = data;
   const inline = (s: StageRow) => {
     if (done) return null;
@@ -1759,6 +1770,8 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
   // Who checked it: the witness, else the engineer who accepted the claim. A step still waiting on a person says so.
   const rec = cur?.record;
   const checkedBy = rec?.witnessDecision === 'witnessed' && cur?.witnessByName ? cur.witnessByName : rec?.claimDecision === 'accepted' ? data.names[rec.claimReviewedBy ?? ''] : undefined;
+  const crewRecords = role === 'contractor' && nextStage?.seq === cur?.seq && !done;
+  const ruleLine = legal && cur?.step ? <LegalLine key={`legal-${cur.seq}`} findings={legal.steps[cur.seq] ?? []} ack={legal.flags.find((f) => f.ack && f.scope.kind === 'procedure' && f.scope.stepNo === cur.step?.stepNo)?.ackName} /> : null;
   const waitsOnCheck = !!rec && !checkedBy && (cur?.status === 'witness_pending' || cur?.status === 'headcount_pending' || cur?.status === 'claim_pending');
   // A step that became proven while this item was open: its check badge scales in once. Nothing animates on load.
   const seen = useRef<Map<number, string> | null>(null);
@@ -1829,6 +1842,8 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
               </div>
             )}
           </div>
+          {/* The step's rule line: meets, off, or no checked rule. A recorded step keeps it in its proof fold. */}
+          {!cur.record && !crewRecords && ruleLine}
           {!cur.record?.photoKey && !ownPhoto && (
             <div className="hl-stage-empty">
               <Icon name="camera" size={16} />
@@ -1848,9 +1863,12 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
             <details className="hl-proof-more">
               <summary>How this photo is proven</summary>
               <ProofMarks stage={cur} />
+              {ruleLine}
             </details>
           )}
           {open && <div className="hl-step-inline">{open}</div>}
+          {/* The crew's record form keeps its save bar on the first screen: the rule line follows the form. */}
+          {!cur.record && crewRecords && ruleLine}
         </section>
       )}
       {role === 'contractor' && !nextStage && !done && <div className="hl-empty" style={{ padding: 14 }}>Every step is recorded. Hold points wait for the witness.</div>}

@@ -273,7 +273,7 @@ function Loading() {
   );
 }
 
-export default function VpView({ refreshKey, role, units = [], can3d = false, onOpenSnag }: { refreshKey: number; role?: Role | null; /** The building's units, for the rework tower. */ units?: PlanUnit[]; can3d?: boolean; onOpenSnag: (issueKey: string, unitId: string) => void }) {
+export default function VpView({ refreshKey, role, units = [], can3d = false, onOpenSnag, rules }: { refreshKey: number; role?: Role | null; /** The building's units, for the rework tower. */ units?: PlanUnit[]; can3d?: boolean; onOpenSnag: (issueKey: string, unitId: string) => void; /** The Rules lens sentence, read only (the lens beside Rework has the cards). */ rules?: string }) {
   const [project, setProject] = useState<string | undefined>();
   const { s, err, load } = useVpSummary(project, refreshKey);
   const [report, setReport] = useState<{ url: string; title: string } | string | null>(null);
@@ -346,6 +346,7 @@ export default function VpView({ refreshKey, role, units = [], can3d = false, on
           <>
             {!empty && (
               <>
+                {rules && <p className="hl-legal-sentence" data-testid="vp-rules"><Icon name="scale" size={16} /><span>{rules}</span></p>}
                 <VpStrip s={s} onKey={onKey} />
                 <Discrepancies list={s.discrepancies} onKey={onKey} />
                 <ContractorRows list={s.contractors} onKey={onKey} rollups />
