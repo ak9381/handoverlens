@@ -479,7 +479,8 @@ export async function activity() {
 
 /** 7. Own property after the demo, then Bring the demo back: demo items refuse Done with their step count again. */
 export async function demoBack() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
+  // "Set up my own property" sits at the foot of the tower's title block, beside the property line.
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
   try {
     await page.getByTestId('own-from-demo').click();
     await page.getByTestId('kind-home').click();
@@ -490,13 +491,14 @@ export async function demoBack() {
     await page.goto(BASE + '?mock&view=panel&issue=HL-3', { waitUntil: 'load' });
     ok(await until(page, () => /HL-3 is a demo item/.test(document.body.innerText) && /Bring the demo back/.test(document.body.innerText)), 'demo back: with the own property, HL-3 says it is a demo item and how to bring the demo back');
     await page.goto(BASE + '?mock', { waitUntil: 'load' });
-    await page.locator('.hl-homebar').waitFor();
-    // A single home opens on its rooms over a scrim: Escape closes them, then Settings in the home bar.
+    await page.locator('[data-testid="dashboard"]').waitFor();
+    // A single home opens on its rooms over a scrim: Escape closes them, then Settings in the title block.
     // The rooms open a moment after the home bar shows: wait for them, then close them (a bare count raced on a busy machine).
     if (await page.locator('.hl-scrim').waitFor({ timeout: 3000 }).then(() => true, () => false)) await page.keyboard.press('Escape');
-    await page.locator('.hl-homebar').getByRole('button', { name: 'Settings' }).click();
+    await page.getByTestId('open-settings').click();
     await page.getByTestId('demo-back-open').click();
-    await timed('demo-back', () => page.getByTestId('demo-back-go').click(), visible(page, '[data-testid="dashboard"]', 20000));
+    // The tower stays under Settings now, so the bring back is done when the page has reloaded onto it (Settings gone).
+    await timed('demo-back', () => page.getByTestId('demo-back-go').click(), async () => { await page.locator('[data-testid="demo-back"]').waitFor({ state: 'detached', timeout: 20000 }); await page.locator('[data-testid="dashboard"]').waitFor({ timeout: 20000 }); });
     await page.goto(BASE + '?mock&view=panel&issue=HL-3', { waitUntil: 'load' });
     ok(await until(page, () => /Can't close HL-3: 6 of 8 steps left/.test(document.body.innerText)), `demo back: HL-3 is a punch item again, held by its steps ("${((await page.evaluate(() => document.body.innerText)).match(/Can't close[^\n]*/) || [''])[0]}")`);
     const errs = await errors();
@@ -681,8 +683,9 @@ export async function vp() {
     ok(api.ok && api.data.rework.rate === '5 of 8' && api.data.rework.reopened.text === '5 of 8' && api.data.rework.byTrade.map((t) => `${t.text} ${t.trade}`).join() === '$1,100 Plumbing', `vp headline: the numbers are the service's own (${api.ok ? JSON.stringify([api.data.rework.rate, api.data.rework.reopened.text, api.data.rework.total.text]) : api.error.message})`);
     // The rework tower's code arrives after the numbers (the gadget never loads it); its frame holds the place.
     await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });
-    const order = await page.evaluate(() => { const h = document.querySelector('[data-testid="vp-headline"]').getBoundingClientRect(); const t = document.querySelector('[data-testid="vp-tower"]').getBoundingClientRect(); const s = document.querySelector('[data-testid="vp-strip"]').getBoundingClientRect(); return h.bottom <= t.top + 1 && t.bottom <= s.top + 1 && h.top < innerHeight; });
-    ok(order, 'vp headline: the top line, then the building, then the numbers');
+    const order = await page.evaluate(() => { const h = document.querySelector('[data-testid="vp-headline"]').getBoundingClientRect(); const t = document.querySelector('[data-testid="vp-tower"]').getBoundingClientRect(); const s = document.querySelector('[data-testid="vp-strip"]').getBoundingClientRect(); return h.bottom <= s.top + 1 && (t.right <= h.left + 1 || t.bottom <= h.top + 1) && h.top < innerHeight; });
+    // The sheet (slice 1): the building on the stage, the top line and the numbers in the title block beside it.
+    ok(order, 'vp headline: the building, the top line beside it, then the numbers');
     // Rework on the building: the five units where a repair came back are lit, 1302 with its dollars; a tap opens the item.
     const lit = await page.getByTestId('vp-tower').getAttribute('data-units');
     ok(lit === '5' && (await until(page, () => /\$1,100/.test(document.querySelector('[data-testid="vp-tower"] [data-testid="money-tag-1302"], [data-testid="vp-tower"] [data-testid="money-cell-1302"]')?.textContent ?? ''), null, 15000)), `vp tower: 5 units lit, unit 1302 tagged $1,100 (${lit})`);
