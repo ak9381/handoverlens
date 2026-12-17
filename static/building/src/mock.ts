@@ -250,6 +250,17 @@ export async function createMock() {
   if (q.get('view') === 'portal' && q.get('request') && q.get('snag')) await jira.linkIssues(q.get('request')!.toUpperCase(), q.get('snag')!);
   // ?view=portal&request=DCP-901&fixerjoin: a "Join as a fixer" request this preview user raised in the help center.
   if (q.get('view') === 'portal' && q.get('request') && q.has('fixerjoin')) jira.ownerRequests.set(q.get('request')!.toUpperCase(), { requestTypeId: PREVIEW_JOIN_TYPE, reporterAccountId: me.accountId, summary: 'Join as a fixer', description: '' });
+  // ?view=portal&request=DCP-950&ownerreport (mock only): a resident's "Report a problem in my home" request with a
+  // photo, raised by this preview user, as the help center sends it; the trigger makes it a punch item once.
+  if (q.get('view') === 'portal' && q.get('request') && q.has('ownerreport')) {
+    const key = q.get('request')!.toUpperCase();
+    const s = await store.getSettings();
+    if (!s.portal) await store.putSettings({ ...s, portal: PREVIEW_PORTAL });
+    const blob = await fetch('./seed/resident-wall-stain.jpg').then((r) => r.blob());
+    const photoDataUrl = await new Promise<string>((res) => { const f = new FileReader(); f.onload = () => res(String(f.result)); f.readAsDataURL(blob); });
+    jira.ownerRequests.set(key, { requestTypeId: PREVIEW_PORTAL.ownerRequestTypeId, reporterAccountId: me.accountId, summary: 'Unit 1401 stain on the hall bath ceiling', description: 'A brown stain on the hall bath ceiling in Unit 1401. It gets bigger after a shower upstairs.', photoDataUrl });
+    if (!(await store.listSnags()).some((x) => x.ownerRequestKey === key)) await svc.ingestOwnerReport(key);
+  }
   if (role) await svc.setActingRole(me, { role: role as any, issueKey: q.get('snag') ?? q.get('issue') ?? undefined, company: q.get('company') ?? undefined });
   // ?scan=plumbing (mock only): as if Rovo had just read a photo and called find-contractors, so the raise card shows
   // the scan draft and "Who can fix this". &scanzip=78999 sets the property ZIP first, to see the list without miles.
@@ -397,6 +408,18 @@ export async function createMock() {
       if (!looker.delayMs) await read;
       return made;
     },
+    // The web walk's raise, then the capture trigger as the site runs it once crop.jpg lands (?lookdelay=ms: its wait).
+    raiseCapture: async (p) => {
+      const r = await svc.raiseCapture(me, p ?? {});
+      if (r.ok && r.data.look) {
+        looker.delayMs = Math.min(10_000, Math.max(0, Number(q.get('lookdelay')) || 0));
+        looker.fail = q.has('lookfail');
+        const read = looks.onCapture(r.data.issueKey).then(persist);
+        if (!looker.delayMs) await read;
+      }
+      return r;
+    },
+    getPhotoRead: (p) => svc.photoRead(me, p ?? {}),
     // Mock only: the phone walk's Send or a row taken out in its review (docs/photo-look-contract.md 9.5): the capture
     // property is written again (walk.state, the final words and severity) and a label edit fires the issue event.
     phoneWalk: async (p) => {

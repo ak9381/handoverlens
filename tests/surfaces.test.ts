@@ -54,6 +54,8 @@ describe('1. the portal module reaches only the portal calls', () => {
   it('every call the portal UI makes is on the allow-list, and nothing else is', () => {
     const src = ['PortalStep.tsx', 'FixerPortal.tsx'].map((f) => readFileSync(`static/building/src/${f}`, 'utf8')).join('\n');
     const used = new Set([...src.matchAll(/\bcall(?:<[^>]*>)?\('([a-zA-Z]+)'/g)].map((m) => m[1]));
+    // A crew step goes through the outbox (sendOrKeep(scope, 'name', ...)), which calls the same resolver.
+    for (const m of src.matchAll(/\bsendOrKeep(?:<[^>]*>)?\([^,]+, '([a-zA-Z]+)'/g)) used.add(m[1]);
     used.add('portalReplay').add('portalPhoto').add('getContextIssue');
     expect([...used].filter((n) => !PORTAL_CALLS.has(n))).toEqual([]);
     expect([...PORTAL_CALLS].filter((n) => !used.has(n))).toEqual([]);

@@ -10,7 +10,12 @@ import { call, isForge, openUrl } from './api';
 import type { ContractorListView } from '@app/service/sendList';
 import { dueWords, heldWords } from '@app/core/sendList';
 import './styles/sendlist.css';
-import { preparePhoto } from './photo';
+import { cropAround, preparePhoto } from './photo';
+import LookWatch, { PinPhoto, type Pin } from './LookWatch';
+import { SayButton } from './speech';
+import { newSendId, sendOrKeep, useOutbox, waitingLine } from './outbox';
+import { parseSpoken, spokenNumber } from '@app/core/spoken';
+import type { PhotoLook } from '@app/core/look';
 import { ErrorMsg, HoldTag, Skeleton, Spinner, Stepper, WhyDisabled } from './ui';
 import ContractorActions from './ContractorActions';
 import { PortalPayer } from './Dispute';
@@ -25,7 +30,7 @@ import type { Finding } from '@app/core/legalTypes';
 import LegalLine from './LegalLine';
 import { citeShort, closeRefusal, moreSummary, nudgeReading, readingStep, recordedLine } from './portalMath';
 
-type OwnerView = { issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string };
+type OwnerView = { issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string; look?: PhotoLook; pinPhoto?: string };
 const requestParam = () => new URLSearchParams(location.search).get('request') ?? undefined;
 
 /** The portal request decides the screen: an owner's own report, or a contractor's repair steps. */
@@ -119,8 +124,35 @@ function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) =
           </div>
         </div>
       )}
+      {v.pinPhoto && !v.look && <OwnerPin photo={v.pinPhoto} onLook={(look) => onChange({ ...v, look, pinPhoto: undefined })} />}
+      {v.look && <LookWatch initial={v.look} answer={(a) => call<{ look: PhotoLook }>('ownerLookAnswer', { requestKey: requestParam(), answer: a })} failText="The photo could not be read. The site team reads your words." />}
       {err && <ErrorMsg message={err} />}
     </div>
+  );
+}
+
+/** The resident's own report photo: a tap where the problem is, then the photo read (a suggestion for the site team). */
+function OwnerPin({ photo, onLook }: { photo: string; onLook: (l: PhotoLook) => void }) {
+  const [spot, setSpot] = useState<Pin | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const read = async () => {
+    if (!spot) return;
+    setBusy(true);
+    setErr(null);
+    const crop = await cropAround(photo, spot.x, spot.y);
+    const r = await call<{ look: PhotoLook }>('ownerPinLook', { requestKey: requestParam(), pointX: spot.x, pointY: spot.y, ...(crop ? { cropDataUrl: crop } : {}) });
+    setBusy(false);
+    if (!r.ok) return setErr(r.error.message);
+    onLook(r.data.look);
+  };
+  return (
+    <section className="hl-portal-fields" data-testid="owner-pin" aria-labelledby="o-pin">
+      <h2 id="o-pin" className="hl-helper">Tap your photo where the problem is.</h2>
+      <PinPhoto src={photo} pin={spot} onPin={setSpot} alt="Your photo of the problem" testid="owner-pin-photo" />
+      <button type="button" className="hl-btn primary big" data-testid="owner-pin-read" disabled={busy || !spot} onClick={read}>{busy ? 'Reading the photo' : 'Read my photo'}</button>
+      {err && <ErrorMsg message={err} />}
+    </section>
   );
 }
 
@@ -173,7 +205,13 @@ function PortalSkeleton() {
 
 /** A reading the step asks for: a stepper the thumb can hit, the number typed if needed, and the bar against its limit. */
 function ReadingField({ value, onChange, limit }: { value: string; onChange: (v: string) => void; limit: NonNullable<PortalView['next']>['limit'] }) {
+  const [heard, setHeard] = useState<string | null>(null);
   const by = readingStep(limit);
+  const said = (t: string) => {
+    const n = spokenNumber(t);
+    setHeard(n === undefined ? `No number heard in "${t}". Type it.` : null);
+    if (n !== undefined) onChange(String(n));
+  };
   const n = Number(value);
   const typed = value !== '' && Number.isFinite(n);
   return (
@@ -184,6 +222,8 @@ function ReadingField({ value, onChange, limit }: { value: string; onChange: (v:
         <input id="p-reading" className="hl-input" data-testid="portal-reading" inputMode="decimal" value={value} placeholder="0" aria-describedby="p-reading-h" onChange={(e) => onChange(e.target.value.replace(/[^\d.]/g, ''))} />
         <button type="button" className="hl-btn" aria-label="Higher: reading" onClick={() => onChange(nudgeReading(value, by))}>+</button>
       </div>
+      <SayButton label="Say the reading" testid="portal-reading-say" onText={said} />
+      {heard && <span className="hl-helper" role="status" data-testid="portal-reading-heard">{heard}</span>}
       {limit && typed ? (
         <div id="p-reading-h"><ReadingBar value={n} unit={limit.unit} limit={limit.value} op={limit.op} /></div>
       ) : (
@@ -220,6 +260,14 @@ function ContractorStep() {
   const door = useDoorCode(`portal-${requestParam() ?? ''}`);
   // What this job holds on its open pay app: null when nothing, undefined until read (or when the read failed).
   const [job, setJob] = useState<JobMoney | null | undefined>(undefined);
+  // "Say materials and labor": what was heard, and anything said that is not on this step's list (shown, never counted).
+  const [heard, setHeard] = useState<string | null>(null);
+  // Steps kept on this phone until there is signal (Android's Outbox): sent again on load and when back online.
+  const scope = `portal:${requestParam() ?? ''}`;
+  const waiting = useOutbox(scope, (p, r) => {
+    setMsg(r.ok ? { kind: 'success', text: `${p.label} sent.` } : { kind: 'error', text: `${p.label} was not saved: ${r.error.message}` });
+    load();
+  });
   const load = async () => {
     const requestKey = new URLSearchParams(location.search).get('request') ?? undefined;
     // Side by side: the step paints once with its money line, so the photo and the fold below never jump.
@@ -263,9 +311,17 @@ function ContractorStep() {
     const claim = { ...(crew !== '' ? { crew: Number(crew) } : {}), ...(mat !== '' ? { materialQty: Number(mat) } : {}) };
     const evidence = numbersOnly ? { dataUrl: '' } : { dataUrl: photo, reading: reading === '' ? undefined : Number(reading), capturedAt, ...(v?.doorCodes ? { doorCode: door.code } : {}) };
     // notified: the person the loop told, when the server names one (optional, so a server without it still reads).
-    const r = await call<{ status: string; claim?: string; notified?: string }>('portalRecordStep', { seq: step.seq, ...evidence, ...claim, requestKey: new URLSearchParams(location.search).get('request') ?? undefined });
+    const sent = await sendOrKeep<{ status: string; claim?: string; notified?: string }>(scope, 'portalRecordStep', { seq: step.seq, ...evidence, ...claim, requestKey: requestParam(), clientId: newSendId() }, `Step ${step.seq}`);
     busyRef.current = false;
     setBusy(false);
+    if (sent.kept) {
+      setMsg({ kind: 'info', text: `Step ${step.seq} is kept on this phone. It sends when there is signal.` });
+      setPhoto(null);
+      setReading('');
+      setMat('');
+      return;
+    }
+    const r = sent.r;
     if (!r.ok) return setFailed(r.error.message);
     if (v?.doorCodes && !numbersOnly) door.keep(door.code);
     // A rejection (reading out of limit) stays on the step: the contractor fixes it and records it again.
@@ -296,8 +352,11 @@ function ContractorStep() {
   const zone = zoneOf(v.rules);
   const over = !!step && ((step.crewMax !== undefined && crew !== '' && Number(crew) > step.crewMax) || (!!step.material && mat !== '' && Number(Number(mat).toFixed(2)) > step.material.max));
   const needDoor = !!v.doorCodes && !v.doorToday && !numbersOnly && door.code.trim().length < 6;
+  const queued = !!step && waiting.some((p) => p.payload.seq === step.seq);
   const why = !step
     ? undefined
+    : queued
+      ? `Step ${step.seq} waits for signal`
     : !photo && !numbersOnly
       ? 'Take a photo first'
       : needDoor
@@ -398,6 +457,16 @@ function ContractorStep() {
             <details className="hl-pmore" data-testid="portal-more" open={more || mustOpen} onToggle={(e) => setMore(e.currentTarget.open)}>
               <summary>{moreSummary({ door: !!v.doorCodes && !v.doorToday && !numbersOnly, crew, crewMax: step.crewMax, material: step.material?.name })}</summary>
               <div className="hl-portal-fields">
+                {(step.crewMax !== undefined || !!step.material) && (
+                  <SayButton label="Say materials and labor" testid="portal-say" onText={(t) => {
+                    const sp = parseSpoken(t, { crewMax: step.crewMax, material: step.material });
+                    if (sp.crew !== undefined) setCrew(String(sp.crew));
+                    if (sp.materialQty !== undefined) setMat(String(sp.materialQty));
+                    const others = sp.lines.filter((l) => l.kind === 'other').map((l) => `${l.value} ${l.unit}`);
+                    setHeard(`Heard: ${t}${others.length ? `. Not on this step's list, so not counted: ${others.join(', ')}.` : ''}`);
+                  }} />
+                )}
+                {heard && <span className="hl-helper" role="status" data-testid="portal-heard">{heard}</span>}
                 {/* The photo is the step's one job: the door code comes after it, not in front of it. */}
                 {v.doorCodes && !v.doorToday && !numbersOnly && <DoorField door={door} demoCode={v.demoDoorCode} idPrefix="p-" />}
                 {step.crewMax !== undefined && (
@@ -444,6 +513,7 @@ function ContractorStep() {
       {v.laborAsks && <LaborAsks asks={v.laborAsks} timeZone={zone} onSent={load} send={(_a, body) => call('portalLaborEvidence', { requestKey: requestParam(), ...body })} />}
       {v.waitingOnWitness.length > 0 && <div className="hl-helper">{quick ? 'QA or a witness checks it next.' : `Waiting on the witness for step ${v.waitingOnWitness.join(', ')}.`}</div>}
       {/* Save stays in reach at the bottom, with the reason it is disabled right above it; the two ways out sit under it. */}
+      {waiting.length > 0 && <p className="hl-outbox-line" role="status" data-testid="portal-waiting">{waitingLine(waiting.length)}</p>}
       <div className="hl-psave">
         {step && v.planApproved && !recorded && (
           <>

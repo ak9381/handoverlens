@@ -6,6 +6,7 @@
 import { exifCapturedAt } from '@app/core/exif';
 import { isForge } from './api';
 import { previewNow } from './previewClock';
+import { CROP_MAX_BYTES, cropBox, dataUrlBytes } from './phoneMath';
 
 /** When the photo was taken: its EXIF time, else the older of the file's date and now (the moment the app got it). */
 async function captureTime(file: File): Promise<string> {
@@ -78,4 +79,29 @@ function encodePlan(src: CanvasImageSource, w: number, h: number, bg: string): s
     }
     side = Math.round(side * 0.8);
   }
+}
+
+/**
+ * crop.jpg from the full photo: the square around the pin, a fresh JPEG (so no EXIF), quality 0.85 down to 0.45, then
+ * three quarters the size, until it fits 170 KB. Undefined when it never fits or the image cannot be read.
+ */
+export async function cropAround(src: Blob | string, px: number, py: number): Promise<string | undefined> {
+  try {
+    const bmp = typeof src === 'string' ? await createImageBitmap(await (await fetch(src)).blob()) : await createImageBitmap(src);
+    const b = cropBox(bmp.width, bmp.height, px, py);
+    let out = b.out;
+    for (let round = 0; round < 5; round++) {
+      const c = document.createElement('canvas');
+      c.width = c.height = out;
+      c.getContext('2d')!.drawImage(bmp, b.x, b.y, b.side, b.side, 0, 0, out, out);
+      for (let q = 0.85; q >= 0.45; q -= 0.1) {
+        const url = c.toDataURL('image/jpeg', q);
+        if (dataUrlBytes(url) <= CROP_MAX_BYTES) return url;
+      }
+      out = Math.floor((out * 3) / 4);
+    }
+  } catch {
+    // No crop: the server cuts its own square from the photo around the pin.
+  }
+  return undefined;
 }
