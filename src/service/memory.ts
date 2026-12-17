@@ -6,6 +6,7 @@ import type { BillPart } from '../core/billPart';
 import { base64ToBytes, bytesToBase64 } from '../core/roomScan';
 import { WAITING_PROP, type WaitingProp } from '../core/notify';
 import { STATUS_PROP, type StatusProp } from '../core/status';
+import type { LegalState } from '../core/legalTypes';
 import type { AtomicOp, Confluence, ConfluencePage, Jira, JiraAdmin, Settings, Store } from './ports';
 
 const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
@@ -38,6 +39,9 @@ export class MemoryStore implements Store {
     this.policy = 'materialsPolicy' in s ? materialsPolicy : this.policy ?? this.settings.materialsPolicy;
     this.settings = rest as Settings;
   }
+  legal?: LegalState;
+  async getLegal(): Promise<LegalState> { return clone(this.legal) ?? { pins: [], flags: [] }; }
+  async putLegal(l: LegalState) { this.legal = clone(l); }
   async getPersona(a: string) { return this.personas.get(a); }
   async setPersona(a: string, r: Role) { this.personas.set(a, r); }
   async getSnag(k: string) { return clone(this.snags.get(k)); }
@@ -97,7 +101,7 @@ export class MemoryStore implements Store {
   /** Mock-mode persistence: a plain JSON snapshot of everything. */
   snapshot() {
     return {
-      settings: this.settings, policy: this.policy, personas: [...this.personas], snags: [...this.snags], rcas: [...this.rcas], plans: [...this.plans],
+      settings: this.settings, policy: this.policy, legal: this.legal, personas: [...this.personas], snags: [...this.snags], rcas: [...this.rcas], plans: [...this.plans],
       records: [...this.records], payers: [...this.payers], audits: this.audits, procs: [...this.procs], units: [...this.units],
       wos: [...this.wos], photos: [...this.photos], meta: [...this.meta], musters: [...this.musters], bills: [...this.bills], billParts: [...this.billParts], billSnaps: [...this.billSnaps],
     };
@@ -105,6 +109,7 @@ export class MemoryStore implements Store {
   restore(d: ReturnType<MemoryStore['snapshot']>) {
     this.settings = d.settings;
     this.policy = (d as { policy?: Settings['materialsPolicy'] }).policy;
+    this.legal = (d as { legal?: LegalState }).legal;
     this.personas = new Map(d.personas);
     this.snags = new Map(d.snags);
     this.rcas = new Map(d.rcas);
@@ -381,9 +386,10 @@ export class FakeConfluence implements Confluence {
     if (this.down) throw new Error('Confluence space create failed (404)');
     this.spaces?.add(spaceKey);
   }
-  async updatePage(pageId: string, title: string, body: string) {
+  /** by: the version's author, as Confluence returns it in version.authorId. */
+  async updatePage(pageId: string, title: string, body: string, by?: string) {
     const p = this.pages.get(pageId);
-    if (p) Object.assign(p, { title, body, version: p.version + 1 });
+    if (p) Object.assign(p, { title, body, version: p.version + 1, versionBy: by });
   }
   async findPageByTitle(space: string, title: string) {
     const p = [...this.pages.values()].find((x) => x.space === space && x.title === title);

@@ -16,6 +16,7 @@ const READS: Record<string, string[]> = {
   // A bill snapshot is stored as a photo value in the Forge store.
   getBillSnapshot: ['photo'], getPhoto: ['photo'],
   getMeta: ['meta'], listMeta: ['meta'],
+  getLegal: ['legal'],
 };
 /** A list read also answers the single reads of what it listed (the same values, from the same store). */
 const PRIMES: Record<string, [string, string]> = { listSnags: ['getSnag', 'issueKey'], listUnits: ['getUnit', 'unitId'], listBillParts: ['getBillPart', 'issueKey'] };
@@ -33,6 +34,7 @@ const WRITES: Record<string, string[]> = {
   putBillSnapshot: ['photo'], putPhoto: ['photo'], deletePhoto: ['photo'],
   putMeta: ['meta'], claimMeta: ['meta'], deleteMeta: ['meta'],
   putSecret: [],
+  putLegal: ['legal'],
 };
 
 /**

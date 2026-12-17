@@ -16,7 +16,9 @@ import { exifCapturedAt } from '../core/exif';
 import { addEvidence, checkEvidence, decideEvidence, evidenceLine, laborAsks, photoMark, reviewProblem, type EvidencePhoto, type EvidenceView, type LaborAsk, type LaborEvidence } from '../core/laborEvidence';
 import { SEED_ACTORS } from '../seed/demodev';
 import { billPart, type BillPart } from '../core/billPart';
-import type { RulesPack } from '../core/rules';
+import { PROOF_ASK, type RulesPack } from '../core/rules';
+import type { RatesLegal } from '../core/legalTypes';
+import type { LegalDesk } from './legalDesk';
 import type { HeldLine } from '../core/vpTypes';
 import { moneyMap, type MoneyMap } from '../core/moneyMap';
 import { releaseCheck, retainageLine, retainagePct, woRetention, type RetainItem, type RetainRelease, type WoRetention } from '../core/retention';
@@ -44,6 +46,8 @@ export type BillingHost = {
   woChanged?: (woId: string) => Promise<void>;
   /** The back-charge ledger rows of these work orders, and each contractor's line (src/service/ledger.ts). */
   ledger?: (woIds: Set<string>, snags: Map<string, Snag>, s: Settings) => Promise<{ rows: LedgerRow[]; lines: Record<string, string> }>;
+  /** The legal desk: the retainage check before a save, and the holds on release and certify (src/service/legalDesk.ts). */
+  legal: Pick<LegalDesk, 'guardSetting' | 'commitFlags' | 'held' | 'ratesLegal'>;
 };
 
 /** One labor day with workers not seen on site or crew evidence, as the evidence list shows it. */
@@ -80,7 +84,7 @@ const ranged = (r: { from?: string; to?: string }) => !!(r.from || r.to);
 export type BillStatements = { statements: BillStatement[]; note: string; ratesNote?: string; musters: boolean; boq?: BoqStatus[] };
 export type BoqView = { woId: string; contractor: string; currency: string; items: BoqItem[]; tolerance: number; canEdit: boolean; procedures: { procedureId: string; quantities: { name: string; unit: string }[] }[]; ratesNote?: string };
 export type BoqStatus = { woId: string; contractor: string; currency: string; tolerance: number; billNo?: string; billStatus?: RaBill['status']; from?: string; to?: string; cards: BoqCard[]; note: string; ratesNote?: string };
-export type RatesView = { currency: string; canEdit: boolean; ratesNote?: string; /** The rule pack's default retainage, when it claims one. */ retainageDefault?: number; workorders: { woId: string; contractor: string; trade: string; labourRate?: number; retentionPct?: number; materialRates: MaterialRate[]; materials: { name: string; unit: string }[] }[] };
+export type RatesView = { currency: string; canEdit: boolean; ratesNote?: string; /** The rule pack's default retainage, when it claims one. */ retainageDefault?: number; /** The setting rules and work order flags (the page runs the same check as the number is typed). */ legal?: RatesLegal; workorders: { woId: string; contractor: string; trade: string; labourRate?: number; retentionPct?: number; materialRates: MaterialRate[]; materials: { name: string; unit: string }[] }[] };
 export type Scorecards = { cards: Scorecard[]; currency: string; note: string; ratesNote?: string };
 export type MusterRow = { woId: string; contractor: string; trade: string; work: string; /** The roster's names to tick (never the phones). */ roster: string[]; /** Pre-fill for the count: today's saved count, else the last count before today, else the crew claimed today, else 0. */ suggest: number; muster?: { headcount: number; names?: string[]; recordedAt: string; by: string; edits: number; photo: boolean; /** The crew photo's stored key, for the card's thumbnail (QA only gets rows). */ photoKey?: string } };
 export type MusterToday = { day: string; on: boolean; rows: MusterRow[] };
@@ -422,7 +426,7 @@ export class BillingDesk {
         materials: materialsOf(String(w.discipline)),
       }));
       const def = this.h.rules(settings).retainage?.pct;
-      return ok({ currency: settings.currency ?? 'USD', canEdit, workorders, ...(def !== undefined ? { retainageDefault: def } : {}), ...ratesNote(settings) });
+      return ok({ currency: settings.currency ?? 'USD', canEdit, workorders, ...(def !== undefined ? { retainageDefault: def } : {}), ...ratesNote(settings), legal: await this.h.legal.ratesLegal(v) });
     });
   }
 
@@ -430,7 +434,7 @@ export class BillingDesk {
    * The customer's own rates on one work order: labour per person-day and a rate per unit for each material, and the
    * property's currency. Only an approver or a Jira admin sets them. Blank removes a rate; nothing is defaulted.
    */
-  async saveRates(caller: Caller, p: { woId: string; labourRate?: number | string | null; materialRates?: unknown; currency?: string; retentionPct?: number | string | null }): Promise<Result<{ workorder: WorkOrder; currency: string }>> {
+  async saveRates(caller: Caller, p: { woId: string; labourRate?: number | string | null; materialRates?: unknown; currency?: string; retentionPct?: number | string | null; /** Why a retainage off a checked rule is kept (10 to 300 characters). */ reason?: unknown }): Promise<Result<{ workorder: WorkOrder; currency: string }>> {
     return this.h.safe(async () => {
       const v = await this.h.viewer(caller);
       if (!v || v.persona === 'tenant' || v.persona === 'contractor') return fail('FORBIDDEN_ROLE', 'An approver or a Jira admin sets rates.');
@@ -443,7 +447,13 @@ export class BillingDesk {
       const currency = rates.currency ?? s.currency ?? 'USD';
       const { labourRate: _l, materialRates: _m, retentionPct: _r, ...rest } = wo;
       const next: WorkOrder = { ...rest, ...(rates.labourRate !== undefined ? { labourRate: rates.labourRate } : {}), ...(rates.materialRates.length ? { materialRates: rates.materialRates } : {}), ...(rates.retentionPct !== undefined ? { retentionPct: rates.retentionPct } : {}) };
+      // A changed retainage against the checked rules: off one, it needs a reason and opens a flag (nothing is written otherwise).
+      const def = this.h.rules(s).retainage?.pct;
+      const [from, to] = [wo.retentionPct ?? def, next.retentionPct ?? def];
+      const legal = to !== undefined && to !== from ? await this.h.legal.guardSetting(v, { kind: 'wo', woId: wo.woId }, 'retainagePct', from, to, p?.reason) : undefined;
+      if (legal && 'ok' in legal) return legal;
       await this.store.putWorkOrders([next]);
+      if (legal) await this.h.legal.commitFlags(legal);
       if (rates.currency && rates.currency !== s.currency) await this.store.putSettings({ ...s, currency: rates.currency });
       await this.refreshSnapshot(next, { ...s, currency });
       return ok({ workorder: withoutCrew(next), currency });
@@ -841,6 +851,8 @@ export class BillingDesk {
       if ('ok' in v) return v;
       const wo = await this.seeWorkOrder(v, p?.woId);
       if ('ok' in wo) return wo;
+      const held = await this.h.legal.held({ kind: 'wo', woId: wo.woId });
+      if (held) return fail('GATE_BLOCKED', `Retainage on ${wo.woId} is held: ${held}`);
       const floor = String(p?.floor ?? '').trim().toUpperCase();
       if (!/^[A-Z0-9]{1,8}-\d{1,3}$/.test(floor)) return fail('VALIDATION', 'The floor looks like A-12.');
       const s = await this.store.getSettings();
@@ -979,11 +991,12 @@ export class BillingDesk {
     // The day each missing step photo was last asked for (askForProof): shown on the piece, never an amount.
     // Who asked, and the day the photo is due by the PROOF_ASK rule (src/core/rules.ts): red once it has passed.
     const asks = await this.store.getMeta<ProofAsks>(proofAsksKey(bill));
-    const today = asks ? siteDay(this.h.now(), this.h.rules(await this.store.getSettings()).timeZone) : '';
+    const pack = asks ? this.h.rules(await this.store.getSettings()) : undefined;
+    const today = pack ? siteDay(this.h.now(), pack.timeZone) : '';
     for (const p of asks ? mm.units.flatMap((u) => u.pieces) : []) {
       const a = p.reason === 'proof_missing' && p.issueKey && p.seq ? asks![`${p.issueKey}#${p.seq}`] : undefined;
       if (!a) continue;
-      const due = askDueDay(a.day);
+      const due = askDueDay(a.day, (pack?.proofAsk ?? PROOF_ASK).workingDays);
       Object.assign(p, { askedOn: a.day, askDue: due, ...(today > due ? { askLate: true } : {}), ...(a.by ? { askedBy: this.h.nameOf(a.by, v) } : {}) });
     }
     return mm;
@@ -1069,6 +1082,8 @@ export class BillingDesk {
       if ('ok' in wo) return wo;
       const bill = await this.findBill(wo.woId, p?.billNo);
       if (!bill) return fail('NOT_FOUND', `No pay application ${String(p?.billNo ?? '')} on ${wo.woId}.`);
+      const held = await this.h.legal.held({ kind: 'wo', woId: wo.woId });
+      if (held) return fail('GATE_BLOCKED', `Can't certify ${wo.woId} yet: ${held}`);
       if (bill.status === 'certified') return fail('INVALID_STATE', `${billLabel(bill.billNo)} was certified on ${this.dayOf(await this.store.getSettings())(bill.certifiedAt ?? this.h.now())} and can't change.`);
       // The engineer certifies the import they read: one imported again since then is refused.
       if (p?.importedAt !== undefined && String(p.importedAt) !== bill.importedAt) return fail('CONFLICT', CHANGED);
