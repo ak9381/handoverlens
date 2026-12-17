@@ -462,7 +462,8 @@ export default function Sheet(p: SheetProps) {
 
         {/* Right: the title block. */}
         <aside className="hl-titleblock" aria-label={unitId ? `Unit ${flatOf(unitId)}` : floor ? `Floor ${floor}` : 'What matters now'}>
-          {atRest && p.tools}
+          {/* On a phone the tools and the tip follow the sentence: they wait for it, so nothing moves when it arrives. */}
+          {atRest && (d || !narrow) && p.tools}
           {unitId ? (
             <>
               {picked ? (
@@ -508,7 +509,7 @@ export default function Sheet(p: SheetProps) {
             </Suspense>
           ) : !d ? (
             // Nothing that the opening call will move: the sentence and its lines come in together.
-            p.tip
+            narrow ? null : p.tip
           ) : (
             <>
               {p.tip}
