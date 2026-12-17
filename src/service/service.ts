@@ -1681,32 +1681,48 @@ export class HandoverService {
   /** A read started from a resolver: the model must answer inside the resolver's own 25 s, counted from its entry. */
   private lookDesk(startedMs: number): PhotoLookDesk | undefined {
     if (!this.deps.looker) return undefined;
-    return new PhotoLookDesk({ jira: this.deps.jira, looker: this.deps.looker, now: () => this.now(), log: () => undefined, claim: (k, v) => this.store.claimMeta(k, v), release: (k) => this.store.deleteMeta(k), deadlineMs: startedMs + RESOLVER_LOOK_MS, done: (k, l) => this.store.putMeta(activityKey(l.at), lookActivity(k, l)) });
+    return new PhotoLookDesk({ jira: this.deps.jira, looker: this.deps.looker, now: () => this.now(), log: () => undefined, claim: (k, v) => this.store.claimMeta(k, v, SEND_TTL_DAYS), release: (k) => this.store.deleteMeta(k), deadlineMs: startedMs + RESOLVER_LOOK_MS, done: (k, l) => this.store.putMeta(activityKey(l.at), lookActivity(k, l)) });
   }
 
   /**
    * One send runs once, as the phone's block id does (src/service/phone.ts): the browser's outbox sends again when it
    * never heard back, and a repeat gets the first answer. The row keeps the Jira issue a run made (onIssue, as the CSV
    * import's hold does), so a rerun reuses it and one id never makes a second issue. A refusal before any issue frees
-   * the id; a run that died or failed after one leaves the row stopped, and the next send finishes it (one run per
-   * stale row, SEND_STALE_MS after it started). Rows live SEND_TTL_DAYS (KVS ttl), so they never pile up.
+   * the id; a run that died or failed after one leaves the row stopped. found: what a dead run already saved (the punch
+   * item, the step record), answered as a success. Otherwise the next send takes the row over once it is stopped or
+   * SEND_STALE_MS old, one taker per row (the :again claim, itself taken over when it is that old too).
+   * Rows live SEND_TTL_DAYS (KVS ttl), so they never pile up.
    */
-  private async once<T>(key: string | undefined, run: (h: { issueKey?: string; onIssue: (k: string) => Promise<void> }) => Promise<Result<T>>, found?: (issueKey: string) => Promise<Result<T> | undefined>): Promise<Result<T>> {
+  private async once<T>(key: string | undefined, run: (h: { issueKey?: string; takeover?: boolean; onIssue: (k: string) => Promise<void> }) => Promise<Result<T>>, found?: (was: SendRow<T>) => Promise<Result<T> | undefined>): Promise<Result<T>> {
     if (!key) return run({ onIssue: async () => undefined });
     const at = this.now();
     const row: SendRow<T> = { at };
+    const old = (t?: string) => !t || Date.parse(at) - Date.parse(t) > SEND_STALE_MS;
+    let takeover = false;
     if (!(await this.store.claimMeta(key, row, SEND_TTL_DAYS))) {
+      takeover = true;
       const was = await this.store.getMeta<SendRow<T>>(key);
       if (was?.result) return was.result;
-      const made = was?.issueKey && found ? await found(was.issueKey) : undefined;
+      const made = was && found ? await found(was) : undefined;
       if (made) {
         await this.store.putMeta(key, { ...was!, result: made }, SEND_TTL_DAYS);
         return made;
       }
-      const stale = !was || was.stopped || Date.parse(at) - Date.parse(was.at) > SEND_STALE_MS;
-      if (!stale || !(await this.store.claimMeta(`${key}:again:${was?.at ?? 'gone'}`, { at }, SEND_TTL_DAYS))) return fail('CONFLICT', 'This is still being sent. It goes again shortly.');
+      const busy = fail<T>('CONFLICT', 'This is still being sent. It goes again shortly.');
+      if (was && !was.stopped && !old(was.at)) return busy;
+      const again = `${key}:again:${was?.at ?? 'gone'}`;
+      if (!(await this.store.claimMeta(again, { at }, SEND_TTL_DAYS))) {
+        // A taker that died before it wrote the row: its claim is taken over once it is as old.
+        if (!old((await this.store.getMeta<{ at?: string }>(again))?.at)) return busy;
+        await this.store.putMeta(again, { at }, SEND_TTL_DAYS);
+      }
       if (was?.issueKey) row.issueKey = was.issueKey;
-      await this.store.putMeta(key, row, SEND_TTL_DAYS);
+      try {
+        await this.store.putMeta(key, row, SEND_TTL_DAYS);
+      } catch (e) {
+        await this.store.deleteMeta(again).catch(() => undefined);
+        throw e;
+      }
     }
     const onIssue = async (k: string) => {
       row.issueKey = k;
@@ -1716,7 +1732,7 @@ export class HandoverService {
     const stop = () => (row.issueKey ? this.store.putMeta(key, { ...row, stopped: true }, SEND_TTL_DAYS) : this.store.deleteMeta(key));
     let r: Result<T>;
     try {
-      r = await run({ ...(row.issueKey ? { issueKey: row.issueKey } : {}), onIssue });
+      r = await run({ ...(row.issueKey ? { issueKey: row.issueKey } : {}), takeover, onIssue });
     } catch (e) {
       await stop();
       throw e;
@@ -1739,12 +1755,20 @@ export class HandoverService {
       if (p?.cropDataUrl && !crop) return fail('VALIDATION', 'The crop must be a JPEG up to 170 KB.');
       const photo = p?.dataUrl ? photoBytes(p.dataUrl) : undefined;
       // A punch item a dead run already saved: its answer, without a second raise.
-      const found = async (issueKey: string): Promise<Result<Raised & { look: boolean }> | undefined> => {
-        const sn = await this.store.getSnag(issueKey);
-        return sn ? ok({ issueKey, woId: sn.woId, lane: sn.lane ?? 'proven', due: '', look: false }) : undefined;
+      const found = async (was: SendRow<Raised & { look: boolean }>): Promise<Result<Raised & { look: boolean }> | undefined> => {
+        const sn = was.issueKey ? await this.store.getSnag(was.issueKey) : undefined;
+        return sn ? ok({ issueKey: sn.issueKey, woId: sn.woId, lane: sn.lane ?? 'proven', due: '', look: false }) : undefined;
       };
+      // The send id rides on the Jira issue as a label, so a run that died between Jira's create and the row's write
+      // is found by JQL on the takeover, never made twice.
+      const label = sendLabel(String(p?.clientId ?? ''));
       return this.once(send, async (h): Promise<Result<Raised & { look: boolean }>> => {
-        const r = await this.raise(caller, p, { ...(h.issueKey ? { issueKey: h.issueKey } : {}), onIssue: h.onIssue, ...(photo ? { labels: ['handoverlens-capture'] } : {}) });
+        const project = h.takeover && !h.issueKey ? (await this.store.getSettings()).projectKey : undefined;
+        const lost = project ? await this.deps.jira.findIssueByLabel(project, label) : undefined;
+        if (lost) await h.onIssue(lost);
+        const reuse = h.issueKey ?? lost;
+        const labels = [...(photo ? ['handoverlens-capture'] : []), ...(send ? [label] : [])];
+        const r = await this.raise(caller, p, { ...(reuse ? { issueKey: reuse } : {}), onIssue: h.onIssue, ...(labels.length ? { labels } : {}) });
         if (!r.ok || !photo) return r.ok ? ok({ ...r.data, look: false }) : r;
         const key = r.data.issueKey;
         const at = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.5);
@@ -2907,7 +2931,14 @@ export class HandoverService {
       if (send === false) return fail('VALIDATION', BAD_SEND);
       const pc = await this.portalContractor(caller, p?.requestKey);
       if ('ok' in pc) return pc;
-      return this.once(send, async () => this.portalRecordResult(await this.portalRecordFor(pc, p)));
+      // A step a dead run already recorded (this person, this step, since the send began): its status, as a success.
+      const found = async (was: SendRow<{ status: RecordStatus; claim?: string }>) => {
+        const c = await this.loadChain(pc.key);
+        const st = c ? stageStatuses(c).find((x) => x.seq === Number(p.seq)) : undefined;
+        const rec = st?.record;
+        return rec && rec.recordedBy === pc.v.actorId && rec.recordedAt >= was.at && st.status !== 'open' ? ok({ status: st.status as RecordStatus }) : undefined;
+      };
+      return this.once(send, async () => this.portalRecordResult(await this.portalRecordFor(pc, p)), found);
     });
   }
   /**
@@ -5732,7 +5763,9 @@ const sendKey = (name: string, caller: Caller, id: unknown): string | undefined 
 /** A send's row: when its run started, the Jira issue it made, stopped after a failure, and the first answer. */
 type SendRow<T> = { at: string; issueKey?: string; stopped?: boolean; result?: Result<T> };
 /** A run older than this with no answer died (Forge stops a resolver at 25 s): the next send may finish it. */
-const SEND_STALE_MS = 60_000;
+const SEND_STALE_MS = 30_000;
+/** The Jira label that carries a send id (Jira labels take letters, digits and dashes). */
+const sendLabel = (id: string) => `ssf-send-${id}`;
 /** crop.jpg from the browser: a JPEG of at most 170 KB, as the phone sends (docs/photo-look-contract.md). */
 const cropBytes = (dataUrl: string) => {
   const b = String(dataUrl).startsWith('data:image/jpeg;') ? photoBytes(dataUrl) : undefined;

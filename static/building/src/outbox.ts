@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Result } from '@app/core/types';
 import { call, isForge } from './api';
-import { backoffMs, flush, retryable, type Box, type Pending } from './phoneMath';
+import { backoffMs, flush, retryable, sendable, type Box, type Pending } from './phoneMath';
 
 export type { Pending, Box } from './phoneMath';
 export { keptWords, newSendId, stoppedLine, waitingLine } from './phoneMath';
@@ -49,8 +49,10 @@ const account = () => (me ??= (async () => {
   const { view } = await import('@forge/bridge');
   return String(((await view.getContext()) as { accountId?: string }).accountId ?? '');
 })());
-/** The box as this account sees it: another person's sends on a shared phone are never listed or sent. */
-const mine: Box = { all: async () => { const a = await account(); return (await browserBox.all()).filter((p) => p.account === a); }, put: (p) => browserBox.put(p), del: (id) => browserBox.del(id) };
+/** The scopes of the screens open now (each mounted useOutbox), with how many hold each. */
+const open = new Map<string, number>();
+/** The box as this page may send it: this account's sends, for a screen open now. Never another person's or request's. */
+const mine: Box = { all: async () => { const a = await account(); const o = new Set(open.keys()); return (await browserBox.all()).filter((p) => sendable(p, a, o)); }, put: (p) => browserBox.put(p), del: (id) => browserBox.del(id) };
 
 // ---------- the page's side: send now or keep, and a hook for the waiting line ----------
 const listeners = new Set<() => void>();
@@ -108,7 +110,7 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * The sends waiting in this scope (a scope prefix: "walk", "portal:DCP-1"), sent again on the first use in a page load
+ * The sends waiting in this exact scope ("walk-plan", "portal:DCP-1"), sent again on the first use in a page load
  * and on the online event. onSent: one of them was answered (a refresh may be due).
  */
 export function useOutbox(scope: string, onSent?: (p: Pending, r: Result<unknown>) => void): Pending[] {
@@ -117,8 +119,9 @@ export function useOutbox(scope: string, onSent?: (p: Pending, r: Result<unknown
   sent.current = onSent;
   useEffect(() => {
     let live = true;
-    const read = () => void mine.all().then((all) => live && setItems(all.filter((p) => p.scope.startsWith(scope)).sort((a, b) => a.at - b.at)));
-    const done = (p: Pending, r: Result<unknown>) => { if (p.scope.startsWith(scope)) sent.current?.(p, r); };
+    open.set(scope, (open.get(scope) ?? 0) + 1);
+    const read = () => void mine.all().then((all) => live && setItems(all.filter((p) => p.scope === scope).sort((a, b) => a.at - b.at)));
+    const done = (p: Pending, r: Result<unknown>) => { if (p.scope === scope) sent.current?.(p, r); };
     listeners.add(read);
     doneListeners.add(done);
     read();
@@ -127,6 +130,9 @@ export function useOutbox(scope: string, onSent?: (p: Pending, r: Result<unknown
     woke = true;
     return () => {
       live = false;
+      const n = (open.get(scope) ?? 1) - 1;
+      if (n > 0) open.set(scope, n);
+      else open.delete(scope);
       listeners.delete(read);
       doneListeners.delete(done);
     };

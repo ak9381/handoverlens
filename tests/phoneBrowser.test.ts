@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { PhotoLookDesk } from '../src/service/photoLook';
 import { PropertySetup } from '../src/service/propertySetup';
+import { otherRequest } from '../src/service/surfaces';
 import { LOOK_PROPERTY, type LookReply, type PhotoLook } from '../src/core/look';
 import type { LookCall } from '../src/service/ports';
 import { jpeg, makeService } from './helpers';
@@ -97,12 +98,15 @@ describe('the web walk raises with the photo read', () => {
 describe('one send id never makes a second Jira issue', () => {
   const issues = (w: { jira: { issues: Map<string, { labels?: string[] }> } }) => [...w.jira.issues.values()].filter((i) => i.labels?.includes('handoverlens-capture')).length;
   const row = 'send:raiseCapture:akash:walk0100';
+  const OLD = '2020-01-01T00:00:00.000Z';
+  const FUTURE = new Date(8.64e15).toISOString();
 
   it('a run that died after saving the item: the repeat returns that item', async () => {
     const w = await qaSite();
     const first = await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0100' });
     const key = first.ok ? first.data.issueKey : '';
-    await w.store.putMeta(row, { at: '2026-12-06T06:00:00.000Z', issueKey: key });
+    // A fresh row (not stale): only found can answer it, never a rerun.
+    await w.store.putMeta(row, { at: new Date(8.64e15).toISOString(), issueKey: key });
     const again = await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0100' });
     expect(again.ok && again.data.issueKey).toBe(key);
     expect(issues(w)).toBe(1);
@@ -119,6 +123,38 @@ describe('one send id never makes a second Jira issue', () => {
     expect(old.ok && old.data.issueKey).toBe(key);
     expect(await w.store.getSnag(key)).toBeTruthy();
     expect(issues(w)).toBe(1);
+  });
+
+  it('a crash between Jira\'s create and the row\'s write: the takeover finds the issue by its send label', async () => {
+    const w = await qaSite();
+    const [key] = await w.jira.createIssues('HL', 'Task', [{ summary: 'made, then the run died', description: '', labels: ['handoverlens-capture', 'ssf-send-walk0100'] }]);
+    await w.store.putMeta(row, { at: OLD });
+    const r = await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0100' });
+    expect(r.ok && r.data.issueKey).toBe(key);
+    expect(issues(w)).toBe(1);
+    expect(w.jira.issues.get(key)?.labels).toContain('ssf-send-walk0100');
+  });
+
+  it('one taker per stale row: a fresh takeover claim answers CONFLICT, a stale one is taken over', async () => {
+    const w = await qaSite();
+    await w.store.putMeta(row, { at: OLD });
+    await w.store.putMeta(`${row}:again:${OLD}`, { at: FUTURE });
+    const busy = await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0100' });
+    expect(!busy.ok && busy.error.code).toBe('CONFLICT');
+    expect(issues(w)).toBe(0);
+    await w.store.putMeta(`${row}:again:${OLD}`, { at: OLD });
+    const taken = await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0100' });
+    expect(taken.ok).toBe(true);
+    expect(issues(w)).toBe(1);
+  });
+
+  it('a takeover whose row write fails frees its claim', async () => {
+    const w = await qaSite();
+    await w.store.putMeta(row, { at: OLD });
+    const put = w.store.putMeta.bind(w.store);
+    w.store.putMeta = async (k, v, ttl) => { if (k === row) throw new Error('storage busy'); return put(k, v, ttl); };
+    expect((await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0100' })).ok).toBe(false);
+    expect(await w.store.getMeta(`${row}:again:${OLD}`)).toBeUndefined();
   });
 
   it('a save that fails after the issue is made: the row keeps the issue and the next send finishes it', async () => {
@@ -169,6 +205,20 @@ describe('the crew step from the outbox', () => {
     expect(m.store.metaTtl.get('send:portalRecordStep:portal-customer-1:step0003a')).toBe(30);
     expect((await m.svc.portalRecordStep(sub, { ...send, clientId: 'bad id' })).ok).toBe(false);
   });
+
+  it('a step that was saved before its run died: the rerun answers its status, not a refusal', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(QA, {});
+    m.jira.links.set('DCP-1', 'HL-3');
+    const sub = { accountId: 'portal-customer-1' };
+    const send = { requestKey: 'DCP-1', seq: 3, dataUrl: jpeg('portal-3'), clientId: 'step0003b' };
+    const one = await m.svc.portalRecordStep(sub, send);
+    // The answer was never written: the row is as a run that died after the record.
+    await m.store.putMeta('send:portalRecordStep:portal-customer-1:step0003b', { at: '2020-01-01T00:00:00.000Z' });
+    const again = await m.svc.portalRecordStep(sub, send);
+    expect(one.ok && again.ok && again.data.status).toBe(one.ok ? one.data.status : 'none');
+    expect((await m.store.listRecords('HL-3')).filter((x) => x.seq === 3).length).toBe(1);
+  });
 });
 
 describe('the resident taps their own photo in the portal', () => {
@@ -194,6 +244,10 @@ describe('the resident taps their own photo in the portal', () => {
     expect(r.ok && r.data.look).toMatchObject({ status: 'ready', question: 'Is it wet now?' });
     expect(w.l.calls[0]).toMatchObject({ frame: jpeg('owner'), pin: { x: 0.4, y: 0.5 }, words: 'It drips when the tap runs.', room: 'Kitchen' });
     expect(w.l.calls[0].crop).toBeUndefined();
+    // A crop sent anyway is never passed on.
+    const w2 = await ownerSite();
+    await w2.svc.ownerPinLook(owner, { requestKey: 'DCP-9', pointX: 0.4, pointY: 0.5, cropDataUrl: crop } as never);
+    expect(w2.l.calls[0].crop).toBeUndefined();
     expect((await w.jira.getIssueProperty(w.key, LOOK_PROPERTY)) as PhotoLook).toMatchObject({ status: 'ready' });
     const after = await w.svc.ownerView(owner, { requestKey: 'DCP-9' });
     expect(after.ok && after.data.pinPhoto).toBeUndefined();
@@ -220,5 +274,14 @@ describe('the resident taps their own photo in the portal', () => {
     const off = await w.svc.ownerPinLook(owner, { requestKey: 'DCP-9', pointX: 2, pointY: 0.5 });
     expect(!off.ok && off.error.code).toBe('VALIDATION');
     expect(w.l.calls.length).toBe(0);
+  });
+});
+
+describe('a step kept on one portal request', () => {
+  it('is refused as CONFLICT from another request\'s page, never recorded there', () => {
+    expect(otherRequest('DCP-2', 'DCP-1')).toBe(true);
+    expect(otherRequest('DCP-1', 'dcp-1')).toBe(false);
+    expect(otherRequest(undefined, 'DCP-1')).toBe(false);
+    expect(otherRequest('DCP-1', undefined)).toBe(false);
   });
 });

@@ -19,7 +19,7 @@ import { call } from './api';
 import { BUCKET_LABEL, type Bucket } from './colors';
 import { cropAround, preparePhoto } from './photo';
 import LookWatch, { PinPhoto, readLook, type Pin } from './LookWatch';
-import { keptWords, newSendId, online, sendOrKeep } from './outbox';
+import { newSendId, sendOrKeep } from './outbox';
 import OutboxLine from './OutboxLine';
 import type { PhotoLook } from '@app/core/look';
 import { pinOnImage, usePlanLoad } from './PlanImage';
@@ -249,11 +249,8 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
     const payload = { unitId: unit.unitId, room: draft.room, discipline: disc, rawText: text, pinX: draft.x, pinY: draft.y, ...(draft.onPlan ? { onPlan: true } : {}), urgent, ...(photo ? { dataUrl: photo, pointX: at.x, pointY: at.y } : {}), ...(crop ? { cropDataUrl: crop } : {}), clientId: newSendId() };
     const sent = await sendOrKeep<{ issueKey: string; woId: string; lane: string; contractor?: string; due?: string; planFrom?: string; look?: boolean }>('walk-plan', 'raiseCapture', payload, `${draft.room}, ${text.slice(0, 40)}`);
     setBusy(false);
-    const kept = sent.kept;
-    if (kept) {
-      setToastWarn(false);
-      setToast(keptWords('This punch item', online()));
-    }
+    // Kept: no toast; the outbox line under the card says once that it waits.
+    if (sent.kept) setToast(null);
     const r = sent.kept ? ({ ok: true, data: null } as const) : sent.r;
     if (!r.ok) {
       setErr(r.error.message);
@@ -436,7 +433,13 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
           <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setPhoto((await preparePhoto(f)).dataUrl); setOrig(f); setSpot(null); } }} data-testid="walk-file" />
           {hint && <div className="hl-msg info" role="status">{hint}</div>}
           {toast && <div className={`hl-msg ${toastWarn ? 'warning' : 'success'}`} role="status" data-testid="raise-toast">{toast}</div>}
-          <OutboxLine scope="walk-plan" testid="walk-waiting" onSent={(_p, r) => { if (r.ok) onCreated((r.data as { issueKey: string }).issueKey); }} />
+          <OutboxLine scope="walk-plan" testid="walk-waiting" onSent={(_p, r) => {
+            if (!r.ok) return;
+            // A raise sent later: its read shows here too.
+            const d = r.data as { issueKey: string; look?: boolean };
+            if (d.look) setWatch(d.issueKey);
+            onCreated(d.issueKey);
+          }} />
           {watch && <LookWatch key={watch} read={readLook(watch)} answer={(a) => call<{ look: PhotoLook }>('answerPhotoRead', { issueKey: watch, answer: a })} failText="The photo could not be read. Triage it from the words." />}
           {draft ? (
             <section ref={raiseCard} tabIndex={-1} className="hl-card-box hl-plan-raise" aria-label="New punch item" data-testid="new-snag">

@@ -22,3 +22,7 @@ export const isPortalCaller = (ctx: CallContext | undefined): boolean => PORTAL_
 
 /** True when this call may run for this context. */
 export const mayCall = (name: string, ctx: CallContext | undefined): boolean => !isPortalCaller(ctx) || PORTAL_CALLS.has(name);
+
+/** A send from the outbox taken on another portal request than the one open: it waits for its own page. */
+export const otherRequest = (opened: unknown, sent: unknown): boolean => !!opened && !!sent && String(opened).toUpperCase() !== String(sent).toUpperCase();
+export const OTHER_REQUEST = 'This step was taken on another request. It is sent from that request.';

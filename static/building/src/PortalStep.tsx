@@ -6,7 +6,7 @@ import type { FixerPortalView } from '@app/service/fixers';
 import FixerPortal from './FixerPortal';
 import { ReplayButton } from './Replay';
 import { formatLimit } from '@app/core/limit';
-import { call, isForge, openUrl } from './api';
+import { call, isForge, openUrl, portalRequestKey } from './api';
 import type { ContractorListView } from '@app/service/sendList';
 import { dueWords, heldWords } from '@app/core/sendList';
 import './styles/sendlist.css';
@@ -32,7 +32,9 @@ import LegalLine from './LegalLine';
 import { citeShort, closeRefusal, moreSummary, nudgeReading, readingStep, recordedLine } from './portalMath';
 
 type OwnerView = { issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string; look?: PhotoLook; pinPhoto?: string };
-const requestParam = () => new URLSearchParams(location.search).get('request') ?? undefined;
+// The open request, from Forge's context (the portal frame's URL has none), read once before the screen draws.
+let openRequest: string | undefined;
+const requestParam = () => openRequest;
 
 /** The portal request decides the screen: an owner's own report, or a contractor's repair steps. */
 export default function PortalStep() {
@@ -40,7 +42,7 @@ export default function PortalStep() {
   const [fixer, setFixer] = useState<FixerPortalView | null | undefined>(undefined);
   const [list, setList] = useState<CrewList | null>(null);
   useEffect(() => {
-    call<OwnerView>('ownerView', { requestKey: requestParam() }).then(async (r) => {
+    portalRequestKey().then((k) => { openRequest = k; }).then(() => call<OwnerView>('ownerView', { requestKey: requestParam() })).then(async (r) => {
       // Not an owner's report: maybe a fixer's own request (joining, or a job to price), or a contractor's list.
       if (!r.ok) {
         const [f, l] = await Promise.all([call<FixerPortalView>('fixerPortalView', { requestKey: requestParam() }), call<CrewList>('portalListView', { requestKey: requestParam() })]);
@@ -125,8 +127,8 @@ function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) =
           </div>
         </div>
       )}
-      {/* A first tap, or one more after a read that failed (the server sends the photo only while a try is left). */}
-      {v.pinPhoto && (!v.look || v.look.status === 'error') && <OwnerPin photo={v.pinPhoto} onLook={(look) => onChange({ ...v, look, pinPhoto: look.status === 'error' && (look.tries ?? 1) < 2 ? v.pinPhoto : undefined })} />}
+      {/* A first tap, or one more after a read that failed or was lost (the server sends the photo only while a try is left). */}
+      {v.pinPhoto && <OwnerPin photo={v.pinPhoto} onLook={(look) => onChange({ ...v, look, pinPhoto: look.status === 'error' && (look.tries ?? 1) < 2 ? v.pinPhoto : undefined })} />}
       {v.look && <LookWatch initial={v.look} answer={(a) => call<{ look: PhotoLook }>('ownerLookAnswer', { requestKey: requestParam(), answer: a })} failText="The photo could not be read. The site team reads your words." />}
       {err && <ErrorMsg message={err} />}
     </div>
@@ -268,7 +270,7 @@ function ContractorStep() {
   const scope = `portal:${requestParam() ?? ''}`;
   const waiting = useOutbox(scope);
   const load = async () => {
-    const requestKey = new URLSearchParams(location.search).get('request') ?? undefined;
+    const requestKey = requestParam();
     // Side by side: the step paints once with its money line, so the photo and the fold below never jump.
     const [r, m] = await Promise.all([call<PortalView>('portalView', { requestKey }), call<{ job?: JobMoney }>('portalMoney', { requestKey })]);
     if (r.ok) {
@@ -510,8 +512,9 @@ function ContractorStep() {
       {v.laborAsks && <LaborAsks asks={v.laborAsks} timeZone={zone} onSent={load} send={(_a, body) => call('portalLaborEvidence', { requestKey: requestParam(), ...body })} />}
       {v.waitingOnWitness.length > 0 && <div className="hl-helper">{quick ? 'QA or a witness checks it next.' : `Waiting on the witness for step ${v.waitingOnWitness.join(', ')}.`}</div>}
       {/* Save stays in reach at the bottom, with the reason it is disabled right above it; the two ways out sit under it. */}
-      <OutboxLine scope={scope} testid="portal-waiting" onSent={(p) => { setMsg({ kind: 'success', text: `${p.label} sent.` }); setPhoto(null); setReading(''); setMat(''); load(); }} />
       <div className="hl-psave">
+        {/* What waits, stopped or was refused sits with Record, in the save sheet. */}
+        <OutboxLine scope={scope} testid="portal-waiting" onSent={(p) => { setMsg({ kind: 'success', text: `${p.label} sent.` }); setPhoto(null); setReading(''); setMat(''); load(); }} />
         {step && v.planApproved && !recorded && (
           <>
             <span id="p-why" className="hl-psave-why"><WhyDisabled why={busy ? undefined : why} /></span>

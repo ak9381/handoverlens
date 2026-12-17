@@ -226,6 +226,9 @@ export class FakeJira implements Jira {
   async missingIssues(keys: string[]) {
     return keys.filter((k) => !this.issues.has(k));
   }
+  async findIssueByLabel(projectKey: string, label: string) {
+    return [...this.issues].find(([k, i]) => k.startsWith(`${projectKey}-`) && (i.labels ?? []).includes(label))?.[0];
+  }
   async findIssuesBySummary(projectKey: string, summaries: string[]) {
     return Object.fromEntries([...this.issues].filter(([k, i]) => k.startsWith(`${projectKey}-`) && summaries.includes(i.summary)).map(([k, i]) => [i.summary, k]));
   }

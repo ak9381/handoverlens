@@ -181,6 +181,8 @@ export interface Jira {
   createIssues(projectKey: string, issueTypeName: string, items: { summary: string; description: string; labels?: string[] }[]): Promise<string[]>;
   /** Issues in the project with exactly these summaries, summary to key (demo setup finds a batch a stopped call made). */
   findIssuesBySummary(projectKey: string, summaries: string[]): Promise<Record<string, string>>;
+  /** The issue in the project carrying this label, if any (JQL); a send's id rides on its issue as one. */
+  findIssueByLabel(projectKey: string, label: string): Promise<string | undefined>;
   /** Of these keys, the ones Jira no longer has (deleted). Read as the app; a key Jira cannot vouch for is never listed. */
   missingIssues(keys: string[]): Promise<string[]>;
   transition(issueKey: string, toCategory: 'new' | 'indeterminate' | 'done'): Promise<boolean>;

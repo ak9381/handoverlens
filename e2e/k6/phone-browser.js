@@ -6,7 +6,7 @@
 // - The resident, their own report in the portal: a tap on their photo, then the photo read and their answer.
 // Run: k6 run e2e/k6/phone-browser.js (HL_ONLY=qa|crew|resident).
 import { browser } from 'k6/browser';
-import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, until, call, pickPhoto, seedPhoto, chk, go, chainOf, screenOk, runGroups } from './lib.js';
+import { BASE, snap, browserScenario, thresholds, openPage, timed, visible, text, count, until, call, pickPhoto, seedPhoto, chk, go, chainOf, screenOk, runGroups } from './lib.js';
 
 const ACTIONS = ['walk-raise', 'walk-answer', 'crew-kept', 'crew-sent', 'owner-read'];
 const t = thresholds(ACTIONS);
@@ -14,7 +14,9 @@ delete t.browser_web_vital_lcp;
 delete t.browser_web_vital_cls;
 export const options = { scenarios: { phone: browserScenario({ maxDuration: '6m' }) }, thresholds: t };
 
-const PHONE = { width: 390, height: 844 };
+// HL_PHONE=360x573 runs every journey on the small phone.
+const [PW, PH] = (__ENV.HL_PHONE || '390x844').split('x').map(Number);
+const PHONE = { width: PW, height: PH };
 const PHOTO = { raise: seedPhoto(open, 'resident-wall-stain'), step: seedPhoto(open, 'opened-e') };
 /** Every target at least 44 px tall, as a thumb needs. */
 /** A thumb's tap at a point inside the element (k6's click with a position waits on the image). */
@@ -58,7 +60,7 @@ async function qa() {
     await chk(page, c && c.look && c.look.round === 2, 'qa walk: the panel has the same reading, round 2');
     const h = await tall(page, '[data-testid="look-watch-send"], [data-testid="raise-next"], [data-testid="walk-photo"]');
     await chk(page, h.every((x) => x >= 44), `qa walk: the buttons are 44 px or taller (${h.join(', ')})`);
-    await screenOk(page, errors, 'qa walk 390');
+    await screenOk(page, errors, `qa walk ${PW}`);
   } finally {
     await page.close();
     await context.close();
@@ -79,6 +81,20 @@ async function raiseOne(page, words) {
   await page.getByTestId('raise-toast').waitFor();
 }
 
+/** The same walk, with no signal: the raise is kept, so no toast appears. */
+async function raiseOneKept(page, words) {
+  // Raise and next keeps the card open in the same room.
+  if (!(await count(page, '[data-testid="new-snag"]'))) await page.getByTestId('plan-raise').click();
+  await page.getByTestId('new-snag').waitFor();
+  await pickPhoto(page, '[data-testid="walk-file"]', PHOTO.raise);
+  await page.getByTestId('walk-pin').waitFor();
+  if (await count(page, '[data-testid="plan-rooms"]')) await page.locator('[data-testid="plan-rooms"] button', { hasText: 'Master bath' }).click();
+  await page.locator('#st').fill(words);
+  await page.locator('[data-testid="new-snag"] [data-testid="trade-plumbing"]').click();
+  await page.getByTestId('raise-next').click();
+  await page.getByTestId('walk-waiting').waitFor();
+}
+
 /** The read lands 4 s after the raise (?lookdelay=4000): the page says it is reading, then shows it. The read off: none. */
 async function lookTiming() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&floor=12&flat=A-12-1204&plan=1&lookdelay=4000', '[data-testid="flat-plan"]', { ...PHONE, name: 'look-late' });
@@ -86,13 +102,22 @@ async function lookTiming() {
     await raiseOne(page, 'Brown stain on the ceiling by the fan');
     await chk(page, (await count(page, '[data-testid="look-watch-pending"]')) === 1, 'qa late read: the page says it is reading the photo');
     await chk(page, await until(page, () => !!document.querySelector('[data-testid="look-watch-seen"]'), null, 15000), 'qa late read: the reading shows once it lands');
+    // No signal: the raise is kept, with no toast, and the line says it once; back online it goes and its read shows.
+    await context.setOffline(true);
+    await raiseOneKept(page, 'Paint peeling above the shower');
+    await chk(page, (await count(page, '[data-testid="raise-toast"]')) === 0, 'qa walk offline: no toast for a kept raise');
+    const sig = await page.evaluate(() => document.body.innerText.split('\n').filter((l) => /signal/i.test(l)));
+    await chk(page, sig.length === 1 && /Waiting for signal, 1 to send/.test(sig[0]), `qa walk offline: the line says signal once (${sig.join(' | ')})`);
+    await context.setOffline(false);
+    await chk(page, await until(page, () => !document.querySelector('[data-testid="walk-waiting"]'), null, 10000), 'qa walk online: the kept raise goes');
+    await chk(page, await until(page, () => !!document.querySelector('[data-testid="look-watch-seen"]') && /Paint peeling|ceiling/.test(document.body.innerText), null, 15000), 'qa walk online: the raise sent later shows its read');
     await go(page, '?mock&role=qa&floor=12&flat=A-12-1204&plan=1&lookoff');
     await page.getByTestId('flat-plan').waitFor();
     await raiseOne(page, 'Grout cracked at the tub edge');
     await chk(page, /HL-\d+/.test(await text(page, '[data-testid="raise-toast"]')), 'qa read off: the raise still goes through');
     await page.waitForTimeout(1500);
     await chk(page, (await count(page, '[data-testid="look-watch"]')) === 0, 'qa read off: no reading is shown or waited for');
-    await screenOk(page, errors, 'qa read timing 390');
+    await screenOk(page, errors, `qa read timing ${PW}`);
   } finally {
     await page.close();
     await context.close();
@@ -132,7 +157,7 @@ async function crew() {
     const two = await call(page, 'portalRecordStep', send);
     const recs = (await chainOf(page, 'HL-3')).stages.filter((s) => s.seq === 4 && s.record).length;
     await chk(page, one.ok && JSON.stringify(one) === JSON.stringify(two) && recs === 1, `crew repeat: one send, one record, one answer (${one.ok ? one.data.status : one.error.message})`);
-    await screenOk(page, errors, 'crew 390');
+    await screenOk(page, errors, `crew ${PW}`);
   } finally {
     await page.close();
     await context.close();
@@ -165,6 +190,44 @@ async function crew() {
   }
 }
 
+/**
+ * Jira's portal has no ?request= in the frame's URL: the open request comes from Forge's context (the preview plays
+ * it with ?ctxrequest=). Two requests on the same item share step 3: a step kept on DCP-1 never shows, blocks or goes
+ * from DCP-2's page, and goes from DCP-1's once it is open and online.
+ */
+async function twoRequests() {
+  const A = '?mock&reset&view=portal&ctxrequest=DCP-1&snag=HL-3';
+  const B = '?mock&view=portal&ctxrequest=DCP-2&snag=HL-3';
+  const { context, page, errors } = await openPage(browser, A, '[data-testid="portal-step"]', { ...PHONE, name: 'two-requests' });
+  try {
+    await context.setOffline(true);
+    await pickPhoto(page, '[data-testid="portal-step"] input[type="file"]', PHOTO.step);
+    await page.getByTestId('portal-thumb').waitFor();
+    if (await page.getByTestId('p-door-demo-use').count()) await page.getByTestId('p-door-demo-use').click();
+    await page.getByTestId('portal-save').click();
+    await page.getByTestId('portal-waiting').waitFor();
+    await context.setOffline(false);
+    // Straight to B before A's page can send it: B is open now, A is not.
+    await go(page, B);
+    await page.getByTestId('portal-step').waitFor();
+    await page.waitForTimeout(2500);
+    await chk(page, (await count(page, '[data-testid="portal-thumb"]')) === 0 && (await count(page, '[data-testid="portal-waiting"]')) === 0, "two requests: B's page shows none of A's kept step");
+    await chk(page, /Take a photo first/.test(await text(page, '#p-why')), `two requests: B's Record waits only on its own photo ("${await text(page, '#p-why')}")`);
+    const c = await chainOf(page, 'HL-3');
+    await chk(page, !c.stages.find((x) => x.seq === 3).record, "two requests: A's kept step was not sent from B's page");
+    const wrong = await call(page, 'portalRecordStep', { requestKey: 'DCP-1', seq: 3, dataUrl: `data:image/jpeg;base64,${PHOTO.raise.buffer}`, clientId: 'k6wrongreq01' });
+    await chk(page, !wrong.ok && wrong.error.code === 'CONFLICT', `two requests: a send for A from B's page is CONFLICT, kept (${wrong.ok ? 'ok' : wrong.error.code})`);
+    await go(page, A.replace('&reset', ''));
+    await page.getByTestId('portal-step').waitFor();
+    await chk(page, await until(page, () => !document.querySelector('[data-testid="portal-waiting"]'), null, 10000), "two requests: A's page sends its kept step");
+    await chk(page, !!(await chainOf(page, 'HL-3')).stages.find((x) => x.seq === 3).record, 'two requests: step 3 is recorded from A');
+    await screenOk(page, errors, `two requests ${PW}`);
+  } finally {
+    await page.close();
+    await context.close();
+  }
+}
+
 async function resident() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&view=portal&request=DCP-950&ownerreport', '[data-testid="owner-portal"]', { ...PHONE, name: 'resident' });
   try {
@@ -179,7 +242,14 @@ async function resident() {
     await go(page, '?mock&view=portal&request=DCP-950&ownerreport');
     await page.getByTestId('owner-portal').waitFor();
     await chk(page, (await count(page, '[data-testid="look-watch-qa-0"]')) === 1 && (await count(page, '[data-testid="owner-pin"]')) === 0, 'resident: after a reload the reading and the answer stay');
-    await screenOk(page, errors, 'resident 390');
+    await screenOk(page, errors, `resident ${PW}`);
+    // The read fails: the page says so and offers the tap again (the one retry the server allows).
+    await go(page, '?mock&view=portal&request=DCP-951&ownerreport&lookfail');
+    await page.getByTestId('owner-pin').waitFor();
+    await tapAt(page, 'owner-pin-photo', 100, 60);
+    await page.getByTestId('owner-pin-read').click();
+    await chk(page, await until(page, () => !!document.querySelector('[data-testid="look-watch-error"]') && !!document.querySelector('[data-testid="owner-pin"]'), null, 8000), 'resident read failed: it says so and offers the tap again');
+    await snap(page, `resident-read-failed-${PW}`);
   } finally {
     await page.close();
     await context.close();
@@ -187,5 +257,5 @@ async function resident() {
 }
 
 export default async function () {
-  await runGroups({ qa, lookTiming, crew, resident });
+  await runGroups({ qa, lookTiming, crew, twoRequests, resident });
 }

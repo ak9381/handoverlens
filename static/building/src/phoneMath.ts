@@ -77,7 +77,8 @@ export async function flush(box: Box, send: Send, nowMs: number, onDone?: (p: Pe
     if (p.stopped || (p.nextAt ?? 0) > nowMs) { wait(p); continue; }
     const r = await send(p.name, p.payload).catch((e): Result<unknown> => ({ ok: false, error: { code: 'INTERNAL', message: String(e), details: { transport: true } } }));
     if (retryable(r)) {
-      const tries = (p.tries ?? 0) + 1;
+      // CONFLICT is the server still finishing the first send of this id (it takes a dead run over after 30 s): not a try.
+      const tries = (p.tries ?? 0) + (!r.ok && r.error.code === 'CONFLICT' ? 0 : 1);
       const kept: Pending = tries >= MAX_TRIES ? { ...p, tries, nextAt: undefined, stopped: true } : { ...p, tries, nextAt: nowMs + backoffMs(tries) };
       await box.put(kept);
       wait(kept);
@@ -89,6 +90,12 @@ export async function flush(box: Box, send: Send, nowMs: number, onDone?: (p: Pe
   }
   return { left, ...(nextAt !== undefined ? { nextAt } : {}) };
 }
+
+/**
+ * Whether this page may send a kept send: the signed-in person's own, and only for a screen open now (its exact scope:
+ * a step taken on one portal request never goes from another request's page).
+ */
+export const sendable = (p: Pending, account: string, open: ReadonlySet<string>) => p.account === account && open.has(p.scope);
 
 /** The quiet lines: what waits for signal or a retry, and what stopped after MAX_TRIES (tried again on load or online). */
 export const stoppedLine = (n: number) => (n <= 0 ? '' : `${n === 1 ? 'One send' : `${n} sends`} did not go through. It goes again when this page opens or the phone is back online.`);

@@ -30,12 +30,13 @@ export default function LookWatch({ read, initial = null, answer, failText }: Pr
   const reader = useRef(read);
   reader.current = read;
   useEffect(() => {
-    if (!reader.current || state !== 'pending') return;
+    // The clock ticks with no reader too (the portal's read comes whole), so a lost read still ends in failText.
+    if (state !== 'pending') return;
     const wait = lookDelay(Date.now() - since);
     // Past the cap: one last tick so the state turns to error and failText shows.
     if (wait < 0) return void setNow(Date.now());
     const t = setTimeout(async () => {
-      const l = await reader.current?.();
+      const l = reader.current ? await reader.current() : null;
       if (l) setLook(l);
       setNow(Date.now());
     }, wait);

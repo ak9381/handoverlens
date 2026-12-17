@@ -1,7 +1,7 @@
 // The phone browser's own logic: the outbox (kept, sent again, stops when the signal is gone), the crop square around
 // the pin (Look.java's rule) and the photo read's polling schedule (as the phone's).
 import { describe, expect, it } from 'vitest';
-import { backoffMs, cropBox, dataUrlBytes, flush, keptWords, MAX_TRIES, newSendId, retryable, stoppedLine, waitingLine, type Box, type Pending } from '../static/building/src/phoneMath';
+import { backoffMs, sendable, cropBox, dataUrlBytes, flush, keptWords, MAX_TRIES, newSendId, retryable, stoppedLine, waitingLine, type Box, type Pending } from '../static/building/src/phoneMath';
 import { lookDelay, lookState } from '../static/building/src/phoneMath';
 import type { Result } from '../src/core/types';
 
@@ -57,6 +57,22 @@ describe('the outbox', () => {
     expect(await flush(box, async () => { sends++; return yes; }, now + 60_000, (p) => done.push(p.id), true)).toEqual({ left: 0 });
     expect(done).toEqual(['aaaaaaaa1']);
     expect([backoffMs(1), backoffMs(4)]).toEqual([2000, 16000]);
+  });
+
+  it('a CONFLICT (the first send still finishing) is not a try', async () => {
+    const box = memBox([item('aaaaaaaa1', 1)]);
+    let now = 0;
+    for (let i = 0; i < 8; i++) now = (await flush(box, async () => ({ ok: false, error: { code: 'CONFLICT', message: 'still being sent' } }), now)).nextAt ?? now;
+    expect(box.items.get('aaaaaaaa1')).toMatchObject({ tries: 0 });
+    expect(box.items.get('aaaaaaaa1')?.stopped).toBeUndefined();
+  });
+
+  it('sends only this person\'s sends, for a screen open now (never another request\'s)', () => {
+    const a = { ...item('aaaaaaaa1', 1), scope: 'portal:DCP-1' };
+    expect(sendable(a, 'crew-1', new Set(['portal:DCP-1']))).toBe(true);
+    expect(sendable(a, 'crew-2', new Set(['portal:DCP-1']))).toBe(false);
+    expect(sendable(a, 'crew-1', new Set(['portal:DCP-2']))).toBe(false);
+    expect(sendable(a, 'crew-1', new Set(['portal:DCP-10']))).toBe(false);
   });
 
   it('a send not due yet is not sent', async () => {

@@ -255,6 +255,21 @@ export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: st
   return { kind: v === 'panel' ? 'panel' : v === 'admin' ? 'admin' : v === 'portal' ? 'portal' : v === 'gadget' ? 'gadget' : 'building', issueKey: q.get('issue') ?? undefined };
 }
 
+/**
+ * The portal request this page is on. In Jira's portal the frame's URL has no ?request=: Forge's context says which
+ * request is open (extension.request.key). The preview takes ?ctxrequest= (playing that context, no ?request= in the
+ * URL) or ?request=.
+ */
+export async function portalRequestKey(): Promise<string | undefined> {
+  if (isForge) {
+    const { view } = await import('@forge/bridge');
+    const key = ((await view.getContext()) as { extension?: { request?: { key?: string } } })?.extension?.request?.key;
+    return key ? String(key) : undefined;
+  }
+  const q = new URLSearchParams(location.search);
+  return q.get('ctxrequest') ?? q.get('request') ?? undefined;
+}
+
 /** Opens the SmartSnagFix Rovo agent in Jira; in mock mode the UI shows a simulated agent reply instead. */
 export async function askAgent(prompt: string): Promise<'opened' | 'mock' | 'unavailable'> {
   // Mock: ?rovo=off plays a site with Rovo off.

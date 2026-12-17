@@ -20,6 +20,7 @@ import { PROCEDURES } from '@app/seed/demodev';
 import { samplePhotoUrl } from '@app/seed/illustrations';
 import { activityEntry, activityKey, lookActivity, recordActivity } from '@app/core/activity';
 import { READS } from './api';
+import { OTHER_REQUEST, otherRequest } from '@app/service/surfaces';
 import { mockLegal } from './mockLegal';
 
 /**
@@ -206,7 +207,7 @@ export async function createMock() {
   const svc = new PhoneDesk({ store: cached, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, graph, ...(q.has('lookoff') ? {} : { looker }) });
   jira.validator = (k) => svc.validateClose(k);
   const rooms = new RoomScanDesk({ store: cached, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
-  const looks = new PhotoLookDesk({ jira, looker, now, log: () => undefined, claim: (k, v) => store.claimMeta(k, v), release: (k) => store.deleteMeta(k), done: (k, l) => store.putMeta(activityKey(l.at), lookActivity(k, l)) });
+  const looks = new PhotoLookDesk({ jira, looker, now, log: () => undefined, claim: (k, v) => store.claimMeta(k, v, 30), release: (k) => store.deleteMeta(k), done: (k, l) => store.putMeta(activityKey(l.at), lookActivity(k, l)) });
   // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).
   // ?notadmin (mock only): nobody is a Jira admin, as on a site where QA is not one (who may acknowledge a legal flag).
   if (q.has('notadmin')) jira.admins = new Set();
@@ -248,13 +249,15 @@ export async function createMock() {
   const persona = q.get('persona');
   if (persona) await svc.setPersonaView(me, { persona: persona as any, company: q.get('company') ?? undefined, unitId: q.get('unit') ?? undefined });
   // Portal preview: ?view=portal&request=DCP-1&snag=HL-3 links a fake portal request to a punch item.
-  if (q.get('view') === 'portal' && q.get('request') && q.get('snag')) await jira.linkIssues(q.get('request')!.toUpperCase(), q.get('snag')!);
+  // ?ctxrequest=DCP-2 plays Jira's portal, where the open request comes from Forge's context and the URL has none.
+  const opened = (q.get('ctxrequest') ?? q.get('request'))?.toUpperCase();
+  if (q.get('view') === 'portal' && opened && q.get('snag')) await jira.linkIssues(opened, q.get('snag')!);
   // ?view=portal&request=DCP-901&fixerjoin: a "Join as a fixer" request this preview user raised in the help center.
   if (q.get('view') === 'portal' && q.get('request') && q.has('fixerjoin')) jira.ownerRequests.set(q.get('request')!.toUpperCase(), { requestTypeId: PREVIEW_JOIN_TYPE, reporterAccountId: me.accountId, summary: 'Join as a fixer', description: '' });
   // ?view=portal&request=DCP-950&ownerreport (mock only): a resident's "Report a problem in my home" request with a
   // photo, raised by this preview user, as the help center sends it; the trigger makes it a punch item once.
-  if (q.get('view') === 'portal' && q.get('request') && q.has('ownerreport')) {
-    const key = q.get('request')!.toUpperCase();
+  if (q.get('view') === 'portal' && opened && q.has('ownerreport')) {
+    const key = opened;
     const s = await store.getSettings();
     if (!s.portal) await store.putSettings({ ...s, portal: PREVIEW_PORTAL });
     const blob = await fetch('./seed/resident-wall-stain.jpg').then((r) => r.blob());
@@ -421,6 +424,13 @@ export async function createMock() {
       return r;
     },
     getPhotoRead: (p) => svc.photoRead(me, p ?? {}),
+    // As the resolver in src/index.ts: the open request comes from the context; a kept step from another is CONFLICT.
+    portalRecordStep: async (p) => (otherRequest(opened, p?.requestKey) ? { ok: false, error: { code: 'CONFLICT', message: OTHER_REQUEST } } : svc.portalRecordStep(me, { ...(p ?? {}), requestKey: opened ?? p?.requestKey })),
+    // ?lookfail: the resident's read fails, so the retry can be seen.
+    ownerPinLook: (p) => {
+      looker.fail = q.has('lookfail');
+      return svc.ownerPinLook(me, p ?? {});
+    },
     // Mock only: the phone walk's Send or a row taken out in its review (docs/photo-look-contract.md 9.5): the capture
     // property is written again (walk.state, the final words and severity) and a label edit fires the issue event.
     phoneWalk: async (p) => {
