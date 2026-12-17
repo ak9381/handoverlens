@@ -60,14 +60,15 @@ export function rulesTones(legal: HomeLegal, units: PlanUnit[]): Record<string, 
 }
 
 /** The lens row: plain words along the stage's lower edge, the current one in weight 800 with an ink rule over it. */
-export function LensRow({ lens, money, roles, tower = true, onLens, onMoney }: { lens: SheetLens | 'money' | null; money: boolean; roles: { rework: boolean; rules: boolean; schedule: boolean; crew: boolean }; tower?: boolean; onLens: (l: SheetLens) => void; onMoney: () => void }) {
+export function LensRow({ lens, roles, tower = true, onLens, onMoney }: { lens: SheetLens | 'money' | null; roles: { rework: boolean; rules: boolean; schedule: boolean; crew: boolean }; tower?: boolean; onLens: (l: SheetLens) => void; onMoney: () => void }) {
   const b = (id: SheetLens | 'money', word: string, testid: string, extra: { id?: string } = {}) => (
     <button key={id} type="button" className="hl-lens" aria-pressed={lens === id} data-testid={testid} {...extra} onClick={() => (id === 'money' ? onMoney() : onLens(id))}>{word}</button>
   );
   return (
     <div className="hl-lensrow" role="group" aria-label="Show the building by" data-testid="lenses" data-scroll-x>
       {tower && b('items', 'Items', 'lens-items')}
-      {money && b('money', 'Money', 'dash-tab-bills', { id: 'dash-tab-bills' })}
+      {/* Money reads for every builder role; only the approver certifies inside it. */}
+      {b('money', 'Money', 'dash-tab-bills', { id: 'dash-tab-bills' })}
       {roles.rework && b('vp', 'Rework', 'dash-tab-vp', { id: 'dash-tab-vp' })}
       {roles.rules && b('rules', 'Rules', 'lens-rules')}
       {roles.schedule && b('schedule', 'Schedule', 'lens-schedule')}
@@ -327,6 +328,15 @@ export default function Sheet(p: SheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const sentenceRef = useRef<HTMLHeadingElement>(null);
   const leaderRef = useRef<SVGPolylineElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  // A unit opened by keyboard: the key that opened it sits on the tower, which goes inert once the stage moves inside
+  // (and a finder row is gone), so focus moves into the unit stage instead of falling to the page. Escape brings it
+  // back to the unit's key.
+  useEffect(() => {
+    if (!unitId) return;
+    const a = document.activeElement;
+    if (!a || a === document.body || !a.isConnected || a.closest('.hl-stage-tower')) bodyRef.current?.focus({ preventScroll: true });
+  }, [unitId, inside]);
   const drawLeader = useCallback((pt: { x: number; y: number } | null) => {
     const line = leaderRef.current;
     const sh = sheetRef.current;
@@ -441,7 +451,7 @@ export default function Sheet(p: SheetProps) {
   return (
     <div ref={sheetRef} className={`hl-sheet${unitId ? ' is-unit' : floor ? ' is-floor' : ''}${inside ? ' inside' : ''}`} data-testid="dashboard" data-view="tower" data-tab={lens === 'items' ? 'site' : lens} data-lens={lens} data-leader={calloutUnit ?? undefined}>
       <svg className="hl-leader" aria-hidden="true" visibility={p.drawerOpen ? 'hidden' : undefined}><polyline ref={leaderRef} visibility="hidden" /></svg>
-      <div className="hl-sheet-body" data-testid={unitId ? 'unit-view' : undefined} role={unitId ? 'region' : undefined} aria-label={unitId ? `Unit ${flatOf(unitId)}` : undefined}>
+      <div ref={bodyRef} className="hl-sheet-body" data-testid={unitId ? 'unit-view' : undefined} role={unitId ? 'region' : undefined} aria-label={unitId ? `Unit ${flatOf(unitId)}` : undefined} tabIndex={unitId ? -1 : undefined}>
         {/* Left: the unit's or the floor's context (spec 7). */}
         {/* On a phone this row is always there (the floor menu and Filter at rest), so picking a floor moves nothing. */}
         {(unitId || floor || narrow) && (
@@ -513,7 +523,7 @@ export default function Sheet(p: SheetProps) {
             <div className="hl-stage-foot">
               {/* With the opening call's counts, not before them: a count arriving later would push its neighbours. */}
               {!narrow && !p.raising && (d ? filterRow : <div className="hl-filterrow hl-filterrow-wait" aria-hidden="true" />)}
-              {!p.raising && <LensRow lens={lens} money={staff} roles={roles} onLens={p.onLens} onMoney={p.onMoney} />}
+              {!p.raising && <LensRow lens={lens} roles={roles} onLens={p.onLens} onMoney={p.onMoney} />}
             </div>
           )}
         </div>

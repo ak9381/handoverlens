@@ -328,7 +328,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
   const lenses = () => (
     <div className="hl-listbar">
       {/* Over the lists only the way back to the building and the two pages the lists sit beside; the other lenses are on the tower. */}
-      <LensRow lens={tab === 'bills' ? 'money' : null} money={role !== 'witness'} roles={{ rework: role !== 'witness', rules: false, schedule: false, crew: false }} tower={false} onLens={onLens} onMoney={() => setTab('bills')} />
+      <LensRow lens={tab === 'bills' ? 'money' : null} roles={{ rework: role !== 'witness', rules: false, schedule: false, crew: false }} tower={false} onLens={onLens} onMoney={() => setTab('bills')} />
       <button type="button" className="hl-link hl-seeall" aria-pressed={isListTab(tab)} data-testid="view-list" onClick={() => (isListTab(tab) ? onTower() : setTab(lastList.current))}>{isListTab(tab) ? 'Back to the tower' : 'See the lists'}</button>
     </div>
   );

@@ -44,7 +44,9 @@
 /* Proven: one plain line, no fill and no icon (the Proven chip carries the check). */
 .hl-tcard.snag .detail.hl-ps-signed { margin-top: var(--hl-s-100); color: var(--hl-text); font-variant-numeric: tabular-nums; }
 /* After closing: the owner's "Is it fixed?" on a fixed item, a plain box under the sign-off line. */
-.hl-tfixed { margin-top: var(--hl-s-150); padding: var(--hl-s-150); border: 1px solid var(--hl-border); border-radius: var(--hl-r-sm); }
+.hl-tfixed { margin-top: var(--hl-s-150); padding: var(--hl-s-100) var(--hl-s-150); border: 1px solid var(--hl-border); border-radius: var(--hl-r-sm); }
+/* One gap between the suggestion and Yes and No, not two: the block's own margin already spaces it. */
+.hl-tfixed-ba .hl-ba-ai { margin-bottom: 0; }
 .hl-tfixed .hl-home-actions { margin-top: var(--hl-s-100); }
 .hl-tfixed textarea { width: 100%; margin-top: var(--hl-s-050); }
 .hl-ps-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 var(--hl-s-150); margin-top: var(--hl-s-100); }

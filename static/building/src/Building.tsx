@@ -201,12 +201,14 @@ export default function Building() {
     setUnitFocus(issueKey);
     setUnitView(id);
   }
+  /** The unit's key on the tower (or what opened the unit): where focus goes back to when the unit or its plan closes. */
+  const unitKey = (id: string | null) => document.querySelector<HTMLElement>(`[data-key="${id}"]`) ?? unitViewFrom.current;
   const closeUnit = () => {
     const id = unitView;
     setUnitView(null);
     setUnitFocus(undefined);
     // Back to the unit's key on the tower (or what opened it), for the keyboard.
-    setTimeout(() => (document.querySelector<HTMLElement>(`[data-key="${id}"]`) ?? unitViewFrom.current)?.focus?.(), 0);
+    setTimeout(() => unitKey(id)?.focus?.(), 0);
   };
   const raiseFromTower = () => {
     setRaising(true);
@@ -354,7 +356,7 @@ export default function Building() {
         <Sheet units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} isDemo={isDemo} legal={legal} onLegal={load} projectName={projectName} refreshKey={dashKey}
           lens={lens} onLens={(l) => { setLens(l); setFloor(null); }} onMoney={() => { setListTab('bills'); setDashView('list'); }} onList={() => { setListTab(lastList.current); setDashView('list'); }}
           floor={floor} onFloor={(f) => { setUnitView(null); setFloor(f); }} unitId={unitView} unitFocus={unitFocus} onOpenUnit={openUnit} onCloseUnit={closeUnit}
-          onOpenItem={(k, u) => openFromUnit(k, { unitId: u, model: true, item: k })} onOpenSnag={(k, u) => void openSnagFrom(k, u)} onFlatPlan={(id) => { setUnitView(null); openFlat(id); }}
+          onOpenItem={(k, u) => openFromUnit(k, { unitId: u, model: true, item: k })} onOpenSnag={(k, u) => void openSnagFrom(k, u)} onFlatPlan={(id) => { setUnitView(null); unitKey(id)?.focus?.({ preventScroll: true }); openFlat(id); }}
           hover={hover} onHover={setHover} onSlow={() => setGrid(true)} dragState={dragState} rotation={rotation} paused={!!planUnit} tools={tools} tip={tip} foot={foot} raising={raising} vp={vp} onVp={setVp} drawerOpen={!!snag} />
       )}
       {err && (

@@ -5,6 +5,8 @@
 .hl-shell .hl-app.hl-sheetapp { display: block; position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .hl-sheet { position: relative; height: 100%; }
 .hl-sheet-body { display: grid; grid-template-columns: minmax(0, 1fr) var(--hl-titleblock); grid-template-rows: minmax(0, 1fr); height: 100%; background: var(--hl-bg); }
+/* The unit stage takes focus when a unit opens by keyboard (a landing spot, not a control): no ring around the sheet. */
+.hl-sheet-body:focus { outline: none; }
 
 /* ---------- the stage ---------- */
 .hl-sheet-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
