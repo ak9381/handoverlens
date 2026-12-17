@@ -1,0 +1,73 @@
+// Copy rules on the words a person sees (design-research BUILD-BRIEF): no en or em dash, no middle dot, never "real"
+// as an intensifier, no sentence of exactly two words ending in a period, and no India site terms. Only the rendered
+// text of the page is read (innerText, without screen reader only text), so "snag" and "flat" in code, class names and testids do not count.
+//   node e2e/copy-lint.mjs <url> [<url> ...]     exits 1 when any page breaks a rule
+//   node e2e/copy-lint.mjs --self-test           checks the rules on fixed strings
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+
+const RULES = [
+  ['en or em dash', /[\u2013\u2014]/],
+  ['middle dot', /\u00B7/],
+  // shortcut: any "real" outside "real estate" counts; widen the exception when a legitimate use turns up.
+  ['"real" as an intensifier', /\breal\b(?! estate)/i],
+  ['India site term', /\b(snag lists?|flats?|lakhs?|crores?|RERA)\b/i],
+];
+const SENTENCE_END = /(?<=[.!?])\s+/;
+
+/** The rule broken by each line of visible text, with the line. */
+export function lint(text) {
+  const out = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    for (const [name, re] of RULES) if (re.test(line)) out.push(`${name}: "${line.slice(0, 120)}"`);
+    for (const s of line.split(SENTENCE_END)) {
+      const words = s.trim().split(/\s+/);
+      if (words.length === 2 && /[A-Za-z]/.test(s) && /\.$/.test(s) && !/\.\.\.$/.test(s)) out.push(`two word sentence: "${s.trim()}" in "${line.slice(0, 120)}"`);
+    }
+  }
+  return out;
+}
+
+if (process.argv[2] === '--self-test') {
+  assert.deepEqual(lint('Proven and signed, so nothing is owed.'), []);
+  assert.equal(lint('Payment due \u2014 now').length, 1);
+  assert.equal(lint('A \u00B7 B').length, 1);
+  assert.equal(lint('This is real proof.').length, 1);
+  assert.deepEqual(lint('A real estate firm owns it.'), []);
+  assert.equal(lint('All done. The crew left at noon.').length, 1);
+  assert.deepEqual(lint('Try again'), []);
+  assert.equal(lint('Open the flat plan').length, 1);
+  assert.equal(lint('Snag list for RERA').length, 1);
+  assert.deepEqual(lint('Unit 1204 has 3 open punch items.'), []);
+  console.log('copy-lint self-test passed');
+  process.exit(0);
+}
+
+const urls = process.argv.slice(2);
+if (!urls.length) {
+  console.error('usage: node e2e/copy-lint.mjs <url> [<url> ...]');
+  process.exit(2);
+}
+const require = createRequire(process.cwd() + '/');
+const { chromium } = require('@playwright/test');
+const browser = await chromium.launch();
+let bad = 0;
+for (const url of urls) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.goto(url);
+  await page.waitForTimeout(4000);
+  // Screen reader only text (.hl-sr, data-sr) is not on the screen: it is hidden before the read.
+  const text = await page.evaluate(() => {
+    for (const e of document.querySelectorAll('.hl-sr, [data-sr]')) e.style.display = 'none';
+    return document.body.innerText;
+  });
+  const found = [...new Set(lint(text))];
+  bad += found.length;
+  console.log(`${found.length ? 'FAIL' : 'pass'} ${url}${found.map((f) => `\n  ${f}`).join('')}`);
+  await page.close();
+}
+await browser.close();
+console.log(bad ? `${bad} copy problems` : 'no copy problems');
+process.exit(bad ? 1 : 0);
