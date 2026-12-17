@@ -194,3 +194,8 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .hl-vp-cause p { margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; }
 .hl-vp-cause .hl-vp-reply { margin-top: var(--hl-s-100); }
 .hl-vp-cause .hl-vp-reply q { display: block; margin: var(--hl-s-050) 0; }
+/* A phone keeps the lens on one screen: tighter rows, and the sentence steps down one size of the scale. */
+@media (max-width: 599px) {
+  .hl-vp { gap: var(--hl-s-150); }
+  .hl-vp-headline, .hl-vp-headline b { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
+}

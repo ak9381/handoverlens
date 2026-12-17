@@ -993,7 +993,7 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 .hl-book-pending { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
 
 /* ---------- the decision card (Decide.tsx): the one decision waiting on you, first on the screen ---------- */
-.hl-decide { display: grid; gap: var(--hl-s-150); max-width: 760px; margin: 0 0 var(--hl-s-200); padding: 0; background: none; border: 0; border-radius: 0; text-align: left; }
+.hl-decide { display: grid; gap: var(--hl-s-100); max-width: 760px; margin: 0 0 var(--hl-s-100); padding: 0; background: none; border: 0; border-radius: 0; text-align: left; }
 .hl-decide-sentence { margin: 0; font-size: var(--hl-fs-display-s); line-height: var(--hl-lh-display-s); font-weight: 800; letter-spacing: -0.01em; color: var(--hl-text); text-wrap: balance; }
 .hl-decide-photo { position: relative; display: block; width: 100%; max-width: 480px; margin: 0; overflow: hidden; }
 .hl-decide-photo img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: var(--hl-sunken); outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; }

@@ -25,8 +25,8 @@
   --jc-box: color-mix(in srgb, var(--hl-surface) 62%, transparent);
   --jc-cap: color-mix(in srgb, var(--hl-text) 16%, transparent);
   container: job / inline-size;
-  margin: 0 0 12px;
-  padding: 12px 16px 12px;
+  margin: 0 0 8px;
+  padding: 8px 16px;
   border: 1px solid var(--jc-edge);
   border-radius: var(--hl-r-md);
   background: var(--jc-soft);
@@ -432,7 +432,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 /* Calm pass: the hazard mark on a decision, the plan's step names on the approver's card, More as folds, history's last rows. */
 .hl-decide-hazard { display: flex; align-items: center; gap: var(--hl-s-075); margin: 0; font-weight: 700; color: var(--hl-open-text); }
 .hl-decide-steps { margin: 0; padding-left: 1.4em; display: grid; gap: 2px; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
-.hl-decide .hl-claim { margin-top: 0; padding: 0; border: 0; background: none; }
+.hl-decide .hl-claim { margin: 0; padding: 0; border: 0; background: none; }
 .hl-more-fold > summary { cursor: pointer; display: list-item; padding: var(--hl-s-100) 0; color: var(--hl-link); }
 .hl-more-fold > summary h4 { display: inline; margin: 0; }
 .hl-plan-list { list-style: none; margin: var(--hl-s-100) 0 0; padding: 0; }
@@ -447,8 +447,8 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-look[data-status="pending"] [data-testid="look-pending"] { color: var(--hl-subtle); }
 
 /* ---------- One screen (16 Dec): the next step and who owes it, the one action, the job card; the rest on a tap ---------- */
-.hl-lead { display: flex; align-items: center; min-height: 36px; margin: 0 0 var(--hl-s-100); max-width: 760px; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s, 20px); font-weight: 700; text-wrap: balance; }
-.hl-chain > .hl-rest-toggle { margin: var(--hl-s-100) 0; }
+.hl-lead { display: flex; align-items: center; min-height: 36px; margin: 0 0 var(--hl-s-050); max-width: 760px; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s, 20px); font-weight: 700; text-wrap: balance; }
+.hl-chain > .hl-rest-toggle { margin: var(--hl-s-050) 0; }
 /* Folded: only the line, the decision card, an action's answer, the job card and the item's own one action stay. */
 .hl-chain[data-rest='closed'] > :not(.hl-demo-pill, .hl-lead, .hl-decide, .hl-msg, .hl-jobcard, .hl-agent, .hl-rest-toggle, .hl-activity-link, .hl-handover, .hl-cb-mark, .hl-assign, .hl-step-card, [data-testid='quick-check'], .hl-empty, .hl-step-detail) { display: none; }
 /* The step under the strip stays only when it holds this person's form (the crew's record form), and no card does. */
