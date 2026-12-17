@@ -40,7 +40,7 @@ export default function ReworkTower({ s, units, can3d, onKey }: { s: Summary; un
         </Suspense>
       )}
       {/* The top line names what the red blocks are; the key is said once more for screen readers only. */}
-      <p className="hl-sr">Units where a repair came back are red, with the rework dollars billed there.</p>
+      <p className="hl-sr" data-sr>Units where a repair came back are red, with the rework dollars billed there.</p>
     </div>
   );
 }

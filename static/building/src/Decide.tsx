@@ -139,7 +139,7 @@ export default function Decide(p: DecideProps) {
       {(p.primary || p.secondary) && !rejecting && (
         <div className="hl-decide-actions">
           {p.primary && (
-            <button type="button" className="hl-btn primary" data-testid={p.primary.testid} aria-disabled={blocked || busy ? true : undefined}
+            <button type="button" className="hl-btn primary" data-variant="primary" data-testid={p.primary.testid} aria-disabled={blocked || busy ? true : undefined}
               aria-describedby={blocked ? `${id}-why` : undefined} onClick={() => !blocked && run(p.primary!.onClick)}>
               {p.primary.label}
             </button>
@@ -168,7 +168,7 @@ export default function Decide(p: DecideProps) {
           <textarea id={`${id}-note`} className="hl-textarea" rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} data-testid={`${p.secondary.testid}-note`}
             aria-required={reason === 'Other' || undefined} aria-describedby={notYet ? `${id}-rwhy` : undefined} />
           <div className="hl-decide-actions">
-            <button type="submit" className="hl-btn primary" data-testid={`${p.secondary.testid}-send`} aria-disabled={notYet || busy ? true : undefined} aria-describedby={notYet ? `${id}-rwhy` : undefined}>
+            <button type="submit" className="hl-btn primary" data-variant="primary" data-testid={`${p.secondary.testid}-send`} aria-disabled={notYet || busy ? true : undefined} aria-describedby={notYet ? `${id}-rwhy` : undefined}>
               {p.secondary.label}
             </button>
             <button type="button" className="hl-btn subtle" onClick={() => { setRejecting(false); setReason(''); setNote(''); }}>Cancel</button>

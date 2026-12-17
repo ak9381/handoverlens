@@ -154,3 +154,6 @@
 /* The property line stays at the title block's foot on a wide sheet, whatever the lens above it holds. */
 .hl-titleblock > .hl-findunit + .hl-sheet-foot { margin-top: 0; }
 .hl-titleblock > .hl-sheet-foot { margin-top: auto; }
+/* The narrow Filter opens a sheet along the screen's bottom edge, over the stage, never over the sentence. */
+.hl-bottomsheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; gap: var(--hl-s-100); padding: var(--hl-s-150) var(--hl-s-200) var(--hl-s-200); border-top: var(--hl-rule-ink); background: var(--hl-bg); }
+.hl-bottomsheet .hl-filterrow { flex-wrap: wrap; overflow: visible; }

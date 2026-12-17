@@ -9,9 +9,10 @@ import type { FlagView } from '@app/core/legalTypes';
 import { TONE_LABEL, type UnitTone } from '@app/core/unitTone';
 import { TRADE_NAMES } from '@app/core/scope';
 import { SEVERITY_WORDS } from '@app/core/severity';
+import { severityKeep } from './Severity';
 import { TOWER } from '@app/core/layout';
 import { call, useAfterWrite } from './api';
-import { StatusGlyph } from './ui';
+import { BottomSheet, StatusGlyph } from './ui';
 import { Icon } from './icons';
 import TowerBoard, { ToneLegend } from './TowerBoard';
 import { toneOf, turnToFace, turnToShow } from './tone';
@@ -231,7 +232,7 @@ export default function Sheet(p: SheetProps) {
   // Ghosting: a unit beats a floor beats a filter.
   const filtered = useMemo(() => {
     if (toneOnly) return new Set(drawn.filter((u) => toneOf(u).tone === toneOnly).map((u) => u.unitId));
-    return filterUnits(drawn, filter, { late, legalUnits, heldUnits: crew?.held, trade });
+    return filterUnits(drawn, filter, { late, legalUnits, heldUnits: crew?.held, trade, keep: severityKeep });
   }, [drawn, filter, trade, toneOnly, late, legalUnits, crew]);
   const solid = useMemo(() => (unitId ? new Set([unitId]) : floor ? new Set(drawn.filter((u) => u.floor === floor).map((u) => u.unitId)) : filtered), [unitId, floor, drawn, filtered]);
 
@@ -300,7 +301,7 @@ export default function Sheet(p: SheetProps) {
   const picked = pick ? unitSnags.find((s) => s.issueKey === pick) : undefined;
   const sums = floor ? floorSums(drawn, floor, late, legalUnits) : null;
   const floorHeld = floor && crewRows ? crewRows.filter((r) => Number(r.unitId.split('-')[1]) === floor).reduce((n, r) => n + (r.withheldAmount ?? 0), 0) : 0;
-  const filterCount = (f: FilterId) => filterUnits(drawn, f, { late, legalUnits, heldUnits: crew?.held, trade: null })?.size;
+  const filterCount = (f: FilterId) => filterUnits(drawn, f, { late, legalUnits, heldUnits: crew?.held, trade: null, keep: severityKeep })?.size;
   const trades = tradesOf(drawn);
 
   const filterRow = (
@@ -378,7 +379,7 @@ export default function Sheet(p: SheetProps) {
               {narrow ? (
                 <>
                   <button type="button" className="hl-link hl-filter-open" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><Icon name="sliders" size={16} />Filter</button>
-                  {filtersOpen && filterRow}
+                  {filtersOpen && <BottomSheet label="Show units" onClose={() => setFiltersOpen(false)}>{filterRow}</BottomSheet>}
                 </>
               ) : filterRow}
               <LensRow lens={lens} money={staff} roles={roles} onLens={p.onLens} onMoney={p.onMoney} />
@@ -446,7 +447,7 @@ export default function Sheet(p: SheetProps) {
               <button type="button" className="hl-link hl-seeall" data-testid="view-list" aria-pressed="false" onClick={p.onList}>{mine.length ? `See all ${mine.length} that wait on you` : 'See the lists'}</button>
             </>
           )}
-          {lens === 'vp' && rework && atRest && <p className="hl-sr">Units where a repair came back are red, with the rework dollars billed there.</p>}
+          {lens === 'vp' && rework && atRest && <p className="hl-sr" data-sr>Units where a repair came back are red, with the rework dollars billed there.</p>}
           {d && !unitId && lens !== 'vp' && <FindUnit units={units} onOpen={(u) => p.onOpenUnit(u.unitId)} />}
           {d && (lens === 'items' || !narrow) && p.foot}
         </aside>

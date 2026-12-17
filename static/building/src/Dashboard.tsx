@@ -44,7 +44,7 @@ function GlyphCount({ shape, n, what }: { shape: 'open' | 'fixing' | 'verified';
     <span className={`hl-icount ${GLYPH_TONE[shape]}`} title={`${n} ${what}`}>
       <StatusGlyph shape={shape} />
       <b>{n}</b>
-      <span className="hl-sr"> {what}</span>
+      <span className="hl-sr" data-sr> {what}</span>
     </span>
   );
 }
@@ -95,13 +95,13 @@ function WaitItem({ a, sub, onOpen }: { a: Approval; sub?: boolean; onOpen: (a: 
     <button className={`hl-wait-row${sub ? ' sub' : ''}`} onClick={() => onOpen(a)} data-testid={`approval-${a.issueKey}`}>
       <span className="thumb"><RowThumb photo={a.photo} phoneOnly /></span>
       <span className="what">
-        {sub ? <><span className="hl-sr">{stepWords(a.what)}: </span>{place}</> : stepWords(a.what)}
+        {sub ? <><span className="hl-sr" data-sr>{stepWords(a.what)}: </span>{place}</> : stepWords(a.what)}
         {fromPhone(a) && <span className="hl-tag none hl-wait-phone" data-testid={`phone-${a.issueKey}`}>phone</span>}
       </span>
       <span className="tag"><HoldTag issueKey={a.issueKey} proven={a.proven} /></span>
       {!sub && <span className="where">{place}</span>}
       <span className="rail">{a.rail && <MiniRail kinds={a.rail} label={`${done} of ${a.rail.length} steps proven`} />}</span>
-      <span className="when" title={age.long}><span aria-hidden="true">{age.short}</span><span className="hl-sr">{age.long}</span></span>
+      <span className="when" title={age.long}><span aria-hidden="true">{age.short}</span><span className="hl-sr" data-sr>{age.long}</span></span>
     </button>
   );
 }
@@ -120,7 +120,7 @@ function WaitGroup({ g, onOpen }: { g: Extract<WaitRow, { kind: 'group' }>; onOp
         <span className="what">{g.what}</span>
         <span className="tag n">{g.items.length} punch items</span>
         <span className="where"><Icon name="chevron" size={14} className="chev" />{open ? 'Hide' : 'Show'}</span>
-        <span className="when" title={`Longest ${age.long}`}><span aria-hidden="true">{age.short}</span><span className="hl-sr">longest {age.long}</span></span>
+        <span className="when" title={`Longest ${age.long}`}><span aria-hidden="true">{age.short}</span><span className="hl-sr" data-sr>longest {age.long}</span></span>
       </button>
       <ul id={id} className="hl-wait-sub" hidden={!open}>
         {open && g.items.map((a) => <li key={a.issueKey}><ClipRow issueKey={a.issueKey} clip={a.clip}><WaitItem a={a} sub onOpen={onOpen} /></ClipRow></li>)}
@@ -195,7 +195,7 @@ function Bars({ rows, max, testid, row }: { rows: Data['byDiscipline']; max: num
               </span>
             </span>
             <span className="nums" title={`${r.open} open, ${r.fixing} being fixed, ${r.verified} proven`}>{total}</span>
-            <span className={`late ${r.overdue ? 'on' : ''}`}>{r.overdue ? <><Icon name="clock" size={12} /> {r.overdue}<span className="hl-sr"> overdue</span></> : ''}</span>
+            <span className={`late ${r.overdue ? 'on' : ''}`}>{r.overdue ? <><Icon name="clock" size={12} /> {r.overdue}<span className="hl-sr" data-sr> overdue</span></> : ''}</span>
           </span>
         );
         return row ? row(r.key, bar) : bar;
@@ -266,7 +266,7 @@ function Breakdown({ byTrade, byContractor, refreshKey, onOpenSnag }: { byTrade:
         <button type="button" aria-expanded={open === key} aria-controls={open === key ? id : undefined} onClick={() => setOpen(open === key ? null : key)} data-testid={`score-${cards[0].woIds[0]}`}>
           <Icon name="chevron" size={14} className="chev" />
           {bar}
-          <span className="hl-sr">{cards.map((c) => `${c.contractor}, ${c.trade}: ${c.line}`).join('. ')}</span>
+          <span className="hl-sr" data-sr>{cards.map((c) => `${c.contractor}, ${c.trade}: ${c.line}`).join('. ')}</span>
         </button>
         {open === key && <ContractorRecord id={id} cards={cards} d={scores} onOpenSnag={onOpenSnag} />}
       </div>
@@ -403,7 +403,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
         </header>
         {/* A lens has no tabs: the empty row keeps the head beside it and the page under it in place. Its name is for
             screen readers only: the pressed lens button already says it, and a small heading read as an eyebrow (live 17 Dec). */}
-        {!isListTab(tab) ? <div className="hl-dash-tabs lens"><h2 className="hl-sr">Money</h2></div> : <div className="hl-dash-tabs" role="tablist" aria-label="Lists" data-testid="list-tabs" data-scroll-x ref={tabRow} onKeyDown={(e) => {
+        {!isListTab(tab) ? <div className="hl-dash-tabs lens"><h2 className="hl-sr" data-sr>Money</h2></div> : <div className="hl-dash-tabs" role="tablist" aria-label="Lists" data-testid="list-tabs" data-scroll-x ref={tabRow} onKeyDown={(e) => {
           // Arrow keys move along the tabs (one tab stop for the row), as a tab list does.
           const i = tabs.findIndex((t) => t.id === tab);
           const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null;
@@ -464,7 +464,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
         {tab === 'overview' && (<>
         {/* One sentence, no stat boxes (live 17 Dec): the tower is the picture of these counts, one tap away. */}
         <p className="hl-overview-line" data-testid="kpis">
-          <N n={d.stats.open} testid="kpi-open" /> open, <N n={d.stats.fixing} testid="kpi-fixing" /> being fixed and <N n={d.stats.verified} testid="kpi-verified" /> proven{d.stats.overdue ? <>, <span className="late"><N n={d.stats.overdue} testid="kpi-overdue" /> overdue</span></> : <span className="hl-sr">, <N n={0} testid="kpi-overdue" /> overdue</span>}.
+          <N n={d.stats.open} testid="kpi-open" /> open, <N n={d.stats.fixing} testid="kpi-fixing" /> being fixed and <N n={d.stats.verified} testid="kpi-verified" /> proven{d.stats.overdue ? <>, <span className="late"><N n={d.stats.overdue} testid="kpi-overdue" /> overdue</span></> : <span className="hl-sr" data-sr>, <N n={0} testid="kpi-overdue" /> overdue</span>}.
           <> <button type="button" className="hl-link" data-testid="overview-tower" onClick={onTower}>See them on the tower</button></>
         </p>
         <Breakdown byTrade={byTrade} byContractor={d.byContractor} refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />

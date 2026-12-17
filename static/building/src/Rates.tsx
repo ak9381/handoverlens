@@ -71,7 +71,7 @@ export function RateSave({ result, findings, changed = false, reason, onReason, 
         </div>
       )}
       <div className="hl-set-actions">
-        <button type="button" className="hl-btn primary" data-testid="rate-save" disabled={invalid || !!why} onClick={onSave}>{asks ? 'Save with a reason' : 'Save rates'}</button>
+        <button type="button" className="hl-btn primary" data-variant="primary" data-testid="rate-save" disabled={invalid || !!why} onClick={onSave}>{asks ? 'Save with a reason' : 'Save rates'}</button>
         <button type="button" className="hl-btn" onClick={onCancel}>Cancel</button>
         <span id={`${id}-why`} aria-live="polite"><WhyDisabled why={why} /></span>
       </div>
@@ -173,7 +173,7 @@ export default function Rates() {
           <li key={w.woId} data-testid={`rates-${w.woId}`} className={edit?.woId === w.woId ? 'editing' : undefined}>
             {/* One contractor per fold: the name at sight, its rates and Edit on a tap. */}
             <details className="hl-rate-fold" data-testid={`rates-fold-${w.woId}`}>
-            <summary className="hl-rate-who"><b>{w.contractor}</b><small>{woLabel(w)}</small>{flagsOf(w).length > 0 && <span className="hl-rate-flag" title="A legal flag is on this work order"><Icon name="scale" size={14} /><span className="hl-sr">A legal flag is on this work order</span></span>}</summary>
+            <summary className="hl-rate-who"><b>{w.contractor}</b><small>{woLabel(w)}</small>{flagsOf(w).length > 0 && <span className="hl-rate-flag" title="A legal flag is on this work order"><Icon name="scale" size={14} /><span className="hl-sr" data-sr>A legal flag is on this work order</span></span>}</summary>
             {edit?.woId === w.woId ? (
               <div className="hl-rate-edit">
                 <div className="hl-rate-fields">

@@ -13,7 +13,7 @@ import type { DashTab, HomeLegal } from './Dashboard';
 import FlatPlan from './FlatPlan';
 import Settings from './Settings';
 import { SetupWizard, Start } from './Setup';
-import { ErrorMsg, Skeleton } from './ui';
+import { Drawer, ErrorMsg, Skeleton } from './ui';
 import { preload3D } from './TowerBoard';
 import { turnToFace, worstUnit } from './tone';
 import { Icon } from './icons';
@@ -368,17 +368,11 @@ export default function Building() {
         </div>
       )}
       {snag && (
-        <aside className="hl-drawer" aria-label="Punch item" data-testid="drawer">
-          <div className="hl-spread hl-drawer-head">
-            <span className="hl-label">Punch item</span>
-            <button className="hl-btn subtle" data-testid="drawer-close" onClick={() => setSnag(null)}>{backTo ? <>Back to {((f) => (/^\d/.test(f) ? `unit ${f}` : f))(byId.get(backTo.unitId)?.flat ?? 'the unit')}</> : 'Close'}</button>
-          </div>
-          <div className="hl-drawer-body">
-            <Suspense fallback={<Skeleton lines={6} />}>
-              <Chain key={`${snag}-${role}`} issueKey={snag} onChanged={refresh} roles={DEV_ROLES} hideRoles />
-            </Suspense>
-          </div>
-        </aside>
+        <Drawer label="Punch item" onClose={() => setSnag(null)} close={backTo ? <>Back to {((f) => (/^\d/.test(f) ? `unit ${f}` : f))(byId.get(backTo.unitId)?.flat ?? 'the unit')}</> : 'Close'}>
+          <Suspense fallback={<Skeleton lines={6} />}>
+            <Chain key={`${snag}-${role}`} issueKey={snag} onChanged={refresh} roles={DEV_ROLES} hideRoles />
+          </Suspense>
+        </Drawer>
       )}
     </div>
   );

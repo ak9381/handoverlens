@@ -190,7 +190,7 @@ function Contractors({ list, musters, buildings, units, onSaved }: { list: Contr
           <section className="hl-set-sec first" aria-labelledby="con-h">
             <div className="hl-set-sechead">
               <h3 id="con-h">Contractors</h3>
-              <button type="button" className="hl-btn primary" data-testid="add-contractor" onClick={() => open(blank)}>Add contractor</button>
+              <button type="button" className="hl-btn primary" data-variant="primary" data-testid="add-contractor" onClick={() => open(blank)}>Add contractor</button>
             </div>
             <p className="hl-field-help">A punch item goes to the contractor whose trade and area match.</p>
             {list.length > 0 && (
@@ -273,7 +273,7 @@ function Contractors({ list, musters, buildings, units, onSaved }: { list: Contr
           <div className="hl-field"><label htmlFor="ce">Crew emails (they get the contractor portal)</label><input id="ce" className="hl-input" value={emails} placeholder="lead@company.com, crew@company.com" onChange={(e) => setEmails(e.target.value)} /></div>
           <div className="hl-field"><label htmlFor="cw">Crew phones for WhatsApp (one per line: name, phone with country code)</label><textarea id="cw" data-testid="c-crew" className="hl-input" rows={2} value={crew} placeholder="Sam, +1 555 555 0100" onChange={(e) => setCrew(e.target.value)} /></div>
           <div className="hl-set-actions">
-            <button type="button" className="hl-btn primary" data-testid="c-save" disabled={!!whyNoSave} aria-describedby={whyNoSave ? 'c-why' : undefined} onClick={save}>Save contractor</button>
+            <button type="button" className="hl-btn primary" data-variant="primary" data-testid="c-save" disabled={!!whyNoSave} aria-describedby={whyNoSave ? 'c-why' : undefined} onClick={save}>Save contractor</button>
             {list.length > 0 && <button type="button" className="hl-btn" onClick={() => setEdit(null)}>Cancel</button>}
             {whyNoSave && <span className="hl-why" id="c-why">{whyNoSave}</span>}
           </div>
@@ -326,7 +326,7 @@ function Layouts({ layouts, plans, onSaved }: { layouts?: Layout[]; plans: Recor
               <div className="hl-row">
                 <label className="hl-btn hl-filebtn">
                   {busy === l.id ? 'Adding…' : plans[l.id] ? 'Replace the plan image' : 'Add the plan image'}
-                  <input type="file" className="hl-sr" accept="image/png,image/jpeg,application/pdf" data-testid={`plan-file-${l.id}`} onChange={(e) => add(l, e.target.files?.[0])} />
+                  <input type="file" className="hl-sr" data-sr accept="image/png,image/jpeg,application/pdf" data-testid={`plan-file-${l.id}`} onChange={(e) => add(l, e.target.files?.[0])} />
                 </label>
                 {plans[l.id] && <button type="button" className="hl-btn subtle" onClick={async () => { const r = await call('removePlanImage', { typeId: l.id }); if (!r.ok) return setMsg({ id: l.id, kind: 'error', text: r.error.message }); setMsg(null); onSaved(); }}>Remove the image</button>}
               </div>
@@ -382,7 +382,7 @@ function Owners({ units, owners, onSaved }: { units: { unitId: string; flat: str
         </div>
       </div>
       <div className="hl-set-actions">
-        <button type="button" className="hl-btn primary" disabled={!unitId || emailBad} aria-describedby={!unitId ? 'ow-why' : undefined} onClick={save}>Save owner</button>
+        <button type="button" className="hl-btn primary" data-variant="primary" disabled={!unitId || emailBad} aria-describedby={!unitId ? 'ow-why' : undefined} onClick={save}>Save owner</button>
         {!unitId && <span className="hl-why" id="ow-why">Pick a unit first.</span>}
       </div>
       <Notice msg={msg} />
@@ -434,7 +434,7 @@ function Rules({ current, serviceTarget, warranty, onSaved }: { current?: string
       </div>
       <p className="hl-field-help">Information only, not legal advice. For another place, ask SmartSnagFix in Rovo.</p>
       <div className="hl-set-actions">
-        <button type="button" className="hl-btn primary" disabled={daysBad} onClick={save}>Save rules</button>
+        <button type="button" className="hl-btn primary" data-variant="primary" disabled={daysBad} onClick={save}>Save rules</button>
       </div>
       <Notice msg={msg} />
     </section>
@@ -502,7 +502,7 @@ function Procedures({ list, onSaved }: { list: { title: string; url: string }[];
         <p className="hl-set-none">No procedure pages yet. The starter set gives you two to edit.</p>
       )}
       <div className="hl-set-actions">
-        <button type="button" className={`hl-btn${list.length ? '' : ' primary'}`} onClick={async () => { const r = await call<{ created: number }>('createStarterProcedures'); setMsg(r.ok ? { kind: 'success', text: `${r.data.created} starter pages added.` } : { kind: 'error', text: r.error.message }); onSaved(); }}>Add the starter procedures</button>
+        <button type="button" className={`hl-btn${list.length ? '' : ' primary'}`} data-variant={(list.length) ? undefined : 'primary'} onClick={async () => { const r = await call<{ created: number }>('createStarterProcedures'); setMsg(r.ok ? { kind: 'success', text: `${r.data.created} starter pages added.` } : { kind: 'error', text: r.error.message }); onSaved(); }}>Add the starter procedures</button>
       </div>
       <Notice msg={msg} />
     </section>
@@ -529,7 +529,7 @@ export function DemoBack({ name }: { name: string }) {
         <button type="button" className="hl-btn" data-testid="demo-back-open" onClick={() => setOpen(true)}>Bring the demo back…</button>
       ) : (
         <div className="hl-row">
-          <button type="button" className="hl-btn primary" data-testid="demo-back-go" disabled={busy} onClick={go}>{busy ? 'Loading the demo…' : `Forget ${name}, bring the demo back`}</button>
+          <button type="button" className="hl-btn primary" data-variant="primary" data-testid="demo-back-go" disabled={busy} onClick={go}>{busy ? 'Loading the demo…' : `Forget ${name}, bring the demo back`}</button>
           <button type="button" className="hl-btn" disabled={busy} onClick={() => setOpen(false)}>Keep {name}</button>
         </div>
       )}

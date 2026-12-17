@@ -93,8 +93,8 @@ export default function RaiseCard({ units, onRaised, onTower }: { units: string[
   // No Rovo photo scan waiting: just the button, no card.
   if (!draft && !open) return (
     <div className="hl-raise-bare">
-      {onTower && <button className="hl-btn primary" data-testid="raise-tower" onClick={onTower}>Raise a punch item</button>}
-      <button className={onTower ? 'hl-link' : 'hl-btn primary'} data-testid="raise-open" onClick={() => setOpen(true)}>{onTower ? 'Search units' : 'Raise a punch item'}</button>
+      {onTower && <button className="hl-btn primary" data-variant="primary" data-testid="raise-tower" onClick={onTower}>Raise a punch item</button>}
+      <button className={onTower ? 'hl-link' : 'hl-btn primary'} data-variant={onTower ? undefined : 'primary'} data-testid="raise-open" onClick={() => setOpen(true)}>{onTower ? 'Search units' : 'Raise a punch item'}</button>
       {msg && <span className={`hl-msg ${msg.kind}`} role="status">{msg.text}</span>}
       {raised && <AskWalk issueKey={raised} />}
     </div>
@@ -112,7 +112,7 @@ export default function RaiseCard({ units, onRaised, onTower }: { units: string[
               <span />
             )}
           </div>
-          <button className="hl-btn primary" data-testid="raise-open" onClick={() => setOpen(true)}>{draft ? 'Raise it' : 'Raise a punch item'}</button>
+          <button className="hl-btn primary" data-variant="primary" data-testid="raise-open" onClick={() => setOpen(true)}>{draft ? 'Raise it' : 'Raise a punch item'}</button>
         </div>
       ) : (
         <div className="hl-raise-form">
@@ -175,7 +175,7 @@ export default function RaiseCard({ units, onRaised, onTower }: { units: string[
             {photo && <img src={photo.dataUrl} alt="Your photo" style={{ height: 44 }} />}
             <span style={{ flex: 1 }} />
             <button className="hl-btn" onClick={() => setOpen(false)}>Cancel</button>
-            <button className="hl-btn primary" data-testid="raise-submit" disabled={busy || !unitId || !room || !trade || text.trim().length < 5 || (needsWhy && why.trim().length < 3)} onClick={submit}>Raise punch item</button>
+            <button className="hl-btn primary" data-variant="primary" data-testid="raise-submit" disabled={busy || !unitId || !room || !trade || text.trim().length < 5 || (needsWhy && why.trim().length < 3)} onClick={submit}>Raise punch item</button>
           </div>
         </div>
       )}

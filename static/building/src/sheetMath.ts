@@ -21,13 +21,14 @@ const open = (s: Snag) => live(s) && !DONE_STATES.includes(s.state);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The units a filter keeps solid. trade narrows any filter to the units with an open item of that trade. */
-export function filterUnits(units: Unit[], f: FilterId, ctx: { late: Late[]; legalUnits: Set<string>; heldUnits?: Set<string>; trade?: string | null }): Set<string> | null {
+/** keep: the tower's severity filter rule (Severity.tsx severityKeep); the core rule when absent. */
+export function filterUnits(units: Unit[], f: FilterId, ctx: { late: Late[]; legalUnits: Set<string>; heldUnits?: Set<string>; trade?: string | null; keep?: (v: 'urgent' | 'standard' | 'cosmetic') => (s: Snag) => boolean }): Set<string> | null {
   if (f === 'all' && !ctx.trade) return null;
   const lateUnits = new Set(ctx.late.map((l) => l.unitId));
   const hit = (u: Unit): boolean => {
     switch (f) {
       case 'all': return true;
-      case 'urgent': case 'standard': case 'cosmetic': return u.snags.some((s) => open(s) && severityOf(s) === f);
+      case 'urgent': case 'standard': case 'cosmetic': return u.snags.some((s) => open(s) && (ctx.keep ? ctx.keep(f)(s) : severityOf(s) === f));
       case 'overdue': return lateUnits.has(u.unitId);
       case 'legal': return ctx.legalUnits.has(u.unitId);
       case 'money': return !!ctx.heldUnits?.has(u.unitId);

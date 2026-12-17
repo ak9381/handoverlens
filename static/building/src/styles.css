@@ -105,7 +105,7 @@ table.hl-flats tr { cursor: pointer; }
 .hl-glyph { flex: none; display: inline-block; vertical-align: -1px; }
 /* A refused or late word in a sentence: the square mark in the state color, the word in ink. */
 .hl-danger-mark { display: inline-flex; align-items: center; gap: 6px; color: var(--hl-text); font-weight: 700; font-size: var(--hl-fs-small); }
-.hl-qmoney::before { content: ''; flex: none; width: var(--hl-mark); height: var(--hl-mark); background: var(--hl-fixing-edge); }
+.hl-qmoney::before { content: ''; flex: none; width: var(--hl-mark); height: var(--hl-mark); margin-top: calc((var(--hl-lh-small) - var(--hl-mark)) / 2); background: var(--hl-fixing-edge); }
 .hl-overdue-line > b::before, .hl-claim-bars .over::before, .hl-danger-mark::before, .hl-decide-hazard::before { content: ''; display: inline-block; flex: none; width: var(--hl-mark); height: var(--hl-mark); background: var(--hl-open); }
 .hl-overdue-line > b::before, .hl-claim-bars .over::before { margin-right: 6px; vertical-align: 0; }
 .hl-sq { width: var(--hl-mark); height: var(--hl-mark); background: var(--hl-subtle); }
@@ -469,7 +469,7 @@ details.hl-card-box summary { cursor: pointer; }
 .hl-qgo { display: inline-block; background: var(--hl-text); color: var(--hl-on-ink); border-radius: var(--hl-r-sm); padding: 7px 12px; font-weight: 700; font-size: var(--hl-fs-small); white-space: nowrap; }
 .hl-qwait { font-size: var(--hl-fs-small); color: var(--hl-subtle); margin-top: 4px; }
 /* Money on the crew's jobs and steps: one plain line with the lock, the same mark as a held item. */
-.hl-qmoney { display: flex; align-items: center; gap: 6px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-text); font-variant-numeric: tabular-nums; text-wrap: pretty; }
+.hl-qmoney { display: flex; align-items: flex-start; gap: 6px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-text); font-variant-numeric: tabular-nums; text-wrap: pretty; }
 .hl-step-money { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
 .hl-portal-charge { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-fixing-text); font-variant-numeric: tabular-nums; }
 .hl-step-money.held { color: var(--hl-fixing-text); font-weight: 700; }

@@ -49,7 +49,7 @@ export default function LegalFlagCard({ flag, onAck }: { flag: FlagView; onAck: 
           <label className="hl-legal-asklabel" htmlFor={id}>Why you acknowledge it</label>
           <textarea id={id} className="hl-textarea" data-testid="legal-reason" value={text} maxLength={400} aria-describedby={`${id}-why`} aria-invalid={!!err || undefined} onChange={(e) => setText(e.target.value)} />
           <div className="hl-legal-actions">
-            <button type="button" className="hl-btn primary" data-testid="legal-save-reason" disabled={!!why || busy} onClick={() => void save()}>{busy ? 'Saving' : 'Acknowledge with this reason'}</button>
+            <button type="button" className="hl-btn primary" data-variant="primary" data-testid="legal-save-reason" disabled={!!why || busy} onClick={() => void save()}>{busy ? 'Saving' : 'Acknowledge with this reason'}</button>
             <button type="button" className="hl-btn subtle" onClick={() => setAsking(false)}>Cancel</button>
             <span id={`${id}-why`} aria-live="polite"><WhyDisabled why={why} /></span>
           </div>

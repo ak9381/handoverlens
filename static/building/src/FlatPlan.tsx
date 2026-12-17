@@ -74,7 +74,7 @@ function VoiceNote({ onText }: { onText: (t: string) => void }) {
     r.start();
   };
   return (
-    <button type="button" className={`hl-btn hl-plan-voice${on ? ' primary' : ''}`} data-testid="walk-voice" aria-pressed={on} aria-label="Say what's wrong" onClick={toggle}>
+    <button type="button" className={`hl-btn hl-plan-voice${on ? ' primary' : ''}`} data-variant={(on) ? 'primary' : undefined} data-testid="walk-voice" aria-pressed={on} aria-label="Say what's wrong" onClick={toggle}>
       {on ? 'Listening…' : 'Say it'}
     </button>
   );
@@ -428,7 +428,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
                 {inRoom.length > 0 && <span className="hl-plan-note">{inRoom.length} open in this room: {inRoom.map((s) => s.issueKey).join(', ')}</span>}
               </div>
               <div className="hl-plan-shot">
-                <button type="button" className={`hl-btn${photo ? '' : ' primary'}`} data-testid="walk-photo" onClick={() => file.current?.click()}><Icon name="camera" size={16} />{photo ? 'Retake photo' : 'Take photo'}</button>
+                <button type="button" className={`hl-btn${photo ? '' : ' primary'}`} data-variant={(photo) ? undefined : 'primary'} data-testid="walk-photo" onClick={() => file.current?.click()}><Icon name="camera" size={16} />{photo ? 'Retake photo' : 'Take photo'}</button>
                 {photo && <img className="hl-photo" src={photo} alt="The photo for this punch item" />}
               </div>
               {(draft.onPlan || draft.pick) && (
@@ -450,14 +450,14 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
               {lane && <p className="hl-plan-note">{lane === 'quick' ? 'Quick fix: an after photo, checked by someone else.' : 'Full procedure: every step of your procedure, with photos.'}</p>}
               {err && <div className="hl-msg error" role="alert">{err}</div>}
               <div className="hl-plan-raise-foot">
-                <button type="button" className="hl-btn primary" data-testid="raise-next" disabled={busy || !!missing} aria-describedby={missing ? 'hl-raise-why' : undefined} onClick={raise}>Raise and next</button>
+                <button type="button" className="hl-btn primary" data-variant="primary" data-testid="raise-next" disabled={busy || !!missing} aria-describedby={missing ? 'hl-raise-why' : undefined} onClick={raise}>Raise and next</button>
                 <button type="button" className="hl-btn" data-testid="raise-done" disabled={busy} onClick={done}>{draft.onPlan ? 'Done here' : 'Done in this room'}</button>
                 {missing && <span className="hl-helper" id="hl-raise-why">{missing}</span>}
               </div>
             </section>
           ) : (
             <>
-              <button ref={raiseBtn} type="button" className="hl-btn hl-plan-new primary" data-testid="plan-raise" onClick={() => startAt({ room: '', x: 0.5, y: 0.5, pick: true })}>Raise a punch item</button>
+              <button ref={raiseBtn} type="button" className="hl-btn hl-plan-new primary" data-variant="primary" data-testid="plan-raise" onClick={() => startAt({ room: '', x: 0.5, y: 0.5, pick: true })}>Raise a punch item</button>
               {/* The QA walk: a checklist room by room. Demo mode offers to play QA, as the raise does. */}
               {(role === 'qa' || onActAsQa) && (
                 <button type="button" className="hl-btn hl-plan-new" data-testid="walk-open" onClick={() => (role === 'qa' ? setWalking(true) : void onActAsQa!().then(() => setWalking(true)))}>Walk {title}</button>

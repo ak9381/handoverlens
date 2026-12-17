@@ -80,7 +80,7 @@ function Import({ woId, next, onDone, onMapping }: { woId: string; next: string;
             <label>to (optional)<input className="hl-input" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
           </div>
           <p className="hl-ra-note" data-testid="ra-preview">{preview.lines.length} {preview.lines.length === 1 ? 'line' : 'lines'} read{preview.problems.length ? `. ${preview.problems.join(' ')}` : '.'}</p>
-          <button className="hl-btn primary" disabled={busy || !preview.lines.length} onClick={save} data-testid="ra-import-go">Import {payApp(billNo)}</button>
+          <button className="hl-btn primary" data-variant="primary" disabled={busy || !preview.lines.length} onClick={save} data-testid="ra-import-go">Import {payApp(billNo)}</button>
         </div>
       )}
       {err && <div className="hl-msg error">{err}</div>}
@@ -137,8 +137,8 @@ export function HeldClaim({ row, onDecided }: { row: BillRow; onDecided: () => v
         {claimReadings(row).map((x) => <ReadingBar key={x.unit} {...x} />)}
         {waiting && !mode && (
           <div className="hl-held-acts">
-            <button type="button" className="hl-btn" data-testid={`claim-accept-${key}`} onClick={() => setMode('accept')}>Accept<span className="hl-sr"> the claim on {row.issueKey} step {row.seq}</span></button>
-            <button type="button" className="hl-btn" data-testid={`claim-sendback-${key}`} onClick={() => setMode('send_back')}>Send back<span className="hl-sr"> the claim on {row.issueKey} step {row.seq}</span></button>
+            <button type="button" className="hl-btn" data-testid={`claim-accept-${key}`} onClick={() => setMode('accept')}>Accept<span className="hl-sr" data-sr> the claim on {row.issueKey} step {row.seq}</span></button>
+            <button type="button" className="hl-btn" data-testid={`claim-sendback-${key}`} onClick={() => setMode('send_back')}>Send back<span className="hl-sr" data-sr> the claim on {row.issueKey} step {row.seq}</span></button>
           </div>
         )}
         {waiting && mode && (
@@ -188,7 +188,7 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides, clai
         const claim = held && l.issueKey && l.seq ? claims.find((c) => c.issueKey === l.issueKey && c.seq === l.seq && c.status !== 'within') : undefined;
         return (
           <li key={l.no} className={held ? 'over' : ''} data-testid={`ra-line-${l.no}`}>
-            <span className="hl-sr">Line {l.no}, {l.description}, {where}: billed {l.quantity} {l.unit} {m(l.amount)}, proven {l.proven}, {okWord} {l.certified}{l.override ? ` (recommended ${l.certifiable})` : ''} {m(l.certifiedAmount)}, withheld {m(l.holdAmount)}.</span>
+            <span className="hl-sr" data-sr>Line {l.no}, {l.description}, {where}: billed {l.quantity} {l.unit} {m(l.amount)}, proven {l.proven}, {okWord} {l.certified}{l.override ? ` (recommended ${l.certifiable})` : ''} {m(l.certifiedAmount)}, withheld {m(l.holdAmount)}.</span>
             {/* Amount, state and one bar at sight; the claim, the reason chips and Override open on a tap on the line. */}
             <details className="hl-ra-line-more" data-testid={`ra-fold-${l.no}`} open={editing.includes(l.no) || undefined}>
             <summary aria-label={`Line ${l.no}, ${l.description}`}>
@@ -211,7 +211,7 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides, clai
             {l.kind === 'labour' && l.day && trail?.(l.day)}
             <div className="hl-ra-line-foot">
               <ReasonChips reasons={lineReasons(l)} tone={l.noRate && !l.reasons.length ? 'none' : 'hold'} />
-              {edit && !editing.includes(l.no) && <button type="button" className="hl-link hl-ra-ov-open" data-testid={`ra-ov-open-${l.no}`} onClick={() => setEditing([...editing, l.no])}>Override<span className="hl-sr"> line {l.no}</span></button>}
+              {edit && !editing.includes(l.no) && <button type="button" className="hl-link hl-ra-ov-open" data-testid={`ra-ov-open-${l.no}`} onClick={() => setEditing([...editing, l.no])}>Override<span className="hl-sr" data-sr> line {l.no}</span></button>}
               {edit && editing.includes(l.no) && (
                 <span className="hl-ra-override">
                   {/* Opened by a tap on Override: the input takes the focus so the next keystroke lands in it. */}
@@ -244,7 +244,7 @@ function Account({ c, currency }: { c: Cumulative; currency: string }) {
   const id = useId();
   return (
     <div className="hl-ra-account" data-testid="ra-cumulative">
-      <span className="hl-sr" data-testid="ra-cumulative-line">{billWords(cumulativeLine(c, currency))}</span>
+      <span className="hl-sr" data-sr data-testid="ra-cumulative-line">{billWords(cumulativeLine(c, currency))}</span>
       <p className="hl-bill-fold">
         {/* The screen reader line above says it in full. */}
         <span aria-hidden="true"><b>To date:</b> {m(c.toDateAmount)} </span><button className="hl-link" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id} aria-label={`${open ? 'Hide' : 'Show'} the running account`} data-testid="ra-cumulative-show">{open ? 'Hide' : 'Show'}</button>
@@ -263,7 +263,7 @@ function Account({ c, currency }: { c: Cumulative; currency: string }) {
             const pct = (n: number) => `${Math.max(0, (n / scale) * 100)}%`;
             return (
               <li key={l.code} data-testid={`ra-cum-${l.code}`}>
-                <span className="hl-sr">{l.code} {l.description}: contract {trim(l.contractQty)} {l.unit}. Previous {trim(l.previousQty)} {l.unit} {m(l.previousAmount)}; This bill {trim(l.thisQty)} {l.unit} {m(l.thisAmount)}; To date {trim(l.toDateQty)} {l.unit} {m(l.toDateAmount)}; Balance {trim(l.balanceQty)} {l.unit}</span>
+                <span className="hl-sr" data-sr>{l.code} {l.description}: contract {trim(l.contractQty)} {l.unit}. Previous {trim(l.previousQty)} {l.unit} {m(l.previousAmount)}; This bill {trim(l.thisQty)} {l.unit} {m(l.thisAmount)}; To date {trim(l.toDateQty)} {l.unit} {m(l.toDateAmount)}; Balance {trim(l.balanceQty)} {l.unit}</span>
                 <span className="hl-ra-cum-what" aria-hidden="true" title={l.description}><b>{l.code}</b> <small>{l.description}</small></span>
                 <span className="hl-seg" aria-hidden="true">
                   {l.previousQty > 0 && <i className="prev" style={{ width: pct(l.previousQty) }} title={`Previous ${trim(l.previousQty)} ${l.unit}, ${m(l.previousAmount)}`} />}
@@ -425,7 +425,7 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, onRe
           {msg && <div className={`hl-msg ${msg.kind}`} data-testid="ra-msg">{msg.text}</div>}
           {/* One bar: the decision, the sheet's state and its CSV. It sticks to the foot while there is a decision to take. */}
           <div className={`hl-ra-certify${sheet.canCertify ? '' : ' done'}`}>
-            {sheet.canCertify && <button className="hl-btn primary big" disabled={busy} onClick={certify} data-testid="ra-certify">Certify {payApp(s.billNo)}</button>}
+            {sheet.canCertify && <button className="hl-btn primary big" data-variant="primary" disabled={busy} onClick={certify} data-testid="ra-certify">Certify {payApp(s.billNo)}</button>}
             <span className="hl-ra-bar-text">
               <span className="hl-ra-note hl-ra-status" data-testid="ra-status">
                 {sheet.status === 'certified' ? <><Icon name="lock" size={14} /> Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt, rules)}. Read only.{' '}{sheet.pageUrl ? <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="ra-page">Confluence page</a> : <button className="hl-btn subtle" onClick={writePage}>Write the Confluence page</button>}</> : <>Not certified,<small title={`Imported by ${sheet.importedBy} on ${fmtDate(sheet.importedAt, rules)}`}>imported by {sheet.importedBy}, {fmtDate(sheet.importedAt, rules)}</small></>}

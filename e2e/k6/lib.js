@@ -146,7 +146,7 @@ export const sideways = (page) =>
     const vw = document.documentElement.clientWidth;
     const wide = [...document.querySelectorAll('body *')].filter((e) => {
       const b = e.getBoundingClientRect();
-      return b.width > 0 && b.right > vw + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('[style*="overflow"], .hl-tablewrap, table, canvas');
+      return b.width > 0 && b.right > vw + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('[style*="overflow"], [data-scroll-x], table, canvas');
     }).slice(0, 3).map((e) => `${e.getAttribute('data-testid') || e.className || e.tagName} right ${Math.round(e.getBoundingClientRect().right)}`);
     return { scroll: document.scrollingElement.scrollWidth - vw, wide };
   });

@@ -54,7 +54,7 @@ export function SendList({ company }: { company: string }) {
             {sentNow ? (
               <p className="hl-sendlist-done" role="status" data-testid="sendlist-done">Sent to {v.short}.</p>
             ) : (
-              <button type="button" className="hl-btn primary" data-testid="sendlist-send" disabled={busy || !!v.sentToday || !!v.noPortal} onClick={send}>
+              <button type="button" className="hl-btn primary" data-variant="primary" data-testid="sendlist-send" disabled={busy || !!v.sentToday || !!v.noPortal} onClick={send}>
                 {busy ? 'Sending...' : `Send to ${v.short}`}
               </button>
             )}

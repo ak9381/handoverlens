@@ -280,7 +280,7 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
       <header className="hl-money-head">
         <h2 data-testid="money-headline">
           {s && mm ? <>{payApp(s.billNo)} bills {m(mm.billed)}. <b className="proven"><span>{m(ok)}</span> is {sheet?.status === 'certified' ? 'certified' : 'proven'}</b>{mm.hold > 0 ? <> and <b className="held"><span>{m(mm.hold)}</span> is held at {plural(heldUnits, 'unit')}</b> until the proof arrives.</> : '.'}</>
-            : loaded ? (err ?? (woId ? `No pay application imported for ${woId} yet.` : 'No pay application to check yet.')) : <span className="hl-sr">Working out the bills</span>}
+            : loaded ? (err ?? (woId ? `No pay application imported for ${woId} yet.` : 'No pay application to check yet.')) : <span className="hl-sr" data-sr>Working out the bills</span>}
         </h2>
         <div className="hl-money-switch">
           {offered.length > 1 && (
@@ -357,7 +357,7 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
       <footer className={`hl-money-foot${sheet ? '' : ' wait'}`} data-testid="money-foot">
         {msg && <div className={`hl-msg ${msg.kind}`} role="status" data-testid="money-msg">{msg.text}</div>}
         <div className="hl-money-decide">
-          {sheet?.canCertify && s && <button type="button" className="hl-btn primary big" disabled={busy} data-testid="money-certify" aria-label={`Certify ${m(ok)} on ${payApp(s.billNo)}`} onClick={certify}>Certify {m(ok)}</button>}
+          {sheet?.canCertify && s && <button type="button" className="hl-btn primary big" data-variant="primary" disabled={busy} data-testid="money-certify" aria-label={`Certify ${m(ok)} on ${payApp(s.billNo)}`} onClick={certify}>Certify {m(ok)}</button>}
           {sheet && s && (
             <span className="hl-money-status" data-testid="money-status">
               {certified ? <><Icon name="lock" size={14} /> Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt, rules)}.{sheet.pageUrl && <> <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="money-page">Confluence page</a></>}</>
@@ -366,7 +366,7 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
           )}
         </div>
       </footer>
-      {sheet && <span className="hl-sr" data-testid="money-note">{billWords(sheet.note)}</span>}
+      {sheet && <span className="hl-sr" data-sr data-testid="money-note">{billWords(sheet.note)}</span>}
     </section>
   );
 }

@@ -118,7 +118,7 @@ function Row({ r, timeZone, report, notify }: { r: MusterToday['rows'][number]; 
         <small>{r.woId}, {r.trade}</small>
         {m && <small className="hl-muster-saved" id={`${id}-saved`} data-testid={`${id}-saved`}>Saved {clockTime(m.recordedAt, timeZone)} by {m.by.replace(/ \(\w+\)$/, '')}{m.photo ? ', photo' : ''}{m.edits ? `, edited ${m.edits === 1 ? 'once' : `${m.edits} times`}` : ''}</small>}
       </div>
-      <label htmlFor={`${id}-n`} className="hl-sr">Crew seen on site for {r.contractor}</label>
+      <label htmlFor={`${id}-n`} className="hl-sr" data-sr>Crew seen on site for {r.contractor}</label>
       <Stepper id={`${id}-n`} value={n} onChange={(v) => { dirty.current = true; setTouched(true); setN(v); }} label={`crew for ${r.contractor}`} describedBy={m && !changed ? `${id}-saved` : undefined} testId={`${id}-count`} />
       <input ref={file} type="file" accept="image/*" capture="environment" hidden data-testid={`${id}-file`} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
       <button type="button" className="hl-muster-shotbtn" onClick={() => file.current?.click()} data-testid={`${id}-photo`} aria-label={photoWord} title={photoWord}>
@@ -197,7 +197,7 @@ export default function CrewToday({ refreshKey, onSaved, timeZone, initial }: { 
       </ul>
       {d.rows.length > 0 && (
         <div className="hl-muster-foot">
-          <button type="button" className="hl-btn primary" disabled={busy || pending.length === 0} onClick={saveAll} data-testid="muster-save">Save</button>
+          <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy || pending.length === 0} onClick={saveAll} data-testid="muster-save">Save</button>
           <small className="hl-muster-left" aria-live="polite">{busy ? 'Saving…' : pending.length === 0 ? (d.rows.every((r) => r.muster) ? 'Every count is saved.' : 'Count a crew, then Save.') : pending.length === 1 ? '1 count to save.' : `${pending.length} counts to save.`}</small>
         </div>
       )}

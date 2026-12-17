@@ -201,7 +201,6 @@
   .hl-activity-list .meter { grid-column: 2; }
   .hl-activity-body { padding-left: calc(4.5em + var(--hl-s-150)); }
 }
-}
 
 /* ---------- Distill (15 Dec): the work first, one chart ---------- */
 /* Overdue: one red line at the foot of the waiting card; Show opens the same rows under it. */

@@ -33,7 +33,7 @@ export function Start({ onDemo, onSetup, busy, error, progress, unfinished }: { 
         <p className="hl-start-lead">Start with the demo. Your own property takes two screens.</p>
         <div className="hl-onboard-actions" aria-busy={busy}>
           <div className="hl-start-choice">
-            <button type="button" className="hl-btn primary big" data-testid="try-demo" disabled={busy} aria-describedby="start-demo-note" onClick={onDemo}>{busy ? 'Loading the demo…' : 'Try the demo'}</button>
+            <button type="button" className="hl-btn primary big" data-variant="primary" data-testid="try-demo" disabled={busy} aria-describedby="start-demo-note" onClick={onDemo}>{busy ? 'Loading the demo…' : 'Try the demo'}</button>
             <p className="hl-onboard-note" id="start-demo-note">{unfinished ? 'The demo stopped loading part way. Press Try the demo to finish it.' : `The demo: a ${TOWER.floors}-floor tower with ${SEED_SNAGS.length} punch items. It takes a few minutes to load on a new site.`}</p>
             {/* The part running now, so a long first load never looks stuck. */}
             <p className="hl-onboard-note" role="status" aria-live="polite" data-testid="demo-progress">{busy ? progress : ''}</p>
@@ -346,7 +346,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
             <button type="button" className="hl-btn" onClick={onCancel}>Back</button>
             <span className="hl-wiz-go">
               {!name.trim() && <span className="hl-wiz-sum" id="next-why">Name it to go on.</span>}
-              <button type="button" className="hl-btn primary" data-testid="next" disabled={!name.trim()} aria-describedby={!name.trim() ? 'next-why' : undefined} onClick={() => setStep('units')}>Next</button>
+              <button type="button" className="hl-btn primary" data-variant="primary" data-testid="next" disabled={!name.trim()} aria-describedby={!name.trim() ? 'next-why' : undefined} onClick={() => setStep('units')}>Next</button>
             </span>
           </div>
         </div>
@@ -452,7 +452,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
                 ) : (
                   <p className="hl-wiz-line" data-testid="rooms-line">
                     <span title={rooms.join(', ')}>{rooms.length} {rooms.length === 1 ? 'room' : 'rooms'}</span>
-                    <button type="button" className="hl-link" data-testid="rooms-edit" onClick={() => setEditRooms(true)}>Edit<span className="hl-sr"> the rooms of {cur.label}</span></button>
+                    <button type="button" className="hl-link" data-testid="rooms-edit" onClick={() => setEditRooms(true)}>Edit<span className="hl-sr" data-sr> the rooms of {cur.label}</span></button>
                   </p>
                 )}
                 {types.length === 1 && <button type="button" className="hl-btn subtle hl-wiz-addtype" data-testid="add-type" onClick={() => { setTypes([...types, { label: 'Type 2', rooms: [] }]); setActive(1); setNaming(true); }}>Add another unit type</button>}
@@ -488,8 +488,8 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
                         <span>{t.label || 'Unnamed'}</span>
                         <span className="hl-wiz-drawstate">{t.drawing ? 'Added' : 'No drawing'}</span>
                         <label className="hl-btn hl-filebtn">
-                          {t.drawing ? 'Replace' : 'Add'}<span className="hl-sr"> the {t.label} drawing</span>
-                          <input type="file" className="hl-sr" accept="image/png,image/jpeg,application/pdf" data-testid={`drawing-file-${i}`} onChange={(e) => addDrawing(i, e.target.files?.[0])} />
+                          {t.drawing ? 'Replace' : 'Add'}<span className="hl-sr" data-sr> the {t.label} drawing</span>
+                          <input type="file" className="hl-sr" data-sr accept="image/png,image/jpeg,application/pdf" data-testid={`drawing-file-${i}`} onChange={(e) => addDrawing(i, e.target.files?.[0])} />
                         </label>
                       </li>
                     ))}
@@ -502,7 +502,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
           {/* Optional, and per unit in Settings, Owners: folded so the screen stays on floors and units. */}
           <details className="hl-field hl-wiz-narrow hl-wiz-fold">
             <summary>Handover date (optional)</summary>
-            <label htmlFor="hd" className="hl-sr">Handover date</label>
+            <label htmlFor="hd" className="hl-sr" data-sr>Handover date</label>
             <input id="hd" type="date" className="hl-input" value={handover} onChange={(e) => setHandover(e.target.value)} />
           </details>
           {whyNoCreate && <p className="hl-field-err hl-wiz-why" id="create-why" role="status">{whyNoCreate}</p>}
@@ -514,9 +514,9 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
                 {tooMany && ', too many: upload a unit list instead'}
               </span>
               {drawn && !csv ? (
-                <button type="button" className="hl-btn primary" data-testid="next-rooms" disabled={!typesOk || tooMany || unitsCount < 1} aria-describedby={whyNoCreate ? 'create-why' : undefined} onClick={() => setStep('rooms')}>Next</button>
+                <button type="button" className="hl-btn primary" data-variant="primary" data-testid="next-rooms" disabled={!typesOk || tooMany || unitsCount < 1} aria-describedby={whyNoCreate ? 'create-why' : undefined} onClick={() => setStep('rooms')}>Next</button>
               ) : (
-                <button type="button" className="hl-btn primary" data-testid="create" disabled={(!csv && (!typesOk || tooMany || unitsCount < 1))} aria-describedby={whyNoCreate ? 'create-why' : undefined} onClick={run}>Create</button>
+                <button type="button" className="hl-btn primary" data-variant="primary" data-testid="create" disabled={(!csv && (!typesOk || tooMany || unitsCount < 1))} aria-describedby={whyNoCreate ? 'create-why' : undefined} onClick={run}>Create</button>
               )}
             </span>
           </div>
@@ -548,7 +548,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
             <button type="button" className="hl-btn" onClick={() => setStep('units')}>Back</button>
             <span className="hl-wiz-go">
               <span className="hl-wiz-sum">{types.filter((t) => t.drawing).map((t) => `${t.label}: ${(t.boxes ?? []).length} of ${t.rooms.length} placed`).join(', ')}</span>
-              <button type="button" className="hl-btn primary" data-testid="create" onClick={run}>Create</button>
+              <button type="button" className="hl-btn primary" data-variant="primary" data-testid="create" onClick={run}>Create</button>
             </span>
           </div>
         </div>
@@ -564,7 +564,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
           {lines.map((l) => (
             <li key={l.label} className={l.state}>
               <i aria-hidden="true" />
-              <span><b>{l.label}</b><span className="hl-sr"> {l.state === 'ok' ? 'done' : l.state === 'fail' ? 'failed' : l.state === 'busy' ? 'in progress' : 'waiting'}</span>{l.detail && <small>{l.detail}</small>}</span>
+              <span><b>{l.label}</b><span className="hl-sr" data-sr> {l.state === 'ok' ? 'done' : l.state === 'fail' ? 'failed' : l.state === 'busy' ? 'in progress' : 'waiting'}</span>{l.detail && <small>{l.detail}</small>}</span>
             </li>
           ))}
         </ul>
@@ -579,7 +579,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
         {step === 'done' && (
           <>
             {/* The one next action sits right under what was made; the book, the import and the way back follow. */}
-            <button type="button" className="hl-btn primary big hl-done-go" data-testid="first-raise" onClick={onDone}>{imported ? 'Raise a punch item' : 'Raise your first punch item'}</button>
+            <button type="button" className="hl-btn primary big hl-done-go" data-variant="primary" data-testid="first-raise" onClick={onDone}>{imported ? 'Raise a punch item' : 'Raise your first punch item'}</button>
             <PropertyBookCard />
             <PunchImport onDone={() => setImported(true)} />
             {replacesDemo && <DemoBack name={name.trim()} />}

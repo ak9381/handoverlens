@@ -54,7 +54,7 @@ function QueueSkeleton() {
   return (
     <div className="hl-cq" data-testid="contractor-queue-loading" aria-busy="true">
       <div className="hl-cq-list">
-        <span className="hl-sr" role="status" aria-label="Loading" />
+        <span className="hl-sr" data-sr role="status" aria-label="Loading" />
         <Skeleton width="60%" height={28} />
         {[0, 1, 2].map((n) => <Skeleton key={n} height={112} className="hl-cq-skel" />)}
       </div>

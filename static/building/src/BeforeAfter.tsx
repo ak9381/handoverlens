@@ -292,7 +292,7 @@ export function ItemBeforeAfter({ data, role }: { data: ItemData; role?: string 
   return (
     <section className="hl-card-box hl-ba-card" data-testid="ba-card" aria-label="Before and after">
       {/* The slider's own tags say before and after: the heading is for screen readers. */}
-      <h3 className="hl-sr">Before and after</h3>
+      <h3 className="hl-sr" data-sr>Before and after</h3>
       {team && <AiLine brief compare={compare} busy={busy} error={err} onCheck={canAsk ? () => run('qa', shown) : undefined} />}
       <PhaseJourney fold phases={phases} startEnds={!!latest} onPair={(b, a) => { setPair({ before: b, after: a }); setErr(null); }} more={team && aiSource(compare) ? <p className="hl-ba-note" data-testid="ba-ai-source">{aiSource(compare)}</p> : null} />
     </section>

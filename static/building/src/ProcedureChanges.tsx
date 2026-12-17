@@ -106,7 +106,7 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, 
                 </div>
                 {change.status === 'draft' && view.canDecide && (
                   <div className="hl-set-actions">
-                    <button type="button" className="hl-btn primary" data-testid="approve-procedure-change" disabled={busy} onClick={() => decide(change.id, 'approve')}>Approve</button>
+                    <button type="button" className="hl-btn primary" data-variant="primary" data-testid="approve-procedure-change" disabled={busy} onClick={() => decide(change.id, 'approve')}>Approve</button>
                     <button type="button" className="hl-btn" data-testid="reject-procedure-change" disabled={busy} onClick={() => decide(change.id, 'reject')}>Reject</button>
                   </div>
                 )}

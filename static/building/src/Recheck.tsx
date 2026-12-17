@@ -111,7 +111,7 @@ export function RecheckCard({ data, role, busy, act }: Props) {
       return (
         <section className="hl-card-box hl-recheck-ask" data-testid="recheck-ask">
           <p><Icon name="warning" size={14} />Jira says {snag.issueKey} is open again (moved by {data.names[moved.by] ?? 'someone in Jira'}). Re-check it?</p>
-          <button type="button" className="hl-btn primary" onClick={() => setScreen('photo')} data-testid="recheck-open">Re-check</button>
+          <button type="button" className="hl-btn primary" data-variant="primary" onClick={() => setScreen('photo')} data-testid="recheck-open">Re-check</button>
         </section>
       );
     }
@@ -154,8 +154,8 @@ export function RecheckCard({ data, role, busy, act }: Props) {
           }} />
           <div className="hl-recheck-actions">
             {shot
-              ? <button type="button" className="hl-btn primary" onClick={() => setScreen('verdict')} data-testid="recheck-next">Next</button>
-              : <button type="button" className="hl-btn primary" onClick={() => fileIn.current?.click()} data-testid="recheck-take"><Icon name="camera" size={14} />Take photo</button>}
+              ? <button type="button" className="hl-btn primary" data-variant="primary" onClick={() => setScreen('verdict')} data-testid="recheck-next">Next</button>
+              : <button type="button" className="hl-btn primary" data-variant="primary" onClick={() => fileIn.current?.click()} data-testid="recheck-take"><Icon name="camera" size={14} />Take photo</button>}
             {shot && <button type="button" className="hl-btn" onClick={() => fileIn.current?.click()}>Take it again</button>}
             <button type="button" className="hl-link" disabled={busy} data-testid="recheck-noaccess" onClick={async () => {
               const ok = await act('recheckNoAccess', {}, (d: { askedOwner: boolean }) => ({ kind: 'success', text: d.askedOwner ? 'Saved on the trail. The owner is asked for a time.' : 'Saved on the trail: you could not get in.' }));
@@ -187,7 +187,7 @@ export function RecheckCard({ data, role, busy, act }: Props) {
             </>
           )}
           <div className="hl-recheck-actions">
-            <button type="button" className="hl-btn primary" disabled={words.trim().length < 5 || (steps.length > 0 && !step)} onClick={() => setScreen('danger')} data-testid="recheck-words-next">Next</button>
+            <button type="button" className="hl-btn primary" data-variant="primary" disabled={words.trim().length < 5 || (steps.length > 0 && !step)} onClick={() => setScreen('danger')} data-testid="recheck-words-next">Next</button>
             <button type="button" className="hl-link" onClick={() => setScreen('verdict')}>Back</button>
           </div>
         </>
@@ -197,7 +197,7 @@ export function RecheckCard({ data, role, busy, act }: Props) {
           <p className="hl-recheck-hint">Water running, sparks or a smell of gas.</p>
           <div className="hl-recheck-big">
             <button type="button" className="hl-btn danger" disabled={sending || busy} onClick={() => send('not_fixed', true)} data-testid="recheck-danger-yes">Yes, it is dangerous</button>
-            <button type="button" className="hl-btn primary" disabled={sending || busy} onClick={() => send('not_fixed', false)} data-testid="recheck-danger-no">No, send it back</button>
+            <button type="button" className="hl-btn primary" data-variant="primary" disabled={sending || busy} onClick={() => send('not_fixed', false)} data-testid="recheck-danger-no">No, send it back</button>
           </div>
         </>
       )}
@@ -239,7 +239,7 @@ export function FieldFixes({ data, role, busy, act }: Props) {
         <label className="hl-label" htmlFor="ff-of">Which item is it the same as?</label>
         <input id="ff-of" className="hl-input" value={of} onChange={(e) => setOf(e.target.value)} placeholder="HL-3" data-testid="same-of" />
         <div className="hl-recheck-actions">
-          <button type="button" className="hl-btn primary" disabled={busy || !/^[A-Z][A-Z0-9]+-\d+$/.test(key)} onClick={async () => {
+          <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy || !/^[A-Z][A-Z0-9]+-\d+$/.test(key)} onClick={async () => {
             if (await act('markDuplicate', { of: key }, `Closed as the same as ${key}. Its photo and words are on ${key}'s trail.`)) setOpen(null);
           }} data-testid="same-send">Close as the same</button>
           <button type="button" className="hl-link" onClick={() => setOpen(null)}>Cancel</button>
@@ -259,7 +259,7 @@ export function FieldFixes({ data, role, busy, act }: Props) {
         {(unit?.rooms ?? []).map((r) => <option key={r}>{r}</option>)}
       </select>
       <div className="hl-recheck-actions">
-        <button type="button" className="hl-btn primary" disabled={busy || !room || (unitId === snag.unitId && room === snag.room)} onClick={async () => {
+        <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy || !room || (unitId === snag.unitId && room === snag.room)} onClick={async () => {
           if (await act('moveItem', { unitId, room, reason: 'Wrong place at triage' }, `Moved to ${unit?.label ?? unitId}, ${room}. The words stay as raised.`)) setOpen(null);
         }} data-testid="move-send">Move it</button>
         <button type="button" className="hl-link" onClick={() => setOpen(null)}>Cancel</button>

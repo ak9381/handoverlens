@@ -117,3 +117,29 @@ export function Notice({ msg, testId, children }: { msg: Msg; testId?: string; c
     </div>
   );
 }
+
+/**
+ * The one drawer: a column at the right edge (the whole screen on a phone) with its name, one way out, and a body that
+ * scrolls inside itself. Disclosure stops here: nothing inside it opens another drawer, dialog or tab row.
+ */
+export function Drawer({ label, close, onClose, children }: { label: string; close: ReactNode; onClose: () => void; children: ReactNode }) {
+  return (
+    <aside className="hl-drawer" aria-label={label} data-testid="drawer">
+      <div className="hl-spread hl-drawer-head">
+        <span className="hl-label">{label}</span>
+        <button type="button" className="hl-btn subtle" data-testid="drawer-close" onClick={onClose}>{close}</button>
+      </div>
+      <div className="hl-drawer-body">{children}</div>
+    </aside>
+  );
+}
+
+/** A sheet along the bottom edge of a phone screen (the narrow Filter): its name, its one group, and Done. */
+export function BottomSheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <div className="hl-bottomsheet" role="region" aria-label={label} data-testid="bottom-sheet">
+      <div className="hl-spread"><b>{label}</b><button type="button" className="hl-link" onClick={onClose}>Done</button></div>
+      {children}
+    </div>
+  );
+}

@@ -101,7 +101,7 @@ function Money({ x, currency, words }: { x: { claimedAmount?: number; certifiedA
   const held = x.withheldAmount ?? 0;
   return (
     <span className="hl-bill-money">
-      <span className="hl-sr">Claimed {money(x.claimedAmount, currency)}; Certifiable {money(x.certifiedAmount ?? 0, currency)}{held > 0 ? `; Withheld ${money(held, currency)}` : ''}</span>
+      <span className="hl-sr" data-sr>Claimed {money(x.claimedAmount, currency)}; Certifiable {money(x.certifiedAmount ?? 0, currency)}{held > 0 ? `; Withheld ${money(held, currency)}` : ''}</span>
       <b className="ok" aria-hidden="true" title={words ? undefined : 'Certifiable'}>{money(x.certifiedAmount ?? 0, currency)}{words && <small> certifiable</small>}</b>
       {held > 0 && <b className="hold" aria-hidden="true">{money(held, currency)}<small> withheld</small></b>}
     </span>
@@ -129,7 +129,7 @@ function Day({ d, max, currency, zone }: { d: LabourDay; max: number; currency: 
   if (!dayException(d)) {
     return (
       <li className="hl-day full" data-testid={`bill-day-${d.day}`}>
-        <span className="hl-sr">{dayDate(d.day)}, {steps}, {labourDayLine(d)}, certified {d.certified}</span>
+        <span className="hl-sr" data-sr>{dayDate(d.day)}, {steps}, {labourDayLine(d)}, certified {d.certified}</span>
         <div className="hl-day-head" aria-hidden="true">
           <span><b>{shortDay(d.day)}</b> <small>{steps}</small></span>
           <small className="hl-day-counts">{d.claimed} claimed, {d.seen ?? 0} seen on site{d.allowed !== undefined ? `, ${d.allowed} allowed` : ''}</small>
@@ -141,7 +141,7 @@ function Day({ d, max, currency, zone }: { d: LabourDay; max: number; currency: 
   }
   return (
     <li className={`hl-day${dayException(d) ? ' over' : ''}`} data-testid={`bill-day-${d.day}`}>
-      <span className="hl-sr">{dayDate(d.day)}, {steps}, {labourDayLine(d)}, certified {d.certified}</span>
+      <span className="hl-sr" data-sr>{dayDate(d.day)}, {steps}, {labourDayLine(d)}, certified {d.certified}</span>
       <div className="hl-day-head">
         <span aria-hidden="true"><b>{shortDay(d.day)}</b> <small>{steps}</small></span>
         <Money x={d} currency={currency} words />
@@ -232,7 +232,7 @@ function Table({ s, onDecided }: { s: BillStatement; onDecided: () => void }) {
         <ul className="hl-bill-steps" data-testid={`bill-table-${s.woId}`}>
           {rows.map((r) => (
             <li key={`${r.issueKey}-${r.seq}`} className={r.status === 'within' || r.status === 'accepted' ? '' : 'over'} data-testid={`bill-step-${r.issueKey}-${r.seq}`}>
-              <span className="hl-sr">{r.issueKey} step {r.seq}, {unitWords(undefined, r.unitId)}, {r.room}, {r.cite ?? ''}, crew claimed / allowed / accepted: {qty(r.crewClaimed, r.crewAllowed, r.crewAccepted)}{r.materialClaimed !== undefined ? `, ${(r.materialName ?? 'material').toLowerCase()} claimed / allowed / accepted: ${qty(r.materialClaimed, r.materialAllowed, r.materialAccepted)} ${r.materialUnit ?? ''}` : ''}</span>
+              <span className="hl-sr" data-sr>{r.issueKey} step {r.seq}, {unitWords(undefined, r.unitId)}, {r.room}, {r.cite ?? ''}, crew claimed / allowed / accepted: {qty(r.crewClaimed, r.crewAllowed, r.crewAccepted)}{r.materialClaimed !== undefined ? `, ${(r.materialName ?? 'material').toLowerCase()} claimed / allowed / accepted: ${qty(r.materialClaimed, r.materialAllowed, r.materialAccepted)} ${r.materialUnit ?? ''}` : ''}</span>
               <span className="who" aria-hidden="true" title={`${unitWords(undefined, r.unitId)}, ${r.room}, ${r.cite ?? `step ${r.seq}`}${r.stepName ? `, ${r.stepName}` : ''}`}><b>{r.issueKey}</b> <small>step {r.seq}</small></span>
               {r.channel === 'phone' && <PhoneMark row={r} />}
               <span className="c-crew" aria-hidden="true"><Claim icon="crew" what="Crew" claimed={r.crewClaimed} allowed={r.crewAllowed} accepted={r.crewAccepted} /></span>
@@ -365,7 +365,7 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
             <button onClick={() => setOpen(open === s.woId ? null : s.woId)} data-testid={`bill-${s.woId}`} aria-expanded={open === s.woId}>
               <span className="what">{s.contractor}, {s.woId}</span>
               <span className="where">
-                <span className="hl-sr">{billSummary(s)}{s.labour?.noMuster ? `, ${s.labour.noMuster} person-days with no daily headcount` : ''}</span>
+                <span className="hl-sr" data-sr>{billSummary(s)}{s.labour?.noMuster ? `, ${s.labour.noMuster} person-days with no daily headcount` : ''}</span>
                 <span className="hl-score-icons-row" aria-hidden="true">
                   {s.counts.waiting > 0 && <IconCount icon="clock" n={s.counts.waiting} what="waiting" tone="wait" />}
                   {s.counts.sent_back > 0 && <IconCount icon="repeat" n={s.counts.sent_back} what="sent back" tone="hold" />}

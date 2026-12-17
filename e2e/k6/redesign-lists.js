@@ -82,7 +82,7 @@ async function billJourney() {
     await page.locator('[data-testid^="held-claim-"]').first().waitFor({ timeout: 10000 });
     ok((await count(page, '[data-testid="ra-lines"] [data-testid^="held-claim-"] [data-testid="reading-bar"]')) > 0, 'bills: a held line shows the claim against the allowance as a bar');
     ok((await count(page, '[data-testid="ra-lines"] [data-testid^="held-claim-"] [data-testid^="row-thumb"]')) > 0, 'bills: a held line shows its step photo slot');
-    const primaries = await count(page, '[data-testid="running-bill"] .hl-btn.primary');
+    const primaries = await count(page, '[data-testid="running-bill"] [data-variant="primary"]');
     ok(primaries <= 1, `bills: Certify stays the one primary (${primaries})`);
     // Send back needs a reason: the send stays refused while it is empty.
     const sb = page.locator('[data-testid^="claim-sendback-"]').first();

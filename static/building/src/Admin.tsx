@@ -188,7 +188,7 @@ export default function Admin() {
         </p>
         {s ? (
           <div className="hl-set-actions">
-            <button type="button" className={`hl-btn${st.seededAt ? '' : ' primary'}`} data-testid="setup-btn" disabled={busy} onClick={setup}>{st.seededAt || st.seedDraft ? 'Run setup again' : 'Set up the demo'}</button>
+            <button type="button" className={`hl-btn${st.seededAt ? '' : ' primary'}`} data-variant={(st.seededAt) ? undefined : 'primary'} data-testid="setup-btn" disabled={busy} onClick={setup}>{st.seededAt || st.seedDraft ? 'Run setup again' : 'Set up the demo'}</button>
             <button type="button" className="hl-btn" data-testid="reset-btn" disabled={busy || !st.seededAt || resetAsk} aria-expanded={resetAsk} onClick={() => setResetAsk(true)}>Reset the demo</button>
           </div>
         ) : <Skeleton width={300} height={36} />}
@@ -218,7 +218,7 @@ export default function Admin() {
               <li key={c.id} className={c.ok ? 'ok' : 'todo'}>
                 <span className="mark" aria-hidden="true" />
                 <b>{mine?.label ?? c.label}</b>
-                <span className="hl-sr">{c.ok ? ', ready. ' : ', not ready. '}</span>
+                <span className="hl-sr" data-sr>{c.ok ? ', ready. ' : ', not ready. '}</span>
                 <span className="hint">{mine ? (c.ok ? mine.done(st, s.items) : mine.todo(st)) : c.hint}</span>
               </li>
             );
@@ -239,7 +239,7 @@ export default function Admin() {
           <div className="hl-row">
             <input id="adm-country" className="hl-input" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="Oregon" aria-describedby="adm-country-help" />
             <button type="button" className="hl-btn" disabled={busy || country.trim().length < 2} onClick={draftRules}>Draft its rules</button>
-            {st.rulesDraft && <button type="button" className="hl-btn primary" data-testid="rules-approve" disabled={busy || (!!rowsAsk && !!reasonsWhy(rowsAsk, reasons))} onClick={() => approveRules()}>{rowsAsk ? 'Approve with these reasons' : `Approve "${st.rulesDraft.label}"`}</button>}
+            {st.rulesDraft && <button type="button" className="hl-btn primary" data-variant="primary" data-testid="rules-approve" disabled={busy || (!!rowsAsk && !!reasonsWhy(rowsAsk, reasons))} onClick={() => approveRules()}>{rowsAsk ? 'Approve with these reasons' : `Approve "${st.rulesDraft.label}"`}</button>}
           </div>
           {st.rulesDraft && rowsAsk && <RowReasons ask={rowsAsk} reasons={reasons} onChange={(k, v) => setReasons({ ...reasons, [k]: v })} />}
           {st.rulesDraft && rowsAsk && reasonsWhy(rowsAsk, reasons) && <span className="hl-why">{reasonsWhy(rowsAsk, reasons)}</span>}
@@ -287,7 +287,7 @@ export default function Admin() {
           </label>
         )}
         <div className="hl-set-actions">
-          <button type="button" className="hl-btn primary" disabled={busy || keyBad || badLine >= 0} onClick={saveAdvanced}>Save</button>
+          <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy || keyBad || badLine >= 0} onClick={saveAdvanced}>Save</button>
         </div>
         <Notice msg={advMsg} />
       </details>

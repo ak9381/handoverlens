@@ -167,11 +167,11 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
   const buttons = (primary: boolean) => (
     <div className="hl-row" style={{ gap: 8, flexWrap: 'wrap' }}>
       {video && (
-        <button type="button" className={`hl-btn${primary ? ' primary' : ''}`} disabled={!!busy} onClick={() => videoIn.current?.click()} data-testid="room3d-scan">
+        <button type="button" className={`hl-btn${primary ? ' primary' : ''}`} data-variant={(primary) ? 'primary' : undefined} disabled={!!busy} onClick={() => videoIn.current?.click()} data-testid="room3d-scan">
           <Icon name="camera" /> Scan the room
         </button>
       )}
-      <button type="button" className={`hl-btn${primary && !video ? ' primary' : ''}`} disabled={!!busy} onClick={() => fileIn.current?.click()} data-testid="room3d-upload">
+      <button type="button" className={`hl-btn${primary && !video ? ' primary' : ''}`} data-variant={(primary && !video) ? 'primary' : undefined} disabled={!!busy} onClick={() => fileIn.current?.click()} data-testid="room3d-upload">
         <Icon name="cube" /> Upload 3D file
       </button>
     </div>

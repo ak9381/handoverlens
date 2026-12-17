@@ -4,9 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Persona, Result, Role } from '@app/core/types';
 import { call } from './api';
 import Building, { BUILDING_EVENT, PROPERTY_EVENT, TAB_EVENT } from './Building';
+import { SheetLoading } from './Sheet';
 import ContractorQueue from './ContractorQueue';
 import TenantHome from './TenantHome';
-import { ErrorMsg, Spinner } from './ui';
+import { ErrorMsg } from './ui';
 import { DemoPill, ROLE_LABEL, actAs, useDemoRole, useRoleNote } from './DemoPill';
 
 export type Who = { role: string | null; demoMode: boolean; ownProperty?: boolean; persona?: Persona; company?: string; unitId?: string };
@@ -73,7 +74,8 @@ export default function PersonaApp() {
   };
 
   if (err) return <div className="hl-page hl-loaderr" data-testid="open-error"><ErrorMsg message={err} /><button type="button" className="hl-btn" onClick={open}>Try again</button></div>;
-  if (!who) return <Spinner />;
+  // The building in outline and one sentence while the opening call runs (DESIGN_SPEC 3).
+  if (!who) return <div className="hl-shell"><SheetLoading /></div>;
   const persona: Persona = who.persona ?? 'developer';
   return (
     <div className={`hl-shell persona-${persona}`} data-persona={persona}>

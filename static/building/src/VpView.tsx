@@ -238,10 +238,10 @@ export function ContractorRows({ list, onKey, rollups }: { list: RollupData[]; o
           const cells = (
             <>
               <span className="who">{r.contractor}, {r.trade}</span>
-              <span className="n"><span className="hl-sr">items </span>{r.items.text}</span>
-              <span className="n"><span className="hl-sr">proven first time </span>{r.provenFirstTime.text}</span>
-              <span className="n"><span className="hl-sr">comebacks </span>{comebackWords(r)}</span>
-              <span className="n"><span className="hl-sr">held </span>{r.held.n || r.held.sources.length ? r.held.text : 'no pay app'}</span>
+              <span className="n"><span className="hl-sr" data-sr>items </span>{r.items.text}</span>
+              <span className="n"><span className="hl-sr" data-sr>proven first time </span>{r.provenFirstTime.text}</span>
+              <span className="n"><span className="hl-sr" data-sr>comebacks </span>{comebackWords(r)}</span>
+              <span className="n"><span className="hl-sr" data-sr>held </span>{r.held.n || r.held.sources.length ? r.held.text : 'no pay app'}</span>
             </>
           );
           return (
@@ -249,7 +249,7 @@ export function ContractorRows({ list, onKey, rollups }: { list: RollupData[]; o
               {rollups ? (
                 <button type="button" className="hl-vp-row" aria-expanded={isOpen} aria-controls={isOpen ? `rollup-${wo}` : undefined} onClick={() => setOpen(isOpen ? null : wo)} data-testid={`vp-row-${wo}`}>
                   {cells}
-                  <span className="go"><Icon name="chevron" size={14} className="chev" /><span className="hl-sr">{isOpen ? 'Hide' : 'Show'} the roll-up</span></span>
+                  <span className="go"><Icon name="chevron" size={14} className="chev" /><span className="hl-sr" data-sr>{isOpen ? 'Hide' : 'Show'} the roll-up</span></span>
                 </button>
               ) : (
                 <div className="hl-vp-row" data-testid={`vp-row-${wo}`}>{cells}<span /></div>

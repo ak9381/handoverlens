@@ -44,7 +44,7 @@ export function DisputeLine({ data, role, busy, act }: { data: SnagChain; role?:
       <label className="hl-label" htmlFor="dp-r">Why is the draft wrong?</label>
       <textarea id="dp-r" ref={box} className="hl-input" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: the builder supplied the grout" data-testid="dispute-reason" />
       <div className="hl-recheck-actions">
-        <button type="submit" className="hl-btn primary" aria-disabled={why || busy ? true : undefined} aria-describedby={why ? 'dp-why' : undefined} data-testid="dispute-send">Send the dispute</button>
+        <button type="submit" className="hl-btn primary" data-variant="primary" aria-disabled={why || busy ? true : undefined} aria-describedby={why ? 'dp-why' : undefined} data-testid="dispute-send">Send the dispute</button>
         <button type="button" className="hl-link" onClick={() => setOpen(false)}>Cancel</button>
         {why && <span id="dp-why" className="hl-decide-why"><WhyDisabled why={why} /></span>}
       </div>
@@ -78,7 +78,7 @@ export function PortalPayer({ payer, onDispute }: { payer: NonNullable<PortalVie
           <label className="hl-label" htmlFor="pp-r">Why is the draft wrong?</label>
           <textarea id="pp-r" className="hl-input" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="portal-dispute-reason" />
           <div className="hl-recheck-actions">
-            <button type="submit" className="hl-btn primary" aria-disabled={why || busy ? true : undefined} data-testid="portal-dispute-send">Send the dispute</button>
+            <button type="submit" className="hl-btn primary" data-variant="primary" aria-disabled={why || busy ? true : undefined} data-testid="portal-dispute-send">Send the dispute</button>
             <button type="button" className="hl-link" onClick={() => setOpen(false)}>Cancel</button>
             {why && <span className="hl-decide-why"><WhyDisabled why={why} /></span>}
           </div>
@@ -113,7 +113,7 @@ export function DisputeDecide({ data, act, why }: { data: SnagChain; act: Act; w
       <p>The draft now: {p.payer}, cause {words(cause)}.</p>
       {!pick ? (
         <div className="hl-dispute-pick">
-          <button type="button" className="hl-btn primary" aria-disabled={why ? true : undefined} onClick={() => !why && setPick('uphold')} data-testid="dispute-uphold">Uphold the draft</button>
+          <button type="button" className="hl-btn primary" data-variant="primary" aria-disabled={why ? true : undefined} onClick={() => !why && setPick('uphold')} data-testid="dispute-uphold">Uphold the draft</button>
           <button type="button" className="hl-btn" aria-disabled={why ? true : undefined} onClick={() => !why && setPick('change')} data-testid="dispute-change">Change the cause</button>
           {why && <span className="hl-decide-why"><WhyDisabled why={why} /></span>}
         </div>
@@ -133,7 +133,7 @@ export function DisputeDecide({ data, act, why }: { data: SnagChain; act: Act; w
           <label className="hl-label" htmlFor="dd-r">Reason the contractor reads</label>
           <textarea id="dd-r" className="hl-input" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="dispute-decide-reason" />
           <div className="hl-recheck-actions">
-            <button type="submit" className="hl-btn primary" aria-disabled={notYet || busy ? true : undefined} aria-describedby={notYet ? 'dd-why' : undefined} data-testid="dispute-decide-send">{pick === 'uphold' ? 'Uphold the draft' : 'Change the cause'}</button>
+            <button type="submit" className="hl-btn primary" data-variant="primary" aria-disabled={notYet || busy ? true : undefined} aria-describedby={notYet ? 'dd-why' : undefined} data-testid="dispute-decide-send">{pick === 'uphold' ? 'Uphold the draft' : 'Change the cause'}</button>
             <button type="button" className="hl-link" onClick={() => { setPick(null); setTo(''); setWo(''); }}>Back</button>
             {notYet && <span id="dd-why" className="hl-decide-why"><WhyDisabled why={notYet} /></span>}
           </div>
