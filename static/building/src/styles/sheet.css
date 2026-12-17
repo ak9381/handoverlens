@@ -162,3 +162,6 @@
   .hl-sheet-body > .hl-sheet-stage > .hl-board { bottom: 96px; height: auto; min-height: 0; }
   .hl-sheet.is-unit .hl-sheet-stage > .hl-board { bottom: 0; }
 }
+/* The Rules lens's sentence is the title block's one sentence: display size, with the scale icon beside it. */
+.hl-titleblock .hl-legal-sentence.hl-sentence { font-size: var(--hl-fs-display); line-height: var(--hl-lh-display); font-weight: var(--hl-fw-display); color: var(--hl-text); }
+@media (max-width: 1099px) { .hl-titleblock .hl-legal-sentence.hl-sentence { font-size: var(--hl-fs-display-s); line-height: var(--hl-lh-display-s); } }
