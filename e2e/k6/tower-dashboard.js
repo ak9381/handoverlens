@@ -126,7 +126,8 @@ async function hoverAndOpen() {
       }
     }
     ok(/^Unit \d{4}: (\d+ (open|being fixed|proven|waiting on you)(, )?)+$|^Unit \d{4}: no punch items$/.test(line), `mouse hover shows one line for the unit ("${line}")`);
-    await timed('tower-open-unit', () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2), visible(page, UV));
+    // A unit with no item stays on Building (spec 7): the unit stage opens, the model only for a unit with items.
+    await timed('tower-open-unit', () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2), visible(page, '[data-testid="unit-view"]'));
     ok(true, 'a click on a unit opens the whole unit view');
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
@@ -284,7 +285,7 @@ async function keyboard() {
     ok(line.startsWith('Unit 1902:'), `the focused unit shows its line ("${line}")`);
     const label = await page.evaluate(() => document.activeElement.getAttribute('aria-label'));
     ok(label === line, `a screen reader hears the same line ("${label}")`);
-    await timed('tower-key-open', () => page.keyboard.press('Enter'), visible(page, UV));
+    await timed('tower-key-open', () => page.keyboard.press('Enter'), visible(page, '[data-testid="unit-view"]'));
   } finally {
     await context.close();
   }
