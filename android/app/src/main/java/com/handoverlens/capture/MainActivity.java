@@ -650,7 +650,12 @@ public class MainActivity extends Activity {
     private int sideWidth() { return Math.min(140, (getResources().getConfiguration().screenWidthDp - 92) / 2 - 20); }
 
     /** What the camera says while nothing is happening. */
-    private String idleHint() { return !publicMode && !catalogNote.isEmpty() ? catalogNote : "Hold the button, point at the problem and say what is wrong."; }
+    private String idleHint() {
+        if (!publicMode && !catalogNote.isEmpty()) return catalogNote;
+        // A read card on the camera says enough; the shutter's own word stays.
+        if (!publicMode && lookKey != null && walk != null && walk.current() == null) return "";
+        return "Hold the button, point at the problem and say what is wrong.";
+    }
 
     /** An entry over the camera on the photo stamp, 56 dp tall. */
     private TextView entry(Runnable open) {
@@ -1116,14 +1121,15 @@ public class MainActivity extends Activity {
             statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             setStatus(status);
         } else {
-            noteAndTalk(col, not ? "What is still wrong" : "What you checked",
+            noteAndTalk(col, null,
                     not ? "For example: the joint by the drain is still open" : "For example: the joint is dry and sealed", not ? "Say what is still wrong" : "Say what you checked");
         }
         if (not && !danger) {
             Button next = button(col, "Next", true, 64);
             next.setContentDescription("Next: is it dangerous right now?");
             next.setOnClickListener(v -> {
-                if (note.getText().toString().trim().length() < 5) { setStatus("Say or type what is still wrong, in a few words."); return; }
+                String need = Flow.recheckGate(true, false, note.getText().toString(), hazard);
+                if (need != null) { setStatus(need); return; }
                 status = "";
                 askDanger = true;
                 show(Screen.RECHECK);
@@ -1162,7 +1168,7 @@ public class MainActivity extends Activity {
     private void noteAndTalk(LinearLayout col, String labelText, String hint, String sayWhat) {
         note = new EditText(this);
         note.setId(View.generateViewId());
-        label(col, labelText, note);
+        if (labelText != null) label(col, labelText, note); // null when the screen's title already asks it; the hint stays
         note.setHint(hint);
         Ui.field(note);
         note.setMaxLines(3);
@@ -1361,8 +1367,8 @@ public class MainActivity extends Activity {
                 prop = JiraClient.capture(u.id, room, text, px, py).put("pointFound", pointFound);
             } else {
                 boolean not = "not_fixed".equals(verdict);
-                if (text.length() < 5) { setStatus(not ? "Say or type what is still wrong, in a few words." : "Say or type what you checked, in a few words."); return; }
-                if (not && hazard == null) { setStatus("Answer the question: is it dangerous right now?"); return; }
+                String need = Flow.recheckGate(not, true, text, hazard);
+                if (need != null) { setStatus(need); return; }
                 if (catalog == null || !catalog.fromJira) { setStatus("Your site is still loading, so try again."); return; }
                 where = of.place;
                 words = "Re-check of " + of.key + (not ? ", not fixed. " : ", still fixed. ") + text;
@@ -2262,7 +2268,7 @@ public class MainActivity extends Activity {
         LinearLayout col = page();
         title(text(col, Public.ZIP_TITLE, 24, Ui.INK));
         text(col, Public.ZIP_LEAD, Ui.BODY, Ui.SUBTLE);
-        EditText z = field(col, "ZIP code", "5 digits", 0, zip);
+        EditText z = field(col, null, "5 digits", 0, zip);
         z.setInputType(InputType.TYPE_CLASS_NUMBER);
         z.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(5)});
         z.setAutofillHints(View.AUTOFILL_HINT_POSTAL_CODE);
@@ -2361,6 +2367,12 @@ public class MainActivity extends Activity {
             s.setTextColor(Ui.OPEN_TEXT);
             s.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         }
+        boolean emergency = Public.emergency(read.hazard);
+        if (emergency) { // the person taps to dial; nothing is called for them
+            Button call = button(col, "Call 911", true, 72);
+            call.setContentDescription("Call 911. Opens the dialer with 911 ready.");
+            call.setOnClickListener(v -> startSafely(Public.dial("911"), "This phone cannot open the dialer."));
+        }
         if (read.safety.isEmpty()) { // the screen's one sentence: who fixes it
             String who = Public.an(read.tradeLabel);
             title(text(col, Character.toUpperCase(who.charAt(0)) + who.substring(1) + " fixes this.", Ui.DISPLAY, Ui.INK));
@@ -2406,7 +2418,7 @@ public class MainActivity extends Activity {
             statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         }
         setStatus(lookError == null ? "" : lookError);
-        Button find = button(col, Public.FIND, true, 72);
+        Button find = button(col, Public.FIND, !emergency, 72);
         find.setEnabled(!looking);
         find.setContentDescription("Find a fixer near " + zip);
         find.setOnClickListener(v -> show(Screen.P_WARRANTY));
@@ -2639,7 +2651,7 @@ public class MainActivity extends Activity {
     private EditText field(ViewGroup parent, String name, String hint, int type, String value) {
         EditText e = new EditText(this);
         e.setId(View.generateViewId());
-        label(parent, name, e);
+        if (name != null) label(parent, name, e);
         e.setHint(hint);
         Ui.field(e);
         e.setInputType(InputType.TYPE_CLASS_TEXT | type);

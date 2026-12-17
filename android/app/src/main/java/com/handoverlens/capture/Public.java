@@ -62,6 +62,9 @@ final class Public {
 
     static boolean validZip(String zip) { return zip != null && zip.trim().matches("[0-9]{5}"); }
 
+    /** The hazards whose safety line says to call 911: the read then offers Call 911 as its one solid button. */
+    static boolean emergency(String hazard) { return "fire".equals(hazard) || "gas".equals(hazard); }
+
     /** Fixed rules, never the model's words; the same table as the Worker. */
     static String safetyLine(String hazard) {
         if (hazard == null) return "";

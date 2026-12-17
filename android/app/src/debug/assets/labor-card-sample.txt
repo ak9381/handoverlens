@@ -1,7 +1,7 @@
 Record each repair step for HL-10 here: a photo, and the reading where a step is a test. The approving engineer approved the plan; a witness checks the hold points.
 
 Phone job card, kept by SmartSnagFix. Do not edit these lines:
-SSF1 job; item HL-10; unit Unit 1401; room Common bath; next 0; total 8; due 2026-12-18; door yes; lane proven; open yes
+SSF1 job; item HL-10; unit Unit 1401; room Hall bath; next 0; total 8; due 2026-12-18; door yes; lane proven; open yes
 SSF1 card; step 1; state done; kind inspect; name Photograph stain and record moisture reading; photo Photo of the stain with a moisture meter reading in the frame
 SSF1 card; step 2; state done; kind work; name Remove the tile around the water stain; photo Photo of the opened area; crew 2
 SSF1 card; step 3; state done; kind inspect; name Open up and photograph the leak source; photo Photo of the source: joint, drain or pipe
