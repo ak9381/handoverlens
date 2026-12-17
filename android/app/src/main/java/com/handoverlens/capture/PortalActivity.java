@@ -1191,7 +1191,7 @@ public class PortalActivity extends Activity {
         return c;
     }
 
-    private TextView text(ViewGroup parent, String s, int sp, int color) { return Ui.text(this, parent, s, sp, color); }
+    private TextView text(ViewGroup parent, CharSequence s, int sp, int color) { return Ui.text(this, parent, s, sp, color); }
 
     private EditText field(LinearLayout parent, String label, String value) {
         EditText e = new EditText(this);
