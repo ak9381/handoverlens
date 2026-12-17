@@ -7,7 +7,10 @@ import type { RuleClock, RulesPack } from './rules';
 export const NOT_FOUND = 'not found';
 const FIELDS = ['label', 'dueDays', 'dueLabel', 'coverYears', 'coverLabel', 'handoverWord', 'locale', 'timeZone', 'footer'] as const;
 type Field = (typeof FIELDS)[number];
-export type RulesDraft = { [K in Field]: string } & { clocks: (Omit<RuleClock, 'days'> & { days: number | string })[] };
+// Optional money and deadline rows: absent means the pack keeps the app default (CURE_NOTICE, PROOF_ASK, no retainage).
+const OPTIONAL = ['retainagePct', 'retainageReleaseDays', 'cureDays', 'proofAskDays'] as const;
+type Optional = (typeof OPTIONAL)[number];
+export type RulesDraft = { [K in Field]: string } & { [K in Optional]?: string } & { clocks: (Omit<RuleClock, 'days'> & { days: number | string })[] };
 
 const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -43,7 +46,7 @@ export function blankDraft(label: string): RulesDraft {
 }
 
 export function renderRulesPage(d: RulesDraft, status: 'Draft' | 'Approved', note: string): string {
-  const rows = FIELDS.map((f) => `<tr><th>${f}</th><td>${esc(d[f])}</td></tr>`).join('');
+  const rows = [...FIELDS, ...OPTIONAL.filter((f) => d[f] !== undefined)].map((f) => `<tr><th>${f}</th><td>${esc(d[f])}</td></tr>`).join('');
   const clocks = d.clocks.map((c) => `<tr><td>${esc(c.label)}</td><td>${esc(c.days)}</td><td>${esc(c.source)}</td><td>${c.url ? `<a href="${esc(c.url)}">${esc(c.url)}</a>` : ''}</td></tr>`).join('');
   return [
     `<p><strong>Status: ${status}.</strong> ${esc(note)}</p>`,
@@ -73,6 +76,7 @@ export function parseRulesPage(html: string): RulesParse {
   }
   const d = {} as RulesDraft;
   for (const f of FIELDS) d[f] = map.get(f) ?? NOT_FOUND;
+  for (const f of OPTIONAL) if (map.has(f)) d[f] = map.get(f);
   d.clocks = clocksT
     .querySelectorAll('tr')
     .filter((tr) => tr.querySelectorAll('td').length >= 3)
@@ -86,6 +90,7 @@ export function parseRulesPage(html: string): RulesParse {
   for (const f of ['dueDays', 'coverYears'] as const) if (d[f].toLowerCase() !== NOT_FOUND && !(Number(d[f]) > 0)) problems.push(`${f} must be a positive number`);
   // Every time on the site's screens and records is shown in this zone, so it must be one the browser knows.
   if (!validZone(d.timeZone)) problems.push('timeZone must be an IANA time zone, for example America/Chicago or America/New_York');
+  for (const f of OPTIONAL) if (d[f] !== undefined && !(d[f] !== '' && Number(d[f]) >= 0)) problems.push(`${f} must be a number, or remove the row`);
   if (!d.clocks.length) problems.push('no clocks');
   for (const c of d.clocks) {
     if (typeof c.days !== 'number' || c.days <= 0) problems.push(`clock "${c.label}" has no number of days`);
@@ -107,6 +112,7 @@ export function validZone(tz: string): boolean {
 
 /** An approved page as a rules pack. Only call after parseRulesPage returned no problems. */
 export function packFromDraft(d: RulesDraft): RulesPack {
+  const from = `Local rules page for ${d.label}`;
   return {
     id: 'custom',
     label: d.label,
@@ -119,5 +125,18 @@ export function packFromDraft(d: RulesDraft): RulesPack {
     footer: d.footer,
     locale: d.locale,
     timeZone: d.timeZone,
+    ...(d.cureDays !== undefined ? { cure: { workingDays: Number(d.cureDays), source: `${from}: cure days`, configurable: true as const } } : {}),
+    ...(d.proofAskDays !== undefined ? { proofAsk: { workingDays: Number(d.proofAskDays), source: `${from}: proof ask days`, configurable: true as const } } : {}),
+    ...(d.retainagePct !== undefined || d.retainageReleaseDays !== undefined
+      ? {
+          retainage: {
+            ...(d.retainagePct !== undefined ? { pct: Number(d.retainagePct) } : {}),
+            ...(d.retainageReleaseDays !== undefined ? { daysAfterCompletion: Number(d.retainageReleaseDays) } : {}),
+            source: `${from}: retainage`,
+            note: 'Indicative, not legal advice. Set on the approved Local rules page; change it per work order in Rates.',
+            configurable: true as const,
+          },
+        }
+      : {}),
   };
 }

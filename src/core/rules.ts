@@ -99,6 +99,8 @@ export type RulesPack = {
   timeZone: string;
   /** Notice to cure before a back-charge. Absent (a custom or older pack): CURE_NOTICE. */
   cure?: CureRule;
+  /** Working days for a step photo asked for on a pay application. Absent (a custom or older pack): PROOF_ASK. */
+  proofAsk?: ProofAskRule;
   /** Retainage on pay applications. Absent (a custom or older pack): no default percentage. */
   retainage?: RetainageRule;
 };
@@ -129,6 +131,7 @@ export const RULES: Record<RulesPackId, RulesPack> = {
     locale: 'en-US',
     timeZone: 'America/Chicago',
     cure: CURE_NOTICE,
+    proofAsk: PROOF_ASK,
     retainage: TX_RETAINAGE,
   },
   'US-CA': {
@@ -152,6 +155,7 @@ export const RULES: Record<RulesPackId, RulesPack> = {
     locale: 'en-US',
     timeZone: 'America/Los_Angeles',
     cure: CURE_NOTICE,
+    proofAsk: PROOF_ASK,
     retainage: CA_RETAINAGE,
   },
 };
