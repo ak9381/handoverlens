@@ -314,7 +314,8 @@ describe('safety, the walk and wording, from the live photo eval', () => {
   });
   it('the instructions stay tight and keep the owner wording rules', () => {
     // Job R (graph-patterns, 15 Dec) fits by trimming repeated examples; the detail lives in the action description.
-    expect(prompt.length).toBeLessThanOrEqual(23300);
+    // 18 Dec (legal agent): +600, job S and the cite-or-nothing words on rule 5.
+    expect(prompt.length).toBeLessThanOrEqual(23900);
     expect(prompt).not.toMatch(/[\u00b7\u2013\u2014]/);
   });
 });
@@ -363,5 +364,30 @@ describe('across buildings: graph-patterns, counts only', () => {
     expect(q).toContain('(topic approvals: who approved, refused or signed; topic money: money held)');
     expect(action('graph-patterns').inputs.topic).toMatchObject({ type: 'string', required: false });
     expect(action('graph-patterns').description).toMatch(/billing group only/);
+  });
+});
+
+// The legal agent (18 Dec): Rovo relays the rule lines, cites or says nothing, and never acknowledges or advises.
+describe('job S: rules and legal flags', () => {
+  const sJob = job('S');
+  const five = prompt.split('\n').find((l) => l.startsWith('5. ')) ?? '';
+  it('relays the lines as given', () => {
+    expect(sJob).toMatch(/call legal-check .*call legal-flags/);
+    expect(sJob).toContain('Relay these lines as given, one per line');
+  });
+  it('cites or says "No checked rule here.", and never says legal or compliant', () => {
+    expect(five).toContain('Cite or say "No checked rule here."');
+    expect(five).toContain('never say something is legal or compliant');
+  });
+  it('never offers to acknowledge or change a value, and says not legal advice beyond the options with the page', () => {
+    expect(sJob).toContain('Never offer to acknowledge a flag or change a value');
+    expect(sJob).toContain('For anything beyond the options given, say it is not legal advice and name the page to read.');
+  });
+  it('both actions read only and sit on the agent', () => {
+    for (const k of ['legal-check', 'legal-flags']) {
+      expect(action(k).actionVerb).toBe('GET');
+      expect(action(k).description.length).toBeLessThanOrEqual(255);
+      expect(manifest.modules['rovo:agent'][0].actions).toContain(k);
+    }
   });
 });

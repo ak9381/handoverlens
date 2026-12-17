@@ -19,7 +19,7 @@ const BILLING_ONLY = [{ accessControls: [{ principals: [{ type: 'GROUP', id: BIL
 
 /** One decision on a punch item. by: a display name, never an account id or email. */
 export type Decision = {
-  kind: 'plan_approved' | 'step_recorded' | 'step_witnessed' | 'step_witness_rejected' | 'claim_accepted' | 'claim_sent_back' | 'signed' | 'close_refused' | 'recheck_comeback';
+  kind: 'plan_approved' | 'step_recorded' | 'step_witnessed' | 'step_witness_rejected' | 'claim_accepted' | 'claim_sent_back' | 'signed' | 'close_refused' | 'recheck_comeback' | 'legal_flag' | 'legal_ack';
   by: string;
   at: string;
   step?: number;
@@ -29,6 +29,8 @@ export type Decision = {
   missingCount?: number;
   /** recheck_comeback: the comeback raised. */
   comeback?: string;
+  /** legal_flag: the finding's line with its cite. legal_ack: the cite and the acknowledger's reason. */
+  line?: string;
 };
 
 /** One punch item as the graph holds it. Also what graph-patterns groups, so the agent reads the same facts. */
@@ -53,6 +55,8 @@ export type ItemFact = {
   raisedAt: string;
   /** Oldest first. */
   decisions?: Decision[];
+  /** A legal flag on this item's steps is open (not acknowledged, not closed). */
+  legalOpen?: boolean;
 };
 
 export type GraphObject = Record<string, unknown> & { id: string };
@@ -115,6 +119,8 @@ export function decisionLine(d: Decision): string {
     case 'signed': return `QA signed off by ${d.by} on ${day(d.at)}.`;
     case 'close_refused': return `Close refused for ${d.by} on ${day(d.at)}: ${d.missing?.length ? `missing ${stepsText(d.missing)}` : `${d.missingCount ?? 0} things missing`}.`;
     case 'recheck_comeback': return `Re-check by ${d.by} on ${day(d.at)} found it not fixed${d.comeback ? `, comeback ${d.comeback} raised` : ''}.`;
+    case 'legal_flag': return `Legal flag raised by ${d.by} on ${day(d.at)}: ${d.line ?? ''}`.trimEnd();
+    case 'legal_ack': return `Legal flag acknowledged by ${d.by} on ${day(d.at)}: ${d.line ?? ''}`.trimEnd();
   }
 }
 
@@ -145,6 +151,7 @@ export function itemLabels(f: ItemFact): string[] {
     ...(f.comebackOf ? ['comeback'] : []),
     ...(f.cameBackAs ? ['came-back'] : []),
     ...decisionLabels(f.decisions ?? []),
+    ...(f.legalOpen ? ['legal-flag'] : []),
   ];
 }
 
@@ -182,17 +189,19 @@ export type WoItem = Pick<ItemFact, 'issueKey' | 'done' | 'comebackOf' | 'woId'>
 /** QA's review of the contractor's crew evidence for one labor day: no counts, names, photos or money. */
 export type CrewDecision = { day: string; status: 'waiting' | 'accepted' | 'rejected'; by: string; at: string };
 
-export function workOrderObject(wo: Pick<WorkOrder, 'woId' | 'contractorName' | 'trade' | 'tower' | 'floorFrom' | 'floorTo' | 'scope'>, items: WoItem[], home: string, now: string, crew: CrewDecision[] = []): GraphObject {
+/** legal: one line per legal flag on the work order (cite and state, no amounts). */
+export function workOrderObject(wo: Pick<WorkOrder, 'woId' | 'contractorName' | 'trade' | 'tower' | 'floorFrom' | 'floorTo' | 'scope'>, items: WoItem[], home: string, now: string, crew: CrewDecision[] = [], legal: string[] = []): GraphObject {
   const comebacks = items.filter((i) => i.comebackOf).length;
   const text = [
     `${wo.woId}: ${wo.contractorName}, ${wo.scope ?? wo.trade}, building ${wo.tower} floors ${wo.floorFrom} to ${wo.floorTo}. ${items.length} punch items, ${items.filter((i) => i.done).length} done, ${comebacks} comebacks.`,
     ...crew.map((c) => (c.status === 'waiting' ? `Crew evidence for ${c.day} waiting for QA.` : `Crew evidence for ${c.day} ${c.status} by ${c.by} on ${day(c.at)}.`)),
+    ...legal,
   ].join('\n');
   return document(
     base(graphIds.workOrder(wo.woId), `${wo.woId} ${wo.contractorName}, ${wo.trade}`, text.split('\n')[0], home, now, now),
     'DOCUMENT',
     text,
-    ['smartsnagfix', `trade:${slug(wo.trade)}`, `building:${slug(wo.tower)}`, `contractor:${slug(wo.contractorName)}`, ...[...new Set(crew.map((c) => `crew-evidence:${c.status}`))]],
+    ['smartsnagfix', `trade:${slug(wo.trade)}`, `building:${slug(wo.tower)}`, `contractor:${slug(wo.contractorName)}`, ...[...new Set(crew.map((c) => `crew-evidence:${c.status}`))], ...(legal.length ? ['legal-flag'] : [])],
     { parentKey: docKey(graphIds.building(wo.tower)), ...(items.length ? { associations: { lastUpdatedAt: now, set: [{ associationType: 'issueIdOrKeys', values: items.slice(0, MAX_ASSOCIATIONS).map((i) => i.issueKey) }] } } : {}) },
   );
 }
@@ -201,7 +210,7 @@ export function workOrderObject(wo: Pick<WorkOrder, 'woId' | 'contractorName' | 
  * Every object for these items, parents first: buildings, units, contractors, work orders, then the items.
  * woItems: every item of each work order named here (the work order record counts them all, not just this batch).
  */
-export function graphObjects(p: { items: ItemFact[]; units: Map<string, { unit: Pick<Unit, 'unitId' | 'tower' | 'floor' | 'typeId'>; label: string }>; workOrders: WorkOrder[]; woItems: WoItem[]; home: string; now: string; crew?: Map<string, CrewDecision[]> }): GraphObject[] {
+export function graphObjects(p: { items: ItemFact[]; units: Map<string, { unit: Pick<Unit, 'unitId' | 'tower' | 'floor' | 'typeId'>; label: string }>; workOrders: WorkOrder[]; woItems: WoItem[]; home: string; now: string; crew?: Map<string, CrewDecision[]>; legal?: Map<string, string[]> }): GraphObject[] {
   const { items, home, now } = p;
   const buildings = [...new Set(items.map((i) => i.building))];
   const unitIds = [...new Set(items.map((i) => i.unitId))];
@@ -215,7 +224,7 @@ export function graphObjects(p: { items: ItemFact[]; units: Map<string, { unit: 
       const trades = [...new Set([...mine.map((w) => w.trade), ...items.filter((i) => i.contractor === c).map((i) => i.trade)])];
       return contractorObject(c, trades, mine.map((w) => w.woId), home, now);
     }),
-    ...wos.map((w) => workOrderObject(w, p.woItems.filter((i) => i.woId === w.woId), home, now, p.crew?.get(w.woId))),
+    ...wos.map((w) => workOrderObject(w, p.woItems.filter((i) => i.woId === w.woId), home, now, p.crew?.get(w.woId), p.legal?.get(w.woId))),
     ...items.map((i) => itemObject(i, now)),
   ];
 }

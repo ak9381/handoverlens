@@ -620,6 +620,18 @@ modules:
         - path: word
           type: string
           searchAlias: ssfStatus
+    # Legal flags on the item's steps (handoverlens.legal, src/service/legalSurfaces.ts): counts and cites only, so a
+    # board, a filter or the site's own Automation rule can use "ssfLegalOpen > 0". A module, not a scope.
+    - key: hl-legal-index
+      entityType: issue
+      propertyKey: handoverlens.legal
+      values:
+        - path: open
+          type: number
+          searchAlias: ssfLegalOpen
+        - path: acknowledged
+          type: number
+          searchAlias: ssfLegalAck
   rovo:agent:
     - key: hl-agent
       name: SmartSnagFix
@@ -637,6 +649,7 @@ modules:
         - Propose a fix plan for this punch item
         - Who pays for this punch item?
         - Create the handover record for this punch item
+        - Which rules apply to this punch item?
       skills:
         - snag-closure-playbook
         - procedure-change-from-comebacks
@@ -671,6 +684,8 @@ modules:
         - pick-fixer
         - walk-answers
         - photo-read
+        - legal-check
+        - legal-flags
   # Assignable agent: assign a punch item to "SmartSnagFix Auditor" (or @mention it) and it replies with what's
   # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
   rovo:agentConnector:
@@ -1321,6 +1336,45 @@ modules:
           type: string
           required: false
           description: Confluence space key; defaults to the one on the setup page.
+    - key: legal-check
+      name: Rules that apply
+      function: act-legal-check
+      actionVerb: GET
+      description: Read only. The checked rules on a punch item's steps, a work order's retainage, or the site's deadlines,
+        each with its cite and the allowed options, and any flag with who can acknowledge. Indicative, not legal advice.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: The punch item's Jira issue key. Blank with no work order for the site's own deadlines.
+        woId:
+          title: Work order
+          type: string
+          required: false
+          description: A work order ID, for its retainage rules and flags.
+    - key: legal-flags
+      name: Legal flags
+      function: act-legal-flags
+      actionVerb: GET
+      description: Read only. Legal flags open or acknowledged, by building, floor or work order, each with its cite,
+        the reason and who acknowledged it. The agent never acknowledges a flag.
+      inputs:
+        tower:
+          title: Building
+          type: string
+          required: false
+          description: The building letter or name. Blank for every building.
+        floor:
+          title: Floor
+          type: integer
+          required: false
+          description: A floor number. Blank for every floor.
+        woId:
+          title: Work order
+          type: string
+          required: false
+          description: A work order ID. Blank for every work order.
   # Teamwork Graph connector: each punch item's proof record, its unit, building, work order and contractor go into the
   # graph so Rovo Search, Chat and any agent can read them. A site admin connects it in Atlassian Administration.
   # No documentationLink: forge lint accepts it but the deploy server refuses it ("No baseUrl provided in context", 15 Dec).
@@ -1405,6 +1459,10 @@ modules:
       handler: index.actPickFixer
     - key: act-graph-patterns
       handler: index.actGraphPatterns
+    - key: act-legal-check
+      handler: index.actLegalCheck
+    - key: act-legal-flags
+      handler: index.actLegalFlags
     - key: twg-connection-change
       handler: index.twgConnectionChange
     - key: act-procedure-change

@@ -11,6 +11,7 @@ import { retainageLine, type WoRetention } from '../core/retention';
 import { approvalLines, batches, BILLING_GROUP, crossBuilding, graphIds, graphObjects, moneyLines, moneyObject, workOrderObject, type CrewDecision, type Decision, type GraphObject, type ItemFact, type MoneyFact, type WoItem } from '../core/graphMap';
 import { billLabel } from '../core/runningBill';
 import type { HeldLine } from '../core/vpTypes';
+import type { LegalFlag } from '../core/legalTypes';
 import type { AuditEntry, FixPlan, Procedure, Snag, StageRecord, Unit, WorkOrder } from '../core/types';
 import type { Deps, Settings, Store } from './ports';
 
@@ -65,6 +66,22 @@ function decisionsOf(c: Chain, audit: AuditEntry[]): Decision[] {
   return out.filter((d) => d.at).sort((a, b) => a.at.localeCompare(b.at)).slice(-DECISIONS_MAX);
 }
 
+/** The procedure flags on the version this item's plan pinned or earlier (as the issue panel shows them). */
+export function itemFlags(c: { plan?: FixPlan; procedure?: Procedure }, flags: LegalFlag[]): LegalFlag[] {
+  const version = Number(c.plan?.pageVersion);
+  const id = c.procedure?.procedureId ?? c.plan?.procedureId;
+  if (!id || !Number.isFinite(version)) return [];
+  return flags.filter((f) => f.scope.kind === 'procedure' && f.scope.procedureId === id && f.scope.version <= version);
+}
+const flagActor = (f: LegalFlag) => (f.by === 'confluence-edit' ? f.author ?? f.by : f.by);
+/** A flag and its acknowledgment as decision lines (actor ids, named later). */
+const legalDecisions = (fs: LegalFlag[]): Decision[] =>
+  fs.flatMap((f) => [
+    { kind: 'legal_flag' as const, by: flagActor(f), at: f.at, line: f.line },
+    ...(f.ack ? [{ kind: 'legal_ack' as const, by: f.ack.by, at: f.ack.at, line: `${f.cite}. ${f.ack.reason}` }] : []),
+  ]);
+const isOpen = (f: LegalFlag) => !f.closed && !f.ack;
+
 export class GraphDesk {
   constructor(private h: GraphHost) {}
 
@@ -111,10 +128,12 @@ export class GraphDesk {
 
   /** Facts for these chains, with each item's decisions read from its audit log and named once for the batch. */
   private async factsOf(chains: Chain[], x: Ctx): Promise<ItemFact[]> {
-    const audits = await Promise.all(chains.map((c) => this.h.store.listAudit(c.snag.issueKey)));
-    const ds = chains.map((c, i) => decisionsOf(c, audits[i]));
+    const [audits, legal] = await Promise.all([Promise.all(chains.map((c) => this.h.store.listAudit(c.snag.issueKey))), this.h.store.getLegal().then((l) => l.flags).catch(() => [] as LegalFlag[])]);
+    const flags = chains.map((c) => itemFlags(c, legal));
+    const ds = chains.map((c, i) => [...decisionsOf(c, audits[i]), ...legalDecisions(flags[i])].sort((a, b) => a.at.localeCompare(b.at)).slice(-DECISIONS_MAX));
     const names = await this.h.names([...new Set(ds.flat().map((d) => d.by))], x.s);
-    return chains.map((c, i) => this.fact(c, x, ds[i].map((d) => ({ ...d, by: names[d.by] ?? 'a teammate' }))));
+    const who = (by: string) => names[by] ?? (by === 'confluence-edit' ? 'a Confluence edit' : 'a teammate');
+    return chains.map((c, i) => ({ ...this.fact(c, x, ds[i].map((d) => ({ ...d, by: who(d.by) }))), ...(flags[i].some(isOpen) ? { legalOpen: true } : {}) }));
   }
 
   /** Facts for these items (every stored item when keys is absent). */
@@ -141,8 +160,8 @@ export class GraphDesk {
     const wo = x.wos.find((w) => w.woId === woId);
     if (!wo) return;
     const items: WoItem[] = (await this.h.store.listSnags()).filter((s) => s.woId === woId).map((s) => ({ issueKey: s.issueKey, woId: s.woId, done: DONE_STATES.includes(s.state), ...(s.comebackOf ? { comebackOf: s.comebackOf } : {}) }));
-    const { crew, money } = await this.woExtras([wo], x);
-    const objects = [workOrderObject(wo, items, x.home, this.h.now(), crew.get(woId)), ...money.map((m) => moneyObject(m, x.home, this.h.now()))];
+    const [{ crew, money }, legal] = await Promise.all([this.woExtras([wo], x), this.woLegal(x)]);
+    const objects = [workOrderObject(wo, items, x.home, this.h.now(), crew.get(woId), legal.get(woId)), ...money.map((m) => moneyObject(m, x.home, this.h.now()))];
     const r = await this.send(conn.connectionId, objects);
     if (!('error' in r)) await this.noteMoney(money, r.rejected.map((j) => j.id));
   }
@@ -165,6 +184,20 @@ export class GraphDesk {
       evidenceWaiting: new Set(evs[i].filter(({ day, e }) => e.status === 'waiting' && (!b.from || day >= b.from) && (!b.to || day <= b.to)).map(({ day }) => day)).size,
     })));
     return { crew, money, retainage };
+  }
+
+  /** Each work order's legal flags not closed, one line each: the cite and who acknowledged it. No amounts or percentages. */
+  private async woLegal(x: Ctx): Promise<Map<string, string[]>> {
+    const flags = (await this.h.store.getLegal().catch(() => undefined))?.flags.filter((f) => f.scope.kind === 'wo' && !f.closed) ?? [];
+    if (!flags.length) return new Map();
+    const names = await this.h.names([...new Set(flags.flatMap((f) => [f.by, ...(f.ack ? [f.ack.by] : [])]))], x.s);
+    const out = new Map<string, string[]>();
+    for (const f of flags) {
+      const woId = f.scope.kind === 'wo' ? f.scope.woId : '';
+      const state = f.ack ? `acknowledged by ${names[f.ack.by] ?? 'a teammate'} on ${f.ack.at.slice(0, 10)}` : f.gate ? 'open, release and certify held' : 'open';
+      out.set(woId, [...(out.get(woId) ?? []), `Legal flag ${f.cite}, raised by ${names[f.by] ?? 'a teammate'} on ${f.at.slice(0, 10)}: ${state}.`]);
+    }
+    return out;
   }
 
   private async noteMoney(money: MoneyFact[], rejected: string[]): Promise<void> {
@@ -251,9 +284,10 @@ export class GraphDesk {
     let pushed = 0;
     const failed: string[] = [];
     let lastError: string | undefined;
+    const legal = await this.woLegal(x);
     for (const group of batches(facts, 20)) {
       const { crew, money } = await this.woExtras(x.wos.filter((w) => group.some((f) => f.woId === w.woId)), x);
-      const objects = [...graphObjects({ items: group, units, workOrders: x.wos, woItems, home: x.home, now, crew }), ...money.map((m) => moneyObject(m, x.home, now))];
+      const objects = [...graphObjects({ items: group, units, workOrders: x.wos, woItems, home: x.home, now, crew, legal }), ...money.map((m) => moneyObject(m, x.home, now))];
       const rejected = new Set<string>();
       let sent = true;
       for (const part of batches<GraphObject>(objects)) {

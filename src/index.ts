@@ -268,6 +268,12 @@ resolver.define('portalPhoto', async (req: Req) => service('app').portalPhoto(ca
 resolver.define('writeVpReport', async (req: Req) => service().writeVpReport(caller(req)));
 resolver.define('getItemThread', async (req: Req) => service().getItemThread(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('waitingFor', async (req: Req) => service().waitingFor(caller(req), { issueKey: issueKeyOf(req) }));
+// The legal agent (src/service/legalDesk.ts, legalSurfaces.ts): site staff only, checked in the desk. Not portal calls.
+resolver.define('getLegal', async (req: Req) => service().getLegal(caller(req)));
+resolver.define('legalAcknowledge', async (req: Req) => service().legalAcknowledge(caller(req), { flagId: req.payload?.flagId, reason: req.payload?.reason, demoOverride: req.payload?.demoOverride === true }));
+resolver.define('draftSiteRules', async (req: Req) => service().draftSiteRules(caller(req), { kind: req.payload?.kind }));
+resolver.define('pinSiteRules', async (req: Req) => service().pinSiteRules(caller(req), { pageId: req.payload?.pageId, demoOverride: req.payload?.demoOverride === true }));
+resolver.define('writeLegalRegister', async (req: Req) => service().writeLegalRegister(caller(req)));
 resolver.define('assignContractor', async (req: Req) => service().assignContractor(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 
 export const handler = resolver.getDefinitions();
@@ -374,6 +380,15 @@ export const actBillStatement = async (p: ActionPayload, ctx: ActionContext) => 
 // Read only; the caller's role and company decide which contractors show, never the inputs.
 export const actContractorScorecard = async (p: ActionPayload, ctx: ActionContext) =>
   out(Date.now(), 'contractor-scorecard', p, ctx, await service().contractorScorecard(actionCaller(ctx), { contractor: String(p.contractor ?? '').trim() || undefined, woId: String(p.woId ?? '').trim() || undefined }));
+// Read only, both: the rules on an item, a work order or the site with their cites, and the flags. Site staff only
+// (the caller's role from the context); the agent never acknowledges or changes a value. Inputs are checked in the desk.
+export const actLegalCheck = async (p: ActionPayload, ctx: ActionContext) => {
+  const key = actionIssueKey(p);
+  const woId = String(p.woId ?? '').trim();
+  return out(Date.now(), 'legal-check', p, ctx, await service().legalCheck(actionCaller(ctx), woId ? { woId } : { issueKey: KEY_RE.test(key) ? key : String(p.issueKey ?? '').trim() || undefined }));
+};
+export const actLegalFlags = async (p: ActionPayload, ctx: ActionContext) =>
+  out(Date.now(), 'legal-flags', p, ctx, await service().legalFlags(actionCaller(ctx), { tower: p.tower, floor: p.floor, woId: p.woId }));
 export const actDraftPayer = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'draft-payer', p, ctx, await service().draftPayerFor(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionContext) =>
   out(Date.now(), 'create-handover-report', p, ctx, await service().createHandoverReport(actionCaller(ctx), { issueKey: actionIssueKey(p), spaceKey: p.spaceKey ? String(p.spaceKey) : undefined }));
