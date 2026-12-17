@@ -124,6 +124,51 @@ async function day() {
   }
 }
 
+/**
+ * Live 17 Dec, a short desktop screen (a 1470 x 703 window; 647 px is the app's frame under Jira's bar): the step
+ * count and the target date are on the first screen, the photo beside them still 4:3 with its ring (beats Buildertrend's
+ * owner portal, where the schedule is a page away). A tall screen keeps the photo full width.
+ */
+async function shortScreen() {
+  const at = (page, key) => page.evaluate((k) => {
+    const b = (s) => document.querySelector(s)?.getBoundingClientRect();
+    const frame = b(`[data-testid="tfixed-slider-${k}"] .hl-ba-frame`);
+    const step = b(`[data-testid="tstep-${k}"]`);
+    const due = b(`[data-testid="tdue-${k}"]`);
+    const head = b(`[data-testid="tsnag-${k}"] .hl-ps-head`);
+    return {
+      vh: innerHeight, y: scrollY, step: Math.round(step?.bottom ?? 9999), due: Math.round(due?.bottom ?? 9999), ratio: frame ? +(frame.width / frame.height).toFixed(2) : 0, photoW: Math.round(frame?.width ?? 0),
+      beside: !!frame && !!head && head.left >= frame.right, ring: document.querySelectorAll(`[data-testid="tfixed-slider-${k}"] .hl-ba-ring`).length, sideways: document.scrollingElement.scrollWidth - innerWidth,
+    };
+  }, key);
+  for (const [w, h] of [[1470, 647], [1200, 573], [1024, 700]]) {
+    const { context, page, errors } = await openPage(browser, '?mock&reset&persona=tenant&unit=A-12-1204', '[data-testid="tdue-HL-3"]', { width: w, height: h, name: 'owner-short' });
+    try {
+      await page.waitForTimeout(800);
+      const m = await at(page, 'HL-3');
+      await chk(page, m.y === 0 && m.step <= m.vh && m.due <= m.vh, `owner ${w} x ${h}: "2 of 8 steps done" and the target date are on the first screen (step ${m.step}, date ${m.due} of ${m.vh})`);
+      await chk(page, m.beside && Math.abs(m.ratio - 1.33) <= 0.02 && m.photoW >= 200 && m.ring === 1 && m.sideways <= 0, `owner ${w} x ${h}: the photo sits beside the words, still 4:3 with the ring (${JSON.stringify(m)})`);
+      await chk(page, /^(We aim to fix it by|Due by|Overdue: ).*\d{4}/.test((await text(page, '[data-testid="tdue-HL-3"]')).replace(/\s+/g, ' ').trim()), `owner ${w} x ${h}: the date line reads as before`);
+      // What happened opens under the photo and the words, full width.
+      await page.getByTestId('tmore-HL-3').click();
+      const hist = await page.evaluate(() => { const t = document.querySelector('[data-testid="tsnag-HL-3"] .hl-timeline').getBoundingClientRect(); const f = document.querySelector('[data-testid="tfixed-slider-HL-3"] .hl-ba-frame').getBoundingClientRect(); return t.top >= f.bottom && t.width > f.width * 1.5; });
+      await chk(page, hist, `owner ${w} x ${h}: What happened opens full width under the photo`);
+      await screenOk(page, errors, `owner ${w} x ${h}`);
+    } finally {
+      await snap(page, `resident-short-${w}`);
+      await context.close();
+    }
+  }
+  const { context, page } = await openPage(browser, '?mock&reset&persona=tenant&unit=A-12-1204', '[data-testid="tdue-HL-3"]', { width: 1440, height: 900, name: 'owner-tall' });
+  try {
+    await page.waitForTimeout(800);
+    const m = await at(page, 'HL-3');
+    await chk(page, !m.beside && m.photoW >= 480 && Math.abs(m.ratio - 1.33) <= 0.02, `owner 1440 x 900: a tall screen keeps the photo full width over the words (${JSON.stringify(m)})`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** 390 px: home, the report form, Is it fixed with its slider. */
 async function phone() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="building"]', { width: 390, height: 844, name: 'owner-390-setup' });
@@ -177,5 +222,5 @@ async function phone() {
 }
 
 export default async function () {
-  await runGroups({ day, phone });
+  await runGroups({ day, phone, shortScreen });
 }

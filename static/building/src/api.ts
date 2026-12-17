@@ -236,11 +236,15 @@ export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: st
       if (v && !new URLSearchParams(location.search).has(k)) history.replaceState(history.state, '', `${location.pathname}${location.search ? `${location.search}&` : '?'}${k}=${encodeURIComponent(v)}`);
     }
     const key: string = ctx?.moduleKey ?? '';
+    // Jira's narrow right column: the stylesheet folds the card's photo there (styles/panel.css, data-entry).
+    if (key === 'hl-context') document.documentElement.dataset.entry = 'context';
     const issueKey = ctx?.extension?.issue?.key;
     return { kind: key === 'hl-chain' || key === 'hl-context' ? 'panel' : key === 'hl-admin' ? 'admin' : key === 'hl-portal-step' ? 'portal' : key === 'hl-vp-gadget' ? 'gadget' : 'building', issueKey, siteUrl: ctx?.siteUrl };
   }
   const q = new URLSearchParams(location.search);
   const v = q.get('view');
+  // The preview plays Jira's narrow right column with &entry=context.
+  if (q.get('entry') === 'context') document.documentElement.dataset.entry = 'context';
   return { kind: v === 'panel' ? 'panel' : v === 'admin' ? 'admin' : v === 'portal' ? 'portal' : v === 'gadget' ? 'gadget' : 'building', issueKey: q.get('issue') ?? undefined };
 }
 

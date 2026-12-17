@@ -117,9 +117,10 @@ export default function Decide(p: DecideProps) {
       {p.hazard && <p className="hl-decide-hazard" data-testid="decide-hazard"><Icon name="warning" size={14} />Urgent</p>}
       {p.photo && (
         <figure className="hl-decide-photo hl-stamped">
+          {/* Sample keeps to the top, on the side away from the ring. */}
           {/* An empty src is a photo still loading: the 4:3 frame holds its place so nothing below moves. */}
           {p.photo.src ? <Ringed spot={p.photo.spot} className="fill"><img src={p.photo.src} alt={p.photo.alt} /></Ringed> : <span className="hl-decide-wait" role="img" aria-label="Loading photo" />}
-          {p.photo.sample && <span className="hl-decide-sample">Sample</span>}
+          {p.photo.sample && <span className="hl-decide-sample" style={p.photo.spot && p.photo.spot.x < 0.5 ? { left: 'auto', right: 6 } : undefined}>Sample</span>}
           <figcaption className="hl-stamp">{p.photo.stamp}</figcaption>
         </figure>
       )}

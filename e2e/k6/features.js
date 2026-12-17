@@ -1105,6 +1105,105 @@ async function beforeAfterGaps() {
 }
 
 const GROUPS = { beforeAfter, beforeAfterGaps, book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, demoLoad, checkers, settingsImport, loop, vp, walk, walkAccepted, fixer, fixerNetwork };
+/**
+ * Live 17 Dec. Photo labels: the slider's two names are plain text under the frame (on the photo, white on a dark chip,
+ * they read as pills), on the panel and on the owner's card. Honesty labels ("AI sample", "Sample") never touch the
+ * "pointed here" ring: the label goes to the corner across from it.
+ */
+async function photoLabels() {
+  const tagsOf = (page, s) => page.evaluate((x) => {
+    const frame = document.querySelector(`${x} .hl-ba-frame`).getBoundingClientRect();
+    return [...document.querySelectorAll(`${x} .hl-ba-tag`)].map((t) => {
+      const cs = getComputedStyle(t);
+      const r = t.getBoundingClientRect();
+      return { text: t.textContent, under: r.top >= frame.bottom - 0.5, inside: r.left >= frame.left - 0.5 && r.right <= frame.right + 0.5, plain: /rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor) && cs.borderTopWidth === '0px' && cs.borderRadius === '0px' && cs.textTransform === 'none', white: cs.color === 'rgb(255, 255, 255)' };
+    });
+  }, s);
+  for (const [q, s, where, w, h] of [
+    ['?mock&reset&role=qa&view=panel&issue=HL-10', '[data-testid="ba-card"]', 'panel HL-10', 1440, 900],
+    ['?mock&reset&role=qa&view=panel&issue=HL-10', '[data-testid="ba-card"]', 'panel HL-10 390', 390, 844],
+    ['?mock&reset&persona=tenant&unit=A-12-1204', '[data-testid="tproof-HL-3"]', 'owner 1204', 1440, 900],
+    ['?mock&reset&persona=tenant&unit=A-12-1204', '[data-testid="tproof-HL-3"]', 'owner 1204 390', 390, 844],
+  ]) {
+    const { context, page, errors } = await openPage(browser, q, `${s} .hl-ba-tag`, { width: w, height: h, name: 'labels' });
+    try {
+      await page.waitForTimeout(800);
+      const tags = await tagsOf(page, s);
+      ok(tags.length === 2 && tags.every((t) => t.under && t.inside && t.plain && !t.white), `${where}: the two photo names are plain text under the photo, no chip (${JSON.stringify(tags)})`);
+      ok(tags.every((t) => /^[A-Z]/.test(t.text) && t.text !== t.text.toUpperCase()), `${where}: the names are sentence case (${tags.map((t) => t.text).join(' / ')})`);
+      ok((await page.evaluate((x) => document.querySelectorAll(`${x} .hl-ba-frame .hl-ba-tag`).length, s)) === 0, `${where}: no label sits on the photo`);
+      ok((await errors()).length === 0, `${where}: no console errors`);
+    } finally {
+      await context.close();
+    }
+  }
+  // Every ringed photo: the label on it is clear of the ring. HL-21 is the closed card of the live check (HL-48 there).
+  let ringed = 0;
+  for (const [q, where, w] of [
+    ['?mock&reset&role=qa&view=panel&issue=HL-21', 'HL-21 closed card', 1440], ['?mock&reset&role=qa&view=panel&issue=HL-21&entry=context', 'HL-21 closed card, Jira column', 360], ['?mock&reset&role=qa&view=panel&issue=HL-21&entry=context', 'HL-21 closed card, Jira column as live (262 px)', 262],
+    ['?mock&reset&role=qa&view=panel&issue=HL-10', 'HL-10 panel', 1440], ['?mock&reset&role=qa&view=panel&issue=HL-19', 'HL-19 panel', 390], ['?mock&reset&role=qa&tab=site', 'Site list', 1440],
+  ]) {
+    const { context, page } = await openPage(browser, q, 'body', { width: w, height: 900, name: 'ring-labels', list: /tab=site/.test(q) });
+    try {
+      await page.waitForTimeout(3000);
+      const r = await page.evaluate(() => {
+        const box = (e) => e.getBoundingClientRect();
+        const hit = (a, b) => a.width > 0 && b.width > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        const rings = [...document.querySelectorAll('.hl-ring')].filter((x) => box(x).width > 0);
+        const clash = [];
+        for (const ring of rings) {
+          const host = ring.closest('.hl-illus, .hl-rowthumb, .hl-decide-photo');
+          for (const l of host ? host.querySelectorAll('.hl-illus-tag, .hl-rowthumb-tag, .hl-decide-sample') : []) if (hit(box(ring), box(l))) clash.push(`${l.textContent} at ${Math.round(box(l).left)},${Math.round(box(l).top)}`);
+        }
+        return { rings: rings.length, clash, labels: [...document.querySelectorAll('.hl-illus-tag, .hl-rowthumb-tag, .hl-decide-sample')].filter((x) => box(x).width > 0).length };
+      });
+      ringed += r.rings;
+      ok(r.clash.length === 0, `${where}: no honesty label touches a ring (${r.rings} rings, ${r.labels} labels; ${r.clash.join(' | ') || 'clear'})`);
+    } finally {
+      await context.close();
+    }
+  }
+  ok(ringed >= 3, `ring labels: the seeded rings were on the pages checked (${ringed})`);
+}
+
+/**
+ * Live 17 Dec: the door code sheet at 1200 px was cut under the side panel with Close off screen, and its cards were
+ * out of order. It is centred in the app frame at every width, Close stays in sight (also after scrolling the signs),
+ * and the cards read in unit order.
+ */
+async function doorSheet() {
+  for (const [w, h] of [[1470, 703], [1200, 679], [900, 679], [700, 679], [390, 844]]) {
+    const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { width: w, height: h, name: 'door-sheet' });
+    try {
+      await page.evaluate(() => document.querySelector('[data-testid="open-doors"]').click());
+      await page.locator('[data-testid="door-codes"] .hl-door-card').first().waitFor();
+      const at = () => page.evaluate(() => {
+        const d = document.querySelector('[data-testid="door-codes"]').getBoundingClientRect();
+        const c = [...document.querySelectorAll('[data-testid="door-codes"] button')].find((b) => b.textContent.trim() === 'Close');
+        const r = c.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { left: Math.round(d.left), right: Math.round(d.right), vw: innerWidth, vh: innerHeight, closeSeen: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && (top === c || c.contains(top)), title: document.elementFromPoint(d.left + 30, d.top + 30)?.closest('[data-testid="door-codes"]') !== null };
+      });
+      const a = await at();
+      ok(a.left >= 0 && a.right <= a.vw && Math.abs(a.left - (a.vw - a.right)) <= 2 && a.title, `${w}px door sheet: whole and centred in the app frame, nothing under the side panel (${a.left} to ${a.right} of ${a.vw})`);
+      ok(a.closeSeen, `${w}px door sheet: Close is on screen and on top`);
+      await page.evaluate(() => { document.querySelector('[data-testid="door-codes"]').scrollTop = 900; });
+      await page.waitForTimeout(200);
+      ok((await at()).closeSeen, `${w}px door sheet: Close stays in sight after scrolling the signs`);
+      const ids = await page.evaluate(() => [...document.querySelectorAll('.hl-door-card')].map((c) => c.getAttribute('data-testid').slice(5)));
+      const sorted = [...ids].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
+      ok(ids.length > 8 && ids.join() === sorted.join() && /0101$/.test(ids[0]) && /0102$/.test(ids[1]) && /0103$/.test(ids[2]), `${w}px door sheet: the cards are in unit order (${ids.slice(0, 5).join(', ')})`);
+      await page.evaluate(() => [...document.querySelectorAll('[data-testid="door-codes"] button')].find((b) => b.textContent.trim() === 'Close').click());
+      ok(await until(page, () => !document.querySelector('[data-testid="door-codes"]')), `${w}px door sheet: Close closes it`);
+      ok((await errors()).length === 0, `${w}px door sheet: no console errors`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+GROUPS.photoLabels = photoLabels;
+GROUPS.doorSheet = doorSheet;
+
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

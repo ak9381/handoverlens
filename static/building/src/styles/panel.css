@@ -490,3 +490,13 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 /* Agent activity, one tap from the item (compete review B). */
 .hl-chain > .hl-activity-link { display: inline-flex; align-items: center; min-height: 32px; margin: var(--hl-s-100) 0 var(--hl-s-100) 12px; }
 @media (max-width: 480px) { .hl-chain > .hl-activity-link { margin: 0 0 0 12px; } }
+
+/* ---------- Jira's narrow right column (issueContext, live 17 Dec: the claim ran about 3 screens) ----------
+   While folded, the card there is the sentence, the numbers and the one action, sized for a mouse. The photo and who
+   recorded it are one tap away, behind "Photos, steps and history", where the step shows the photo full size. */
+html[data-entry='context'] .hl-chain[data-rest='closed'] > .hl-decide :is(.hl-decide-photo, .hl-decide-meta) { display: none; }
+html[data-entry='context'] .hl-chain > .hl-decide { padding: 0; gap: var(--hl-s-100); }
+html[data-entry='context'] .hl-chain > .hl-decide .hl-decide-sentence { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s, 20px); }
+html[data-entry='context'] .hl-chain > .hl-decide .hl-btn { min-height: 36px; font-size: var(--hl-fs-body); }
+html[data-entry='context'] .hl-chain > .hl-decide .hl-chips button { min-height: 32px; padding-top: 4px; padding-bottom: 4px; }
+html[data-entry='context'] .hl-chain > .hl-decide .hl-claim-why { margin: 4px 0; }

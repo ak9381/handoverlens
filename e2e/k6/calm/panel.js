@@ -274,4 +274,59 @@ async function oneScreen() {
   }
 }
 
-export const groups = { claimOnce, moreFolds, planCard, triageWords, hazard, comebacks, oneScreen };
+/**
+ * Jira's narrow right column (the issueContext entry; live 17 Dec: HL-37's claim ran about 3 screens at 1200 x 679).
+ * 360 x 573 is that column under Jira's own bars. Folded, every state leads with the next step line and holds its one
+ * action on the first screen: the card's photo and who recorded it wait behind "Photos, steps and history". The same
+ * panel on a phone (no &entry=context) keeps its photo.
+ */
+const NARROW = [360, 573];
+async function narrowColumn() {
+  for (const st of STATES.filter((x) => x.action)) {
+    const q = `view=panel&issue=${st.key}&role=${st.role}&entry=context`;
+    const { context, page, errors } = await openPage(browser, `?mock&reset&${q}`, '[data-testid="chain"]', { width: NARROW[0], height: NARROW[1], name: 'panel-narrow', folded: true });
+    try {
+      if (st.setup) {
+        await st.setup(page);
+        await page.goto(BASE + `?mock&${q}`, { waitUntil: 'load' });
+        await page.locator('[data-testid="chain"]').waitFor();
+      }
+      await page.waitForTimeout(1500);
+      const m = await page.evaluate((sel) => {
+        const drawn = (s) => [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length && e.getBoundingClientRect().height > 1);
+        const chain = document.querySelector('[data-testid="chain"]');
+        const first = [...chain.children].filter((e) => e.getClientRects().length && !e.matches('.hl-demo-pill'))[0];
+        const act = drawn(sel)[0]?.getBoundingClientRect();
+        return {
+          entry: document.documentElement.dataset.entry, leadFirst: first?.getAttribute('data-testid') === 'next-step', lead: Math.round(first?.getBoundingClientRect().bottom ?? 9999),
+          action: Math.round(act?.bottom ?? 9999), top: Math.round(act?.top ?? 9999), photo: drawn('[data-testid="decide"] .hl-decide-photo').length, meta: drawn('[data-testid="decide"] .hl-decide-meta').length,
+          primaries: drawn('.hl-btn.primary').length, sideways: document.scrollingElement.scrollWidth - innerWidth, vh: innerHeight, y: scrollY,
+        };
+      }, st.action);
+      ok(m.entry === 'context' && m.leadFirst && m.lead <= 120, `narrow ${st.name}: the column leads with the next step line (ends at ${m.lead} px)`);
+      // The crew's record form (photo, door code, reading, Save) is a form, not one tap: it starts on the first screen.
+      if (st.name === 'recording') ok(m.y === 0 && m.top < m.vh - 150 && m.primaries <= 1, `narrow recording: the record form starts on the first screen (at ${m.top} of ${m.vh} px)`);
+      else ok(m.y === 0 && m.action <= m.vh && m.primaries <= 1, `narrow ${st.name}: the one action is on the first 360 x 573 screen (ends at ${m.action} of ${m.vh} px, ${m.primaries} primary)`);
+      ok(m.photo === 0 && m.meta === 0 && m.sideways <= 0, `narrow ${st.name}: the card's photo and who recorded it are folded, nothing sideways (${JSON.stringify(m)})`);
+      const e = await errors();
+      ok(e.length === 0, `narrow ${st.name}: no console errors (${e.join(' | ')})`);
+      if (st.name === 'claim check') {
+        // The fold opens by the keyboard, and the photo is back on the card with the rest.
+        await foldOpens(page, 'narrow claim check rest', '[data-testid="rest-toggle"]', '[data-testid="more"]');
+        ok((await drawn(page, '[data-testid="decide"] .hl-decide-photo img')) === 1, 'narrow claim check: opening the fold shows the photo on the card again');
+      }
+    } finally {
+      await context.close();
+    }
+  }
+  // A phone is not the column: the folded card keeps its photo there.
+  const { context, page } = await openPage(browser, '?mock&reset&view=panel&issue=HL-10&role=qa', '[data-testid="chain"]', { width: 390, height: 844, name: 'panel', folded: true });
+  try {
+    await page.waitForTimeout(1000);
+    ok((await drawn(page, '[data-testid="decide"] .hl-decide-photo img')) === 1 && !(await page.evaluate(() => document.documentElement.dataset.entry)), '390px phone panel: the folded card keeps its photo (the fold of it is for the Jira column only)');
+  } finally {
+    await context.close();
+  }
+}
+
+export const groups = { claimOnce, moreFolds, planCard, triageWords, hazard, comebacks, oneScreen, narrowColumn };

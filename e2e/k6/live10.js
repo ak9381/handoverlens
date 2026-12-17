@@ -151,11 +151,10 @@ async function ownerSteps() {
               await page.mouse.click(b.x + b.width * at, b.y + b.height / 2);
               await page.waitForTimeout(200);
             }
+            // Since 17 Dec (live 12) the two names are plain text under the frame, so the divider cannot cross them.
             const clash = await page.evaluate((x) => {
-              const h = document.querySelector(`${x} .hl-ba-handle`).getBoundingClientRect();
-              const mid = h.left + h.width / 2;
-              return [...document.querySelectorAll(`${x} .hl-ba-tag`)].filter((t) => !t.hidden).map((t) => ({ t: t.textContent, r: t.getBoundingClientRect(), before: t.classList.contains('before') }))
-                .filter(({ r, before }) => (before ? r.right > mid - 14 : r.left < mid + 14)).map(({ t }) => t);
+              const f = document.querySelector(`${x} .hl-ba-frame`).getBoundingClientRect();
+              return [...document.querySelectorAll(`${x} .hl-ba-tag`)].filter((t) => t.getBoundingClientRect().top < f.bottom - 0.5).map((t) => t.textContent).concat(document.querySelectorAll(`${x} .hl-ba-tag`).length === 2 ? [] : ['two names expected']);
             }, s);
             ok(clash.length === 0, `${where}: slider labels clear of the handle at ${at ?? 'open'} (${clash.join(', ') || 'ok'})`);
           }

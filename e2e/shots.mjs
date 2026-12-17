@@ -361,7 +361,7 @@ if (!ONLY || ONLY === 'loop') {
   const v0 = await num(page, 'kpi-verified');
   const t0 = await dashStat(page, 'tenantReports');
   const over0 = await num(page, 'kpi-overdue');
-  check((await page.getByTestId('kpis').locator('.hl-kpi').count()) === 4 && (await page.getByTestId('kpi-claims').count()) === 0 && (await page.getByTestId('kpi-tenant').count()) === 0, 'overview has four counts: open, being fixed, proven, overdue');
+  check((await page.getByTestId('kpis').locator('b').count()) === 4 && (await page.locator('#dash-panel .hl-kpi').count()) === 0 && (await page.getByTestId('kpi-claims').count()) === 0 && (await page.getByTestId('kpi-tenant').count()) === 0, 'overview has four counts: open, being fixed, proven, overdue');
   check((await text(page, '[data-testid="dash-tab-bills"] .hl-dash-count')) === '1', 'the Bills tab counts the one claim over allowance (HL-10 step 6)');
   check(over0 >= 2, `dashboard shows overdue punch items against the repair offer date (${over0})`);
   check(/rules: Texas/.test(await text(page, '.hl-dash-sub')) && !/six years/i.test(await page.innerText('body')), 'dashboard states the active rules (Texas), never six years');
