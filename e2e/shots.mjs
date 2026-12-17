@@ -1091,8 +1091,8 @@ if (!ONLY || ONLY === 'views') {
   const cardBox = await card.boundingBox();
   await shot(page, '11b-claim-card', { clip: { x: Math.max(0, cardBox.x - 16), y: Math.max(0, cardBox.y - 12), width: Math.min(760, cardBox.width + 32), height: cardBox.height + 24 } });
   // Compete review 17 Dec: Accept names its dollars and, above the allowance, waits for a reason; Send back asks for its own.
-  const accept = card.getByRole('button', { name: /^Accept \d+ crew/ });
-  check((await accept.isDisabled()) && /releases \$\d/.test(await accept.innerText()) && (await card.getByRole('button', { name: 'Send back' }).isEnabled()), `the claim check: Accept says what it releases and waits for a reason above the allowance ("${await accept.innerText()}")`);
+  const accept = card.getByRole('button', { name: /^Accept: pays / });
+  check((await accept.isDisabled()) && /^Accept: pays .*stays held/.test(await accept.innerText()) && (await card.getByRole('button', { name: 'Send back' }).isEnabled()), `the claim check: Accept says what it releases and waits for a reason above the allowance ("${await accept.innerText()}")`);
   await card.getByRole('button', { name: 'Send back' }).click();
   const sendBack = card.getByRole('button', { name: 'Send back' });
   check((await sendBack.isDisabled()) && (await card.locator('#claim-reason-6').count()) === 1, 'Send back asks for the reason first and stays off until there is one');
@@ -1507,8 +1507,8 @@ if (!ONLY || ONLY === 'dark') {
   check(/\brefused\b/.test(await page.getByTestId('gate').getAttribute('class')) && 'rule' in refused && 'who' in refused && readable(refused), `dark: the refused band and its rule list are readable, 4.5 to 1 or better (${JSON.stringify(refused)})`);
   await shot(page, 'd06b-gate-refused-dark');
   await page.context().close();
-  // A proven item.
-  page = await open('?mock&reset&view=panel&issue=HL-14&role=qa&theme=dark', { w: 760, h: 900, wait: 2500 });
+  // A proven item that never came back (HL-14 came back as HL-19: its closed card takes the comeback colour).
+  page = await open('?mock&reset&view=panel&issue=HL-18&role=qa&theme=dark', { w: 760, h: 900, wait: 2500 });
   await page.getByTestId('gate').waitFor();
   const proven = await bandContrast(page);
   check((await isDark(page)) && /\bok\b/.test(await page.getByTestId('gate').getAttribute('class')) && readable(proven), `dark: the proven band is readable, 4.5 to 1 or better (${JSON.stringify(proven)})`);
@@ -1774,7 +1774,7 @@ if (!ONLY || ONLY === 'wave2b') {
   await page.getByTestId('dash-tab-vp').click();
   await page.getByTestId('vp-headline').waitFor();
   await page.waitForTimeout(3000);
-  check(/5 of 8 closed items came back so far\. Rework cost \$1,100 in Plumbing\./.test((await page.getByTestId('vp-headline').innerText()).replace(/\s+/g, ' ')), 'wave 2B: the VP headline reads the reopen rate and the rework dollars by trade');
+  check(/5 of 8 closed items came back so far\. All 5 were closed with every step proven\. Rework cost \$1,100 in Plumbing\./.test((await page.getByTestId('vp-headline').innerText()).replace(/\s+/g, ' ')), 'wave 2B: the VP headline reads the reopen rate and the rework dollars by trade');
   await shot(page, '72-rework-lens');
   // A phone capture with a pointed spot, a clip and one answered question.
   // The phone sends a JPEG data URL: the demo's own AI sample (set e), with "AI sample" written into the picture as

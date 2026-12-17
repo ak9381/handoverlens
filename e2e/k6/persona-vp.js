@@ -20,7 +20,8 @@ export const options = { scenarios: { vp: browserScenario({ maxDuration: '10m' }
 const CAPTURE = seedPhoto(open, 'damp-b');
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-const HEADLINE = '5 of 8 closed items came back so far. Rework cost $1,100 in Plumbing.';
+// Compete review B 17 Dec: the headline says the gate checked every step when the five closed (from each item's history).
+const HEADLINE = '5 of 8 closed items came back so far. All 5 were closed with every step proven. Rework cost $1,100 in Plumbing.';
 const lensRow = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="lenses"] button')].map((b) => `${b.textContent.trim().replace(/\d.*$/, '')}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`).join(' '));
 const tag1302 = '[data-testid="vp-tower"] [data-testid="money-tag-1302"], [data-testid="vp-tower"] [data-testid="money-cell-1302"]';
 
@@ -42,7 +43,7 @@ async function day() {
     // Compete review 17 Dec (beats the Buildots and Procore dashboards): the cause is one line under the sentence, and
     // Ask Rovo now carries the question (in the preview, shown to copy).
     const cause = (await text(page, '[data-testid="vp-cause"]')).replace(/\s+/g, ' ').trim();
-    await chk(page, /^Most comebacks fail at step 8 of MS-WP-03, .+ \(3 of 5\)\. Ask Rovo now: why does step 8 come back\?$/.test(cause), `vp rework: the cause line names step 8 of MS-WP-03, 3 of 5 ("${cause}")`);
+    await chk(page, /^Most comebacks fail at step 8 of MS-WP-03, .+ \(3 of 5\)\. Its only proof is a photo of the finished area\. Ask Rovo now: why does step 8 come back\?$/.test(cause), `vp rework: the cause line names step 8 of MS-WP-03, 3 of 5, and its weak proof ("${cause}")`);
     await page.getByTestId('vp-cause-ask').click();
     await chk(page, await until(page, () => /^Why did MS-WP-03 step 8 come back on HL-19, HL-23 and HL-24/.test(document.querySelector('[data-testid="vp-cause-prompt"]')?.textContent?.replace(/^\W+/, '') ?? '')), 'vp rework: Ask Rovo now shows the question, ready to copy');
     await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });

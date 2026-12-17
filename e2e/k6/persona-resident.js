@@ -162,6 +162,14 @@ async function phone() {
     await chk(page, /^2 of 8 steps done$/.test(wip.trim()), `owner 390: the open repair reads "2 of 8 steps done", as its bars show ("${wip}")`);
     const top = await page.evaluate(() => Math.round(document.querySelector('[data-testid="tstep-HL-3"]').getBoundingClientRect().bottom));
     await chk(page, top < 844 - 80, `owner 390: the step line is on the first screen, above the Report bar (${top})`);
+    // Compete review B 17 Dec (beats Buildertrend's owner portal): the target date sits under the step bar on the first
+    // screen, and the slider opens near the middle so both the reported photo and the work in progress show.
+    const due = (await text(page, '[data-testid="tdue-HL-3"]')).replace(/\s+/g, ' ').trim();
+    const dueAt = await page.evaluate(() => { const d = document.querySelector('[data-testid="tdue-HL-3"]').getBoundingClientRect(); const st = document.querySelector('[data-testid="tstep-HL-3"]').getBoundingClientRect(); return { top: Math.round(d.top), bottom: Math.round(d.bottom), under: d.top >= st.bottom - 1 }; });
+    await chk(page, /^(We aim to fix it by|Due by|Overdue: ).*\d{4}/.test(due) && dueAt.under && dueAt.bottom < 844 - 64, `owner 390: the date is under the step bar on the first screen ("${due}", ${JSON.stringify(dueAt)})`);
+    // Near the middle, only as far right as the ringed defect needs (at most 70), so work in progress keeps 30% or more.
+    const mid = Number(await page.locator('[data-testid="tfixed-slider-HL-3"]').getAttribute('data-split'));
+    await chk(page, mid >= 50 && mid <= 70 && (await count(page, '[data-testid="tfixed-slider-HL-3"] .hl-ba-ring')) === 1, `owner 390: the slider opens near the middle with the defect ringed (${mid})`);
   } finally {
     await snap(page, 'resident-phone-end');
     await context.close();

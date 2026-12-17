@@ -202,16 +202,28 @@ async function qa() {
     const c2 = await chain(page, 'HL-2');
     await chk(page, c2 && c2.stages.find((s) => s.seq === 5).status === 'witness_pending', 'qa: the refused step still waits for a different witness');
 
+    // Compete review B 17 Dec: the locked close says "Every step needs proof first" only while a step has no proof.
+    await go(page, '?mock&role=witness&view=panel&issue=HL-10');
+    await page.getByTestId('gate').waitFor();
+    const said10 = await page.evaluate(() => /Every step needs proof first/.test(document.body.innerText));
+    await go(page, '?mock&role=witness&view=panel&issue=HL-3');
+    await page.getByTestId('close-snag').waitFor();
+    const said3 = await page.evaluate(() => document.querySelector(`#${document.querySelector('[data-testid="close-snag"]').getAttribute('aria-describedby')}`)?.textContent ?? '');
+    await chk(page, !said10 && said3 === 'Every step needs proof first.', `qa: every step of HL-10 has proof, so its close does not say proof first; HL-3's does (${said10}; "${said3}")`);
+
     // HL-10: QA checks the claim on the card; then the sign-off closes the fully proven item.
     await go(page, '?mock&role=qa&view=panel&issue=HL-10');
     await page.getByTestId('decide-claim').waitFor();
     // Compete review 17 Dec: Accept names its dollars, and above the allowance a reason chip comes first (two taps).
     const acceptText = (await text(page, '[data-testid="decide-claim"]')).trim();
-    await chk(page, /^Accept 5 crew, releases \$320$/.test(acceptText) && (await page.getByTestId('decide-claim').isDisabled()), `qa: Accept names the crew and the dollars it releases, and waits for a reason above the allowance ("${acceptText}")`);
+    // Compete review B 17 Dec: Accept says exactly what it pays and what stays held (beats Procore's bare Approve).
+    await chk(page, /^Accept: pays 3 seen, \$320 over allowance; \$640 stays held until crew evidence$/.test(acceptText) && (await page.getByTestId('decide-claim').isDisabled()), `qa: Accept says what it pays and what stays held, and waits for a reason above the allowance ("${acceptText}")`);
+    const backText = (await text(page, '[data-testid="decide-claim-back"]')).trim();
+    await chk(page, /^Send back: \$960 stays held$/.test(backText), `qa: Send back says what stays held ("${backText}")`);
     await page.locator('[data-testid="decide-claim-why"] button', { hasText: 'Extra area opened' }).click();
     await chk(page, !(await page.getByTestId('decide-claim').isDisabled()), 'qa: one reason chip turns Accept on');
     await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted: Extra area opened/.test(document.body.innerText)));
-    await chk(page, /\$320 moves to proven on Pay app #1/.test(await page.evaluate(() => document.body.innerText)), 'qa: the answer says the $320 moved to proven');
+    await chk(page, /\$320 moves to proven on Pay app #1\. \$640 stays held until crew evidence\./.test(await page.evaluate(() => document.body.innerText)), 'qa: the answer says the $320 moved to proven and the $640 stays held');
     await chk(page, (await count(page, '[data-testid="claim-note"]')) === 0, 'qa: no second reason box after an accept that already has one');
     // Owner 15 Dec: accepting the claim over the allowance does not say who was on site; only QA's review of the crew
     // evidence clears crew above headcount (the labor journey below checks it clears).
@@ -221,6 +233,8 @@ async function qa() {
     await go(page, '?mock&role=witness&view=panel&issue=HL-10');
     await page.getByTestId('decide-sign').waitFor();
     await chk(page, /^Every step is proven\. Sign and close HL-10\.$/.test(await text(page, '[data-testid="decide"] h3')), 'qa: the fully proven item waits on the sign-off card');
+    // Compete review B 17 Dec: with every step proven nothing says "Every step needs proof first" (seen or read aloud).
+    await chk(page, !(await page.evaluate(() => /Every step needs proof first/.test(document.body.innerText))), 'qa: a ready item never says every step needs proof first');
     await timed('qa-sign', () => page.getByTestId('decide-sign').click(), visible(page, '[data-testid="closed-sentence"]'));
     const c10 = await chain(page, 'HL-10');
     await chk(page, c10 && (c10.snag.state === 'closed' || c10.snag.state === 'signed'), `qa: the sign-off closes HL-10 (${c10 ? c10.snag.state : '?'}; "${await msgText(page)}")`);
@@ -1174,7 +1188,8 @@ async function crewPay() {
   try {
     await page.getByTestId('qmoney-HL-19').waitFor({ timeout: 15000 });
     const q19 = (await text(page, '[data-testid="qmoney-HL-19"]')).trim();
-    await chk(page, q19 === '$650 waits for the step 6 photo.', `crewPay: held money sits on its job (${q19})`);
+    // Compete review B: the seeded ask for this photo is past its due day, and the crew reads that it is late.
+    await chk(page, /^\$650 waits for the step 6 photo, late, was due [A-Z][a-z]{2} \d{1,2}\.$/.test(q19), `crewPay: held money sits on its job, and the late ask says so (${q19})`);
     await page.getByTestId('queue-waiting-show').click();
     const q10 = (await text(page, '[data-testid="qmoney-HL-10"]')).trim();
     await chk(page, q10 === '$640 waits for QA to check your crew photos, and $320 more.', `crewPay: the claim job says what its crew money waits for (${q10})`);

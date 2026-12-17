@@ -19,6 +19,8 @@ export type ActivityEntry = {
   neurons?: number;
   /** A row Reset the demo wrote: its time is a sample, said so on the row. */
   sample?: boolean;
+  /** A photo read: the trade it suggested ("plumber"), for "QA kept the suggested trade" (activityTotals). */
+  trade?: string;
 };
 
 /** Rows kept per site (one storage value each, newest first). */
@@ -45,11 +47,14 @@ export function activityEntry(action: string, issueKey: string | undefined, by: 
   return { ...base, kind: 'ok', summary: clip(summarize(action, r.data as Data), 200), citations: citationsIn(r.data) };
 }
 
+/** Rules cost nothing; a photo read costs Workers AI neurons (an estimate per call, remote-agent/README.md). */
+export const costWords = (neurons: number | undefined) => (neurons ? `about ${neurons} neurons` : 'no cost');
+
 /** The action name of a photo read the trigger ran (the Rovo action that reads the stored one is photo-read). */
 export const LOOK_ACTION = 'photo-look';
 /** Neurons per Gemma call, as estimated in remote-agent/README.md: a round with the photo, and a text-only round. */
 const LOOK_NEURONS = { photo: 19, text: 11 };
-type LookDone = { round: number; seen: string; status: string; model: string; at: string; startedAt?: string; modelMs?: number; error?: string };
+type LookDone = { round: number; seen: string; status: string; model: string; at: string; startedAt?: string; modelMs?: number; error?: string; trade?: string };
 /** The model's own time when the Worker sent it, else the round's time from start to finish (an error, the sample reader). */
 function lookMs(l: LookDone): number | undefined {
   if (typeof l.modelMs === 'number') return Math.round(l.modelMs);
@@ -66,7 +71,41 @@ export function lookActivity(issueKey: string, l: LookDone): ActivityEntry {
     at: l.at, action: LOOK_ACTION, issueKey: clip(issueKey, 20), by: '', kind: l.status === 'ready' ? 'ok' : 'error',
     summary: clip(l.status === 'ready' ? l.seen : l.error ?? 'The photo could not be read', 200), citations: [],
     ...(lookMs(l) !== undefined ? { ms: lookMs(l) } : {}), ...(ran ? { neurons: l.round > 1 ? LOOK_NEURONS.text : LOOK_NEURONS.photo } : {}),
+    ...(l.status === 'ready' && l.trade ? { trade: clip(l.trade, 40) } : {}),
   };
+}
+
+/**
+ * Agent activity's top line, counted from the kept rows only: calls, seconds and neurons since the oldest, how many are
+ * the demo reset's samples, and how often QA kept the trade the photo reader suggested. kept/of counts each item once
+ * (its latest read) and only once QA triaged it: kept when the discipline QA accepted is the suggested trade's.
+ */
+export type ActivityTotals = { calls: number; ms: number; neurons: number; samples: number; since?: string; trade: { kept: number; of: number } };
+export function activityTotals(rows: ActivityEntry[], item: (issueKey: string) => { discipline?: string; triage?: string } | undefined, discipline: (trade: string) => string | undefined): ActivityTotals {
+  const seen = new Set<string>();
+  const trade = { kept: 0, of: 0 };
+  for (const r of rows) {
+    if (r.action !== LOOK_ACTION || !r.trade || !r.issueKey || seen.has(r.issueKey)) continue;
+    seen.add(r.issueKey);
+    const it = item(r.issueKey);
+    if (it?.triage !== 'accepted') continue;
+    trade.of++;
+    if (discipline(r.trade) === it.discipline) trade.kept++;
+  }
+  const since = rows.map((r) => r.at).sort()[0];
+  return { calls: rows.length, ms: rows.reduce((n, r) => n + (r.ms ?? 0), 0), neurons: rows.reduce((n, r) => n + (r.neurons ?? 0), 0), samples: rows.filter((r) => r.sample).length, ...(since ? { since } : {}), trade };
+}
+
+/**
+ * The top line: "6 calls since Dec 16, 11.0 s in all, no cost (all samples from the demo reset). QA kept the suggested
+ * trade 1 of 1." Counted by the service from the kept rows (src/core/activity.ts activityTotals); nothing is counted here.
+ */
+export function totalsLine(t: ActivityTotals): string {
+  if (!t.calls) return '';
+  const day = t.since ? new Date(t.since).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+  const samples = t.samples === t.calls ? ' (all samples from the demo reset)' : t.samples ? ` (${t.samples} of them samples)` : '';
+  const trade = t.trade.of ? ` QA kept the suggested trade ${t.trade.kept} of ${t.trade.of}.` : '';
+  return `${t.calls} ${t.calls === 1 ? 'call' : 'calls'}${day ? ` since ${day}` : ''}, ${(t.ms / 1000).toFixed(1)} s in all, ${costWords(t.neurons)}${samples}.${trade}`;
 }
 
 // Results are each action's own JSON; only the fields read here are typed.

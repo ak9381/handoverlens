@@ -30,7 +30,7 @@ const summary: VpSummary = {
     held: { n: 1100, text: '$1,100', sources: ['WO-113 Pay app #1 line 4'], recommended: true },
     backCharges: c(['HL-14']),
   },
-  rework: { reopened: c(['HL-14'], '1 of 2'), closed: 2, rate: '1 of 2', total: { n: 1100, text: '$1,100', sources: ['HL-14', 'HL-19'] }, byTrade: [{ trade: 'Waterproofing', n: 1100, text: '$1,100', sources: ['HL-14', 'HL-19'], units: ['A-13-1302'] }], byUnit: [{ unitId: 'A-13-1302', n: 1100, text: '$1,100', sources: ['HL-14', 'HL-19'] }], units: ['A-13-1302'], basis: 'Billed on pay app lines.' },
+  rework: { reopened: c(['HL-14'], '1 of 2'), closed: 2, rate: '1 of 2', gate: { weak: [], changed: [], full: ['HL-14'] }, total: { n: 1100, text: '$1,100', sources: ['HL-14', 'HL-19'] }, byTrade: [{ trade: 'Waterproofing', n: 1100, text: '$1,100', sources: ['HL-14', 'HL-19'], units: ['A-13-1302'] }], byUnit: [{ unitId: 'A-13-1302', n: 1100, text: '$1,100', sources: ['HL-14', 'HL-19'] }], units: ['A-13-1302'], basis: 'Billed on pay app lines.' },
   contractors: [rollup],
   discrepancies: [{ rule: 'comebacks_at_step', text: 'MS-WP-03 step 8 came back 3 times in 90 days', sources: ['HL-19', 'HL-23', 'HL-24'], ask: 'Why?' }],
   note: 'Counted from punch items.',

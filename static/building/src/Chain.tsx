@@ -9,12 +9,12 @@ import { suggestsQuickFix } from '@app/core/severity';
 import { LedgerLine } from './Ledger';
 import { statusBucket } from '@app/core/state';
 import { formatLimit, readingWords } from '@app/core/limit';
-import { numbersOnlyRedo } from '@app/core/claim';
+import { claimLabels, numbersOnlyRedo } from '@app/core/claim';
 import { money } from '@app/core/bill';
 import { crewLine, proofFacts } from '@app/core/proof';
 import { measuresQty } from '@app/core/boq';
 import type { SnagChain } from '@app/service/service';
-import { askAgent, call, isForge } from './api';
+import { askAgent, call, isForge, openAgentTab } from './api';
 import { preparePhoto } from './photo';
 import { NextStep, RestToggle, keepRest, restWasOpen } from './NextStep';
 import { ErrorMsg, HoldTag, Skeleton, StageLozenge, StateLozenge, Stepper, WhyDisabled, waitingFixture, type WaitingFor } from './ui';
@@ -260,8 +260,10 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
   // list. The witness keeps the locked close (pressing it is the refused close) unless the card itself offers the close.
   const quiet = !!carded && !isRefused;
   const closeHere = signs && !(quiet && cardKind === 'sign');
+  // "Every step needs proof first" only while a step has no proof; with every step in, the band's title says what is left.
+  const stepsLeft = !gate.allowed && !isRefused && data.stages.some((s) => s.status === 'locked' || s.status === 'open' || s.status === 'rejected');
   return (
-    <section className={`hl-gate ${held ? (isRefused ? 'refused' : 'held') : 'ok'}`} aria-live="polite" data-testid="gate">
+    <section className={`hl-gate ${held ? (isRefused ? 'refused' : 'held') : closed && data.cameBackAs ? 'back' : 'ok'}`} aria-live="polite" data-testid="gate">
       <div className="hl-gate-top">
         {head}
         {!(quiet && snag.triage === 'pending') && <h3>{title}</h3>}
@@ -301,7 +303,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
               className={`hl-btn ${gate.allowed && !go && !carded ? 'primary' : ''}`}
               disabled={gate.allowed && busy}
               aria-disabled={!gate.allowed || undefined}
-              aria-describedby={!gate.allowed && !isRefused ? whyId : undefined}
+              aria-describedby={stepsLeft ? whyId : undefined}
               data-testid="close-snag"
               title={!gate.allowed ? title : undefined}
               onClick={gate.allowed ? onSign : onRefused}
@@ -316,7 +318,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
           {role !== 'contractor' && !quiet && !(!data.plan && snag.lane !== 'quick' && !closed) && <button className="hl-btn" data-testid="gate-ask" onClick={onAsk}>Ask SmartSnagFix</button>}
           {/* The reason a locked close gives sits on its own line under the buttons. Once refused, the rule list above says it. */}
           {/* The locked close's reason is the band's own line above it: it names the steps left. */}
-          {closeHere && !gate.allowed && !isRefused && <span className="hl-sr" id={whyId}>Every step needs proof first.</span>}
+          {closeHere && stepsLeft && <span className="hl-sr" id={whyId}>Every step needs proof first.</span>}
         </div>
       )}
       {children}
@@ -664,7 +666,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const cardSeq = card && cardSt ? (stages.find((s) => s.seq === waits?.step && s.status === cardSt) ?? stages.find((s) => s.status === cardSt))?.seq : undefined;
   // The job card's colour: red for the moment a close is refused, green once proven, calm blue when every step is in
   // and only the signature is left (still held: the tag keeps its lock), amber until then. No defect has no colour.
-  const jobState = done ? 'ok' : refused ? 'refused' : snag.state === 'chain_complete' && gate.missing.every((m) => m.code === 'SIGNER_CONFLICT') ? 'ready' : 'held';
+  // Closed, then came back: the comeback colour, never the proven green (compete review B 17 Dec).
+  const jobState = done ? (snag.cameBackAs ? 'back' : 'ok') : refused ? 'refused' : snag.state === 'chain_complete' && gate.missing.every((m) => m.code === 'SIGNER_CONFLICT') ? 'ready' : 'held';
   // The gate decides: the refused band shows only once the server's requestClose says no (and logs the refusal).
   const tryClose = async () => {
     const r = await call<GateResult>('requestClose', { issueKey });
@@ -721,6 +724,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const between = (
     <>
       <RestToggle open={rest} onToggle={() => showRest(!rest)} />
+      {/* One tap to what the agent and the photo reader did, with their time and cost (site staff only). */}
+      {!contractor && role && <button type="button" className="hl-link hl-activity-link" data-testid="panel-activity" onClick={() => void openAgentTab()}>Agent activity</button>}
       {notified && !done && <p className="hl-notified" data-testid="notified"><Icon name="witness" size={14} />{notified.names.join(' and ')} {notified.names.length > 1 || /^You\b/.test(notified.names[0]) ? 'were' : 'was'} notified {clockTime(notified.at, zoneOf(data.rules))}</p>}
       {sameSigner && <p className="hl-demo-caveat" data-testid="demo-caveat">Demo: one Jira user played both people. Outside demo mode Jira refuses that.</p>}
       {snag.state === 'closed' && <div className="hl-row hl-handover"><HandoverLink issueKey={issueKey} /></div>}
@@ -1595,9 +1600,10 @@ function ClaimCard({ stage, busy: chainBusy, act: chainAct, onCard, why: blocked
   const [why, setWhy] = useState('');
   const needWhy = over && why.trim().length < 3;
   const rel = stage.claimRelease;
-  const acceptLabel = `Accept ${rows[0] ? `${num(rows[0].claimed)} ${rows[0].unit}` : 'the claim'}${rel ? `, releases ${money(rel.amount, rel.currency)}` : ''}`;
+  const labels = claimLabels(rows[0], rel, (n) => money(n, rel?.currency));
+  const acceptLabel = labels.accept;
   const accept = () => (over
-    ? act('reviewClaim', { seq: stage.seq, decision: 'accept', reason: why.trim() }, `Claim on step ${stage.seq} accepted: ${why.trim()}.${rel ? ` ${money(rel.amount, rel.currency)} moves to proven on ${rel.label}.` : ''}`)
+    ? act('reviewClaim', { seq: stage.seq, decision: 'accept', reason: why.trim() }, `Claim on step ${stage.seq} accepted: ${why.trim()}.${rel && rel.amount > 0 ? ` ${money(rel.amount, rel.currency)} moves to proven on ${rel.label}.` : ''}${rel?.held ? ` ${money(rel.held, rel.currency)} stays held until crew evidence.` : ''}`)
     : act('reviewClaim', { seq: stage.seq, decision: 'accept', reason: '' }, () => ({ kind: 'success', text: `Claim on step ${stage.seq} accepted.`, claimNote: stage.seq })));
   return (
     <section className="hl-card-box hl-claim" data-testid={`claim-${stage.seq}`} aria-label={`Step ${stage.seq} claim`}>
@@ -1626,13 +1632,14 @@ function ClaimCard({ stage, busy: chainBusy, act: chainAct, onCard, why: blocked
               </div>
               <label className="hl-sr" htmlFor={`${reasonId}-ok`}>Other reason</label>
               <input id={`${reasonId}-ok`} className="hl-input" placeholder="Or type a reason" maxLength={300} value={ACCEPT_REASONS.includes(why) ? '' : why} onChange={(e) => setWhy(e.target.value)} />
+              {/* Beside the reason box, so the long Accept keeps its own row and the card stays one screen. */}
+              {!blockedWhy && needWhy && <span className="hl-why" id={`${reasonId}-okwhy`}>Pick a reason: it is above the allowance</span>}
             </div>
           )}
           <div className="hl-claim-actions">
             <button className="hl-btn primary" data-testid={onCard ? 'decide-claim' : `claim-accept-${stage.seq}`} disabled={busy || needWhy} aria-describedby={needWhy ? `${reasonId}-okwhy` : undefined} onClick={accept}>{acceptLabel}</button>
-            <button className="hl-btn" data-testid={onCard ? 'decide-claim-back' : `claim-back-${stage.seq}`} disabled={busy} onClick={() => setBack(true)}>Send back</button>
+            <button className="hl-btn" data-testid={onCard ? 'decide-claim-back' : `claim-back-${stage.seq}`} disabled={busy} onClick={() => setBack(true)}>{labels.sendBack}</button>
             {blockedWhy && <WhyDisabled why={blockedWhy} />}
-            {!blockedWhy && needWhy && <span className="hl-why" id={`${reasonId}-okwhy`}>Pick a reason: it is above the allowance</span>}
           </div>
         </>
       )}
@@ -1720,7 +1727,7 @@ const TILE_ICON = { done: 'check', wait: 'clock', rejected: 'x', next: 'camera',
  * later steps a lock. Tapping a tile opens its detail under the strip (photo, reading, crew, proof, citation), and the
  * step that needs the viewer opens there by itself: record, witness, confirm the crew or check the claim.
  */
-function StepList({ data, role, busy, act, nextStage, done, state, neutral, band, between, gateShown, cardSeq, cardClaim }: StepProps & { done: boolean; state: 'held' | 'ready' | 'refused' | 'ok'; neutral?: boolean; band: React.ReactNode; between: React.ReactNode; gateShown: boolean; cardSeq?: number; cardClaim?: boolean }) {
+function StepList({ data, role, busy, act, nextStage, done, state, neutral, band, between, gateShown, cardSeq, cardClaim }: StepProps & { done: boolean; state: 'held' | 'ready' | 'refused' | 'ok' | 'back'; neutral?: boolean; band: React.ReactNode; between: React.ReactNode; gateShown: boolean; cardSeq?: number; cardClaim?: boolean }) {
   const { stages } = data;
   const inline = (s: StageRow) => {
     if (done) return null;

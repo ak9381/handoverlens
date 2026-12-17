@@ -141,6 +141,11 @@ async function calmActivity() {
       ok(rows.some((r) => r.key === 'HL-21' && r.did === 'Read the photo.' && /stain|grout/.test(r.out)) && rows.some((r) => r.did === 'Proposed a fix plan.' && /^Refused: /.test(r.out)), `${w}px agent: a photo read says what the reader saw, and a refusal says why`);
       ok(w < 1000 ? rows.every((r) => r.h <= 96) : rows.every((r) => r.oneLine && r.h <= 44), `${w}px agent: ${w < 1000 ? 'a row is at most three short lines on a phone' : 'each row is one line'} (${rows.map((r) => r.h).join(', ')} px)`);
       const api = await call(page, 'agentActivity');
+      // Compete review B 17 Dec (beats PunchWalk's per-call cost and accuracy): one top line with the period's totals and
+      // how often QA kept the photo reader's trade, counted by the service.
+      const total = (await text(page, '[data-testid="activity-total"]')).trim();
+      const t = api.ok ? api.data.totals : null;
+      ok(!!t && t.calls === api.data.rows.reduce((n, r) => n + (r.times ?? 1), 0) && new RegExp(`^${t.calls} calls since [A-Z][a-z]{2} \\d{1,2}, \\d+\\.\\d s in all, (no cost|about \\d+ neurons)( \\((all samples from the demo reset|\\d+ of them samples)\\))?\\.( QA kept the suggested trade \\d+ of \\d+\\.)?$`).test(total) && /QA kept the suggested trade 1 of 1\./.test(total), `${w}px agent: the top line has the calls, seconds and cost for the period and QA's kept trades (${total})`);
       const ats = api.ok ? api.data.rows.map((r) => r.at) : [];
       ok(api.ok && ats.every((t, i) => !i || t <= ats[i - 1]) && api.data.rows.map((r) => r.issueKey ?? 'Site').join() === rows.map((r) => r.key).join(), `${w}px agent: newest first, in the service's own order (${rows.map((r) => r.key).join(', ')})`);
       ok((await count(page, '[data-testid="activity-row"] details[open]')) === 0 && (await count(page, '[data-testid="activity-row"] .hl-activity-body')) > 0, `${w}px agent: summaries and tags are folded at first sight`);

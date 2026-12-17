@@ -163,7 +163,8 @@ const CEILING: Record<string, number> = {
 const CEILING_W: Record<string, number> = {
   // 17 Dec: +7 KB each, Agent activity's six sample rows (and the refused sample proposal's audit line) written again.
   // 17 Dec (retainage): +2 KB, the demo's certified VoltLine Pay app #1 with its frozen sheet.
-  'demo first load (Try the demo, all parts)': 315392,
+  // 17 Dec (compete review B): +1 KB, the demo's one late ask for a step photo (its row and the item's thread line).
+  'demo first load (Try the demo, all parts)': 316416,
   // 15 Dec wave 2: +3 KB, the back-charge ledger rows of the demo's 5 chargeable items written again (src/core/ledger.ts).
   // 16 Dec: +1 KB, the demo's three refused closes and the phone capture's triage line and sample clip (live 16 Dec fixes).
   // 17 Dec (retainage): +1 KB, the certified VoltLine Pay app #1 written again.

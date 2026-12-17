@@ -8,7 +8,7 @@
 // Then the list QA sends them, read in the portal (list).
 // Run: k6 run e2e/k6/persona-contractor.js (HL_ONLY=day|phone|security|list). HL_SHOTS=<folder> keeps screenshots.
 import { browser } from 'k6/browser';
-import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, previewWait, pickPhoto, seedPhoto, chk, go, chainOf, screenOk, callsMade, surfaceRule, runGroups, snap } from './lib.js';
+import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, previewWait, previewNow, pickPhoto, seedPhoto, chk, go, chainOf, screenOk, callsMade, surfaceRule, runGroups, snap } from './lib.js';
 
 const ACTIONS = ['crew-open-job', 'crew-step-photo', 'crew-record-step', 'crew-handover', 'crew-evidence-send', 'crew-replay-open', 'crew-phone-record'];
 const t = thresholds(ACTIONS);
@@ -323,6 +323,67 @@ async function phone() {
   }
 }
 
+/**
+ * Compete review B 17 Dec (beats Fieldwire's 3-tap done, which has no proof of being there): the door sign carries a QR
+ * code of the unit's code; at 390 px the door hint and Use it sit above the save bar; Scan the code reads the sign with
+ * the phone camera where the browser has a QR reader (BarcodeDetector), typing stays; the server check never changes.
+ */
+async function door() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'door-sheet' });
+  try {
+    await page.getByTestId('open-doors').click();
+    await page.getByTestId('door-codes').waitFor();
+    const code = (await text(page, '[data-testid="door-A-12-1204"] b')).trim();
+    const signs = await page.evaluate(() => [document.querySelectorAll('.hl-door-card').length, document.querySelectorAll('.hl-door-card svg.hl-door-qr').length]);
+    await chk(page, /^[A-Z0-9]{6}$/.test(code) && signs[0] > 0 && signs[0] === signs[1], `door sign: every unit's sign carries its QR code beside the code (${code}; ${signs.join(' of ')})`);
+    // The sign's QR drawn to a PNG, as a phone photo of the printed sign would be, and read by the browser's own reader.
+    const png = await page.evaluate(async (c) => {
+      const svg = document.querySelector(`[data-testid="door-qr-${c}"]`);
+      const xml = new XMLSerializer().serializeToString(svg).replace('<svg', '<svg width="250" height="250"');
+      const img = new Image();
+      await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = `data:image/svg+xml;base64,${btoa(xml)}`; });
+      const cv = Object.assign(document.createElement('canvas'), { width: 300, height: 300 });
+      const g = cv.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, 300, 300); g.drawImage(img, 25, 25, 250, 250);
+      const read = 'BarcodeDetector' in window ? (await new window.BarcodeDetector({ formats: ['qr_code'] }).detect(cv)).map((x) => x.rawValue).join() : 'no reader';
+      return { b64: cv.toDataURL('image/png').split(',')[1], read };
+    }, code);
+    const reader = png.read !== 'no reader';
+    await chk(page, !reader || png.read === `SSF-DOOR:${code}`, `door sign: the browser's QR reader reads the sign as the unit's code (${png.read})`);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go(page, PORTAL3);
+    await page.getByTestId('portal-photo').waitFor();
+    const fit = await page.evaluate(() => {
+      const bar = document.querySelector('.hl-psave').getBoundingClientRect().top;
+      const bottom = (s) => document.querySelector(s)?.getBoundingClientRect().bottom ?? 9999;
+      return { bar: Math.round(bar), hint: Math.round(bottom('#p-door-h')), use: Math.round(bottom('[data-testid="p-door-demo-use"]')), view: innerHeight };
+    });
+    await chk(page, fit.hint <= fit.bar && fit.use <= fit.bar && fit.bar < fit.view, `door 390: the door hint and Use it sit above the save bar on the first screen (${JSON.stringify(fit)})`);
+    if (!reader) {
+      await chk(page, (await count(page, '[data-testid="p-door-scan"]')) === 0, 'door 390: no QR reader in this browser, so no Scan button; typing is the way');
+    } else {
+      await chk(page, (await text(page, '[data-testid="p-door-scan"]')).trim() === 'Scan the code', 'door 390: Scan the code sits beside the field');
+      await page.setInputFiles('[data-testid="p-door-scan-file"]', { name: 'door-sign.png', mimeType: 'image/png', buffer: png.b64 });
+      const filled = await until(page, (c) => document.querySelector('[data-testid="p-door-code"]')?.value === c, code);
+      await chk(page, filled, `door 390: a photo of the sign fills the code (${await page.locator('[data-testid="p-door-code"]').inputValue()})`);
+      // A photo with no door sign in it says so and leaves the field to typing.
+      await page.locator('[data-testid="p-door-code"]').fill('');
+      await page.setInputFiles('[data-testid="p-door-scan-file"]', PHOTO.phone);
+      const said = await until(page, () => /No door code in that photo/.test(document.querySelector('[data-testid="p-door-scan-note"]')?.textContent ?? ''));
+      await chk(page, said && (await page.locator('[data-testid="p-door-code"]').inputValue()) === '', 'door 390: a photo with no door sign says so and fills nothing');
+    }
+    // The server's check is the same whatever filled the field: a wrong code is refused.
+    const up = await asRole(page, 'HL-3', 'contractor', 'uploadPhoto', { dataUrl: `data:image/png;base64,${png.b64}` });
+    const wrong = up.ok ? await asRole(page, 'HL-3', 'contractor', 'recordStage', { seq: 3, photoKey: up.data.photoKey, capturedAt: await previewNow(page), doorCode: 'ZZZZZZ' }) : up;
+    await chk(page, !wrong.ok && /door/i.test(wrong.error.message), `door: a wrong code is still refused by the server (${wrong.ok ? 'saved' : wrong.error.message})`);
+    await screenOk(page, errors, 'door 390');
+  } finally {
+    await snap(page, 'door-end');
+    await context.close();
+  }
+}
+
 export default async function () {
-  await runGroups({ day, security, list, phone });
+  await runGroups({ day, security, list, phone, door });
 }

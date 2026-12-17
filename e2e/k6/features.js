@@ -290,6 +290,10 @@ export async function procedureStep() {
     await page.locator(card).waitFor();
     await timed('procedure-approve', () => page.locator(card).getByTestId('approve-procedure-change').click(), visible(page, `${card} [data-testid="procedure-version"]`));
     ok(/^Version \d+$/.test(await text(page, `${card} [data-testid="procedure-version"]`)) && (await count(page, `${card} [data-testid="demo-override"]`)) === 0, `procedure: a different approver approves with no override; the card links the new version (${await text(page, `${card} [data-testid="procedure-version"]`)})`);
+    // Compete review B: the VP headline now says the MS-WP-03 comebacks closed before the procedure was tightened.
+    await page.goto(BASE + '?mock&role=vp&tab=vp', { waitUntil: 'load' });
+    const split = await page.locator('[data-testid="vp-gate-split"]').waitFor().then(() => text(page, '[data-testid="vp-gate-split"]'), () => '');
+    ok(/^4 closed before MS-WP-03 was tightened on \w{3} \d+, \d{4} and 1 with every step proven\.$/.test(split), `procedure: the VP headline splits the comebacks at the change (${split})`);
 
     // A new item's plan must carry the new step; an older item keeps the 8 steps of the version it pinned.
     await page.goto(BASE + '?mock&role=qa', { waitUntil: 'load' });
@@ -459,6 +463,13 @@ export async function activity() {
     await page.evaluate(() => document.querySelectorAll('[data-testid="activity-row"] details:not([open]) > summary').forEach((x) => x.click()));
     const after = await rowsNow(page);
     ok(after.length === before.length + 1 && /^ok\|Checked if it can close\.\|HL-3/.test(after[0]) && after[1] === before[0], `activity: the new call is the first row, the rest move down (now ${after.slice(0, 3).join(' ; ')}, before ${before.slice(0, 3).join(' ; ')})`);
+    // Compete review B 17 Dec: Agent activity is one tap from the item panel (the VP read it three taps deep).
+    await page.goto(BASE + '?mock&role=qa&view=panel&issue=HL-21', { waitUntil: 'load' });
+    await page.getByTestId('panel-activity').waitFor();
+    await timed('panel-activity', () => page.getByTestId('panel-activity').click(), visible(page, '[data-testid="activity-total"]'));
+    ok(/calls since/.test(await text(page, '[data-testid="activity-total"]')) && (await count(page, '[data-testid="activity-row"]')) >= 5, `activity: one tap from the item panel opens Agent activity with its top line (${(await text(page, '[data-testid="activity-total"]')).trim()})`);
+    const crew = await page.goto(BASE + '?mock&role=contractor&company=AquaSeal%20Contractors&view=panel&issue=HL-3', { waitUntil: 'load' }).then(() => page.locator('[data-testid="chain"]').waitFor()).then(() => count(page, '[data-testid="panel-activity"]'));
+    ok(crew === 0, 'activity: the crew has no Agent activity link');
     const errs = await errors();
     ok(errs.length === 0, `activity: no console errors (${errs.join(' | ')})`);
   } finally {
@@ -659,7 +670,14 @@ export async function vp() {
     // The headline (wave 2B): the reopen rate with its n and the rework dollars per trade, one sentence, the first thing on the page.
     const head = (await text(page, '[data-testid="vp-headline"]')).replace(/\s+/g, ' ').trim();
     const api = await call(page, 'getVpSummary', {});
-    ok(head === '5 of 8 closed items came back so far. Rework cost $1,100 in Plumbing.', `vp headline: under 10 closed the reopen rate is a count, said "so far", with the rework dollars by trade (${head})`);
+    ok(head === '5 of 8 closed items came back so far. All 5 were closed with every step proven. Rework cost $1,100 in Plumbing.', `vp headline: under 30 closed the reopen rate is a count, said "so far", the gate at close from the items' history, the rework dollars by trade (${head})`);
+    ok(api.ok && api.data.rework.gate.full.join() === 'HL-9,HL-14,HL-16,HL-21,HL-22' && !api.data.rework.gate.weak.length, `vp headline: the five that came back all closed with every step proven, from their own history (${api.ok ? JSON.stringify(api.data.rework.gate) : ''})`);
+    // One demo clock: "as of" is today in the site's zone, the same day the asks, the headcount and the bills use.
+    const asOf = (await text(page, '.hl-vp .asof, [data-testid="vp-view"] .asof')).trim();
+    const siteToday = api.ok ? await page.evaluate(([at, timeZone]) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone }), [api.data.asOf, api.data.timeZone]) : '?';
+    ok(api.ok && !!api.data.timeZone && asOf === `as of ${siteToday}`, `vp: "as of" is the site's today (${asOf}; site ${siteToday}, ${api.ok ? api.data.timeZone : ''})`);
+    const proof = await text(page, '[data-testid="vp-cause-proof"]');
+    ok(proof === 'Its only proof is a photo of the finished area.', `vp cause: the step 8 proof is said plainly, one photo and no witness or test (${proof})`);
     ok(api.ok && api.data.rework.rate === '5 of 8' && api.data.rework.reopened.text === '5 of 8' && api.data.rework.byTrade.map((t) => `${t.text} ${t.trade}`).join() === '$1,100 Plumbing', `vp headline: the numbers are the service's own (${api.ok ? JSON.stringify([api.data.rework.rate, api.data.rework.reopened.text, api.data.rework.total.text]) : api.error.message})`);
     // The rework tower's code arrives after the numbers (the gadget never loads it); its frame holds the place.
     await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });

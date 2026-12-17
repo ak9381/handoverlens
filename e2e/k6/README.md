@@ -41,7 +41,7 @@ HL_ONLY=lands k6 run e2e/k6/money.js           # Bills as the tower with money o
 # redesign-calm.js calmSidebar (the unit finder: a search box, results on demand) and lenses (Items, Money, Rework,
 # List at 390 and 1440, three lists behind List, every ?tab= link).
 # Persona days (16 Dec): one file per persona, a whole day end to end at 1440 px, then a 390 px pass.
-HL_ONLY=day k6 run e2e/k6/persona-contractor.js # day, security, list, phone
+HL_ONLY=day k6 run e2e/k6/persona-contractor.js # day, security, list, phone, door (QR door sign, Scan the code, 390 px fit)
 HL_ONLY=day k6 run e2e/k6/persona-vp.js         # day, phone
 HL_ONLY=day k6 run e2e/k6/persona-costing.js    # day, phone
 HL_ONLY=day k6 run e2e/k6/persona-site-qa.js    # day, warranty, phone
@@ -59,6 +59,14 @@ HL_FINDINGS=<folder> ...                       # keeps a screenshot of each FIND
 # phone ("Is it fixed?" ends above the Report bar at 390 x 844, "2 of 8 steps done"); persona-vp.js (the
 # cause line and Ask Rovo why; "5 of 8 so far"); persona-contractor.js (HL-10's $640 on its own row while Waiting is
 # folded, one filled button on HL-2); money.js (the ask names who asked and the due day, PROOF_ASK in rules.ts).
+# Compete pass B (17 Dec): personas.js and persona-site-qa.js (Accept reads "Accept: pays 3 seen, $320 over allowance;
+# $640 stays held until crew evidence", Send back "Send back: $960 stays held"; the locked close says proof first only
+# while a step has no proof); features.js vp (the gate at close split from each item's history, step 8's one-photo
+# proof, "as of" in the site's zone) and procedureStep (after the change: "4 closed before MS-WP-03 was tightened");
+# recheck.js (a closed card that came back is in the comeback colour); money.js and personas.js crewPay (the seeded
+# ask is late and red); persona-resident.js phone (the target date under the step bar, the slider at 50%);
+# persona-contractor.js door (QR door sign read by BarcodeDetector, Scan the code, hint above the save bar at 390);
+# features.js activity and calm/lists.js calmActivity (one tap from the panel, the period's totals and QA's kept trades).
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```

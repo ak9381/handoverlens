@@ -40,6 +40,10 @@
 }
 .hl-jobcard[data-state='refused'] { --jc-soft: var(--hl-open-soft); --jc-edge: var(--hl-open); transition-duration: var(--hl-dur-2); animation: hl-jc-refuse 320ms var(--hl-ease); }
 .hl-jobcard[data-state='ok'] { --jc-soft: var(--hl-verified-soft); --jc-edge: var(--hl-verified); }
+/* Closed, then came back: the comeback colour, with Came back as HL-x in its text colour. */
+.hl-jobcard[data-state='back'] { --jc-soft: var(--hl-open-soft); --jc-edge: var(--hl-open); }
+.hl-jobcard[data-state='back'] .hl-cameback { color: var(--hl-open-text); }
+.hl-jobcard[data-state='back'] .hl-holdtag.big { background: var(--hl-raised); border-color: var(--hl-open); color: var(--hl-open-text); }
 /* Ready to sign: every step is in, a different person signs next. Calm information blue, not the amber of work left. */
 .hl-jobcard[data-state='ready'] { --jc-soft: var(--hl-info-soft); --jc-edge: var(--hl-info-text); }
 .hl-jobcard.neutral { --jc-soft: var(--hl-surface); --jc-edge: var(--hl-border); --jc-box: var(--hl-neutral-soft); }
@@ -257,7 +261,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-chain .hl-claim > .hl-input { max-width: 480px; margin-top: -4px; }
 .hl-chain .hl-claim > .hl-why { margin: -8px 0 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
 .hl-chain .hl-claim-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.hl-chain .hl-claim-actions .hl-btn { min-height: 32px; }
+.hl-chain .hl-claim-actions .hl-btn { min-height: 32px; text-wrap: balance; text-align: center; }
 
 /* ---------- Record form (the crew's step screen) ---------- */
 .hl-chain .hl-step-detail .hl-step-card { gap: 12px; }
@@ -392,6 +396,8 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
   .hl-chain .hl-claim-reasons button { min-height: 44px; }
   .hl-chain .hl-claim-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .hl-chain .hl-claim-actions .hl-btn { min-height: 48px; }
+  /* Accept says what it pays and holds, and Send back what stays held: each its own full row, wrapping. */
+  .hl-chain .hl-claim-actions { grid-template-columns: minmax(0, 1fr); }
   /* The camera frame takes the shape of the photo it will hold. */
   .hl-camframe { aspect-ratio: 4 / 3; min-height: 0; }
   /* Before the photo the frame is only the button and 24 px of air, so the door code clears the save bar. */
@@ -456,7 +462,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-lead { display: flex; align-items: center; min-height: 36px; margin: 0 0 var(--hl-s-100); max-width: 760px; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s, 20px); font-weight: 700; text-wrap: balance; }
 .hl-chain > .hl-rest-toggle { margin: var(--hl-s-100) 0; }
 /* Folded: only the line, the decision card, an action's answer, the job card and the item's own one action stay. */
-.hl-chain[data-rest='closed'] > :not(.hl-demo-pill, .hl-lead, .hl-decide, .hl-msg, .hl-jobcard, .hl-agent, .hl-rest-toggle, .hl-handover, .hl-cb-mark, .hl-assign, .hl-step-card, [data-testid='quick-check'], .hl-empty, .hl-step-detail) { display: none; }
+.hl-chain[data-rest='closed'] > :not(.hl-demo-pill, .hl-lead, .hl-decide, .hl-msg, .hl-jobcard, .hl-agent, .hl-rest-toggle, .hl-activity-link, .hl-handover, .hl-cb-mark, .hl-assign, .hl-step-card, [data-testid='quick-check'], .hl-empty, .hl-step-detail) { display: none; }
 /* The step under the strip stays only when it holds this person's form (the crew's record form), and no card does. */
 .hl-chain[data-rest='closed'] > .hl-step-detail:not(:has(.hl-step-card)), .hl-chain[data-rest='closed'][data-card] > .hl-step-detail { display: none; }
 /* The card's photo is the evidence at a glance while folded; the full size is on the step, one tap away. */
@@ -477,4 +483,10 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-jobcard[data-state='held'] .hl-gate h3 { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 400; color: var(--hl-text); }
 .hl-jobcard[data-state='held'] .hl-job-head .hl-tag, .hl-jobcard[data-state='held'] .hl-job-head .hl-loz { background: transparent; }
 /* Accepting above the allowance: a reason chip or a short note, then the Accept that names its dollars. */
-.hl-claim-why { display: grid; gap: 8px; margin: 10px 0 8px; max-width: 420px; }
+.hl-claim-why { display: grid; grid-template-columns: minmax(0, 420px) auto; align-items: center; gap: 8px 12px; margin: 10px 0 8px; }
+.hl-claim-why > .hl-chips { grid-column: 1 / -1; }
+@media (max-width: 480px) { .hl-claim-why { grid-template-columns: minmax(0, 1fr); } }
+
+/* Agent activity, one tap from the item (compete review B). */
+.hl-chain > .hl-activity-link { display: inline-flex; align-items: center; min-height: 32px; margin: var(--hl-s-100) 0 var(--hl-s-100) 12px; }
+@media (max-width: 480px) { .hl-chain > .hl-activity-link { margin: 0 0 0 12px; } }

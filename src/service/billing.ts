@@ -1277,11 +1277,22 @@ export class BillingDesk {
   }
 
   /** The demo's fictional RA-1 for AquaSeal WO-113, imported (not certified), so the sheet shows a hold with reasons. */
-  async seedRunningBill(csv: string, woId: string, from: string, to: string, by: string): Promise<void> {
+  async seedRunningBill(csv: string, woId: string, from: string, to: string, by: string, importedAt = this.h.now()): Promise<void> {
     const rows = parseCsv(csv);
     const { lines } = linesFromCsv(rows, guessMapping(rows[0]));
     const s = await this.store.getSettings();
-    await this.store.putRunningBill({ key: raKey(woId, 'RA-1'), woId, billNo: 'RA-1', from, to, fileName: 'AquaSeal pay app 1 (fictional sample).csv', currency: s.currency ?? 'USD', lines, importedBy: by, importedAt: this.h.now(), status: 'imported', sample: true });
+    await this.store.putRunningBill({ key: raKey(woId, 'RA-1'), woId, billNo: 'RA-1', from, to, fileName: 'AquaSeal pay app 1 (fictional sample).csv', currency: s.currency ?? 'USD', lines, importedBy: by, importedAt, status: 'imported', sample: true });
+  }
+
+  /**
+   * The demo's one late ask (fictional): the billing engineer asked for the first missing step photo on this pay app at
+   * `at`, and its due day (the PROOF_ASK rule) has passed, so the held piece shows red. No money moves; the item's
+   * thread keeps the ask like a live one.
+   */
+  async seedLateAsk(p: { woId: string; company: string; billNo: string; issueKey: string; seq: number; by: string; at: string; day: string }): Promise<void> {
+    // The seed knows the piece (no sheet is read: the demo load stays inside its KVS read budget, tests/kvsBudget.test.ts).
+    await this.store.putMeta(`proofAsks:${raKey(p.woId, p.billNo)}`, { [`${p.issueKey}#${p.seq}`]: { day: p.day, by: p.by } });
+    await this.store.addAudit({ key: `${p.issueKey}#${p.at}#seedask`, issueKey: p.issueKey, at: p.at, actor: p.by, action: 'proof_asked', detail: { seq: p.seq, woId: p.woId, company: p.company } });
   }
 
   /**

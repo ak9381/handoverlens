@@ -8,7 +8,7 @@ import { comebackRate } from './scorecard';
 import { money } from './bill';
 import { siteDay } from './muster';
 import { statusBucket } from './state';
-import type { CauseBucket, Cited, HeldLine, Opened, Rollup, StepGroup, Trail, TrailItem, VpNumbers, Rework } from './vpTypes';
+import type { CauseBucket, Cited, GateAtClose, HeldLine, Opened, Rollup, StepGroup, Trail, TrailItem, VpNumbers, Rework } from './vpTypes';
 
 export type ItemFacts = {
   snag: Snag;
@@ -18,16 +18,16 @@ export type ItemFacts = {
   payer?: PayerDraft;
   /** The step QA marked as failed when this item came back. */
   failed?: ComebackStep;
-  stepName: (procedureId: string, version: string, stepId: string) => { stepNo: number; name: string } | undefined;
+  stepName: (procedureId: string, version: string, stepId: string) => { stepNo: number; name: string; evidence?: string; photoOnly?: boolean } | undefined;
   /** Steps verified, and the plan's steps. */
   proven: number;
   total: number;
 };
 /** weekFrom, weekTo: site days (YYYY-MM-DD). overdue: the keys the due rules found late. */
-export type VpInput = { facts: ItemFacts[]; wos: WorkOrder[]; lines: HeldLine[]; overdue: Set<string>; now: string; weekFrom: string; weekTo: string; currency: string; timeZone?: string; /** Back-charge ledger prices by item (src/core/ledger.ts), for a return visit with no pay app line yet. */ rulePrices?: Record<string, number> };
+export type VpInput = { facts: ItemFacts[]; wos: WorkOrder[]; lines: HeldLine[]; overdue: Set<string>; now: string; weekFrom: string; weekTo: string; currency: string; timeZone?: string; /** Back-charge ledger prices by item (src/core/ledger.ts), for a return visit with no pay app line yet. */ rulePrices?: Record<string, number>; /** Approved procedure changes: the procedure and when the approver approved it. */ changes?: { procedureId: string; decidedAt: string }[] };
 
 export const VP_NOTE =
-  "Counted from punch items, causes, steps, decisions and pay app lines stored in SmartSnagFix. A comeback counts against the contractor who fixed the first visit. Under five closed items the rate is a count. Money held is the hold on pay app lines; on a bill not yet certified it is SmartSnagFix's recommendation.";
+  "Counted from punch items, causes, steps, decisions and pay app lines stored in SmartSnagFix. A comeback counts against the contractor who fixed the first visit. Under 30 closed items the rate is a count. Money held is the hold on pay app lines; on a bill not yet certified it is SmartSnagFix's recommendation.";
 
 const isLive = (s: Snag) => s.triage !== 'pending' && s.triage !== 'rejected';
 const isClosed = (s: Snag) => s.state === 'closed' || s.state === 'signed';
@@ -71,7 +71,7 @@ function failedStep(f: ItemFacts, byKey: Map<string, ItemFacts>): TrailItem['fai
   const procedureId = f.failed.stepId.split('#')[0];
   const version = byKey.get(f.snag.comebackOf ?? '')?.plan?.pageVersion ?? '';
   const named = f.stepName(procedureId, version, f.failed.stepId);
-  return { procedureId, version, stepNo: named?.stepNo ?? Number(f.failed.stepId.split('#')[1]), stepName: named?.name ?? '', note: f.failed.note, ...(f.failed.by ? { by: f.failed.by } : {}) };
+  return { procedureId, version, stepNo: named?.stepNo ?? Number(f.failed.stepId.split('#')[1]), stepName: named?.name ?? '', ...(named?.evidence ? { evidence: named.evidence } : {}), ...(named?.photoOnly ? { photoOnly: true } : {}), note: f.failed.note, ...(f.failed.by ? { by: f.failed.by } : {}) };
 }
 
 function trailItem(f: ItemFacts, input: VpInput, byKey: Map<string, ItemFacts>, children: Map<string, string[]>): TrailItem {
@@ -146,7 +146,7 @@ function byStep(comebacks: ItemFacts[], byKey: Map<string, ItemFacts>): StepGrou
     const fs = failedStep(f, byKey);
     if (!fs) continue;
     const k = `${fs.procedureId}|${fs.stepNo}`;
-    const g = groups.get(k) ?? { procedureId: fs.procedureId, stepNo: fs.stepNo, stepName: fs.stepName, keys: [] };
+    const g = groups.get(k) ?? { procedureId: fs.procedureId, stepNo: fs.stepNo, stepName: fs.stepName, ...(fs.evidence ? { evidence: fs.evidence } : {}), ...(fs.photoOnly ? { photoOnly: true } : {}), keys: [] };
     g.keys.push(f.snag.issueKey);
     groups.set(k, g);
   }
@@ -198,8 +198,8 @@ export function rollups(input: VpInput): Rollup[] {
   });
 }
 
-/** Fewer closed items than this and the VP's reopen rate is a count ("5 of 8 so far"), never a percent. */
-export const VP_SMALL_N = 10;
+/** Fewer closed items than this and the VP's reopen rate is a count ("5 of 8 so far"), never a percent (compete review B: 10 was too few). */
+export const VP_SMALL_N = 30;
 
 export const REWORK_BASIS = 'Rework dollars are the pay app lines billed on first visits that came back and on their return visits. A return visit with no pay app line yet counts at its back-charge rule price.';
 
@@ -216,6 +216,7 @@ export function rework(input: VpInput): Rework {
   const comebacks = live.filter((f) => f.snag.comebackOf && byKey.has(f.snag.comebackOf));
   const firsts = new Set(comebacks.map((f) => f.snag.comebackOf!));
   const reopened = closed.filter((f) => firsts.has(f.snag.issueKey)).map((f) => f.snag.issueKey);
+  const gate = gateAtClose(closed.filter((f) => firsts.has(f.snag.issueKey)), input.changes ?? []);
   const tradeOf = new Map(input.wos.map((w) => [w.woId, w.trade]));
   const rows = new Map<string, { n: number; sources: string[]; units: Set<string> }>();
   const onUnit = new Map<string, { n: number; sources: string[] }>();
@@ -249,12 +250,36 @@ export function rework(input: VpInput): Rework {
     closed: closed.length,
     // Under VP_SMALL_N closed items a percent overstates what is known: the VP reads "5 of 8" (said "so far").
     rate: !closed.length ? 'none closed' : closed.length < VP_SMALL_N ? `${reopened.length} of ${closed.length}` : comebackRate(reopened.length, closed.length),
+    gate,
     total: { n: total, text: money(total, input.currency), sources: uniq(byTrade.flatMap((r) => r.sources)) },
     byTrade,
     byUnit: [...onUnit.entries()].map(([unitId, u]) => ({ unitId, n: sum([u.n]), text: money(sum([u.n]), input.currency), sources: u.sources })).sort((a, b) => b.n - a.n || a.unitId.localeCompare(b.unitId)),
     units: uniq(comebacks.flatMap((f) => [f.snag.unitId, byKey.get(f.snag.comebackOf!)?.snag.unitId])),
     basis: REWORK_BASIS,
   };
+}
+
+/**
+ * What the gate checked when each item closed, read from the item itself: a quick fix or steps left unproven is weak;
+ * every step proven on a procedure approved stricter after the close is changed (the latest such change); else full.
+ */
+export function gateAtClose(items: ItemFacts[], changes: { procedureId: string; decidedAt: string }[]): GateAtClose {
+  const out: GateAtClose = { weak: [], changed: [], full: [] };
+  for (const f of items) {
+    const s = f.snag;
+    if (s.lane === 'quick' || !f.plan || !f.total || f.proven < f.total) {
+      out.weak.push(s.issueKey);
+      continue;
+    }
+    const later = changes.filter((c) => c.procedureId === f.plan!.procedureId && s.signedAt && c.decidedAt > s.signedAt).sort((a, b) => b.decidedAt.localeCompare(a.decidedAt))[0];
+    if (!later) {
+      out.full.push(s.issueKey);
+      continue;
+    }
+    const g = out.changed.find((c) => c.procedureId === later.procedureId && c.on === later.decidedAt) ?? (out.changed.push({ keys: [], procedureId: later.procedureId, on: later.decidedAt }), out.changed.at(-1)!);
+    g.keys.push(s.issueKey);
+  }
+  return out;
 }
 
 /** The VP's strip: one project's numbers, each with the punch items (or pay app lines) behind it. */

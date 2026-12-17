@@ -100,3 +100,18 @@ export function witnessHeadcount(step: Step | undefined, rec: StageRecord, crewS
   const line = `Witness saw ${seen} crew, contractor claimed ${rec.crew}`;
   return { ok: true, fields: { witnessCrew: seen, claimFlag: 'over', claimReason: rec.claimFlag === 'over' && rec.claimReason ? `${line}; ${rec.claimReason[0].toLowerCase()}${rec.claimReason.slice(1)}` : line } };
 }
+
+/**
+ * The claim buttons say exactly what the tap does on the open pay app (amounts from the bill rules, never worked out
+ * here). Accept pays the crew seen on site and the over-allowance piece; crew not seen stays held until crew evidence.
+ * Send back holds both. "Accept: pays 3 seen, $320 over allowance; $640 stays held until crew evidence".
+ */
+export function claimLabels(row: { claimed: number; unit: string; seen?: number } | undefined, rel: { amount: number; held?: number } | undefined, fmt: (n: number) => string): { accept: string; sendBack: string } {
+  const partSeen = row && row.seen !== undefined && row.seen < row.claimed;
+  const pays = [partSeen ? `${row.seen} seen` : '', rel && rel.amount > 0 ? `${fmt(rel.amount)} over allowance` : ''].filter(Boolean);
+  const held = rel?.held ?? 0;
+  const keep = held > 0 ? `${fmt(held)} stays held until crew evidence` : partSeen ? `${row.claimed - row.seen!} not seen stay held` : '';
+  const accept = pays.length ? `Accept: pays ${pays.join(', ')}${keep ? `; ${keep}` : ''}` : `Accept ${row ? `${row.claimed} ${row.unit}` : 'the claim'}`;
+  const all = (rel?.amount ?? 0) + held;
+  return { accept, sendBack: all > 0 ? `Send back: ${fmt(Number(all.toFixed(2)))} stays held` : 'Send back' };
+}

@@ -42,7 +42,7 @@ import { photoBytes, photoSha, sha256Hex } from '../core/photo';
 import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
-import { ACTIVITY_MAX, ACTIVITY_KEY, ACTIVITY_PREFIX, LOOK_ACTION, activityEntry, activityKey, groupRepeats, listActivity, lookActivity, type ActivityEntry } from '../core/activity';
+import { ACTIVITY_MAX, ACTIVITY_KEY, ACTIVITY_PREFIX, LOOK_ACTION, activityEntry, activityKey, activityTotals, groupRepeats, listActivity, lookActivity, type ActivityEntry, type ActivityTotals } from '../core/activity';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SAMPLE_CLIP, SAMPLE_CLIP_URL, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { seedOwnerPhotoKey, seedPhotoKey, seedRaiseSpot } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
@@ -1498,9 +1498,12 @@ export class HandoverService {
       // item (src/core/moneyMap.ts). Read only for the engineers who see money, and only while a claim waits.
       const wo = seeAll && c.snag.woId && statuses.some((s) => s.status === 'claim_pending') ? wos.find((w) => w.woId === c.snag.woId) : undefined;
       const job = wo ? (await this.billing.crewMoneyFor([wo], settings)).jobs[key] : undefined;
+      const sum = (seq: number, reason: string) => Number((job?.pieces ?? []).filter((p) => p.reason === reason && (p.seq === undefined || p.seq === seq)).reduce((a, p) => a + p.amount, 0).toFixed(2));
+      // held: crew not seen on site; it stays held after Accept until QA accepts crew evidence (holdpoint-labor-evidence-15dec).
       const release = (seq: number) => {
-        const n = (job?.pieces ?? []).filter((p) => p.reason === 'over_allowance' && (p.seq === undefined || p.seq === seq)).reduce((a, p) => a + p.amount, 0);
-        return job && n > 0 ? { claimRelease: { amount: Number(n.toFixed(2)), currency: job.currency, label: job.label } } : {};
+        const n = sum(seq, 'over_allowance');
+        const held = sum(seq, 'not_seen');
+        return job && (n > 0 || held > 0) ? { claimRelease: { amount: n, currency: job.currency, label: job.label, ...(held > 0 ? { held } : {}) } } : {};
       };
       const stages = statuses.map((s) => ({
         ...(addedAfter(s.stepId) ? { addedAfter: addedAfter(s.stepId) } : {}),
@@ -4131,7 +4134,7 @@ export class HandoverService {
    * human step that followed when there is one (a plan approved or sent back, who pays confirmed). Reads the bounded
    * rows, then the punch items they name (at most ACTIVITY_MAX).
    */
-  async agentActivity(caller: Caller): Promise<Result<{ rows: ActivityRow[]; max: number }>> {
+  async agentActivity(caller: Caller): Promise<Result<{ rows: ActivityRow[]; max: number; totals: ActivityTotals }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'Agent activity is for the site team.');
@@ -4139,12 +4142,14 @@ export class HandoverService {
       const keys = [...new Set(list.flatMap((e) => (e.issueKey ? [e.issueKey] : [])))];
       const items = new Map(await Promise.all(keys.map(async (k) => [k, { snag: await this.store.getSnag(k), plan: await this.store.getPlan(k), payer: await this.store.getPayer(k) }] as const)));
       // A row about a key that is no punch item (deleted in Jira, or never brought in) is not shown; Reset and the delete clear them.
-      const rows = groupRepeats(list.filter((e) => !e.issueKey || !!items.get(e.issueKey)?.snag)).map((e): ActivityRow => {
+      const kept = list.filter((e) => !e.issueKey || !!items.get(e.issueKey)?.snag);
+      const totals = activityTotals(kept, (k) => items.get(k)?.snag, lookDiscipline);
+      const rows = groupRepeats(kept).map((e): ActivityRow => {
         const it = e.issueKey ? items.get(e.issueKey) : undefined;
         const checkpoint = e.kind !== 'ok' || !it ? undefined : e.action === 'save-proposal' ? planCheckpoint(it.plan, (a) => this.nameOf(a, v)) : e.action === 'draft-payer' ? payerCheckpoint(it.payer, (a) => this.nameOf(a, v)) : undefined;
         return { ...e, byName: e.action === LOOK_ACTION ? 'The photo reader' : this.nameOf(e.by, v), ...(it?.snag ? { unitId: it.snag.unitId } : {}), ...(checkpoint ? { checkpoint } : {}) };
       });
-      return ok({ rows, max: ACTIVITY_MAX });
+      return ok({ rows, max: ACTIVITY_MAX, totals });
     });
   }
 
@@ -4987,10 +4992,16 @@ export class HandoverService {
     const dayOf = this.billing.dayOf(s);
     if (!rec || !variance) return this.seedVoltBill(keys, dayOf).then(() => this.billing.refreshAll());
     const ra = await this.raPeriods(keys, rec.recordedAt);
-    await this.billing.seedRunningBill(ra1Csv(keys, dayOf(rec.recordedAt)), 'WO-113', ra.ra1.from, ra.ra1.to, SEED_ACTORS.approver);
+    // One demo clock: RA-1 came in, and its missing step photo was asked for, five working days before today, so the
+    // ask's due day (two working days) has passed and "late" is on screen after a reset. Both dates are before today.
+    const asked = new Date(Date.parse(this.now()) - workingDaysBackMs(dayOf(this.now()), 5)).toISOString();
+    await this.billing.seedRunningBill(ra1Csv(keys, dayOf(rec.recordedAt)), 'WO-113', ra.ra1.from, ra.ra1.to, SEED_ACTORS.approver, asked < `${ra.ra1.to}T23:59:59Z` ? this.now() : asked);
     await this.billing.seedBoqBill(DEMO_RA2_CSV, 'WO-113', ra.ra2.from, ra.ra2.to, SEED_ACTORS.approver);
     await this.seedVoltBill(keys, dayOf);
     await this.billing.refreshAll();
+    // HL-19's return visit: its first step without proof is the one after the steps the seed recorded.
+    const back = SEED_SNAGS.findIndex((sn) => sn.comebackOf !== undefined);
+    if (asked >= `${ra.ra1.to}T23:59:59Z` && keys[back]) await this.billing.seedLateAsk({ woId: 'WO-113', company: findWorkOrder(WORK_ORDERS, unitOf(SEED_SNAGS[back].unitId), SEED_SNAGS[back].discipline)?.contractorName ?? 'the contractor', billNo: 'RA-1', issueKey: keys[back], seq: (SEED_SNAGS[back].recorded ?? 0) + 1, by: SEED_ACTORS.approver, at: asked, day: dayOf(asked) });
   }
 
   /**
@@ -5175,6 +5186,18 @@ function seededSeen(keys: string[]): Map<string, { seq: number; crew: number; se
   return seen;
 }
 
+/** Milliseconds back from `day` to the day n working days before it (weekends skipped). */
+function workingDaysBackMs(day: string, n: number): number {
+  const d = new Date(`${day}T12:00:00Z`);
+  let back = 0;
+  while (n > 0) {
+    d.setUTCDate(d.getUTCDate() - 1);
+    back++;
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) n--;
+  }
+  return back * 24 * 3_600_000;
+}
+
 /** AquaSeal's fictional RA-1 with the demo's keys filled in; day is the site date of HL-10 step 6. */
 function ra1Csv(keys: string[], day: string): string {
   const variance = keys[SEED_SNAGS.findIndex((sn) => sn.claim?.seen !== undefined)];
@@ -5338,7 +5361,7 @@ export function waitFor(s: Snag, hasPlan: boolean): string {
 }
 export type PlanUnit = { unitId: string; tower: string; floor: number; flat: string; typeId: string; rooms: string[]; openSnags: number; fixingSnags: number; verifiedSnags: number; worst: 'none' | 'open' | 'fixing' | 'verified'; waitingOn: string; snags: PlanSnag[] };
 export type PlanView = { tower: string; property?: import('../core/property').Property; projectKey?: string; seeded: boolean; /** The demo stopped loading part way: the start screen finishes it. */ demoUnfinished?: boolean; wowIssueKey?: string; /** The demo's video item (HL-10 on a fresh site): the judges' start line opens it. */ storyIssueKey?: string; workorders: WorkOrder[]; units: PlanUnit[]; plans: Record<string, { at: string; illustration?: boolean }>; stats: { open: number; fixing: number; verified: number } };
-export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string; /** The crew by source (claim, muster, confirmation); site staff and contractors only. */ crew?: CrewSources; /** A procedure change added this step after this many comebacks. */ addedAfter?: number; /** A procedure change tightened one of this step's limits, from what to what, after this many comebacks. */ tightened?: { kind: import('../core/comebacks').LimitKind; from: string; to: string; after: number }; /** A claim waiting on an engineer: what accepting it releases on the open pay app (engineers who see money only). */ claimRelease?: { amount: number; currency: string; label: string } };
+export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string; /** The crew by source (claim, muster, confirmation); site staff and contractors only. */ crew?: CrewSources; /** A procedure change added this step after this many comebacks. */ addedAfter?: number; /** A procedure change tightened one of this step's limits, from what to what, after this many comebacks. */ tightened?: { kind: import('../core/comebacks').LimitKind; from: string; to: string; after: number }; /** A claim waiting on an engineer: what accepting it releases on the open pay app (engineers who see money only). */ claimRelease?: { amount: number; currency: string; label: string; /** Crew not seen on site: stays held after Accept, until crew evidence is accepted. */ held?: number } };
 export type SnagChain = {
   snag: Snag; unit?: Unit; workorder?: WorkOrder; workorders: WorkOrder[]; rca?: Rca; plan?: FixPlan; procedure?: Procedure; pageChanged: boolean;
   stages: ChainStage[]; gate: GateResult; payer?: PayerDraft; /** The back-charge ledger row (site team and contractors only). */ ledger?: import('../core/ledger').LedgerRow; audit: AuditEntry[]; viewer: { role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string; ownProperty?: boolean } | null;

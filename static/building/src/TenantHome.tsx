@@ -206,7 +206,7 @@ function TenantSnagCard({ s, rules, ask, onAnswered }: { s: TenantSnag; rules?: 
     <article id={`tsnag-${s.ref}`} className={`hl-tcard snag ${s.status.tone}`} data-testid={`tsnag-${s.ref}`}>
       {/* The proof first: what was reported against the latest repair photo. Drag across. */}
       {s.beforeAfter ? (
-        <div className="hl-tproof" data-testid={`tproof-${s.ref}`}><CompareSlider before={s.beforeAfter.before} after={s.beforeAfter.after} testid={`tfixed-slider-${s.ref}`} /></div>
+        <div className="hl-tproof" data-testid={`tproof-${s.ref}`}><CompareSlider before={s.beforeAfter.before} after={s.beforeAfter.after} testid={`tfixed-slider-${s.ref}`} middle /></div>
       ) : s.photo ? (
         <div className="hl-tproof" data-testid={`tproof-${s.ref}`}><OnePhoto photo={s.photo} /></div>
       ) : null}
@@ -227,8 +227,8 @@ function TenantSnagCard({ s, rules, ask, onAnswered }: { s: TenantSnag; rules?: 
           ) : (
             p.lead && <p className="detail">{p.lead}</p>
           )}
-          {/* A late repair says so at sight; a date still ahead waits with the history. */}
-          {p.due && s.overdue && <p className="detail hl-ps-due late"><Icon name="clock" size={16} /><span>{p.due}</span></p>}
+          {/* The date under the step bar, on the first screen (compete review B, beats Buildertrend's portal); red once late. */}
+          {p.due && <p className={`detail hl-ps-due${s.overdue ? ' late' : ''}`} data-testid={`tdue-${s.ref}`}><Icon name="clock" size={16} /><span>{p.due}</span></p>}
           {s.nextVisit && <p className="detail hl-ps-due" data-testid={`tvisit-${s.ref}`}><Icon name="clock" size={16} /><span>Next visit: {s.nextVisit}</span></p>}
         </>
       )}
@@ -240,7 +240,6 @@ function TenantSnagCard({ s, rules, ask, onAnswered }: { s: TenantSnag; rules?: 
         {openHist && (
           <>
             {shown && <p className="desc">{s.description}</p>}
-            {p.due && !s.overdue && !proven && !s.cameBack && <p className="detail hl-ps-due"><Icon name="clock" size={16} /><span>{p.due}</span></p>}
             <p className="hl-ps-meta">{s.reportedBy === 'you' ? 'You reported this' : 'Found at inspection'}, {fmtDate(s.reportedAt, rules)}{s.cover ? `, ${coverWords(s.cover)}` : ''}</p>
             <ol className="hl-timeline">
               {historyDays(s.history, rules).map((d, i) => (

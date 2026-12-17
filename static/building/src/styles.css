@@ -705,12 +705,17 @@ details.hl-card-box summary { cursor: pointer; }
 .hl-more-section + .hl-more-section { border-top: 1px dashed var(--hl-border); }
 .hl-more-section h4 { margin: 4px 0 8px; font-size: var(--hl-fs-body); color: var(--hl-text); }
 .hl-door-input { font-family: var(--hl-mono); letter-spacing: 0.2em; text-transform: uppercase; max-width: 200px; }
+.hl-door-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hl-door-row .hl-btn { min-height: 44px; }
 
 /* ---------- door code sheet ---------- */
 .hl-door-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .hl-door-card { border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); padding: 10px 12px; display: grid; gap: 2px; break-inside: avoid; }
 .hl-door-card span { font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
 .hl-door-card b { font-family: var(--hl-mono); font-size: var(--hl-fs-title-l); letter-spacing: 0.12em; }
+/* The door sign's QR code: black on white whatever the theme, so a phone reads it off paper or screen. */
+.hl-door-qr { width: 100%; max-width: 132px; aspect-ratio: 1; background: #fff; }
+.hl-door-qr path { fill: #000; }
 @media print {
   body * { visibility: hidden; }
   .hl-doors, .hl-doors * { visibility: visible; }
@@ -1060,6 +1065,9 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 /* Held to proven: the gate's color changes over a moment, so the sign click visibly turns it green. */
 .hl-gate { transition: border-color var(--hl-dur-state) var(--hl-ease), background-color var(--hl-dur-state) var(--hl-ease); }
 .hl-gate.ok { background: var(--hl-verified-soft); }
+/* Closed, then came back: the comeback colour, never the proven green. */
+.hl-gate.back { border-color: var(--hl-open); background: var(--hl-open-soft); }
+.hl-gate.back h3, .hl-gate.back .hl-cameback { color: var(--hl-open-text); }
 @media (prefers-reduced-motion: reduce) { .hl-gate { transition: none; } }
 /* "Why can't it close": one row per missing step, an empty ring, the step, the citation as a tag that never wraps. */
 .hl-checklist { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
