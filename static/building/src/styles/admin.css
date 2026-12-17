@@ -99,7 +99,7 @@
 .hl-wiz-ways + .hl-msg { display: flex; align-items: flex-start; gap: var(--hl-s-100); margin: calc(var(--hl-s-200) * -1) 0 var(--hl-s-200); }
 .hl-wiz-ways + .hl-msg .hl-ic { flex: none; margin: 3px 0 0; }
 .hl-draftcard { padding: var(--hl-s-150) var(--hl-s-200); margin: 0 0 var(--hl-s-200); }
-.hl-draft-label { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: var(--hl-r-xs); background: var(--hl-rovo-soft); color: var(--hl-rovo-text); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; }
+.hl-draft-label { display: inline-flex; align-items: center; gap: 6px; color: var(--hl-text); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 700; }
 .hl-draftcard ul { margin: var(--hl-s-100) 0; }
 .hl-draftcard li { text-wrap: pretty; }
 

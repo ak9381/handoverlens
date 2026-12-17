@@ -49,7 +49,7 @@
 .hl-nearby-row .miles { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hl-nearby-row .proof { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--hl-s-100); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
 .hl-nearby-row .licence { grid-column: 2 / -1; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtlest); }
-.hl-nearby-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 500; white-space: nowrap; }
+.hl-nearby-chip { display: inline-flex; align-items: center; gap: 4px; color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 400; white-space: nowrap; }
 
 /* Proof bar: a filled segment is one closed item proven first time, a hollow one is a closed item that was not. */
 .hl-nearby-bar { display: inline-flex; gap: 2px; flex: none; }

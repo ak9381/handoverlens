@@ -28,9 +28,11 @@
 .hl-replay-caption { display: flex; flex-wrap: wrap; gap: var(--hl-s-025) var(--hl-s-150); align-items: baseline; align-content: flex-start; margin: 0; min-height: calc(var(--hl-lh-body) * 2); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; }
 .hl-replay-caption .text { flex: 1 1 18rem; min-width: 0; }
 .hl-replay-state { display: inline-flex; align-items: center; gap: var(--hl-s-050); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 20ch; }
-.hl-replay-state.open { color: var(--hl-open-text); }
-.hl-replay-state.fixing { color: var(--hl-fixing-text); }
-.hl-replay-state.proven { color: var(--hl-verified-text); }
+.hl-replay-state { --mark: var(--hl-open); color: var(--hl-text); }
+.hl-replay-state::before { content: ''; flex: none; width: var(--hl-mark); height: var(--hl-mark); background: var(--mark); }
+.hl-replay-state > .hl-ic { display: none; }
+.hl-replay-state.fixing { --mark: var(--hl-fixing-edge); }
+.hl-replay-state.proven { --mark: var(--hl-verified); }
 
 .hl-replay-controls { display: flex; align-items: center; gap: var(--hl-s-200); }
 .hl-replay-controls .hl-btn { flex: none; min-width: 7.5rem; }

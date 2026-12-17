@@ -37,7 +37,6 @@
 /* Closed, then came back: the comeback colour, with Came back as HL-x in its text colour. */
 .hl-jobcard[data-state='back'] { --jc-soft: var(--hl-open-soft); --jc-edge: var(--hl-open); }
 .hl-jobcard[data-state='back'] .hl-cameback { color: var(--hl-open-text); }
-.hl-jobcard[data-state='back'] .hl-holdtag.big { background: var(--hl-raised); border-color: var(--hl-open); color: var(--hl-open-text); }
 /* Ready to sign: every step is in, a different person signs next. Calm information blue, not the amber of work left. */
 .hl-jobcard[data-state='ready'] { --jc-soft: var(--hl-info-soft); --jc-edge: var(--hl-info-text); }
 .hl-jobcard.neutral { --jc-soft: var(--hl-surface); --jc-edge: var(--hl-border); --jc-box: var(--hl-neutral-soft); }
@@ -46,7 +45,6 @@
 /* Head: hold tag, status chip, due chips. Chips sit on paper so they read on the tinted band. */
 .hl-job-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; }
 .hl-job-head h2 { margin: 0; line-height: 0; }
-.hl-jobcard .hl-job-head .hl-tag, .hl-jobcard .hl-job-head .hl-loz { background: var(--hl-surface); }
 .hl-job-place { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-text); }
 
 /* Band: the gate sentence, who it waits on, the one action. Its weight is the card's fill, not a box of its own. */
@@ -68,7 +66,6 @@
 .hl-chain .hl-cite-tag { text-decoration: none; }
 .hl-chain a.hl-cite-tag:hover { text-decoration: underline; text-underline-offset: 2px; }
 .hl-chain .hl-cite-tag .hl-ic { vertical-align: 0; }
-.hl-jobcard .hl-cite-tag { background: var(--jc-box); }
 
 /* Actions: 32 px controls and one obvious action. A filled button when it is this person's turn, with Ask as a
    text link beside it; otherwise Ask is the row's one bordered button. A locked close looks locked (no border, a
@@ -419,8 +416,6 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 /* The lock's reason takes its own line under the buttons, so Ask SmartSnagFix keeps its place in the row. */
 .hl-jobcard .hl-gate-actions .hl-gate-why { flex-basis: 100%; }
 /* Ready to sign is one colour family, the information blue: the band, the hang tag, the status chip and the facts. */
-.hl-jobcard[data-state='ready'] .hl-holdtag.big { background: var(--hl-info-soft); border-color: var(--hl-info-text); color: var(--hl-info-text); }
-.hl-jobcard[data-state='ready'] .hl-job-head .hl-tag { color: var(--hl-info-text); }
 .hl-jobcard[data-state='ready'] .hl-proofstrip { color: var(--hl-info-text); }
 
 /* The decision sits first in the panel, above the band, on the band's own edges, with no box of its own. */
@@ -474,7 +469,6 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
    band keeps its red fill for the wow moment, the proven and ready bands keep theirs. ---------- */
 .hl-jobcard[data-state='held'] { --jc-soft: transparent; --jc-edge: transparent; --jc-box: var(--hl-neutral-soft); padding-left: 0; padding-right: 0; }
 .hl-jobcard[data-state='held'] .hl-gate h3 { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 400; color: var(--hl-text); }
-.hl-jobcard[data-state='held'] .hl-job-head .hl-tag, .hl-jobcard[data-state='held'] .hl-job-head .hl-loz { background: transparent; }
 /* Accepting above the allowance: a reason chip or a short note, then the Accept that names its dollars. */
 .hl-claim-why { display: grid; grid-template-columns: minmax(0, 420px) auto; align-items: center; gap: 8px 12px; margin: 10px 0 8px; }
 .hl-claim-why > .hl-chips { grid-column: 1 / -1; }

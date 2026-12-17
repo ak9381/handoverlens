@@ -108,12 +108,16 @@ table.hl-flats tr { cursor: pointer; }
 .hl-card .no { font-weight: 600; font-size: var(--hl-fs-title); line-height: 1; }
 .hl-card .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
 .hl-card .wait { color: var(--hl-subtle); margin-top: 4px; }
-.hl-tag { display: inline-flex; align-items: center; gap: 4px; min-height: 20px; border-radius: var(--hl-r-pill); padding: 2px 8px; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; }
+/* Status: a 10 px square mark in the state color, then the word in ink. No fill, no border, no corner (DESIGN_SPEC 3).
+   Marks on paper use a state's edge value; --mark picks it per state. A neutral mark is hollow. */
+.hl-tag, .hl-loz, .hl-due, .hl-rolechip, .hl-rchip > button, .hl-holdtag, .hl-chip-over { --mark: var(--hl-subtle); display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--hl-text); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 400; white-space: nowrap; }
+.hl-tag::before, .hl-loz::before, .hl-due::before, .hl-rolechip::before, .hl-rchip > button::before, .hl-holdtag::before, .hl-chip-over::before { content: ''; flex: none; width: var(--hl-mark); height: var(--hl-mark); background: var(--mark); }
+.hl-tag > .hl-glyph, .hl-tag > .hl-ic, .hl-rchip > button > .hl-ic, .hl-holdtag > .hl-ic { display: none; }
+.hl-tag.open, .hl-loz.danger, .hl-due.late, .hl-rchip > button, .hl-holdtag.refused { --mark: var(--hl-open); }
+.hl-tag.fixing, .hl-loz.warning, .hl-due.soon, .hl-rchip.wait > button, .hl-holdtag.held, .hl-chip-over, .hl-rolechip.approver { --mark: var(--hl-fixing-edge); }
+.hl-tag.verified, .hl-loz.success, .hl-rchip.ok > button, .hl-holdtag.proven, .hl-rolechip.witness { --mark: var(--hl-verified); }
+.hl-tag.none::before, .hl-loz.default::before, .hl-loz.information::before, .hl-loz.inprogress::before, .hl-loz.discovery::before, .hl-due:not(.late):not(.soon)::before, .hl-rchip.none > button::before, .hl-rolechip:not(.approver):not(.witness)::before { background: none; outline: 1px solid var(--hl-border-bold); outline-offset: -1px; }
 .hl-glyph { flex: none; display: inline-block; vertical-align: -1px; }
-.hl-tag.open { background: var(--hl-open-soft); color: var(--hl-open-text); }
-.hl-tag.fixing { background: var(--hl-fixing-soft); color: var(--hl-fixing-text); }
-.hl-tag.verified { background: var(--hl-verified-soft); color: var(--hl-verified-text); }
-.hl-tag.none { background: var(--hl-neutral-soft); color: var(--hl-subtle); }
 .hl-mini { background: var(--hl-overlay); border-radius: var(--hl-r-md); padding: 5px 8px; font-size: var(--hl-fs-caption); border: 1px solid var(--hl-border-bold); white-space: nowrap; cursor: pointer; user-select: none; display: flex; align-items: center; gap: 6px; }
 .hl-mini b { font-size: var(--hl-fs-caption); }
 /* Floor slice: each unit's callout is a small chip (status dot and number), so it clears the room names around it.
@@ -150,14 +154,6 @@ table.hl-flats tr { cursor: pointer; }
 .hl-spread { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 /* An honesty or source label ("Sample 3D room"): plain words beside what it labels, never a pill. */
 .hl-honest { flex: none; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; color: var(--hl-subtle); }
-.hl-loz { display: inline-flex; align-items: center; flex: none; white-space: nowrap; min-height: 20px; border-radius: var(--hl-r-pill); padding: 2px 8px; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; }
-.hl-loz.default { background: var(--hl-neutral-soft); color: var(--hl-subtle); }
-.hl-loz.information { background: var(--hl-info-soft); color: var(--hl-info-text); }
-.hl-loz.inprogress { background: var(--hl-info-soft); color: var(--hl-info-text); }
-.hl-loz.discovery { background: var(--hl-rovo-soft); color: var(--hl-rovo-text); }
-.hl-loz.success { background: var(--hl-verified-soft); color: var(--hl-verified-text); }
-.hl-loz.danger { background: var(--hl-open-soft); color: var(--hl-open-text); }
-.hl-loz.warning { background: var(--hl-fixing-soft); color: var(--hl-fixing-text); }
 .hl-gate { margin: 14px 0; border: 2px solid var(--hl-open); border-radius: var(--hl-r-md); background: var(--hl-raised); padding: 12px 14px; }
 .hl-gate.ok { border-color: var(--hl-verified); }
 .hl-gate h3 { margin: 0 0 6px; font-size: var(--hl-fs-title-s); color: var(--hl-open-text); }
@@ -266,9 +262,7 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-kpi b { display: block; font-size: var(--hl-fs-num); line-height: 1.1; font-weight: 700; }
 .hl-kpis.small .hl-kpi b { font-size: var(--hl-fs-title); }
 .hl-kpi span { font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
-.hl-due { font-size: var(--hl-fs-caption); padding: 2px 8px; border-radius: var(--hl-r-pill); background: var(--hl-neutral-soft); color: var(--hl-subtle); white-space: nowrap; font-weight: 600; }
-.hl-due.late { background: var(--hl-open-soft); color: var(--hl-open-text); }
-.hl-due.soon { background: var(--hl-fixing-soft); color: var(--hl-fixing-text); }
+.hl-due { font-variant-numeric: tabular-nums; }
 .hl-overdue { color: var(--hl-open-text) !important; font-weight: 600; }
 
 /* developer overview */
@@ -278,8 +272,8 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-dcard { background: var(--hl-surface); border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); padding: 14px 16px; min-width: 0; }
 .hl-dcard.wide { margin-top: 14px; }
 .hl-dcard h2 { font-size: var(--hl-fs-title-s); margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
-.hl-dcard h2 span { background: var(--hl-neutral-soft); border-radius: var(--hl-r-pill); padding: 1px 8px; font-size: var(--hl-fs-caption); }
-.hl-dcard h2 span.late { background: var(--hl-open-soft); color: var(--hl-open-text); }
+.hl-dcard h2 span { font-weight: 400; font-variant-numeric: tabular-nums; }
+.hl-dcard h2 span.late { color: var(--hl-open-text); }
 .hl-dcard h2 small { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--hl-subtlest); }
 .hl-dlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 300px; overflow: auto; }
 .hl-dlist button { width: 100%; display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: 'chip what when' 'chip where where'; gap: 2px 10px; align-items: center; text-align: left; border: 1px solid var(--hl-border); background: var(--hl-raised); border-radius: var(--hl-r-md); padding: 8px 10px; cursor: pointer; color: var(--hl-text); }
@@ -295,7 +289,6 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-bill-norate { color: var(--hl-subtlest); }
 .hl-bill-record { font-weight: 400; color: var(--hl-subtle); }
 .hl-bill > .hl-btn.subtle { margin-top: 6px; }
-.hl-dcard h2 .hl-tag { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .hl-score .where { white-space: normal; }
 .hl-dlist .hl-score-more .hl-link { display: inline; width: auto; border: 0; background: none; padding: 0; border-radius: 0; color: var(--hl-link); }
 .hl-assign-record { font-size: var(--hl-fs-caption); color: var(--hl-subtle); margin: 6px 0 0; }
@@ -305,10 +298,6 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-rate-fields { display: grid; }
 .hl-rate-fields label { display: grid; gap: 3px; font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
 .hl-dlist .when { grid-area: when; font-size: var(--hl-fs-caption); color: var(--hl-subtlest); white-space: nowrap; }
-.hl-rolechip { white-space: nowrap; }
-.hl-rolechip.qa { background: var(--hl-info-soft); color: var(--hl-info-text); }
-.hl-rolechip.approver { background: var(--hl-fixing-soft); color: var(--hl-fixing-text); }
-.hl-rolechip.witness { background: var(--hl-verified-soft); color: var(--hl-verified-text); }
 .hl-bars { display: grid; }
 .hl-bar-row { display: grid; align-items: center; }
 .hl-bar-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -321,7 +310,7 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-cq { flex: 1; overflow: auto; position: relative; }
 .hl-cq-list { max-width: 760px; margin: 0 auto; }
 .hl-cq-section h2 { color: var(--hl-text); display: flex; gap: 8px; align-items: center; }
-.hl-cq-section h2 span { background: var(--hl-neutral-soft); border-radius: var(--hl-r-pill); }
+.hl-cq-section h2 span { font-weight: 400; font-variant-numeric: tabular-nums; }
 .hl-qcard { width: 100%; text-align: left; border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); cursor: pointer; color: var(--hl-text); }
 .hl-qcard:hover, .hl-qcard.active { border-color: var(--hl-border-bold); }
 .hl-qcard.redo { background: var(--hl-open-soft); border-color: transparent; } .hl-qcard.done { opacity: 0.85; }
@@ -472,7 +461,7 @@ details.hl-card-box summary { cursor: pointer; }
 .hl-claim-nums > div { display: grid; gap: 2px; }
 .hl-claim-nums span { font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
 .hl-claim-nums b { font-size: var(--hl-fs-num); line-height: 1.1; font-weight: 700; }
-.hl-chip-over { justify-self: end; align-self: center; font-size: var(--hl-fs-small) !important; font-weight: 700; color: var(--hl-fixing-text) !important; background: var(--hl-fixing-soft); border: 1px solid var(--hl-fixing); border-radius: var(--hl-r-pill); padding: 3px 10px; white-space: nowrap; }
+.hl-chip-over { justify-self: end; align-self: center; }
 .hl-claim-cite { font-size: var(--hl-fs-small); font-weight: 600; }
 .hl-claim-reasons { margin: 4px 0 0; }
 .hl-claim-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -529,7 +518,7 @@ details.hl-card-box summary { cursor: pointer; }
 /* In the issue panel the pill sits in the header's flow, so it never covers a step tile. */
 .hl-demo-pill.inline { position: relative; right: auto; float: right; margin: 0 0 6px 8px; }
 .hl-demo-pill.inline .hl-demo-menu { top: calc(100% + 6px); }
-.hl-demo-toggle { border: 1px dashed var(--hl-border-bold); background: var(--hl-raised); color: var(--hl-subtle); border-radius: var(--hl-r-pill); padding: 5px 12px; font-weight: 600; cursor: pointer; font-size: var(--hl-fs-caption); }
+.hl-demo-toggle { border: 1px solid var(--hl-border-bold); background: var(--hl-surface); color: var(--hl-text); border-radius: var(--hl-r-sm); padding: 5px 12px; font-weight: 400; cursor: pointer; font-size: var(--hl-fs-small); }
 .hl-demo-toggle[aria-expanded='true'] { color: var(--hl-text); }
 .hl-demo-why { margin-right: 8px; font-size: var(--hl-fs-caption); color: var(--hl-text); font-weight: 600; }
 .hl-demo-menu { position: absolute; right: 0; width: min(300px, calc(100vw - 24px)); background: var(--hl-raised); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-md); padding: 12px; display: grid; gap: 10px; }
@@ -604,7 +593,7 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-dash-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--hl-border); margin: 12px 0 14px; position: sticky; top: 0; z-index: 2; background: var(--hl-bg); }
 .hl-dash-tabs button { border: 0; background: none; padding: 10px 14px; min-height: 44px; cursor: pointer; font-weight: 600; font-size: var(--hl-fs-body); color: var(--hl-subtle); border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 6px; }
 .hl-dash-tabs button[aria-selected='true'] { color: var(--hl-text); border-bottom-color: var(--hl-text); }
-.hl-dash-count { background: var(--hl-neutral-soft); border-radius: var(--hl-r-pill); padding: 0 7px; font-size: var(--hl-fs-caption); line-height: 18px; }
+.hl-dash-count { font-weight: 400; }
 #dash-panel > .hl-dcard.wide:first-child, #dash-panel > .hl-kpis:first-child { margin-top: 0; }
 @media (max-width: 760px) {
   .hl-dash-tabs { margin: 8px -12px 12px; padding: 0 12px; }
@@ -673,11 +662,9 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-pbar i.fill { background: var(--hl-verified); }
 .hl-rchips { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .hl-rchip { position: relative; display: inline-flex; }
-.hl-rchip > button { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--hl-open); background: var(--hl-open-soft); color: var(--hl-open-text); border-radius: var(--hl-r-pill); padding: 2px 8px; font-size: var(--hl-fs-caption); font-weight: 600; cursor: pointer; line-height: 1.3; min-height: 24px; }
+.hl-rchip > button { cursor: pointer; }
+.hl-rchip > button b { font-weight: 700; }
 .hl-rchip > button b { font-variant-numeric: tabular-nums; }
-.hl-rchip.wait > button { border-color: var(--hl-fixing); background: var(--hl-fixing-soft); color: var(--hl-fixing-text); }
-.hl-rchip.ok > button { border-color: var(--hl-verified); background: var(--hl-verified-soft); color: var(--hl-verified-text); }
-.hl-rchip.none > button { border-color: var(--hl-border); background: var(--hl-neutral-soft); color: var(--hl-subtle); }
 .hl-rchip-pop { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: max-content; max-width: min(260px, 80vw); background: var(--hl-text); color: var(--hl-on-ink); font-size: var(--hl-fs-caption); line-height: 1.35; padding: 6px 9px; border-radius: var(--hl-r-sm); white-space: normal; }
 .hl-icount { display: inline-flex; align-items: center; gap: 3px; font-size: var(--hl-fs-small); color: var(--hl-subtle); }
 .hl-icount b { color: var(--hl-text); font-variant-numeric: tabular-nums; }
@@ -855,7 +842,7 @@ span.hl-ra-note { margin-left: 8px; }
 @media (max-width: 760px) { .hl-whymore > summary { padding: 12px 4px; } }
 .hl-evidence { display: flex; align-items: flex-start; gap: 6px; }
 .hl-evidence .hl-ic { margin-top: 2px; }
-.hl-cite-tag { display: inline-flex; align-items: center; gap: 4px; font-family: var(--hl-mono); font-size: var(--hl-fs-caption); font-weight: 500; line-height: var(--hl-lh-caption); color: var(--hl-subtle); background: var(--hl-neutral-soft); border-radius: var(--hl-r-xs); padding: 2px 6px; white-space: nowrap; justify-self: start; }
+.hl-cite-tag { display: inline-flex; align-items: center; gap: 4px; font-family: var(--hl-mono); font-size: var(--hl-fs-caption); font-weight: 400; line-height: var(--hl-lh-caption); color: var(--hl-subtle); white-space: nowrap; justify-self: start; }
 a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 [data-testid='portal-photo'], .hl-camera-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .hl-ra-account .hl-bignums.small { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0 0 6px; border: 0; background: none; }
@@ -947,16 +934,8 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 /* The hold tag: a punch item's key on a site hang tag (pointed end, eyelet, square right corners).
    Plain in lists: no fill, a 1 px rule, ink key, only the lock or the check carries color.
    Big in heads: filled amber while held, green once proven. Refused: red, while the band is refused. */
-.hl-holdtag { --tag-h: 20px; position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 4px; height: var(--tag-h); margin-left: calc(var(--tag-h) / 2 + 1px); padding: 0 6px 0 3px; border: 1px solid var(--hl-border-bold); border-left-width: 0; border-radius: 0 var(--hl-r-xs) var(--hl-r-xs) 0; background: transparent; color: var(--hl-text); font-size: var(--hl-fs-caption); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; vertical-align: middle; }
-.hl-holdtag::before { content: ''; position: absolute; z-index: -1; left: 0; top: 50%; width: calc(var(--tag-h) * 0.7071); height: calc(var(--tag-h) * 0.7071); transform: translate(-50%, -50%) rotate(45deg); border: 0 solid; border-color: inherit; border-left-width: 1px; border-bottom-width: 1px; border-radius: 0 0 0 2px; background: inherit; }
-.hl-holdtag::after { content: ''; position: absolute; left: calc(var(--tag-h) * -0.3); top: 50%; width: calc(var(--tag-h) * 0.25); height: calc(var(--tag-h) * 0.25); transform: translateY(-50%); border: 1px solid; border-color: inherit; border-radius: 50%; }
-.hl-holdtag .hl-ic { color: var(--hl-fixing-edge); vertical-align: 0; }
-.hl-holdtag.proven .hl-ic { color: var(--hl-verified); }
-.hl-holdtag.big { --tag-h: 32px; gap: 6px; padding: 0 10px 0 4px; font-size: var(--hl-fs-title); font-weight: 700; background: var(--hl-fixing-soft); border-color: var(--hl-fixing-edge); color: var(--hl-fixing-text); }
-.hl-holdtag.big.proven { background: var(--hl-verified-soft); border-color: var(--hl-verified); color: var(--hl-verified-text); }
-.hl-holdtag.refused { background: var(--hl-open); border-color: var(--hl-open); color: var(--hl-on-ink); }
-.hl-holdtag.big .hl-ic, .hl-holdtag.refused .hl-ic { color: inherit; }
-.hl-holdtag.big::after, .hl-holdtag.refused::after { background: var(--hl-surface); }
+.hl-holdtag { font-family: var(--hl-mono); font-variant-numeric: tabular-nums; vertical-align: middle; }
+.hl-holdtag.big { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; }
 .hl-demo-note-inline { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
 
 /* ---------- place the rooms: a box per room on the plan image ---------- */

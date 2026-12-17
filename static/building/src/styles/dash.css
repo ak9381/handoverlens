@@ -20,7 +20,6 @@
 }
 .hl-dash-count { font-variant-numeric: tabular-nums; }
 /* Claims to check on the Bills tab: a count, so ink like the Site count, not an amber fill. */
-.hl-dash-count.claim { background: var(--hl-neutral-soft); }
 .hl-dash-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-150); margin: 0; }
 .hl-dash-error .hl-err-inline { display: inline-flex; align-items: center; gap: var(--hl-s-050); margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
 .hl-dash-skel { display: grid; gap: var(--hl-s-200); margin-top: var(--hl-s-400); }
@@ -53,8 +52,6 @@
 .hl-dlist.hl-wait button:hover { background: var(--hl-hover); }
 .hl-dlist.hl-wait button:focus-visible { outline-offset: -2px; }
 .hl-dlist.hl-wait .hl-rolechip, .hl-dlist.hl-wait .hl-due { grid-area: chip; align-self: center; justify-self: start; }
-.hl-rolechip { padding: 2px 6px; border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; }
-.hl-dlist.hl-wait .hl-due { border-radius: var(--hl-r-xs); padding: 2px 6px; line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; }
 .hl-dlist.hl-wait .what { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 600; white-space: normal; text-wrap: pretty; }
 .hl-dlist.hl-wait .tag { grid-area: tag; display: inline-flex; align-items: center; }
 .hl-dlist.hl-wait .where { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; white-space: normal; text-wrap: pretty; }

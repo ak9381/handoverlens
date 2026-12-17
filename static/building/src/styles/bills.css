@@ -48,7 +48,6 @@
 .hl-bill-head .hl-tag { margin-left: var(--hl-s-100); vertical-align: 2px; }
 .hl-bill-sub { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 600; margin: var(--hl-s-300) 0 var(--hl-s-100); flex-wrap: wrap; }
 .hl-bill-sub small { font-size: var(--hl-fs-small); font-variant-numeric: tabular-nums; }
-.hl-bill-sub .hl-tag { font-weight: 500; }
 
 /* What is held, in one sentence. */
 .hl-bill-lead { margin: 0 0 var(--hl-s-100); padding: var(--hl-s-100) var(--hl-s-150); border-radius: var(--hl-r-md); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-variant-numeric: tabular-nums; text-wrap: pretty; }
