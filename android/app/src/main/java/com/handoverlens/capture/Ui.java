@@ -40,7 +40,7 @@ final class Ui {
     static Typeface SANS = Typeface.DEFAULT, BOLD = Typeface.DEFAULT_BOLD, HEAVY = Typeface.DEFAULT_BOLD, MONO = Typeface.MONOSPACE, MONO_BOLD = Typeface.MONOSPACE;
 
     // Type scale in sp: the one sentence at display size, at least twice the body. Large font settings scale all of it.
-    static final int DISPLAY = 30, TITLE = 22, TITLE_S = 17, BODY = 16, SMALL = 14, CAPTION = 13, NUM = 32;
+    static final int DISPLAY = 32, TITLE = 22, TITLE_S = 17, BODY = 16, SMALL = 14, CAPTION = 13, NUM = 32;
     // Spacing in dp: a 16 dp gutter, 8 dp steps; controls at least 56 dp tall (48 is the floor), the mark 10 dp.
     static final int GUTTER = 16, STEP = 8, ACTION = 56, MARK = 10;
     // Corners: 0 for layout, photos and sheets, 2 dp for controls.
@@ -201,9 +201,15 @@ final class Ui {
         b.setPaintFlags(b.getPaintFlags() & ~Paint.UNDERLINE_TEXT_FLAG);
     }
 
-    /** One of a set: the picked one is solid ink. */
+    /** One of a set: the picked one gets a 2 dp ink frame, a quiet ink tint and weight 800; solid ink stays the screen's one action. */
     static void choice(Button b, boolean on) {
-        if (on) filled(b); else outline(b);
+        outline(b);
+        if (!on) { b.setTypeface(BOLD); return; }
+        Context c = b.getContext();
+        GradientDrawable d = box(c, SELECTED, 0);
+        d.setStroke(dp(c, 2), INK);
+        b.setBackground(pressable(c, d));
+        b.setTypeface(HEAVY);
     }
 
     /** A form field: raised paper, a 1 dp rule, ink and 2 dp when focused. */

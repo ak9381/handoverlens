@@ -34,7 +34,7 @@ final class Public {
             ZIP_TITLE = "Your ZIP code", ZIP_LEAD = "We use it to list fixers near you. It stays on this phone.", ZIP_SAVE = "Save my ZIP",
             ZIP_BAD = "Type the 5 digits of your ZIP code, like 78701.",
             WORDS_HINT = "For example: water stain on the ceiling under the bathroom", LOOK = "Look at it", LOOKING = "Looking",
-            LABEL = "What we see (a suggestion)", ASK_SAY = "Or say your answer", ANSWER = "Send my answer", FIND = "Find a fixer",
+            LABEL = "What we see (a suggestion)", ASK_SAY = "Or say or type your answer", ANSWER = "Send my answer", FIND = "Find a fixer",
             WARRANTY_TITLE = "Is the home under a builder warranty?", WARRANTY_LEAD = "A new home often is, for the first year or longer.",
             YES = "Yes", NO = "No", NOT_SURE = "Not sure",
             BUILDER_TITLE = "Report it to your builder first", BUILDER_LEAD = "The builder fixes defects under the warranty at no cost to you. Send them the photo and what you saw.",

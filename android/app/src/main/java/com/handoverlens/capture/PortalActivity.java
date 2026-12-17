@@ -304,7 +304,7 @@ public class PortalActivity extends Activity {
             if (f.exists()) b = decodeSmall(f);
         }
         img.setBackgroundColor(Ui.SUNKEN);
-        if (b != null) img.setImageBitmap(b);
+        if (b != null) img.setImageBitmap(b); else img.setBackground(box(Ui.SUNKEN, Ui.BORDER));
         row.addView(img, new LinearLayout.LayoutParams(dp(72), dp(72)));
         LinearLayout words = column(0);
         words.setPadding(dp(14), 0, 0, 0);
@@ -336,15 +336,22 @@ public class PortalActivity extends Activity {
         LinearLayout bottom = column(0);
         LinearLayout col = page(c.place(), bottom);
         Ui.mono(text(col, job.key, Ui.CAPTION, Ui.SUBTLE));
-        text(col, c.item() + ". " + PhoneBlock.dueWords(c.job.get("due"), java.time.LocalDate.now()), Ui.BODY, Ui.SUBTLE);
+        String due = PhoneBlock.dueWords(c.job.get("due"), java.time.LocalDate.now());
+        text(col, due.isEmpty() ? c.item() + " has no due day." : c.item() + " is " + Character.toLowerCase(due.charAt(0)) + due.substring(1) + ".", Ui.BODY, Ui.SUBTLE);
         int proven = 0;
         for (Map<String, String> s : c.steps) if ("done".equals(s.get("state"))) proven++;
         text(col, proven + " of " + c.total() + " steps are done.", Ui.TITLE_S, Ui.INK).setPadding(0, dp(Ui.GUTTER), 0, dp(Ui.STEP));
         strip(col, c);
         for (Map<String, String> l : c.labor) laborRow(col, l);
+        Map<String, String> show = null;
+        for (Map<String, String> l : c.labor) if (show == null && PhoneBlock.canShow(l.get("state"))) show = l;
         if (c.next() > 0) {
             Button go = button(bottom, "Record step " + c.next(), true);
             go.setOnClickListener(v -> startStep(c.next()));
+        } else if (show != null) {
+            final Map<String, String> l = show;
+            text(bottom, PhoneBlock.nextWords(c), Ui.SMALL, Ui.SUBTLE);
+            button(bottom, "Show who worked", true).setOnClickListener(v -> startEvidence(l));
         } else text(bottom, PhoneBlock.nextWords(c), Ui.BODY, Ui.SUBTLE);
     }
 
@@ -365,11 +372,11 @@ public class PortalActivity extends Activity {
             String state = s.get("state"), word = PhoneBlock.stateWord(state);
             boolean now = n == next, done = "done".equals(state);
             LinearLayout cell = column(0);
-            TextView frame0 = Ui.mono(text(cell, String.valueOf(n), Ui.NUM, done ? Ui.ON_INK : Ui.INK));
+            TextView frame0 = Ui.mono(text(cell, String.valueOf(n), Ui.NUM, Ui.INK));
             frame0.setGravity(Gravity.CENTER);
             GradientDrawable f = new GradientDrawable();
-            f.setColor(done ? Ui.VERIFIED : now ? Ui.RAISED : 0);
-            f.setStroke(dp(now ? 2 : 1), now ? Ui.BORDER_BOLD : done ? Ui.VERIFIED : Ui.SUBTLEST);
+            f.setColor(done ? Ui.SUNKEN : now ? Ui.RAISED : 0);
+            f.setStroke(dp(now ? 2 : 1), now ? Ui.BORDER_BOLD : Ui.SUBTLEST);
             frame0.setBackground(f);
             frame0.getLayoutParams().height = dp(84);
             Ui.marked(this, cell, word, done ? Ui.VERIFIED : Ui.stateOf(word), Ui.SMALL).setPadding(0, dp(6), 0, 0);
@@ -385,7 +392,7 @@ public class PortalActivity extends Activity {
         }
         col.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
         final View at = current;
-        if (at != null) scroll.post(() -> scroll.smoothScrollTo(Math.max(0, at.getLeft() - dp(Ui.GUTTER)), 0));
+        if (at != null) scroll.post(() -> scroll.scrollTo(Math.max(0, at.getLeft() - dp(2 * 120)), 0));
     }
 
     /** A labor day with workers not seen on site: the ask, the money withheld, where it stands. Tappable while it may be sent. */
@@ -393,17 +400,17 @@ public class PortalActivity extends Activity {
         String state = l.get("state");
         boolean tap = PhoneBlock.canShow(state);
         LinearLayout r = column(0);
-        r.setPadding(dp(Ui.GUTTER), dp(4), 0, dp(4));
+        r.setPadding(0, dp(4), 0, dp(Ui.STEP));
         r.setMinimumHeight(dp(64));
         boolean refused = "rejected".equals(state);
-        r.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Ui.SELECTED), Ui.sideRule(this, refused ? Ui.OPEN : Ui.FIXING), null));
+        r.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Ui.SELECTED), rule(), null));
         String ask = PhoneBlock.askText(PhoneBlock.intOf(l.get("notseen")), l.getOrDefault("day", ""));
-        TextView a = text(r, ask, Ui.TITLE_S, Ui.INK);
+        TextView a = Ui.withMark(text(r, ask, Ui.TITLE_S, Ui.INK), refused ? Ui.OPEN : Ui.FIXING_EDGE);
         a.setTypeface(Ui.BOLD);
         String held = PhoneBlock.withheldText(l.get("withheld"), l.get("currency"));
         if (held != null) Ui.mono(text(r, held, Ui.TITLE_S, Ui.INK));
         String st = PhoneBlock.laborState(state, l.get("reason"));
-        if (st != null) text(r, st, Ui.BODY, refused ? Ui.OPEN_TEXT : Ui.SUBTLE);
+        if (st != null) text(r, st, Ui.BODY, refused ? Ui.INK : Ui.SUBTLE);
         if (tap) {
             TextView go = Ui.strong(text(r, "Show who worked", Ui.BODY, Ui.INK));
             go.setPaintFlags(go.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
@@ -435,7 +442,7 @@ public class PortalActivity extends Activity {
         text(col, PhoneBlock.askText(PhoneBlock.intOf(labor.get("notseen")), day), Ui.TITLE_S, Ui.INK);
         String held = PhoneBlock.withheldText(labor.get("withheld"), labor.get("currency"));
         if (held != null) Ui.mono(text(col, held, Ui.TITLE_S, Ui.INK));
-        if ("rejected".equals(labor.get("state"))) Ui.marked(this, col, PhoneBlock.laborState("rejected", labor.get("reason")), Ui.OPEN, Ui.BODY).setTextColor(Ui.OPEN_TEXT);
+        if ("rejected".equals(labor.get("state"))) Ui.marked(this, col, PhoneBlock.laborState("rejected", labor.get("reason")), Ui.OPEN, Ui.BODY);
         label(col, "Photos of the crew at work that day");
         for (int i = 0; i < crewShots.size(); i++) shotView(col, crewShots.get(i), "Crew photo " + (i + 1), PhoneBlock.markText((String) crewShots.get(i)[2], day, java.time.ZoneId.systemDefault()));
         if (crewShots.size() < PhoneBlock.CREW_PHOTOS_MAX) {
@@ -738,9 +745,9 @@ public class PortalActivity extends Activity {
         for (PortalClient.Req r : requests) {
             if (!ready.contains(r.key)) continue;
             LinearLayout card = column(0);
-            card.setPadding(dp(Ui.GUTTER), dp(4), 0, dp(4));
-            card.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Ui.SELECTED), Ui.sideRule(this, Ui.VERIFIED), null));
-            TextView q = text(card, "Is it fixed? " + roomOf(r), Ui.TITLE_S, Ui.INK);
+            card.setPadding(0, dp(4), 0, dp(Ui.STEP));
+            card.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Ui.SELECTED), rule(), null));
+            TextView q = Ui.withMark(text(card, "Is it fixed? " + roomOf(r), Ui.TITLE_S, Ui.INK), Ui.VERIFIED);
             q.setTypeface(Ui.BOLD);
             text(card, "The repair was checked and signed off. Tell us if it is fixed.", Ui.BODY, Ui.INK);
             TextView go = Ui.strong(text(card, "Answer for " + roomOf(r), Ui.BODY, Ui.INK));
@@ -835,7 +842,7 @@ public class PortalActivity extends Activity {
                 line.addView(b, lp);
             }
         }
-        EditText note = field(col, report ? "What's wrong" : "What is still wrong", said);
+        EditText note = field(col, report ? "Say it or type it" : "Say or type what is still wrong", said);
         note.setHint(report ? "For example: water under the kitchen sink" : "For example: it still drips when the tap runs");
         note.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         note.setMaxLines(3);
@@ -925,7 +932,7 @@ public class PortalActivity extends Activity {
             shown.setContentDescription("Your photo of the problem");
             col.addView(shown, new LinearLayout.LayoutParams(-1, dp(260)));
         }
-        text(col, roomOf(asking) + ". The repair was checked and signed off by someone who did not do it.", Ui.TITLE_S, Ui.INK);
+        text(col, "The " + roomOf(asking) + " repair was checked and signed off by someone who did not do it.", Ui.TITLE_S, Ui.INK);
         statusView = text(col, "", Ui.BODY, Ui.OPEN_TEXT);
         LinearLayout row = new LinearLayout(this);
         Button yes = button(null, "Yes, it is fixed", true);

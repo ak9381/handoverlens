@@ -1557,6 +1557,7 @@ public class MainActivity extends Activity {
     /** Review the walk: every row, then the one action, Send N items. Back returns to the camera, still in the walk. */
     private void showWalk() {
         if (walk.current() == null) { show(Screen.CAMERA); return; }
+        if (status.equals(idleHint())) status = ""; // the camera's hint is not this screen's news
         frame.setBackgroundColor(Ui.BG);
         LinearLayout outer = column(dp(16));
         padForBars(outer);
@@ -1595,7 +1596,7 @@ public class MainActivity extends Activity {
         if (sig.toString().equals(walkSig)) return;
         walkSig = sig.toString();
         walkBody.removeAllViews();
-        walkHead.setText(cur.optString("unitLabel") + ". " + items(rows.size()) + ".");
+        walkHead.setText(items(rows.size()) + " in " + cur.optString("unitLabel") + ".");
         if (rows.isEmpty()) text(walkBody, "Point and speak at a problem to add it here.", Ui.BODY, Ui.SUBTLE);
         for (org.json.JSONObject r : rows) walkBody.addView(walkRow(r, now), new LinearLayout.LayoutParams(-1, -2));
         walkSend.setText(rows.isEmpty() ? "End the walk" : "Send " + items(rows.size()));
@@ -1778,6 +1779,7 @@ public class MainActivity extends Activity {
         int safe = body.indexOf("Make it safe first.");
         if (safe >= 0) shown.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), safe, safe + "Make it safe first.".length(), 0);
         lookCard.setText(shown);
+        if (safe >= 0) Ui.withMark(lookCard, Ui.OPEN);
         lookCard.setContentDescription(body.replace("\n", ". ") + (ask ? "" : " Opens " + lookKey + " in the browser."));
     }
 
@@ -1948,8 +1950,8 @@ public class MainActivity extends Activity {
         live.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         if (waitingError != null) {
             live.setText(waitingError);
-            live.setTextColor(waitingOff ? Ui.INK : Ui.OPEN_TEXT);
-            if (!waitingOff) button(waitingBody, "Retry", true, 64).setOnClickListener(v -> refreshWaiting());
+            if (!waitingOff) Ui.withMark(live, Ui.OPEN);
+            if (!waitingOff) button(waitingBody, "Try again", true, 64).setOnClickListener(v -> refreshWaiting());
             return;
         }
         if (waitingRows == null || waitingLoading && waitingRows.isEmpty()) { live.setText("Loading the items that wait on you."); return; }
@@ -2076,8 +2078,8 @@ public class MainActivity extends Activity {
         if (catalog != null && !catalog.fromJira) { live.setText("My reports needs a SmartSnagFix project on your site."); return; }
         if (reportsError != null) {
             live.setText(reportsError);
-            live.setTextColor(Ui.OPEN_TEXT);
-            if (reportRows == null) { button(reportsBody, "Retry", true, 64).setOnClickListener(v -> refreshReports()); return; }
+            Ui.withMark(live, Ui.OPEN);
+            if (reportRows == null) { button(reportsBody, "Try again", true, 64).setOnClickListener(v -> refreshReports()); return; }
         } else if (reportRows == null) { live.setText("Loading what you raised."); return; }
         else if (reportRows.isEmpty()) { live.setText("You have not raised anything yet."); return; }
         else live.setVisibility(View.GONE);
@@ -2386,6 +2388,7 @@ public class MainActivity extends Activity {
             if (PhotoProvider.file(this).length() > 0) send.putExtra(Intent.EXTRA_STREAM, PhotoProvider.uri()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startSafely(Intent.createChooser(send, Public.BUILDER_SHARE), "No app on this phone can send it.");
         });
+        button(col, "See fixers near " + zip + " anyway", false, 56).setOnClickListener(v -> show(Screen.P_FIXERS));
         statusView = text(col, "", 16, Ui.OPEN_TEXT);
     }
 
@@ -2410,12 +2413,14 @@ public class MainActivity extends Activity {
         LinearLayout col = page();
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(title(text(null, Public.fixersTitle(zip), 24, Ui.INK)), new LinearLayout.LayoutParams(0, -2, 1));
-        Button change = button(null, Public.CHANGE_ZIP, false, 56);
-        change.setPadding(dp(Ui.GUTTER), 0, 0, 0);
+        head.setOrientation(LinearLayout.VERTICAL);
+        head.setGravity(Gravity.START);
+        head.addView(title(text(null, Public.fixersTitle(zip), 24, Ui.INK)), new LinearLayout.LayoutParams(-1, -2));
+        Button change = button(null, Public.CHANGE_ZIP, false, 48);
+        change.setPadding(0, 0, dp(Ui.GUTTER), 0);
         change.setContentDescription("Change ZIP code, now " + zip);
         change.setOnClickListener(v -> show(Screen.P_ZIP));
-        head.addView(change, new LinearLayout.LayoutParams(-2, dp(56)));
+        head.addView(change, new LinearLayout.LayoutParams(-2, dp(48)));
         col.addView(head, new LinearLayout.LayoutParams(-1, -2));
         statusView = text(col, "", 16, Ui.OPEN_TEXT);
         statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -2423,7 +2428,7 @@ public class MainActivity extends Activity {
         if (fixerList == null) {
             if (fixersError != null) {
                 setStatus(fixersError);
-                button(col, "Retry", true, 64).setOnClickListener(v -> { fixersError = null; loadFixers(); show(Screen.P_FIXERS); });
+                button(col, "Try again", true, 64).setOnClickListener(v -> { fixersError = null; loadFixers(); show(Screen.P_FIXERS); });
             } else { text(col, "Loading the fixers near " + zip + ".", Ui.BODY, Ui.INK); loadFixers(); }
             return;
         }
