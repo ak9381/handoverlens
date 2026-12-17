@@ -57,7 +57,7 @@ final class Public {
         return s != null && s.toLowerCase(java.util.Locale.US).matches("(?s).*\\b(best|recommended|recommend|top|top-rated|#1|number one|preferred|trusted|verified|vetted)\\b.*");
     }
 
-    static String fixersTitle(String zip) { return "Who can fix this near " + zip; }
+    static String fixersTitle(String zip) { return "Who can fix this near " + zip + "?"; }
     static String noneNear(String zip) { return "No fixer who joined SmartSnagFix covers " + zip + " for this yet."; }
 
     static boolean validZip(String zip) { return zip != null && zip.trim().matches("[0-9]{5}"); }

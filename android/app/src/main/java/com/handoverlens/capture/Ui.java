@@ -115,7 +115,7 @@ final class Ui {
         return d;
     }
 
-    /** A mark, then the word in ink. */
+    /** A mark, then the word in ink. Words go brick only on a refusal, an error or a safety line; a state's color is on its mark. */
     static TextView marked(Context c, ViewGroup parent, String word, int color, int sp) {
         TextView t = text(c, parent, word, sp, INK);
         t.setTypeface(BOLD);
@@ -241,6 +241,16 @@ final class Ui {
         l.setPadding(0, dp(c, GUTTER), 0, dp(c, 6));
         if (input != null) l.setLabelFor(input.getId());
         return l;
+    }
+
+    /** A tappable text announced by TalkBack as a button. */
+    static void asButton(View v) {
+        v.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName(Button.class.getName());
+            }
+        });
     }
 
     // ---------- structure ----------

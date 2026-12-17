@@ -731,10 +731,10 @@ public class SelfCheck extends Instrumentation {
         run++; check("HL-61: A brown stain on the ceiling where it meets the wall, with paint lifting. Mold and water damage. Is it wet to the touch now?".equals(Look.card("HL-61", ready, now)), "ready card: " + Look.card("HL-61", ready, now));
         JSONObject hazard = new JSONObject(ready.toString()).put("hazard", true).put("trade", "electrician").put("seen", "Bare wires hang from an open box").put("question", JSONObject.NULL);
         run++; check("Make it safe first.\nHL-61: Bare wires hang from an open box. Electrician.".equals(Look.card("HL-61", hazard, now)), "hazard card: " + Look.card("HL-61", hazard, now));
-        run++; check("HL-61: Reading the photo".equals(Look.card("HL-61", null, now)) && "HL-61: Reading the photo".equals(Look.card("HL-61", new JSONObject().put("status", "pending").put("seen", "").put("at", "2026-12-15T10:01:50Z"), now)), "no property or pending: Reading the photo");
+        run++; check("HL-61: Reading the photo.".equals(Look.card("HL-61", null, now)) && "HL-61: Reading the photo.".equals(Look.card("HL-61", new JSONObject().put("status", "pending").put("seen", "").put("at", "2026-12-15T10:01:50Z"), now)), "no property or pending: Reading the photo");
         run++; check("HL-61: The photo could not be read. It is saved, and QA will check it.".equals(Look.card("HL-61", new JSONObject().put("status", "error").put("seen", ""), now)), "error before any reading");
         JSONObject r2 = new JSONObject(ready.toString()).put("round", 2).put("status", "pending").put("at", "2026-12-15T10:01:50Z");
-        boolean reading = Look.card("HL-61", r2, now).endsWith("\nReading your answer");
+        boolean reading = Look.card("HL-61", r2, now).endsWith("\nReading your answer.");
         boolean failed2 = Look.card("HL-61", new JSONObject(r2.toString()).put("status", "error"), now).endsWith("\nYour answer could not be read just now.");
         run++; check(reading && failed2, "a later round keeps the last reading and says its state");
         run++; check("pending".equals(Look.status(new JSONObject().put("status", "thinking").put("at", "2026-12-15T10:01:50Z"), now)) && "error".equals(Look.status(new JSONObject().put("status", "pending").put("at", "2026-12-15T10:00:00Z"), now)), "unknown status is pending; pending over 90 s old is an error");

@@ -273,7 +273,7 @@ public class PortalActivity extends Activity {
     private void showJobs() {
         LinearLayout col = page("My jobs", null);
         outboxLine(col);
-        if (error != null) text(col, error, Ui.BODY, Ui.OPEN_TEXT);
+        if (error != null) Ui.withMark(text(col, error, Ui.BODY, Ui.INK), Ui.OPEN);
         if (jobs.isEmpty()) text(col, loading ? "Loading your jobs." : "No jobs for you right now. New jobs show here when the site team sends them.", Ui.BODY, Ui.SUBTLE);
         java.time.LocalDate today = java.time.LocalDate.now();
         for (PortalClient.Req r : jobs) {
@@ -349,7 +349,6 @@ public class PortalActivity extends Activity {
             go.setOnClickListener(v -> startStep(c.next()));
         } else if (show != null) {
             final Map<String, String> l = show;
-            text(bottom, PhoneBlock.nextWords(c), Ui.SMALL, Ui.SUBTLE);
             button(bottom, "Show who worked", true).setOnClickListener(v -> startEvidence(l));
         } else text(bottom, PhoneBlock.nextWords(c), Ui.BODY, Ui.SUBTLE);
     }
@@ -502,7 +501,6 @@ public class PortalActivity extends Activity {
         col.addView(f, lp);
         if (mark != null) {
             TextView m = Ui.marked(this, col, mark, Ui.OPEN, Ui.SMALL);
-            m.setTextColor(Ui.OPEN_TEXT);
             m.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
     }
@@ -683,7 +681,7 @@ public class PortalActivity extends Activity {
         r.addView(more, new LinearLayout.LayoutParams(0, dp(64), 1));
         col.addView(r, new LinearLayout.LayoutParams(-1, -2));
         boolean over = line.contains("over the allowance");
-        TextView w = text(col, line, Ui.SMALL, over ? Ui.OPEN_TEXT : Ui.SUBTLE);
+        TextView w = text(col, line, Ui.SMALL, over ? Ui.INK : Ui.SUBTLE);
         if (over) { Ui.withMark(w, Ui.OPEN); }
         w.setContentDescription(label + ". " + line);
     }
@@ -757,7 +755,7 @@ public class PortalActivity extends Activity {
         LinearLayout bottom = column(0);
         LinearLayout col = page("My home", bottom);
         outboxLine(col);
-        if (error != null) text(col, error, Ui.BODY, Ui.OPEN_TEXT);
+        if (error != null) Ui.withMark(text(col, error, Ui.BODY, Ui.INK), Ui.OPEN);
         for (PortalClient.Req r : requests) {
             if (!ready.contains(r.key)) continue;
             LinearLayout card = column(0);
@@ -868,7 +866,7 @@ public class PortalActivity extends Activity {
                 line.addView(b, lp);
             }
         }
-        EditText note = field(col, report ? "Say it or type it" : "Say or type what is still wrong", said);
+        EditText note = field(col, report ? "What is wrong, said or typed" : "What is still wrong, said or typed", said);
         note.setHint(report ? "For example: water under the kitchen sink" : "For example: it still drips when the tap runs");
         note.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         note.setMaxLines(3);
@@ -1052,7 +1050,8 @@ public class PortalActivity extends Activity {
     private void pickedLine(LinearLayout col) {
         if (!fromGallery) return;
         boolean marked = screen == Screen.CLAIM && step() != null && stepMarked(step());
-        text(col, Picked.words(takenAt, java.time.ZoneId.systemDefault()) + (marked ? " The site team will see that." : ""), Ui.SMALL, marked ? Ui.OPEN_TEXT : Ui.SUBTLE);
+        TextView t = text(col, Picked.words(takenAt, java.time.ZoneId.systemDefault()) + (marked ? " The site team will see that." : ""), Ui.SMALL, marked ? Ui.INK : Ui.SUBTLE);
+        if (marked) Ui.withMark(t, Ui.OPEN);
     }
 
     /** A picked step photo with no capture time, or older than the step opened, is marked on the record (not blocked). */
@@ -1175,6 +1174,7 @@ public class PortalActivity extends Activity {
 
     private void setStatus(String s) {
         if (statusView == null) return;
+        statusView.setTextColor(MainActivity.progress(s) ? Ui.SUBTLE : Ui.OPEN_TEXT); // brick only for a refusal or an error
         statusView.setText(s);
         statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     }

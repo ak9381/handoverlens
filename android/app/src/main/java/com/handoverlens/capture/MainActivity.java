@@ -498,7 +498,7 @@ public class MainActivity extends Activity {
         t.setMinHeight(dp(Ui.ACTION));
         t.setPadding(overCamera ? dp(Ui.GUTTER) : 0, dp(Ui.STEP), overCamera ? dp(Ui.GUTTER) : 0, dp(Ui.STEP));
         t.setBackground(overCamera ? box(Ui.STAMP, 0) : Ui.ruleUnder(this));
-        if (recheck == null) t.setOnClickListener(v -> pickPlace());
+        if (recheck == null) { t.setOnClickListener(v -> pickPlace()); Ui.asButton(t); }
         if (overCamera && recheck == null) t.setOnLongClickListener(v -> { askSignOut(); return true; });
         placeBar = t;
         refreshPlace();
@@ -656,6 +656,7 @@ public class MainActivity extends Activity {
         t.setPadding(dp(Ui.GUTTER), dp(8), dp(Ui.GUTTER), dp(8));
         t.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Ui.PRESS_ON_STAMP), box(Ui.STAMP, 0), null));
         t.setOnClickListener(v -> open.run());
+        Ui.asButton(t);
         return t;
     }
 
@@ -1041,7 +1042,7 @@ public class MainActivity extends Activity {
         pickedLine(col);
         if (recheck != null) { verdictButtons(col, photo); return; }
         text(col, px < 0 ? "Tap the photo where the problem is." : "The mark is where you pointed. Drag it if it is off.", Ui.SMALL, Ui.SUBTLE);
-        noteAndTalk(col, "What's wrong", "For example: cracked tile by the sink", "Say what's wrong");
+        noteAndTalk(col, "What is wrong", "For example: cracked tile by the sink", "Say what is wrong");
 
         LinearLayout row = new LinearLayout(this);
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
@@ -1663,6 +1664,7 @@ public class MainActivity extends Activity {
         said.setPadding(dp(10), dp(8), dp(10), dp(8));
         said.setContentDescription((words ? "Words: " + r.optString("text") : "Item " + n + " has no words yet") + ". Double tap to edit.");
         said.setOnClickListener(v -> editWalkWords(id, n, r.optString("text")));
+        Ui.asButton(said);
         String line = walkLine(r, now);
         if (!line.isEmpty()) {
             boolean bad = hazard || !r.optString("error").isEmpty();
@@ -1778,6 +1780,7 @@ public class MainActivity extends Activity {
         lookCard.setMinHeight(dp(64));
         lookCard.setMaxLines(7);
         lookCard.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        Ui.asButton(lookCard);
         lookCard.setOnClickListener(v -> {
             org.json.JSONObject l = looks.get(lookKey);
             if (Look.canAnswer(l, System.currentTimeMillis(), answeredRound)) answerLookByVoice(l.optString("question"));
@@ -2133,7 +2136,8 @@ public class MainActivity extends Activity {
         if (!age.isEmpty()) Ui.mono(text(line, "  " + age, Ui.CAPTION, Ui.SUBTLE)).setPadding(0, 0, 0, 0);
         org.json.JSONObject look = looks.get(r.key);
         if (look != null) {
-            TextView lk = text(mid, Look.card(r.key, look, now), Ui.SMALL, look.optBoolean("hazard") ? Ui.OPEN_TEXT : Ui.SUBTLE);
+            TextView lk = text(mid, Look.card(r.key, look, now), Ui.SMALL, look.optBoolean("hazard") ? Ui.INK : Ui.SUBTLE);
+            if (look.optBoolean("hazard")) Ui.withMark(lk, Ui.OPEN);
             lk.setMaxLines(4);
             lk.setContentDescription(Look.LABEL + ". " + Look.card(r.key, look, now));
         }
@@ -2547,9 +2551,13 @@ public class MainActivity extends Activity {
     private void setStatus(String s) {
         status = s == null ? "" : s;
         if (statusView == null) return;
+        // Brick is for a refusal or an error; progress words on paper stay quiet (the camera's stamp keeps its own color).
+        if (screen != Screen.CAMERA) statusView.setTextColor(progress(status) ? Ui.SUBTLE : Ui.OPEN_TEXT);
         statusView.setText(status);
         statusView.setVisibility(status.isEmpty() ? View.GONE : View.VISIBLE);
     }
+
+    static boolean progress(String s) { return s.startsWith("Sending") || s.startsWith("Listening") || s.startsWith("The microphone is on") || s.startsWith("Looking"); }
 
     /** Android 15 and later draw behind the system bars: keep content clear of them and of the keyboard. */
     private void padForBars(View v) { Ui.padForBars(v); }
