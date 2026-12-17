@@ -53,8 +53,12 @@ export function ToneLegend({ units, children, onPick, picked }: { units: PlanUni
     <div className="hl-legend hl-tone-legend" role="group" aria-label="Unit colors" data-testid="tone-legend">
       {TONES.map((t) => {
         const words = <><i className={`hl-swatch hl-sq tone-${t}`} aria-hidden="true" />{TONE_WORD[t]} <b>{n(t)}</b></>;
+        if (onPick && !n(t)) return null;
         return onPick
-          ? <button key={t} type="button" className="hl-tone-count" data-testid={`tone-count-${t}`} data-n={n(t)} aria-pressed={picked === t} onClick={() => onPick(t)}>{words}</button>
+          // The sheet's line names the three colors with work (spec 4); the units with no punch items are counted for screen readers.
+          ? t === 'clear'
+            ? <span key={t} className="hl-sr" data-sr data-testid={`tone-count-${t}`} data-n={n(t)}>{TONE_WORD[t]} {n(t)}</span>
+            : <button key={t} type="button" className="hl-tone-count" data-testid={`tone-count-${t}`} data-n={n(t)} aria-pressed={picked === t} onClick={() => onPick(t)}>{words}</button>
           : <span key={t} data-testid={`tone-count-${t}`} data-n={n(t)}>{words}</span>;
       })}
       {children}
@@ -200,9 +204,11 @@ export type BoardProps = {
   rules?: Record<string, RuleTone>;
   callout?: string | null;
   onCallout?: (p: { x: number; y: number } | null) => void;
+  /** The rail's colored marks (Items lens with items); off, the numbers in ink. */
+  railMarks?: boolean;
 };
 
-export default function TowerBoard({ units, role, flat, homes = false, floor, onFloor, hover, onHover, onOpenUnit, onSlow, dragState, rotation, paused, legend = true, solid, focusUnit, selectedUnit = null, paint, paintLine, money, rules, callout, onCallout }: BoardProps) {
+export default function TowerBoard({ units, role, flat, homes = false, floor, onFloor, hover, onHover, onOpenUnit, onSlow, dragState, rotation, paused, legend = true, solid, focusUnit, selectedUnit = null, paint, paintLine, money, rules, callout, onCallout, railMarks = true }: BoardProps) {
   // The 3D tower draws the typical floors; a lobby or other common area is on the grid and in the lists.
   const drawn = useMemo(() => units.filter((u) => u.typeId !== 'common' && u.floor >= 1), [units]);
   return (
@@ -215,7 +221,7 @@ export default function TowerBoard({ units, role, flat, homes = false, floor, on
             <Tower3D units={drawn} role={role} selectedFloor={floor} selectedUnit={selectedUnit} hoverUnit={hover} onHover={onHover} onPickUnit={(id) => onOpenUnit(id)} onOpenPlan={onOpenUnit} onSlow={onSlow} dragState={dragState} rotation={rotation} paused={paused} solid={solid} focusUnit={focusUnit} paint={paint} paintLine={paintLine} money={money} rules={rules} callout={callout} onCallout={onCallout} />
           </Suspense>
           <UnitKeys units={drawn} role={role} onHover={onHover} onOpen={onOpenUnit} />
-          <FloorRail units={drawn} floor={floor} onFloor={onFloor} marks={!paint && !money && !rules} />
+          <FloorRail units={drawn} floor={floor} onFloor={onFloor} marks={railMarks && !paint && !money && !rules} />
         </>
       )}
       {legend && <ToneLegend units={flat ? units : drawn} />}

@@ -172,7 +172,7 @@ function FlatMesh({ unit, paint, unitId, floor, slot, mode, hovered, selected, g
     if (!mat.current || !mesh.current) return;
     const k = 1 - Math.pow(0.002, dt);
     // Solid units at the solid opacity; a unit outside the selection, floor or filter goes to glass, its edge kept.
-    const targetOpacity = mode === 'lifted' ? 0.06 : mode === 'sliced' ? 0.0 : ghost ? S.ghost : S.solid;
+    const targetOpacity = mode === 'lifted' || mode === 'sliced' ? 0 : ghost ? S.ghost : S.solid;
     const step = reducedMotion() ? 1 : k;
     mat.current.opacity += (targetOpacity - mat.current.opacity) * step;
     if (edge.current) edge.current.material.opacity += ((ghost ? S.ghostEdge : 1) - edge.current.material.opacity) * step;
@@ -574,7 +574,8 @@ function Fins({ floor, selectedFloor, dim }: { floor: number; selectedFloor: num
   }, [floor, spots]);
   useFrame((_, dt) => {
     if (!mat.current || !ref.current) return;
-    const target = (selectedFloor === null ? 1 : floor > selectedFloor ? 0.06 : floor === selectedFloor ? 0 : 1) * (dim ? 0.3 : 1);
+    // Floors lifted above a picked floor leave the picture entirely: no faint roof or slab floats over the slice.
+    const target = (selectedFloor === null ? 1 : floor >= selectedFloor ? 0 : 1) * (dim ? 0.3 : 1);
     mat.current.opacity += (target - mat.current.opacity) * (1 - Math.pow(0.002, dt));
     ref.current.visible = mat.current.opacity > 0.02;
   });
@@ -592,8 +593,9 @@ function CoreSegment({ floor, selectedFloor, dim }: { floor: number; selectedFlo
   const mat = useRef<THREE.MeshStandardMaterial>(null);
   useFrame((_, dt) => {
     if (!mat.current) return;
-    const target = (selectedFloor !== null && floor > selectedFloor ? 0.1 : 1) * (dim ? 0.3 : 1);
+    const target = (selectedFloor !== null && floor > selectedFloor ? 0 : 1) * (dim ? 0.3 : 1);
     mat.current.opacity += (target - mat.current.opacity) * (1 - Math.pow(0.002, dt));
+    mat.current.visible = mat.current.opacity > 0.02;
   });
   return (
     <mesh position={[0, floorBase(floor) + TOWER.floorHeight / 2, 10 + TOWER.corridor / 2 - PLATE.d / 2]} raycast={() => null}>
@@ -619,8 +621,9 @@ function Slab({ floor, selectedFloor, dim }: { floor: number; selectedFloor: num
   useFrame((_, dt) => {
     if (!mat.current) return;
     // A picked unit or floor: the structure steps back (in dark the slabs were the brightest thing on the sheet).
-    const target = (selectedFloor !== null && floor > selectedFloor ? 0.12 : 1) * (dim && floor !== selectedFloor ? 0.3 : 1);
+    const target = (selectedFloor !== null && floor > selectedFloor ? 0 : 1) * (dim && floor !== selectedFloor ? 0.3 : 1);
     mat.current.opacity += (target - mat.current.opacity) * (1 - Math.pow(0.002, dt));
+    mat.current.visible = mat.current.opacity > 0.02;
   });
   return (
     <mesh position={[0, floorBase(floor), 0]} castShadow receiveShadow>
