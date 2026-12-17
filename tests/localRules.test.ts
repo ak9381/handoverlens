@@ -1,7 +1,8 @@
 // Local rules for other countries: drafted into Confluence with sources, approved by a person, then applied.
 import { describe, expect, it } from 'vitest';
 import { makeService } from './helpers';
-import { parseRulesPage, renderRulesPage, blankDraft } from '../src/core/rulesPage';
+import { parseRulesPage, renderRulesPage, blankDraft, packFromDraft } from '../src/core/rulesPage';
+import { PROOF_ASK, RULES } from '../src/core/rules';
 
 const me = { accountId: 'akash' };
 
@@ -65,5 +66,36 @@ describe('local rules', () => {
     expect(good.ok && good.problems.some((p) => p.startsWith('timeZone'))).toBe(false);
     const bad = parseRulesPage(renderRulesPage({ ...blankDraft('Kenya'), timeZone: 'East Africa Time' }, 'Draft', 'x'));
     expect(bad.ok && bad.problems).toContain('timeZone must be an IANA time zone, for example America/Chicago or America/New_York');
+  });
+});
+
+describe('local rules money and deadline rows', () => {
+  const base = { ...blankDraft('Kenya'), dueDays: '60', coverYears: '10', coverLabel: 'ten years', timeZone: 'Africa/Nairobi', clocks: [{ label: 'Offer', days: 60, source: 'Act s.1' }] };
+  it('reads cure, proof ask, retainage and release rows into the pack', () => {
+    const r = parseRulesPage(renderRulesPage({ ...base, cureDays: '3', proofAskDays: '4', retainagePct: '5', retainageReleaseDays: '30' }, 'Draft', 'x'));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.problems).toEqual([]);
+    const p = packFromDraft(r.draft);
+    expect(p.cure?.workingDays).toBe(3);
+    expect(p.proofAsk?.workingDays).toBe(4);
+    expect(p.retainage?.pct).toBe(5);
+    expect(p.retainage?.daysAfterCompletion).toBe(30);
+  });
+  it('a page without those rows parses as today', () => {
+    const r = parseRulesPage(renderRulesPage(base, 'Draft', 'x'));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.problems).toEqual([]);
+    const p = packFromDraft(r.draft);
+    expect(p.cure).toBeUndefined();
+    expect(p.proofAsk).toBeUndefined();
+    expect(p.retainage).toBeUndefined();
+  });
+  it('a non-number in those rows is a problem', () => {
+    const r = parseRulesPage(renderRulesPage({ ...base, cureDays: 'five' }, 'Draft', 'x'));
+    expect(r.ok && r.problems.some((p) => p.startsWith('cureDays'))).toBe(true);
+  });
+  it('both shipped packs carry the proof ask default', () => {
+    expect(RULES['US-TX'].proofAsk).toBe(PROOF_ASK);
+    expect(RULES['US-CA'].proofAsk).toBe(PROOF_ASK);
   });
 });
