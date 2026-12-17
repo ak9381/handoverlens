@@ -5,6 +5,11 @@ import { PROCEDURES, SEED_SNAGS } from '../src/seed/demodev';
 import { scoreProcedure } from '../src/core/procedure';
 import { isHazard } from '../src/core/hazard';
 import { seedPhotoKey, seedSampleUrl } from '../src/seed/illustrations';
+import { DEMO_HOA, DEMO_SUBCONTRACT } from '../src/seed/legalPages';
+import { parseSiteRulesPage, renderSiteRulesPage } from '../src/core/legalPage';
+import { checkStep, legalRules } from '../src/core/legal';
+import { RULES } from '../src/core/rules';
+import { procedure } from './helpers';
 
 const SIGNS: Record<string, RegExp> = { 'MS-WP-03': /leak|stain|seep|wet|damp/i, 'MS-EL-02': /outlet|switch|light box/i };
 
@@ -138,5 +143,29 @@ describe('every seeded ring sits on the defect in its photo', () => {
     expect(p.x).toBeLessThanOrEqual(x1);
     expect(p.y).toBeGreaterThanOrEqual(y0);
     expect(p.y).toBeLessThanOrEqual(y1);
+  });
+});
+
+// The legal agent's demo (Task 8): the seeded procedure pages meet the seeded site rules pages, so the first live read
+// after the pins raises no procedure flag. Clause 11.3 (ponding test at least 24 h) is the one step clause; MS-WP-03
+// step 7 holds 24 h, so a Done hold can only come from an edit to the page.
+describe('the seeded procedures meet the seeded site rules', () => {
+  const pinned = [DEMO_HOA, DEMO_SUBCONTRACT].map((d, i) => {
+    const r = parseSiteRulesPage(renderSiteRulesPage(d, 'Pinned', 'Fictional.'));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.problems).toEqual([]);
+    return { pageId: `p${i}`, url: '', title: `t${i}`, version: 1, kind: d.kind, by: 'x', at: '2026-12-18', rules: r.rules.map((x) => ({ ...x, page: { pageId: `p${i}`, title: `t${i}`, version: 1, clause: x.id.replace(/^site-/, ''), url: '' } })) };
+  });
+  const rules = legalRules(RULES['US-TX'], pinned);
+  it.each(['MS-WP-03', 'MS-EL-02'] as const)('%s: no step is below a hold or limit rule', (id) => {
+    const p = procedure(id);
+    const off = p.steps.flatMap((st) => checkStep(st, id, rules).filter((f) => f.status === 'deviates' && f.rule.target.kind === 'step' && ['period', 'value'].includes(f.rule.target.on)).map((f) => `step ${st.stepNo}: ${f.line}`));
+    expect(off).toEqual([]);
+  });
+  it('MS-WP-03 step 7 meets clause 11.3', () => {
+    const p = procedure('MS-WP-03');
+    const f = checkStep(p.steps.find((s) => s.stepNo === 7)!, 'MS-WP-03', rules).find((x) => x.rule.page?.clause === '11.3');
+    expect(f?.status).toBe('meets');
+    expect(f?.gate).toBe(false);
   });
 });

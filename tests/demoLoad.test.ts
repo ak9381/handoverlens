@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { makeService } from './helpers';
 import { bringBack, loadDemo, resetInBatches } from '../static/building/src/demoLoad';
 import { PropertySetup } from '../src/service/propertySetup';
-import { SEED_SNAGS } from '../src/seed/demodev';
+import { SEED_ACTORS, SEED_NAMES, SEED_SNAGS, WORK_ORDERS } from '../src/seed/demodev';
+import { DEMO_HOA_TITLE, DEMO_SUBCONTRACT_TITLE } from '../src/seed/legalPages';
+import { LEGAL_LABEL_TAG } from '../src/core/legalPage';
+import { openHolds } from '../src/core/legal';
 
 const admin = { accountId: 'akash' };
 
@@ -238,5 +241,83 @@ describe('a reset batch that fails (audit #6)', () => {
     const fresh = fake([]);
     expect(await resetInBatches(fresh.run)).toBeNull();
     expect(fresh.froms[0]).toBe(0);
+  });
+});
+
+// The legal agent's demo (plan 2026-12-17-legal-agent.md, Task 8): the two DemoDev site rules pages are written and
+// pinned by the load and by Reset, with one acknowledged flag on WO-121. Nothing holds a work order or an item.
+describe('the demo pins its site rules and keeps one acknowledged flag', () => {
+  const run = (m: ReturnType<typeof makeService>) => (name: string, p: any) => (m.svc as any)[name](admin, p);
+  async function loaded() {
+    const m = makeService();
+    const r = await loadDemo(run(m), () => undefined);
+    expect(r.error).toBeUndefined();
+    return m;
+  }
+  async function legalSeeded(m: ReturnType<typeof makeService>) {
+    const l = await m.svc.getLegal(admin);
+    if (!l.ok) throw new Error(JSON.stringify(l));
+    expect(l.data.pins.map((p) => [p.title, p.seeded]).sort()).toEqual([[DEMO_HOA_TITLE, true], [DEMO_SUBCONTRACT_TITLE, true]]);
+    for (const p of l.data.pins) {
+      const page = m.confluence.pages.get(p.pageId)!;
+      expect(page && page.label, p.title).toBe(LEGAL_LABEL_TAG);
+      expect(page.version).toBe(p.version);
+      expect(p.problems).toEqual([]);
+    }
+    expect(l.data.flags).toHaveLength(1);
+    const [f] = l.data.flags;
+    expect(f).toMatchObject({ scope: { kind: 'wo', woId: 'WO-121' }, to: 5, from: 10, cite: 'DemoDev subcontract terms, clause 7.2', reason: 'Short job, owner agreed in writing', gate: true, ack: { by: SEED_ACTORS.approver } });
+    expect(f.closed).toBeUndefined();
+    expect(f.ackName).toBe(SEED_NAMES[SEED_ACTORS.approver]);
+    expect(f.by).not.toBe(SEED_ACTORS.approver);
+    expect(f.byName).toBe(SEED_NAMES[f.by]);
+    // No open hold on any work order or procedure step.
+    const state = await m.store.getLegal();
+    for (const wo of WORK_ORDERS) expect(openHolds(state, { kind: 'wo', woId: wo.woId }), wo.woId).toEqual([]);
+    expect(state.flags.filter((x) => x.gate && !x.ack && !x.closed)).toEqual([]);
+    expect((await m.store.listWorkOrders()).find((w) => w.woId === 'WO-121')?.retentionPct).toBe(5);
+  }
+
+  it('after Try the demo and after Reset, with what a person changed in between put back', async () => {
+    const m = await loaded();
+    await legalSeeded(m);
+    await m.svc.setActingRole(admin, { role: 'approver' });
+    expect((await m.svc.saveRates(admin, { woId: 'WO-113', retentionPct: 0, reason: 'Trade posted a bond instead' })).ok).toBe(true);
+    expect(await resetInBatches(run(m))).toBeNull();
+    await legalSeeded(m);
+  }, 60_000);
+
+  it('WO-113 and WO-122 keep their retainage and sheets, and Certify and Done are not held', async () => {
+    const m = await loaded();
+    const plain = makeService();
+    await plain.svc.seedDemo(admin, {});
+    for (const site of [m, plain]) await site.svc.setActingRole(admin, { role: 'approver' });
+    for (const woId of ['WO-113', 'WO-122']) {
+      expect((await m.store.listWorkOrders()).find((w) => w.woId === woId)).toEqual(WORK_ORDERS.find((w) => w.woId === woId));
+    }
+    for (const [woId, billNo] of [['WO-113', 'RA-1'], ['WO-113', 'RA-2'], ['WO-122', 'RA-1']]) {
+      const [a, b] = await Promise.all([m, plain].map((x) => x.svc.runningBillSheet(admin, { woId, billNo })));
+      expect(a.ok && b.ok, `${woId} ${billNo}`).toBe(true);
+      if (a.ok && b.ok) expect(JSON.stringify([a.data.sheet.totals, a.data.sheet.cumulative])).toBe(JSON.stringify([b.data.sheet.totals, b.data.sheet.cumulative]));
+    }
+    expect((await m.svc.certifyRunningBill(admin, { woId: 'WO-113', billNo: 'RA-1' })).ok).toBe(true);
+    const keys = (await m.store.getSettings()).seedKeys!;
+    for (const k of keys) expect((await m.svc.validateClose(k)).errorMessage ?? '', k).not.toMatch(/clause|acknowledge/);
+  }, 60_000);
+
+  it('a builder\'s own property drops the seeded pins and their flag, as it drops the demo Materials policy', async () => {
+    const m = await loaded();
+    expect((await m.store.getLegal()).pins).toHaveLength(2);
+    const ps = new PropertySetup({ store: m.store, jira: m.jira, confluence: m.confluence });
+    expect((await ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'home', rooms: ['Bath'] } })).ok).toBe(true);
+    const l = await m.store.getLegal();
+    expect(l.pins).toEqual([]);
+    expect(l.flags).toEqual([]);
+  }, 60_000);
+
+  it('a site loaded with seedDemo alone (the tests\' seed) has nothing pinned', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(admin, {});
+    expect(await m.store.getLegal()).toEqual({ pins: [], flags: [] });
   });
 });

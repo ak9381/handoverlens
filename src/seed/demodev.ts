@@ -113,7 +113,8 @@ export const WORK_ORDERS: WorkOrder[] = [
   { woId: 'WO-112', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 11, floorTo: 20, labourRate: 280 },
   { woId: 'WO-114', contractorName: 'AquaSeal Contractors', trade: 'Plumbing', scope: 'Plumbing and waterproofing repairs', discipline: 'plumbing', tower: 'A', floorFrom: 1, floorTo: 10, ...AQUA },
   { woId: 'WO-113', contractorName: 'AquaSeal Contractors', trade: 'Plumbing', scope: 'Plumbing and waterproofing repairs', discipline: 'plumbing', tower: 'A', floorFrom: 11, floorTo: 20, ...AQUA, boq: WO113_BOQ },
-  { woId: 'WO-121', contractorName: 'VoltLine Electric', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 1, floorTo: 10, ...VOLT },
+  // 5% retainage, below the DemoDev subcontract's clause 7.2: the demo's one acknowledged legal flag (DEMO_LEGAL_FLAG).
+  { woId: 'WO-121', contractorName: 'VoltLine Electric', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 1, floorTo: 10, ...VOLT, retentionPct: 5 },
   { woId: 'WO-122', contractorName: 'VoltLine Electric', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 11, floorTo: 20, ...VOLT },
   { woId: 'WO-131', contractorName: 'AirFlow MEP', trade: 'HVAC', discipline: 'mechanical', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 350 },
 ];
@@ -152,6 +153,12 @@ export const SEED_NAMES: Record<string, string> = {
   'demo:arun:witness': 'Aaron Price (witness)',
   agent: 'SmartSnagFix agent',
 };
+
+/**
+ * The demo's one legal flag (fictional): WO-121's retainage lowered to 5% below the pinned DemoDev subcontract clause
+ * 7.2, changed by the seeded QA lead with a reason and acknowledged by the seeded approver. It holds nothing.
+ */
+export const DEMO_LEGAL_FLAG = { woId: 'WO-121', clause: '7.2', from: 10, to: 5, by: SEED_ACTORS.qa, reason: 'Short job, owner agreed in writing', ackBy: SEED_ACTORS.approver, ackReason: 'Read the owner letter. 5% is fine for this short job.' };
 
 export type SeedTarget = 'raised' | 'rca_recorded' | 'rca_confirmed' | 'plan_approved' | 'in_progress' | 'chain_complete' | 'closed';
 
@@ -254,7 +261,7 @@ export const SEED_SNAGS: SeedSnag[] = [
   // got "Remove the tile around the water stain"). A slow drain with no leak has no matching procedure in the demo.
   { unitId: 'A-17-1701', room: 'Balcony', discipline: 'plumbing', rawText: 'Balcony drain leaking where it meets the slab, water stain on the tile by the door threshold', target: 'rca_confirmed', daysAgo: 7, pinX: 0.3, pinY: 0.5 },
   { unitId: 'A-20-2004', room: 'Master bedroom', discipline: 'electrical', rawText: 'Bedside switch on the wrong side of the bed per drawing', target: 'closed', daysAgo: 22, pinX: 0.7, pinY: 0.6, photoSet: 'm' },
-  { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint again, baseboard outside the bath swelling', target: 'in_progress', recorded: 5, daysAgo: 11, pinX: 0.5, pinY: 0.6, comebackOf: 13, photoSet: 'c', failedStep: { stepNo: 8, note: 'Grout at the shower wall joint cracked again; water behind the tile', sample: 'comeback-joint-1' },
+  { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint again, baseboard outside the bath swelling', target: 'in_progress', recorded: 5, daysAgo: 10, pinX: 0.5, pinY: 0.6, comebackOf: 13, photoSet: 'c', failedStep: { stepNo: 8, note: 'Grout at the shower wall joint cracked again; water behind the tile', sample: 'comeback-joint-1' },
     refusedCloses: [{ after: 5, steps: [6, 7, 8] }],
     sampleCompare: { verdict: 'still_there', sentence: 'The wall at the stain is cut open and not closed yet, so the repair is not finished.', confidence: 0.75, spots: { before: { x: 0.6, y: 0.86 }, after: { x: 0.6, y: 0.66 } } } },
   { unitId: 'A-08-0801', room: 'Living', discipline: 'electrical', rawText: 'Outlet position clashes with the closet on the drawing', target: 'raised', daysAgo: 1, pinX: 0.85, pinY: 0.7 },

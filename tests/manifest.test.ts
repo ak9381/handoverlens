@@ -44,6 +44,13 @@ describe('manifest', () => {
         { path: 'raisedBy', type: 'user', searchAlias: 'ssfRaisedBy' },
         { path: 'word', type: 'string', searchAlias: 'ssfStatus' },
       ],
+    }, {
+      // 18 Dec (legal agent): handoverlens.legal counts for JQL and Automation, a third module of the same kind.
+      key: 'hl-legal-index', entityType: 'issue', propertyKey: 'handoverlens.legal',
+      values: [
+        { path: 'open', type: 'number', searchAlias: 'ssfLegalOpen' },
+        { path: 'acknowledged', type: 'number', searchAlias: 'ssfLegalAck' },
+      ],
     }]);
     expect(Object.keys(full.permissions)).toEqual(['scopes', 'content']);
     expect(m.webtrigger.map((w: { key: string }) => w.key)).toEqual(['hl-whatsapp']);
@@ -73,6 +80,23 @@ describe('manifest', () => {
     expect(st('in_progress').status!.value).toEqual({ label: 'Being fixed', type: 'inprogress' });
     expect(st('closed', 'HL-9').status!.value).toEqual({ label: 'Came back', type: 'removed' });
     expect(contextStatus(undefined)).toEqual({});
+  });
+
+  // 18 Dec (legal agent): two GET actions, a starter, no new trigger (the daily nudge re-reads pinned pages).
+  it('legal-check and legal-flags are read only, on the agent, with a starter; no trigger was added', () => {
+    for (const [k, fn, h] of [['legal-check', 'act-legal-check', 'index.actLegalCheck'], ['legal-flags', 'act-legal-flags', 'index.actLegalFlags']]) {
+      const a = m.action.find((x: { key: string }) => x.key === k);
+      expect(a).toMatchObject({ function: fn, actionVerb: 'GET' });
+      expect(a.description.length).toBeLessThanOrEqual(255);
+      expect(a.description).not.toMatch(/\b[A-Z][A-Z0-9]+-\d+\b/);
+      expect(Object.values(a.inputs as Record<string, { required: boolean }>).every((i) => i.required === false)).toBe(true);
+      expect(listed.has(k)).toBe(true);
+      expect(m.function.find((f: { key: string }) => f.key === fn)).toEqual({ key: fn, handler: h });
+    }
+    expect(m['rovo:agent'][0].conversationStarters).toContain('Which rules apply to this punch item?');
+    expect(m.trigger.map((t: { key: string }) => t.key)).toEqual(['hl-capture-created']);
+    expect(m.trigger[0].events).toEqual(['avi:jira:created:issue', 'avi:jira:updated:issue', 'avi:jira:commented:issue', 'avi:jira:deleted:issue']);
+    expect(m.scheduledTrigger.map((t: { key: string }) => t.key)).toEqual(['hl-daily-nudge']);
   });
 
   it('vp-brief is a read-only action on the agent with an optional contractor, and its description names no issue key', () => {

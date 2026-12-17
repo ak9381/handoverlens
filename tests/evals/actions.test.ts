@@ -50,6 +50,8 @@ const ACTIONS: Record<string, { fn: Act; sample: () => Promise<Record<string, un
   'fixer-replies': { fn: app.actFixerReplies, sample: async () => ({}) },
   'pick-fixer': { fn: app.actPickFixer, sample: async () => ({ fixer: 'Shinglecrest Roofing' }) },
   // The trigger stored a photo read on HL-3 (as on a real site after the phone sent it); Rovo only reads it back.
+  'legal-check': { fn: app.actLegalCheck, sample: async () => ({ issueKey: 'HL-3' }) },
+  'legal-flags': { fn: app.actLegalFlags, sample: async () => ({ tower: 'A' }) },
   'photo-read': { fn: app.actPhotoRead, sample: async () => (await site.jira.setIssueProperty('HL-3', LOOK_PROPERTY, LOOK), { issueKey: 'HL-3' }) },
 };
 /** A stored photo read after one answer (fictional). */
@@ -1324,5 +1326,37 @@ describe('graph-patterns', () => {
     const r = await call('graph-patterns', { topic: 'money' });
     expect(r.ok).toBe(true);
     expect(r.data).toEqual({ topic: 'money', refused: true, answer: ['Money status is only for people in the smartsnagfix-billing Jira group. Ask a site admin to add you.'] });
+  });
+});
+
+// The legal agent (18 Dec): both actions answer the seeded demo in lines, cited, with the label and nothing quoted.
+describe('legal-check and legal-flags', () => {
+  it('legal-check on HL-3 cites IPC §312.9 on step 7, says no checked rule on a step with none, and ends with the label', async () => {
+    await freshSite();
+    const r = await call('legal-check', { issueKey: 'HL-3' });
+    expect(r.ok).toBe(true);
+    const lines: string[] = r.data.lines;
+    expect(lines.some((l) => l.startsWith('Step 7: ') && l.includes('IPC §312.9 (shower liners)'))).toBe(true);
+    expect(lines).toContain('Step 8: No checked rule here.');
+    expect(lines.at(-1)).toBe('Indicative, not legal advice.');
+    expect(r.data.citations.length).toBeGreaterThan(0);
+    expect(JSON.stringify(r.data)).not.toMatch(/[\u2013\u2014\u00b7]/);
+  });
+  it('legal-check with no key or work order reads the site deadlines; the issue in view is used when the input is wrong', async () => {
+    await freshSite();
+    const site = await call('legal-check', {});
+    expect(site.ok && site.data.lines.length).toBeGreaterThan(1);
+    const ctxKey = await call('legal-check', { issueKey: 'the shower one', context: { jira: { issueKey: 'HL-3' } } });
+    expect(ctxKey.data.lines).toContain('Step 8: No checked rule here.');
+    expect((await call('legal-check', { woId: 'WO-999' })).error!.code).toBe('NOT_FOUND');
+    expect((await call('legal-check', { woId: 'WO 113; drop' })).error!.code).toBe('VALIDATION');
+  });
+  it('legal-flags on the seeded demo answers in lines with counts', async () => {
+    await freshSite();
+    const r = await call('legal-flags', { tower: 'A' });
+    expect(r.ok).toBe(true);
+    expect(r.data).toMatchObject({ open: expect.any(Number), acknowledged: expect.any(Number) });
+    expect(r.data.lines.at(-1)).toBe('Indicative, not legal advice.');
+    expect((await call('legal-flags', { floor: 'twelve' })).error!.code).toBe('VALIDATION');
   });
 });
