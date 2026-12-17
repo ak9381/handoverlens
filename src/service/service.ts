@@ -20,6 +20,9 @@ import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
 import { claimLines, type ClaimLine } from '../core/claimLines';
 import { MaterialsDesk } from './materialsDesk';
 import { BillingDesk, reviewerRole } from './billing';
+import { LegalDesk } from './legalDesk';
+import { LegalSurfaces } from './legalSurfaces';
+import type { Finding, SettingKey } from '../core/legalTypes';
 import { LoopDesk } from './loop';
 import { RecheckDesk } from './recheck';
 import { WalkDesk } from './qaWalk';
@@ -177,6 +180,8 @@ export class HandoverService {
       entry && snag && this.loop.afterEvent(entry, snag, chain),
       // The back-charge ledger follows who pays, and the contractor assigned (a notice on record).
       key && ops.some((o) => o.kind === 'payer' || (o.kind === 'audit' && o.value.action === 'contractor_assigned')) && this.ledger.sync(key, chain),
+      // The item's handoverlens.legal property and graph lines (src/service/legalSurfaces.ts). Never throws.
+      key && this.legalSurfaces.publish(key).catch(() => undefined),
     ]);
   }
 
@@ -642,6 +647,8 @@ export class HandoverService {
           const parsed = parseProcedurePage(page.body, { pageId: page.pageId, title: page.title, version: page.version, url: page.url });
           if (!parsed.ok) return { source: 'live', error: parsed.error };
           await this.store.putProcedureCache(parsed.procedure);
+          // A page edited in Confluence is read back here only: its steps against the checked rules (never throws).
+          await this.legal.procedureRead(parsed.procedure, page);
           return { procedure: parsed.procedure, source: 'live' };
         }
       } catch {
@@ -2051,6 +2058,8 @@ export class HandoverService {
       const status: RecordStatus = !pass ? 'rejected' : step?.witness ? 'witness_pending' : headcountPending(step, rec) ? 'headcount_pending' : 'verified';
       ops.push({ kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, `stage_${status}`, { seq, stepId: st.stepId, reading, ...claim.fields, ...qty.fields, ...(evidence.channel === 'phone' ? { channel: 'phone' } : {}) }) });
       await this.commit(ops);
+      // Outside the site's work hours: a line on the item's thread only, never a refusal or a flag.
+      if (step && c.procedure) await this.legal.hoursNote(c.snag.issueKey, seq, step, c.procedure.procedureId, rec.capturedAt ?? rec.recordedAt, v.actorId);
       return ok({ status, ...(status === 'rejected' ? { missing: g.missing.filter((m) => m.seq === seq) } : {}), ...(claim.fields.claimReason ? { claim: claim.fields.claimReason } : {}) });
     }
   }
@@ -2305,7 +2314,7 @@ export class HandoverService {
   }
 
   /** A person (the approver, not whoever drafted it) approves the drafted page; from then on due dates follow it. */
-  async approveLocalRules(caller: Caller, p: { demoOverride?: boolean } = {}): Promise<Result<{ label: string; dueDays: number }>> {
+  async approveLocalRules(caller: Caller, p: { demoOverride?: boolean; reasons?: Partial<Record<SettingKey, string>> } = {}): Promise<Result<{ label: string; dueDays: number }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
@@ -2324,7 +2333,11 @@ export class HandoverService {
       if (!parsed.ok) return fail('VALIDATION', `The page could not be read: ${parsed.error}.`);
       if (parsed.problems.length) return fail('VALIDATION', `Not approved yet: fix these on the page first: ${parsed.problems.join('; ')}.`);
       const pack = packFromDraft(parsed.draft);
+      // Each row against the checked rules: a row off one needs the approver's reason (src/service/legalDesk.ts).
+      const legal = await this.legal.guardPack(v, d.by, pack, this.rulesOf(s), p?.reasons);
+      if ('ok' in legal) return legal;
       await this.store.putSettings({ ...s, rulesPack: 'custom', customRules: pack, rulesDraft: undefined, rulesApproval: { pageId: d.pageId, version: page.version, label: pack.label, by: v.actorId, at: this.now() } });
+      await this.legal.commitFlags(legal);
       return ok({ label: pack.label, dueDays: pack.dueDays });
     });
   }
@@ -2558,6 +2571,8 @@ export class HandoverService {
     await this.loop.retryFailed().catch(() => undefined);
     await this.recheck.retryStatus().catch(() => undefined);
     await this.graph.retryPending().catch(() => undefined);
+    // A pinned site rules page changed or removed in Confluence reads stale (no page-updated trigger).
+    await this.legal.checkPins().catch(() => undefined);
     const s = await this.store.getSettings();
     const today = this.now().slice(0, 10);
     // Only open items with a request to comment on can be nudged: none (a quiet site), and the units are never read.
@@ -2669,6 +2684,7 @@ export class HandoverService {
           ? {
               seq: next.seq, name: next.step.name, kind: next.step.kind, evidence: next.step.evidence, limit: next.step.limit ?? null, retry: next.status === 'rejected',
               citation: c.procedure ? `${c.procedure.title}, step ${next.step.stepNo}` : undefined,
+              ...(c.procedure ? { legal: await this.legal.stepLine(next.step, c.procedure.procedureId) } : {}),
               ...(next.step.crewMax !== undefined ? { crewMax: next.step.crewMax } : {}),
               ...(next.step.material ? { material: next.step.material } : {}),
               ...(next.record?.claimDecision === 'sent_back' ? { sentBack: next.record.claimNote ?? '' } : {}),
@@ -3084,8 +3100,36 @@ export class HandoverService {
       laborChanged: (asks, before) => this.laborCards(asks, before),
       woChanged: (woId) => this.graph.workOrderChanged(woId).catch(() => undefined),
       ledger: (woIds, snags, s) => this.ledger.rowsFor(woIds, snags, s),
+      legal: this.legal,
     });
   }
+  /** The legal agent's checks, flags, holds and pinned site rules (src/service/legalDesk.ts). */
+  protected get legal(): LegalDesk {
+    return new LegalDesk({
+      deps: this.deps,
+      store: this.store,
+      now: () => this.now(),
+      rand: () => this.rand(),
+      viewer: (c) => this.viewer(c),
+      safe: (fn) => this.safe(fn),
+      rules: (s) => this.rulesOf(s),
+      audit: (k, a, act, d) => this.audit(k, a, act, d),
+      nameOf: (a, v) => this.nameOf(a, v),
+      demoDutyCheck: (v, others, what, key, override) => this.demoDutyCheck(v, others, what, key, override),
+      publish: (k) => this.legalSurfaces.publish(k),
+    });
+  }
+  /** The legal agent on Rovo, Confluence, Jira properties and the Teamwork Graph (src/service/legalSurfaces.ts). */
+  protected get legalSurfaces(): LegalSurfaces {
+    return new LegalSurfaces({ store: this.store, desk: this.legal, confluence: this.deps.confluence, jira: this.deps.jira, graph: this.graph, now: () => this.now() });
+  }
+  legalAcknowledge(caller: Caller, p: { flagId?: unknown; reason?: unknown; demoOverride?: boolean }) { return this.legal.acknowledge(caller, p); }
+  getLegal(caller: Caller) { return this.legal.getLegal(caller); }
+  draftSiteRules(caller: Caller, p: { kind?: unknown }) { return this.legal.draftSiteRules(caller, p); }
+  pinSiteRules(caller: Caller, p: { pageId?: unknown; demoOverride?: boolean }) { return this.legal.pinSiteRules(caller, p); }
+  writeLegalRegister(caller: Caller) { return this.legalSurfaces.writeLegalRegister(caller); }
+  legalCheck(caller: Caller, p: { issueKey?: unknown; woId?: unknown }) { return this.legalSurfaces.legalCheck(caller, p); }
+  legalFlags(caller: Caller, p: { tower?: unknown; floor?: unknown; woId?: unknown }) { return this.legalSurfaces.legalFlags(caller, p); }
   billStatement(caller: Caller, p: Parameters<BillingDesk['billStatement']>[1]) { return this.billing.billStatement(caller, p); }
 
   /** The evidence requests changed: each item worked on those days gets its job card written again with them. */
@@ -3473,6 +3517,8 @@ export class HandoverService {
       if (conflict) return fail('SOD_VIOLATION', conflict.why, g);
       if (v.role !== 'witness') return fail('FORBIDDEN_ROLE', 'The QA witness signs and closes. Switch to Witness.', g);
       if (!g.allowed) return fail('GATE_BLOCKED', g.explanationText.split('\n')[0], g);
+      const legalHold = await this.legalHold(c);
+      if (legalHold) return fail('GATE_BLOCKED', `Can't close ${c.snag.issueKey}: ${legalHold}`, g);
       const demo = await this.demoDutyCheck(
         v,
         [c.snag.raisedBy, c.rca?.recordedBy, c.plan?.approvedBy, ...[...latestRecords(c.records).values()].map((r) => r.recordedBy)],
@@ -3507,6 +3553,18 @@ export class HandoverService {
     });
   }
 
+  /** An open "must" flag on a planned step, on the procedure version this plan pinned or earlier: who can lift it, with the cite. */
+  private async legalHold(c: Chain): Promise<string | undefined> {
+    if (!c.plan || !c.procedure) return undefined;
+    const version = Number(c.plan.pageVersion);
+    for (const st of c.plan.stages) {
+      const step = c.procedure.steps.find((x) => x.stepId === st.stepId);
+      const words = step ? await this.legal.held({ kind: 'procedure', procedureId: c.procedure.procedureId, stepNo: step.stepNo, version }) : undefined;
+      if (words) return words;
+    }
+    return undefined;
+  }
+
   /** Jira workflow validator: same gate, no signer check. Non-snag issues pass. */
   async validateClose(issueKey: string): Promise<{ result: boolean; errorMessage?: string }> {
     try {
@@ -3525,6 +3583,8 @@ export class HandoverService {
         return { result: true };
       }
       if (c.snag.state === 'no_defect') return { result: true };
+      const legalHold = await this.legalHold(c);
+      if (legalHold) return { result: false, errorMessage: `Can't close ${issueKey}: ${legalHold}` };
       const g = evaluateGate(c, { now: this.now() });
       const signedOrClosed = c.snag.state === 'signed' || c.snag.state === 'closed';
       if (signedOrClosed && g.allowed) return { result: true };
@@ -4161,11 +4221,13 @@ export class HandoverService {
    * run side by side on one store so the items, settings and work orders are read once.
    */
   async getHome(caller: Caller, p: { tower?: string; floor?: number } = {}) {
-    const [whoami, plan, dashboard, procedureChanges, muster, activity, scorecards, graph] = await Promise.all([
+    const [whoami, plan, dashboard, procedureChanges, muster, activity, scorecards, graph, legal] = await Promise.all([
       this.whoami(caller), this.getPlanView(caller, p), this.getDashboard(caller), this.getProcedureChanges(caller), this.musterToday(caller),
       this.agentActivity(caller), this.contractorScorecard(caller), this.graphStatus(caller),
+      // The Rules lens: the developer's site team only (src/service/legalDesk.ts homeLegal).
+      this.viewer(caller).then((v) => this.legal.homeLegal(v)).catch(() => undefined),
     ]);
-    return ok({ whoami, plan, dashboard, procedureChanges, muster, activity, scorecards, graph });
+    return ok({ whoami, plan, dashboard, procedureChanges, muster, activity, scorecards, graph, ...(legal ? { legal } : {}) });
   }
 
   /**
@@ -4175,12 +4237,15 @@ export class HandoverService {
   async getIssuePanel(caller: Caller, p: { issueKey: string }) {
     const issueKey = String(p?.issueKey ?? '').toUpperCase();
     // The scorecard starts with the rest from the stored item's work order (its own role check), and shows only beside a chain.
-    const [whoami, chain, trail, waiting, materials, card] = await Promise.all([
+    const [whoami, chain, trail, waiting, materials, card, legalAll] = await Promise.all([
       this.whoami(caller), this.getSnagChain(caller, { issueKey }), this.getItemTrail(caller, { issueKey }), this.waitingFor(caller, { issueKey }), this.getMaterials(caller, { issueKey }),
       this.store.getSnag(issueKey).then((sn) => (sn?.woId ? this.contractorScorecard(caller, { woId: sn.woId }) : undefined)),
+      // Each step's rule line and the procedure's flags; shown only beside a chain the caller may read.
+      Promise.all([this.viewer(caller), this.loadChain(issueKey)]).then(([v, c]) => (v && c ? this.legal.panelLegal(c, v) : undefined)).catch(() => undefined),
     ]);
     const scorecards = chain.ok && chain.data.snag.woId ? card : undefined;
-    return ok({ whoami, chain, trail, waiting, materials, ...(scorecards ? { scorecards } : {}) });
+    const legal = chain.ok ? legalAll : undefined;
+    return ok({ whoami, chain, trail, waiting, materials, ...(scorecards ? { scorecards } : {}), ...(legal ? { legal } : {}) });
   }
 
   async getDashboard(caller: Caller): Promise<Result<Dashboard>> {
@@ -5237,7 +5302,7 @@ export type SetupPhase = 'project' | 'space' | 'workflow' | 'portal' | 'data' | 
 const SEED_ISSUE_BATCH = 10;
 export type PortalView = {
   issueKey: string; unitId: string; room: string; company: string; done: number; total: number; waitingOnWitness: number[];
-  next: { seq: number; name: string; kind: string; evidence?: string; limit: import('../core/types').Step['limit']; retry: boolean; citation?: string; crewMax?: number; material?: Step['material']; sentBack?: string; numbersOnly?: boolean; keptPhoto?: string } | null;
+  next: { seq: number; name: string; kind: string; evidence?: string; limit: import('../core/types').Step['limit']; retry: boolean; citation?: string; crewMax?: number; material?: Step['material']; sentBack?: string; numbersOnly?: boolean; keptPhoto?: string; /** Rules that bind the contractor or everyone on this step, and the site's work hours (src/service/legalDesk.ts stepLine). */ legal?: Finding[] } | null;
   planApproved: boolean; rules: RulesSummary;
   /** Who pays as drafted from the confirmed cause, and the crew's dispute of it (C1). */
   payer?: { payer: string; explanation: string; status: PayerDraft['status']; dispute?: Pick<NonNullable<PayerDraft['dispute']>, 'reason' | 'decision' | 'decisionReason' | 'to'> };

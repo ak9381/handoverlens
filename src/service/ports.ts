@@ -82,6 +82,9 @@ export interface Store {
   /** The pinned Materials policy. A putSettings whose value has a materialsPolicy key (even undefined) sets or clears it. */
   getMaterialsPolicy(): Promise<Settings['materialsPolicy']>;
   putSettings(s: Settings): Promise<void>;
+  /** The legal agent's pins and flags (KVS key 'legal'); { pins: [], flags: [] } when unset. */
+  getLegal(): Promise<import('../core/legalTypes').LegalState>;
+  putLegal(s: import('../core/legalTypes').LegalState): Promise<void>;
   getPersona(accountId: string): Promise<Role | undefined>;
   setPersona(accountId: string, role: Role): Promise<void>;
 
@@ -170,7 +173,7 @@ export type AtomicOp =
   | { kind: 'plan'; value: FixPlan }
   | { kind: 'payer'; value: PayerDraft };
 
-export type ConfluencePage = { pageId: string; title: string; version: number; url: string; body: string; spaceId?: string };
+export type ConfluencePage = { pageId: string; title: string; version: number; url: string; body: string; spaceId?: string; /** Account id of this version's author (Confluence version.authorId). */ versionBy?: string };
 
 export interface Jira {
   /** labels: extra labels on top of the app's own (a materials request carries materials-request). */

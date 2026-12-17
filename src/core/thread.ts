@@ -8,7 +8,7 @@ import { ROLE_WORDS } from './notify';
 /** The app's own rows (a reviewer notified) are written with this actor. */
 export const APP_ACTOR = 'smartsnagfix';
 
-type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; fixer?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string; woId?: string; when?: string; lane?: string; channel?: string; severity?: string; amount?: number; company?: string; count?: number };
+type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; fixer?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string; woId?: string; when?: string; lane?: string; channel?: string; severity?: string; amount?: number; company?: string; count?: number; line?: string; cite?: string; why?: string; title?: string };
 
 const stepNo = (stepId?: string) => (stepId ? stepId.split('#')[1] : undefined);
 const citeOf = (stepId?: string) => (stepId?.includes('#') ? `${stepId.split('#')[0]}, step ${stepNo(stepId)}` : undefined);
@@ -84,6 +84,11 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'photo_added': return `Added a photo${onPhone(d)}`;
     case 'owner_confirmed': return 'Owner said it is fixed';
     case 'handover_report_created': return 'Wrote the handover record';
+    case 'legal_flag_raised': return `Flagged: ${d.line ?? d.cite ?? 'a rule'}`;
+    case 'legal_flag_acknowledged': return `Acknowledged the flag: ${d.reason ?? ''}`.trim();
+    case 'legal_flag_closed': return d.why === 'rule_changed' ? `Flag closed: ${d.cite ?? 'the rule'} changed` : `Flag closed: back within ${d.cite ?? 'the rule'}`;
+    case 'legal_rules_pinned': return `Pinned ${d.title ?? 'the site rules page'}`;
+    case 'legal_hours_outside': return `Recorded outside the work hours in ${d.cite ?? 'the site rules'}`;
     case 'demo_override': return `Demo: one person played both roles${d.what ? ` (${d.what})` : ''}`;
     default: return sentence(e.action);
   }

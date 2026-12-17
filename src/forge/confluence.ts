@@ -2,7 +2,7 @@
 import api, { route } from '@forge/api';
 import type { Confluence, ConfluencePage } from '../service/ports';
 
-type V2Page = { id: string; spaceId?: string; title: string; version?: { number: number }; body?: { storage?: { value: string } }; _links?: { webui?: string; base?: string } };
+type V2Page = { id: string; spaceId?: string; title: string; version?: { number: number; authorId?: string }; body?: { storage?: { value: string } }; _links?: { webui?: string; base?: string } };
 
 let baseCache: string | undefined;
 async function base(): Promise<string> {
@@ -45,7 +45,7 @@ export class ForgeConfluence implements Confluence {
     if (r.status === 404) return undefined;
     if (!r.ok) throw new Error(`Confluence page read failed (${r.status})`);
     const p = (await r.json()) as V2Page;
-    return { pageId: p.id, title: p.title, version: p.version?.number ?? 1, url: await pageUrl(p), body: p.body?.storage?.value ?? '', spaceId: p.spaceId };
+    return { pageId: p.id, title: p.title, version: p.version?.number ?? 1, url: await pageUrl(p), body: p.body?.storage?.value ?? '', spaceId: p.spaceId, ...(p.version?.authorId ? { versionBy: p.version.authorId } : {}) };
   }
 
   async spaceId(spaceKey: string) {

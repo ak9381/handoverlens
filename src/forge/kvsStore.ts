@@ -5,6 +5,7 @@ import type { AtomicOp, Settings, Store } from '../service/ports';
 import type { Muster } from '../core/muster';
 import type { RaBill } from '../core/runningBill';
 import type { BillPart } from '../core/billPart';
+import type { LegalState } from '../core/legalTypes';
 
 const STATES: SnagState[] = ['raised', 'rca_recorded', 'rca_confirmed', 'plan_approved', 'in_progress', 'chain_complete', 'signed', 'closed', 'no_defect'];
 
@@ -69,6 +70,12 @@ export class KvsStore implements Store {
     const { materialsPolicy, ...rest } = s;
     if ('materialsPolicy' in s) await (materialsPolicy ? kvs.set(POLICY_KEY, materialsPolicy) : kvs.delete(POLICY_KEY));
     await kvs.set('settings', clean(rest));
+  }
+  async getLegal() {
+    return (await kvs.get<LegalState>('legal')) ?? { pins: [], flags: [] };
+  }
+  async putLegal(l: LegalState) {
+    await kvs.set('legal', l as any);
   }
   async getPersona(accountId: string) {
     return (await kvs.get<Role>(`persona:${accountId}`)) ?? undefined;

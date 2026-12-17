@@ -56,6 +56,8 @@ function counting(store: MemoryStore): MemoryStore {
         let bytes = sizeOf(prop === 'claimMeta' ? undefined : out);
         if (prop === 'listSnags') bytes += EMPTY * Math.max(0, 9 - new Set((out as { state: string }[]).map((s) => s.state)).size);
         if (prop === 'listUnits' || prop === 'listWorkOrders') bytes += sizeOf(t.settings);
+        // The Forge store answers an unset legal key with nothing (billed 1 KB); the in-memory one with its empty value.
+        if (prop === 'getLegal' && t.legal === undefined) bytes = EMPTY;
         const m = (tally.by[prop] ??= { calls: 0, bytes: 0 });
         m.calls++; m.bytes += bytes; tally.calls++; tally.bytes += bytes;
         const k = prop + JSON.stringify(args);
@@ -137,7 +139,8 @@ const CEILING: Record<string, number> = {
   'Money lens retainage': 78848,
   'tower dashboard load': 317440,
   'VP page load': 222208,
-  'tower dashboard load (getHome, one call)': 182272,
+  // 18 Dec (legal agent): +1 KB, the Rules lens reads the legal key once (empty, billed 1 KB).
+  'tower dashboard load (getHome, one call)': 183296,
   // 16 Dec: +41 KB, each item's audit log is read for its decisions (who approved, witnessed, signed, refused).
   'Teamwork Graph sync': 239616,
   // New 16 Dec. approvals reads every chain and audit log, as the comebacks topic always has; money reads the bill
@@ -146,13 +149,15 @@ const CEILING: Record<string, number> = {
   'Rovo graph-patterns money': 101376,
   'refused close (Teamwork Graph push)': 54272,
   'issue panel open': 141312,
-  'issue panel open (getIssuePanel, one call)': 62464,
+  // 18 Dec (legal agent): +1 KB, each step's rule line reads the legal key once (empty, billed 1 KB).
+  'issue panel open (getIssuePanel, one call)': 63488,
   'unit open (3D)': 34816,
   // New 15 Dec (deleted work items): the item's bill part, its work order's snapshot summed again, its link rows.
   'issue deleted event': 29696,
   'issue deleted in another project': 1024,
   'phone capture (create+photo update events)': 19456,
-  'daily scheduled job': 19456,
+  // 18 Dec (legal agent): +1 KB, the daily check of pinned site rules pages reads the legal key once (empty, billed 1 KB).
+  'daily scheduled job': 20480,
   'issue updated event': 3072,
   'comment trigger (phone answer)': 2048,
   'issue event in another project': 1024,
@@ -206,9 +211,9 @@ async function measure(job: () => Promise<unknown>) {
 
 describe('KVS read budget', () => {
   it('measures every journey, resolver, Rovo action and trigger', async () => {
-    const rows: { op: string; error?: string; calls: number; bytes: number; memo: number; top: string; writes: number; wbytes: number; wtop: string }[] = [];
+    const rows: { op: string; legal?: number; error?: string; calls: number; bytes: number; memo: number; top: string; writes: number; wbytes: number; wtop: string }[] = [];
     const add = (op: string, t: Tally) => rows.push({ op, ...(t.error ? { error: t.error } : {}), calls: t.calls, bytes: t.bytes, memo: t.memo, top: Object.entries(t.by).sort((a, b) => b[1].bytes - a[1].bytes).slice(0, 3).map(([k, v]) => `${k} x${v.calls} ${Math.round(v.bytes / 1024)}K`).join(', '),
-      writes: t.writes, wbytes: t.wbytes, wtop: Object.entries(t.wby).sort((a, b) => b[1].bytes - a[1].bytes).slice(0, 3).map(([k, v]) => `${k} x${v.calls} ${Math.round(v.bytes / 1024)}K`).join(', ') });
+      legal: t.by.getLegal?.calls ?? 0, writes: t.writes, wbytes: t.wbytes, wtop: Object.entries(t.wby).sort((a, b) => b[1].bytes - a[1].bytes).slice(0, 3).map(([k, v]) => `${k} x${v.calls} ${Math.round(v.bytes / 1024)}K`).join(', ') });
     for (const [op, run] of Object.entries(JOURNEYS)) add(op, await measure(run));
     for (const r of rows) expect(r.error, r.op).toBeUndefined();
     // The full sweep (every resolver and Rovo action, about a minute) runs only when writing the measurement.
