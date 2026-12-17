@@ -124,10 +124,10 @@ final class Shot {
         Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG), ring = new Paint(Paint.ANTI_ALIAS_FLAG);
         edge.setStyle(Paint.Style.STROKE);
         edge.setStrokeWidth(r / 3);
-        edge.setColor(MainActivity.PAPER);
+        edge.setColor(Ui.PHOTO_EDGE);
         ring.setStyle(Paint.Style.STROKE);
         ring.setStrokeWidth(r / 6);
-        ring.setColor(MainActivity.REFUSED);
+        ring.setColor(Ui.PHOTO_PIN);
         float x = (float) (px * m.getWidth()), y = (float) (py * m.getHeight());
         c.drawCircle(x, y, r, edge);
         c.drawCircle(x, y, r, ring);

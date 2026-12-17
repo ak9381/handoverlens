@@ -107,7 +107,7 @@ final class Public {
             Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
             ring.setStyle(Paint.Style.STROKE);
             ring.setStrokeWidth(Math.max(3, out.getWidth() / 150f));
-            ring.setColor(MainActivity.REFUSED);
+            ring.setColor(Ui.PHOTO_PIN);
             new Canvas(out).drawCircle((float) (px * out.getWidth()), (float) (py * out.getHeight()), markRadius(out.getWidth()), ring);
         }
         int q = 80;

@@ -27,14 +27,14 @@ final class PinImageView extends ImageView {
         dp = c.getResources().getDisplayMetrics().density;
         ring.setStyle(Paint.Style.STROKE);
         ring.setStrokeWidth(3 * dp);
-        ring.setColor(MainActivity.REFUSED);
+        ring.setColor(Ui.PHOTO_PIN);
         edge.setStyle(Paint.Style.STROKE);
         edge.setStrokeWidth(7 * dp); // 2 dp of paper each side of the 3 dp ring
-        edge.setColor(MainActivity.PAPER);
+        edge.setColor(Ui.PHOTO_EDGE);
         num.setTextAlign(Paint.Align.CENTER);
         num.setTextSize(18 * dp);
-        num.setFakeBoldText(true);
-        num.setColor(MainActivity.REFUSED);
+        num.setTypeface(Ui.MONO_BOLD);
+        num.setColor(Ui.PHOTO_PIN);
     }
 
     @Override
@@ -72,9 +72,9 @@ final class PinImageView extends ImageView {
         c.drawCircle(x, y, r, ring);
         // The number on a paper disc inside the ring, as the web's pins.
         num.setStyle(Paint.Style.FILL);
-        num.setColor(MainActivity.PAPER);
+        num.setColor(Ui.PHOTO_EDGE);
         c.drawCircle(x, y, 11 * dp, num);
-        num.setColor(MainActivity.REFUSED);
+        num.setColor(Ui.PHOTO_PIN);
         c.drawText(label, x, y - (num.descent() + num.ascent()) / 2, num);
     }
 }

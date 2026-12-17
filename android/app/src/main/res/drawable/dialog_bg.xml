@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dialog sheet: raised gray, 1 dp bold rule, 2 dp corners (the Material default is a soft rounded card with a shadow). -->
+<!-- Dialog sheet: raised paper, a 1 dp ink frame, square corners (a sheet), no shadow. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="16dp">
     <shape android:shape="rectangle">
-        <solid android:color="#FAFAFA" />
-        <stroke android:width="1dp" android:color="#7D7D7D" />
-        <corners android:radius="2dp" />
+        <solid android:color="@color/raised" />
+        <stroke android:width="1dp" android:color="@color/border_bold" />
     </shape>
 </inset>

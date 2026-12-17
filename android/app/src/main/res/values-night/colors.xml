@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark: the negative of the sheet. Neutral, never warm. -->
+<resources>
+    <color name="bg">#111416</color>
+    <color name="raised">#191D20</color>
+    <color name="sunken">#0B0D0F</color>
+    <color name="ink">#DDE2E5</color>
+    <color name="subtle">#A9B2B8</color>
+    <color name="subtlest">#939DA3</color>
+    <color name="on_ink">#111416</color>
+    <color name="border">#384046</color>
+    <color name="border_bold">#DDE2E5</color>
+    <color name="selected">#1ADDE2E5</color>
+    <color name="stamp">#C7080A0B</color>
+    <color name="on_stamp">#DDE2E5</color>
+    <color name="fixing">#E0B04A</color>
+    <color name="fixing_edge">#E0B04A</color>
+    <color name="fixing_text">#F0CB7A</color>
+    <color name="open">#E5776D</color>
+    <color name="open_text">#F2A79F</color>
+    <color name="verified">#7CC096</color>
+    <color name="verified_text">#A9D8B9</color>
+</resources>

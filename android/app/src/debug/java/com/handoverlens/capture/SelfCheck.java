@@ -58,10 +58,20 @@ public class SelfCheck extends Instrumentation {
 
             // P1: the web's tokens, no pure white anywhere in the palette; the sent title never shows a placeholder key.
             boolean white = false;
-            for (int col : MainActivity.PALETTE) white |= col == 0xFFFFFFFF;
-            run++; check(!white && MainActivity.PALETTE.length == 9, "palette has no pure white");
-            run++; check(MainActivity.INK == 0xFF1E1F21 && MainActivity.ACCENT == 0xFF1E4E8C && MainActivity.GROUND == 0xFFEEEEEE && MainActivity.RAISED == 0xFFFAFAFA, "palette is the web's tokens");
-            run++; check(MainActivity.sentTitle("HL-61").equals("HL-61 sent"), "sent title shows the server's key");
+            Ui.load(c);
+            for (int col : Ui.palette()) white |= col == 0xFFFFFFFF;
+            run++; check(!white, "palette has no pure white");
+            boolean blue = false;
+            for (int col : Ui.palette()) { int r = (col >> 16) & 0xFF, g = (col >> 8) & 0xFF, bl = col & 0xFF; blue |= bl > r + 40 && bl > g + 20; }
+            run++; check(!blue, "palette has no blue field");
+            android.content.res.Configuration day = new android.content.res.Configuration(c.getResources().getConfiguration()), night = new android.content.res.Configuration(day);
+            day.uiMode = (day.uiMode & ~android.content.res.Configuration.UI_MODE_NIGHT_MASK) | android.content.res.Configuration.UI_MODE_NIGHT_NO;
+            night.uiMode = (night.uiMode & ~android.content.res.Configuration.UI_MODE_NIGHT_MASK) | android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            Context lc = c.createConfigurationContext(day), dc = c.createConfigurationContext(night);
+            run++; check(lc.getColor(R.color.ink) == 0xFF13171A && lc.getColor(R.color.bg) == 0xFFE9EDEF && lc.getColor(R.color.open) == 0xFFB3261E && lc.getColor(R.color.verified) == 0xFF2F6B45, "light palette is the drawing sheet's tokens");
+            run++; check(dc.getColor(R.color.ink) == 0xFFDDE2E5 && dc.getColor(R.color.bg) == 0xFF111416, "dark palette is the sheet's negative");
+            run++; check(Ui.HEAVY != android.graphics.Typeface.DEFAULT_BOLD && Ui.MONO != android.graphics.Typeface.MONOSPACE, "Atkinson Hyperlegible Next and Mono load");
+            run++; check(MainActivity.sentTitle("HL-61").equals("HL-61 is sent."), "sent title shows the server's key");
             for (String k : new String[]{null, "", "HL-0", "HL-", "hl-3", "HL-03"})
                 { run++; check(MainActivity.sentTitle(k).equals("Sending") && !(MainActivity.sentTitle(k) + " ").contains("-0 "), "sent title for " + k + " is Sending"); }
 

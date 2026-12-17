@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Ink disc with the square status mark in proven green. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item><shape android:shape="oval"><solid android:color="#1E1F21" /></shape></item>
-    <item android:left="30dp" android:top="30dp" android:right="30dp" android:bottom="30dp">
-        <shape android:shape="oval"><solid android:color="#4C9A2A" /></shape>
+    <item><shape android:shape="oval"><solid android:color="#13171A" /></shape></item>
+    <item android:left="34dp" android:top="34dp" android:right="34dp" android:bottom="34dp">
+        <shape android:shape="rectangle"><solid android:color="#7CC096" /></shape>
     </item>
 </layer-list>

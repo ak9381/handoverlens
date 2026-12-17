@@ -67,10 +67,6 @@ public class MainActivity extends Activity {
     // START and the P_ screens are public mode (no sign-in): ZIP, photo and words, the read, the warranty question,
     // "report it to your builder", and the fixers near the ZIP. One decision per screen.
     private enum Screen { SIGN_IN, CAMERA, PIN, SENT, WAITING, REPORTS, RECHECK, WALK, START, P_ZIP, P_WORDS, P_READ, P_WARRANTY, P_BUILDER, P_FIXERS }
-    // The web app's tokens (DESIGN.md): paper and ink, blueprint blue only for the one action; flat, no shadows, no gradients.
-    static final int GROUND = 0xFFEEEEEE, PAPER = 0xFFF6F6F6, RAISED = 0xFFFAFAFA, INK = 0xFF1E1F21, SUBTLE = 0xFF4E5054,
-            RULE_BOLD = 0xFF7D7D7D, ACCENT = 0xFF1E4E8C, ON_ACCENT = 0xFFF6F6F6, REFUSED = 0xFFB3261E;
-    static final int[] PALETTE = {GROUND, PAPER, RAISED, INK, SUBTLE, RULE_BOLD, ACCENT, ON_ACCENT, REFUSED};
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     // Thumbs load beside the main queue, so a slow picture never holds up a Send.
@@ -179,10 +175,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.load(this);
         secrets = new SecretStore(this);
         place = new Place(this, "place");
         frame = new FrameLayout(this);
-        frame.setBackgroundColor(GROUND);
+        frame.setBackgroundColor(Ui.BG);
         setContentView(frame);
         camThread = new HandlerThread("camera");
         camThread.start();
@@ -332,18 +329,19 @@ public class MainActivity extends Activity {
         frame.removeAllViews();
         handleBack(ownBack());
         lightBars(true);
+        frame.setBackgroundColor(Ui.BG);
         ScrollView scroll = new ScrollView(this);
-        LinearLayout root = column(dp(20));
+        LinearLayout root = column(dp(Ui.GUTTER));
         scroll.addView(root);
         padForBars(scroll);
         frame.addView(scroll);
         frame.requestApplyInsets();
-        title(text(root, "SmartSnagFix Capture", 24, INK));
-        text(root, "Sign in to your Atlassian site once. Your API token is encrypted on this phone and only sent to your site. Make one at id.atlassian.com, Security, API tokens.", 15, SUBTLE);
+        title(text(root, "Sign in to your Atlassian site once.", 24, Ui.INK));
+        text(root, "SmartSnagFix Capture keeps you signed in. Your API token is encrypted on this phone and only sent to your site. Make one at id.atlassian.com, Security, API tokens.", 15, Ui.SUBTLE);
         EditText site = field(root, "Site", "your-site.atlassian.net", InputType.TYPE_TEXT_VARIATION_URI, secrets.site());
         EditText email = field(root, "Atlassian email", "you@example.com", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, secrets.email());
         EditText token = field(root, "API token", "Paste your API token", InputType.TYPE_TEXT_VARIATION_PASSWORD, "");
-        if (error != null) text(root, error, 15, REFUSED);
+        if (error != null) text(root, error, 15, Ui.OPEN_TEXT);
         if (error != null && error.startsWith(PORTAL_ONLY)) {
             // The honest fallback: a portal-only account has no API token, but the portal works in the browser.
             final String site0 = site.getText().toString().trim();
@@ -437,8 +435,13 @@ public class MainActivity extends Activity {
             placeBar.setContentDescription("Re-check of " + recheck.key + ", " + recheck.place);
             return;
         }
-        // The caret only once the list is there to pick from: a caret on a loading label promises a menu that isn't.
-        placeBar.setText(catalog == null ? placeWords() : placeWords() + "  ▾");
+        // "Change" only once the list is there to pick from: a link on a loading label promises a menu that isn't.
+        if (catalog == null) placeBar.setText(placeWords());
+        else {
+            android.text.SpannableString w = new android.text.SpannableString(placeWords() + "   Change");
+            w.setSpan(new android.text.style.UnderlineSpan(), w.length() - 6, w.length(), 0);
+            placeBar.setText(w);
+        }
         placeBar.setContentDescription(catalog == null ? placeWords() : placeWords() + ". Change unit and room.");
         if (screen == Screen.CAMERA && statusView != null && status.isEmpty()) setStatus(idleHint());
     }
@@ -490,14 +493,11 @@ public class MainActivity extends Activity {
     }
 
     private TextView placeBar(boolean overCamera) {
-        TextView t = new TextView(this);
-        t.setTextSize(19);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setTextColor(INK);
-        t.setGravity(Gravity.CENTER);
-        t.setMinHeight(dp(56));
-        t.setPadding(dp(22), dp(8), dp(22), dp(8));
-        t.setBackground(box(RAISED, RULE_BOLD));
+        TextView t = Ui.strong(text(null, "", Ui.TITLE_S, overCamera ? Ui.ON_STAMP : Ui.INK));
+        t.setGravity(overCamera ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+        t.setMinHeight(dp(Ui.ACTION));
+        t.setPadding(overCamera ? dp(Ui.GUTTER) : 0, dp(Ui.STEP), overCamera ? dp(Ui.GUTTER) : 0, dp(Ui.STEP));
+        t.setBackground(overCamera ? box(Ui.STAMP, 0) : Ui.ruleUnder(this));
         if (recheck == null) t.setOnClickListener(v -> pickPlace());
         if (overCamera && recheck == null) t.setOnLongClickListener(v -> { askSignOut(); return true; });
         placeBar = t;
@@ -513,11 +513,11 @@ public class MainActivity extends Activity {
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             if (askingCamera) return;
             if (!askedCamera) { askedCamera = askingCamera = true; requestPermissions(new String[]{Manifest.permission.CAMERA}, CAM_PERM); return; }
-            frame.setBackgroundColor(GROUND);
+            frame.setBackgroundColor(Ui.BG);
             lightBars(true);
             LinearLayout col = column(dp(24));
             col.setGravity(Gravity.BOTTOM);
-            text(col, "SmartSnagFix needs the camera to photograph defects. Turn on Camera for this app in Settings.", 20, INK);
+            text(col, "SmartSnagFix needs the camera to photograph defects. Turn on Camera for this app in Settings.", 20, Ui.INK);
             button(col, "Open settings", true, 72).setOnClickListener(v ->
                     startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
             over.addView(col, new FrameLayout.LayoutParams(-1, -1));
@@ -548,12 +548,10 @@ public class MainActivity extends Activity {
             over.addView(proof, pl);
         }
 
-        statusView = new TextView(this);
-        statusView.setTextColor(PAPER);
-        statusView.setTextSize(16);
+        statusView = text(null, "", Ui.BODY, Ui.ON_STAMP);
         statusView.setGravity(Gravity.CENTER);
-        statusView.setPadding(dp(16), dp(10), dp(16), dp(10));
-        statusView.setBackground(box(INK, INK));
+        statusView.setPadding(dp(Ui.GUTTER), dp(10), dp(Ui.GUTTER), dp(10));
+        statusView.setBackground(box(Ui.STAMP, 0));
         statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         sl.bottomMargin = dp(214);
@@ -582,7 +580,7 @@ public class MainActivity extends Activity {
         // Beside the shutter: a photo already taken, from the system Photo Picker (no storage permission).
         TextView pick = entry(() -> { if (!recording && !finishing) { picking = true; startActivityForResultSafely(Shot.pickIntent(), PICK); } });
         pick.setText("Choose from gallery");
-        pick.setTextSize(16);
+        pick.setTextSize(Ui.BODY);
         pick.setPadding(dp(8), dp(8), dp(8), dp(8)); // two lines in the space beside the shutter
         pick.setContentDescription("Choose from gallery. Pick a photo already taken, then tap where the problem is.");
         FrameLayout.LayoutParams pkl = new FrameLayout.LayoutParams(dp(sideWidth()), -2, Gravity.BOTTOM | Gravity.START);
@@ -608,7 +606,7 @@ public class MainActivity extends Activity {
             refreshWaitingEntry();
             // Beside the shutter, opposite the gallery: start a walk, or review the one on.
             walkEntry = entry(this::walkEntryTapped);
-            walkEntry.setTextSize(16);
+            walkEntry.setTextSize(Ui.BODY);
             walkEntry.setPadding(dp(8), dp(8), dp(8), dp(8));
             FrameLayout.LayoutParams wk = new FrameLayout.LayoutParams(dp(sideWidth()), -2, Gravity.BOTTOM | Gravity.END);
             wk.bottomMargin = dp(44);
@@ -631,16 +629,13 @@ public class MainActivity extends Activity {
     /** What the camera says while nothing is happening. */
     private String idleHint() { return !publicMode && !catalogNote.isEmpty() ? catalogNote : "Hold the button, point at the problem and say what is wrong."; }
 
-    /** A dark entry over the camera, 56 dp tall. */
+    /** An entry over the camera on the photo stamp, 56 dp tall. */
     private TextView entry(Runnable open) {
-        TextView t = new TextView(this);
-        t.setTextSize(18);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setTextColor(PAPER);
+        TextView t = Ui.strong(text(null, "", Ui.TITLE_S, Ui.ON_STAMP));
         t.setGravity(Gravity.CENTER);
-        t.setMinHeight(dp(56));
-        t.setPadding(dp(20), dp(8), dp(20), dp(8));
-        t.setBackground(box(INK, RULE_BOLD));
+        t.setMinHeight(dp(Ui.ACTION));
+        t.setPadding(dp(Ui.GUTTER), dp(8), dp(Ui.GUTTER), dp(8));
+        t.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33F3F5F6), box(Ui.STAMP, 0), null));
         t.setOnClickListener(v -> open.run());
         return t;
     }
@@ -982,10 +977,10 @@ public class MainActivity extends Activity {
     private LayerDrawable shutterFace(boolean rec) {
         GradientDrawable ring = new GradientDrawable();
         ring.setShape(GradientDrawable.OVAL);
-        ring.setStroke(dp(5), GROUND);
+        ring.setStroke(dp(5), Ui.PHOTO_EDGE);
         GradientDrawable dot = new GradientDrawable();
         dot.setShape(GradientDrawable.OVAL);
-        dot.setColor(rec ? REFUSED : GROUND);
+        dot.setColor(rec ? Ui.PHOTO_PIN : Ui.PHOTO_EDGE);
         LayerDrawable face = new LayerDrawable(new android.graphics.drawable.Drawable[]{ring, dot});
         face.setLayerInset(1, dp(rec ? 22 : 10), dp(rec ? 22 : 10), dp(rec ? 22 : 10), dp(rec ? 22 : 10));
         return face;
@@ -1026,7 +1021,7 @@ public class MainActivity extends Activity {
         LinearLayout col = withPhoto(photo, placeBar(false));
         pickedLine(col);
         if (recheck != null) { verdictButtons(col, photo); return; }
-        text(col, px < 0 ? "Tap the photo where the problem is." : "The mark is where you pointed. Drag it if it is off.", 15, SUBTLE).setGravity(Gravity.CENTER);
+        text(col, px < 0 ? "Tap the photo where the problem is." : "The mark is where you pointed. Drag it if it is off.", Ui.SMALL, Ui.SUBTLE);
         noteAndTalk(col, "What's wrong", "For example: cracked tile by the sink", "Say what's wrong");
 
         LinearLayout row = new LinearLayout(this);
@@ -1038,7 +1033,6 @@ public class MainActivity extends Activity {
         again.setOnClickListener(v -> { if (!sending) retake(); });
         row.addView(again, new LinearLayout.LayoutParams(0, dp(64), 1));
         Button send = button(null, sending ? "Sending" : "Send", true, 64);
-        send.setTextSize(20);
         send.setEnabled(!sending);
         send.setContentDescription("Send to SmartSnagFix");
         send.setOnClickListener(v -> send(send));
@@ -1050,8 +1044,8 @@ public class MainActivity extends Activity {
     /** A re-check's pin screen: mark the spot, then one of two big answers (Retake stays small, above them). */
     private void verdictButtons(LinearLayout col, PinImageView photo) {
         photo.setContentDescription(px < 0 ? "Photo: tap where it is still wrong." : "Photo with the spot marked. Tap again to move the mark.");
-        text(col, px < 0 ? "Tap the photo where it is still wrong." : "The mark is where you pointed. Drag it if it is off.", 15, SUBTLE).setGravity(Gravity.CENTER);
-        statusView = text(col, "", 16, REFUSED);
+        text(col, px < 0 ? "Tap the photo where it is still wrong." : "The mark is where you pointed. Drag it if it is off.", Ui.SMALL, Ui.SUBTLE);
+        statusView = text(col, "", 16, Ui.OPEN_TEXT);
         statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         setStatus(status);
         Button again = button(col, "Retake", false, 56);
@@ -1062,7 +1056,6 @@ public class MainActivity extends Activity {
         rl.topMargin = dp(10);
         col.addView(row, rl);
         Button not = button(null, "Not fixed", true, 72);
-        not.setTextSize(20);
         not.setContentDescription("Not fixed. Next, say what is still wrong.");
         not.setOnClickListener(v -> {
             if (px < 0) { setStatus("Tap the photo where it is still wrong."); return; }
@@ -1072,7 +1065,7 @@ public class MainActivity extends Activity {
         });
         row.addView(not, new LinearLayout.LayoutParams(0, dp(72), 1));
         Button still = button(null, "Still fixed", false, 72);
-        still.setTextSize(20);
+        Ui.outline(still);
         still.setContentDescription("Still fixed. Next, say what you checked.");
         still.setOnClickListener(v -> { verdict = "still_fixed"; status = ""; show(Screen.RECHECK); });
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, dp(72), 1);
@@ -1089,14 +1082,13 @@ public class MainActivity extends Activity {
         photo.px = px;
         photo.py = py;
         photo.setContentDescription(px < 0 ? "The re-check photo" : "The re-check photo, with the spot marked");
-        LinearLayout col = withPhoto(photo, title(text(null, not ? "Not fixed" : "Still fixed", 24, INK)), placeBar(false));
+        LinearLayout col = withPhoto(photo, title(text(null, not ? "Not fixed" : "Still fixed", 24, Ui.INK)), placeBar(false));
         noteAndTalk(col, not ? "What is still wrong" : "What you checked",
                 not ? "For example: the joint by the drain is still open" : "For example: the joint is dry and sealed", not ? "Say what is still wrong" : "Say what you checked");
 
         if (not) dangerQuestion(col);
 
         Button send = button(col, sending ? "Sending" : "Send", true, 64);
-        send.setTextSize(20);
         send.setEnabled(!sending);
         send.setContentDescription("Send the re-check of " + recheck.key);
         send.setOnClickListener(v -> send(send));
@@ -1104,16 +1096,16 @@ public class MainActivity extends Activity {
 
     /** Only for Not fixed: a still fixed item is not a hazard. */
     private void dangerQuestion(LinearLayout col) {
-        TextView ask = text(col, "Is it dangerous right now?", 16, INK);
-        ask.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView ask = text(col, "Is it dangerous right now?", Ui.TITLE_S, Ui.INK);
+        ask.setTypeface(Ui.BOLD);
+        ask.setPadding(0, dp(Ui.GUTTER), 0, dp(4));
         LinearLayout yn = new LinearLayout(this);
         col.addView(yn, new LinearLayout.LayoutParams(-1, -2));
         Button yes = button(null, "Yes", false, 64), no = button(null, "No", false, 64);
         Runnable paint = () -> {
             for (Button b : new Button[]{yes, no}) {
                 boolean on = hazard != null && hazard == (b == yes);
-                b.setBackground(box(on ? INK : RAISED, on ? INK : RULE_BOLD));
-                b.setTextColor(on ? PAPER : INK);
+                Ui.choice(b, on);
                 b.setContentDescription((b == yes ? "Yes, it is dangerous right now" : "No, it is not dangerous right now") + (on ? ", selected" : ""));
             }
         };
@@ -1132,23 +1124,18 @@ public class MainActivity extends Activity {
         note.setId(View.generateViewId());
         label(col, labelText, note);
         note.setHint(hint);
-        note.setTextSize(18);
-        note.setTextColor(INK);
-        note.setHintTextColor(SUBTLE);
-        note.setMinHeight(dp(56));
+        Ui.field(note);
         note.setMaxLines(3);
         note.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        note.setPadding(dp(14), dp(10), dp(14), dp(10));
-        note.setBackground(box(RAISED, RULE_BOLD));
         note.setText(noteText);
         col.addView(note, new LinearLayout.LayoutParams(-1, -2));
 
-        statusView = text(col, "", 16, REFUSED);
+        statusView = text(col, "", 16, Ui.OPEN_TEXT);
         statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         setStatus(status);
 
-        talk = button(col, "Hold to talk", false, 72);
-        talk.setTextSize(20);
+        talk = button(col, "Hold to talk", false, 64);
+        Ui.outline(talk);
         talk.setContentDescription("Hold to talk. " + sayWhat + ". Double tap to start or stop.");
         talk.setOnTouchListener((v, e) -> {
             if (e.getAction() == MotionEvent.ACTION_DOWN) { downAt = SystemClock.uptimeMillis(); startListening(); }
@@ -1197,7 +1184,7 @@ public class MainActivity extends Activity {
 
     /** Under a picked photo: when it was taken, from the photo itself. */
     private void pickedLine(LinearLayout col) {
-        if (fromGallery) text(col, Picked.words(pickedAt, java.time.ZoneId.systemDefault()), 15, SUBTLE).setGravity(Gravity.CENTER);
+        if (fromGallery) text(col, Picked.words(pickedAt, java.time.ZoneId.systemDefault()), 15, Ui.SUBTLE).setGravity(Gravity.CENTER);
     }
 
     private void startActivityForResultSafely(Intent i, int req) {
@@ -1405,30 +1392,28 @@ public class MainActivity extends Activity {
     // ---------- screen 3: sent ----------
     private void showSent() {
         if (sentRecheckOf != null) { showRecheckSent(); return; }
-        TextView t = title(text(null, sentTitle(sentKey), 24, INK));
+        TextView t = title(text(null, sentTitle(sentKey), 24, Ui.INK));
         PinImageView photo = new PinImageView(this);
         photo.pinnable = false;
         photo.setImageBitmap(bmp);
         photo.px = px;
         photo.py = py;
         photo.setContentDescription("The photo, with the defect marked");
-        LinearLayout col = withPhoto(photo, t, text(null, sentPlace, 16, SUBTLE));
-        TextView n = text(col, noteText, 18, INK);
+        LinearLayout col = withPhoto(photo, t, text(null, sentPlace, 16, Ui.SUBTLE));
+        TextView n = text(col, noteText, Ui.BODY, Ui.INK);
         n.setMaxLines(3);
         Button ask = button(col, "Ask SmartSnagFix", false, 64);
-        ask.setTextSize(20);
         ask.setContentDescription("Ask SmartSnagFix about " + sentKey + ". Opens it in the browser.");
         final String url = sentUrl;
         ask.setOnClickListener(v -> openInBrowser(url));
         Button next = button(col, "Next defect", true, 72);
-        next.setTextSize(20);
         next.setContentDescription("Next defect, same unit and room");
         next.setOnClickListener(v -> nextDefect());
     }
 
     /** The server decides what a re-check does; the phone only says it arrived (and, when dangerous, what to do now). */
     private void showRecheckSent() {
-        TextView t = title(text(null, recheckSentTitle(sentRecheckOf), 24, INK));
+        TextView t = title(text(null, recheckSentTitle(sentRecheckOf), 24, Ui.INK));
         PinImageView photo = new PinImageView(this);
         photo.pinnable = false;
         photo.setImageBitmap(bmp);
@@ -1436,18 +1421,16 @@ public class MainActivity extends Activity {
         photo.py = py;
         photo.setContentDescription("The re-check photo");
         String saved = sentTitle(sentKey).equals("Sending") ? sentPlace : "Saved as " + sentKey + " in " + sentPlace + ".";
-        LinearLayout col = withPhoto(photo, t, text(null, saved, 16, SUBTLE));
+        LinearLayout col = withPhoto(photo, t, text(null, saved, 16, Ui.SUBTLE));
         if (sentHazard) {
-            TextView d = text(col, "Make it safe now. Call your site lead.", 18, REFUSED);
-            d.setTypeface(Typeface.DEFAULT_BOLD);
+            TextView d = Ui.marked(this, col, "Make it safe now. Call your site lead.", Ui.OPEN, Ui.TITLE_S);
+            d.setTextColor(Ui.OPEN_TEXT);
         }
         Button ask = button(col, "Ask SmartSnagFix", false, 64);
-        ask.setTextSize(20);
         ask.setContentDescription("Ask SmartSnagFix about " + sentKey + ". Opens it in the browser.");
         final String url = sentUrl;
         ask.setOnClickListener(v -> openInBrowser(url));
         Button back = button(col, "My reports", true, 72);
-        back.setTextSize(20);
         back.setContentDescription("Back to My reports");
         back.setOnClickListener(v -> { sentRecheckOf = null; show(Screen.REPORTS); refreshReports(); });
     }
@@ -1574,7 +1557,7 @@ public class MainActivity extends Activity {
     /** Review the walk: every row, then the one action, Send N items. Back returns to the camera, still in the walk. */
     private void showWalk() {
         if (walk.current() == null) { show(Screen.CAMERA); return; }
-        frame.setBackgroundColor(GROUND);
+        frame.setBackgroundColor(Ui.BG);
         LinearLayout outer = column(dp(16));
         padForBars(outer);
         frame.addView(outer, new FrameLayout.LayoutParams(-1, -1));
@@ -1583,20 +1566,19 @@ public class MainActivity extends Activity {
         outer.addView(head, new LinearLayout.LayoutParams(-1, -2));
         Button back = button(null, "Camera", false, 56);
         back.setContentDescription("Back to the camera, still in the walk");
-        back.setPadding(dp(20), 0, dp(20), 0);
+        back.setPadding(0, 0, dp(Ui.GUTTER), 0);
         back.setOnClickListener(v -> show(Screen.CAMERA));
         head.addView(back, new LinearLayout.LayoutParams(-2, dp(56)));
-        title(text(outer, "Review the walk", 24, INK));
-        walkHead = text(outer, "", 16, SUBTLE);
+        title(text(outer, "Review the walk", 24, Ui.INK));
+        walkHead = text(outer, "", Ui.BODY, Ui.SUBTLE);
         ScrollView scroll = new ScrollView(this);
         walkBody = column(0);
         scroll.addView(walkBody);
         outer.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        statusView = text(outer, "", 16, REFUSED);
+        statusView = text(outer, "", 16, Ui.OPEN_TEXT);
         statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         setStatus(status);
         walkSend = button(outer, "", true, 64);
-        walkSend.setTextSize(20);
         walkSend.setOnClickListener(v -> sendWalk());
         fillWalk();
     }
@@ -1614,7 +1596,7 @@ public class MainActivity extends Activity {
         walkSig = sig.toString();
         walkBody.removeAllViews();
         walkHead.setText(cur.optString("unitLabel") + ". " + items(rows.size()) + ".");
-        if (rows.isEmpty()) text(walkBody, "Point and speak at a problem to add it here.", 18, SUBTLE);
+        if (rows.isEmpty()) text(walkBody, "Point and speak at a problem to add it here.", Ui.BODY, Ui.SUBTLE);
         for (org.json.JSONObject r : rows) walkBody.addView(walkRow(r, now), new LinearLayout.LayoutParams(-1, -2));
         walkSend.setText(rows.isEmpty() ? "End the walk" : "Send " + items(rows.size()));
         walkSend.setContentDescription(rows.isEmpty() ? "End the walk of " + cur.optString("unitLabel") : "Send " + items(rows.size()) + " for " + cur.optString("unitLabel"));
@@ -1645,30 +1627,32 @@ public class MainActivity extends Activity {
         pic.px = r.optDouble("px");
         pic.py = r.optDouble("py");
         pic.label = String.valueOf(n);
-        pic.setBackground(box(PAPER, RULE_BOLD));
+        pic.setBackgroundColor(Ui.SUNKEN);
         pic.setContentDescription("Item " + n + " photo, marked where you pointed");
         top.addView(pic, new LinearLayout.LayoutParams(dp(104), dp(104)));
         LinearLayout mid = column(0);
         LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, -2, 1);
         ml.leftMargin = dp(12);
         top.addView(mid, ml);
-        TextView where = text(mid, "Item " + n + ", " + r.optString("room"), 16, INK);
-        where.setTypeface(Typeface.DEFAULT_BOLD);
-        TextView said = text(mid, words ? r.optString("text") : "Add the words", 18, words ? INK : REFUSED);
+        TextView where = text(mid, "Item " + n + ", " + r.optString("room"), Ui.SMALL, Ui.SUBTLE);
+        where.setTypeface(Ui.BOLD);
+        TextView said = text(mid, words ? r.optString("text") : "Add the words", Ui.BODY, words ? Ui.INK : Ui.OPEN_TEXT);
         said.setMinHeight(dp(48));
-        said.setBackground(box(RAISED, RULE_BOLD));
+        said.setBackground(box(Ui.RAISED, words ? Ui.SUBTLEST : Ui.OPEN));
         said.setPadding(dp(10), dp(8), dp(10), dp(8));
         said.setContentDescription((words ? "Words: " + r.optString("text") : "Item " + n + " has no words yet") + ". Double tap to edit.");
         said.setOnClickListener(v -> editWalkWords(id, n, r.optString("text")));
         String line = walkLine(r, now);
         if (!line.isEmpty()) {
-            TextView read = text(mid, line, 15, hazard || !r.optString("error").isEmpty() ? REFUSED : SUBTLE);
+            boolean bad = hazard || !r.optString("error").isEmpty();
+            TextView read = text(mid, line, Ui.SMALL, bad ? Ui.OPEN_TEXT : Ui.SUBTLE);
             int safe = line.indexOf("Make it safe first.");
             if (safe >= 0) {
                 android.text.SpannableString shown = new android.text.SpannableString(line);
                 shown.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), safe, safe + "Make it safe first.".length(), 0);
                 read.setText(shown);
             }
+            if (bad) Ui.withMark(read, Ui.OPEN);
         }
         LinearLayout sev = new LinearLayout(this);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
@@ -1679,11 +1663,10 @@ public class MainActivity extends Activity {
         for (String[] lv : levels) {
             boolean on = lv[0].equals(chosen), locked = hazard && !Walk.URGENT.equals(lv[0]);
             Button b = button(null, lv[1], false, 56);
-            b.setTextSize(16);
+            b.setTextSize(Ui.SMALL + 1);
             b.setPadding(0, 0, 0, 0);
             b.setSingleLine(true);
-            b.setBackground(box(on ? INK : RAISED, on ? INK : RULE_BOLD));
-            b.setTextColor(on ? PAPER : INK);
+            Ui.choice(b, on);
             b.setEnabled(!locked);
             if (locked) b.setAlpha(0.4f);
             b.setContentDescription("Item " + n + ", " + lv[1] + (on ? ", selected" : "") + (locked ? ". Stays urgent: the photo read saw a danger." : ""));
@@ -1693,8 +1676,8 @@ public class MainActivity extends Activity {
             sev.addView(b, bl);
         }
         Button del = button(null, "Delete", false, 56);
-        del.setTextSize(16);
-        del.setPadding(dp(14), 0, dp(14), 0);
+        del.setTextSize(Ui.SMALL + 1);
+        del.setPadding(dp(10), 0, dp(4), 0);
         del.setContentDescription("Delete item " + n);
         del.setOnClickListener(v -> new AlertDialog.Builder(this).setMessage("Delete item " + n + "?")
                 .setPositiveButton("Delete", (d, i) -> { try { walk.delete(id); } catch (Exception ignored) { } fillWalk(); kickWalk(); })
@@ -1768,11 +1751,9 @@ public class MainActivity extends Activity {
     }
 
     private TextView lookCard() {
-        lookCard = new TextView(this);
-        lookCard.setTextSize(17);
-        lookCard.setTextColor(PAPER);
-        lookCard.setPadding(dp(16), dp(12), dp(16), dp(12));
-        lookCard.setBackground(box(INK, RULE_BOLD));
+        lookCard = text(null, "", Ui.BODY, Ui.ON_STAMP);
+        lookCard.setPadding(dp(Ui.GUTTER), dp(12), dp(Ui.GUTTER), dp(12));
+        lookCard.setBackground(box(Ui.STAMP, 0));
         lookCard.setMinHeight(dp(64));
         lookCard.setMaxLines(7);
         lookCard.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -1791,7 +1772,7 @@ public class MainActivity extends Activity {
         org.json.JSONObject l = looks.get(lookKey);
         long now = System.currentTimeMillis();
         boolean ask = Look.canAnswer(l, now, answeredRound);
-        String body = Look.LABEL + "\n" + Look.card(lookKey, l, now) + (ask ? "\nTap to answer by voice." : "");
+        String body = Look.LABEL + ". " + Look.card(lookKey, l, now) + (ask ? "\nTap to answer by voice." : "");
         // "Make it safe first." in bold, so a danger reads before the rest.
         android.text.SpannableString shown = new android.text.SpannableString(body);
         int safe = body.indexOf("Make it safe first.");
@@ -1907,7 +1888,7 @@ public class MainActivity extends Activity {
         boolean on = !waitingOff && (waitingRows != null || waitingError != null);
         waitingEntry.setVisibility(on ? View.VISIBLE : View.GONE);
         String n = waitingRows == null ? "" : Waiting.count(waitingRows.size());
-        waitingEntry.setText(n.isEmpty() ? "Waiting on me" : "Waiting on me  " + n);
+        waitingEntry.setText(n.isEmpty() ? "Waiting on me" : "Waiting on me, " + n);
         waitingEntry.setContentDescription(n.isEmpty() ? "Waiting on me. Opens the list." : "Waiting on me, " + n + ". Opens the list.");
     }
 
@@ -1918,7 +1899,7 @@ public class MainActivity extends Activity {
 
     /** Camera and Refresh at the top, then a scrolling column that refreshes on a pull at the top. */
     private LinearLayout listScreen(Runnable refresh) {
-        frame.setBackgroundColor(GROUND);
+        frame.setBackgroundColor(Ui.BG);
         LinearLayout outer = column(dp(16));
         padForBars(outer);
         frame.addView(outer, new FrameLayout.LayoutParams(-1, -1));
@@ -1928,13 +1909,13 @@ public class MainActivity extends Activity {
         outer.addView(head, new LinearLayout.LayoutParams(-1, -2));
         Button back = button(null, "Camera", false, 56);
         back.setContentDescription("Back to the camera");
-        back.setPadding(dp(20), 0, dp(20), 0);
+        back.setPadding(0, 0, dp(Ui.GUTTER), 0);
         back.setOnClickListener(v -> show(Screen.CAMERA));
         head.addView(back, new LinearLayout.LayoutParams(-2, dp(56)));
         head.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         Button again = button(null, "Refresh", false, 56);
         again.setContentDescription("Refresh the list");
-        again.setPadding(dp(20), 0, dp(20), 0);
+        again.setPadding(dp(Ui.GUTTER), 0, 0, 0);
         again.setOnClickListener(v -> refresh.run());
         head.addView(again, new LinearLayout.LayoutParams(-2, dp(56)));
 
@@ -1959,26 +1940,22 @@ public class MainActivity extends Activity {
         waitingBody.removeAllViews();
         LinearLayout title = new LinearLayout(this);
         title.setGravity(Gravity.CENTER_VERTICAL);
-        title.addView(title(text(null, "Waiting on me", 24, INK)), new LinearLayout.LayoutParams(0, -2, 1));
-        if (waitingRows != null && waitingError == null) {
-            TextView n = text(null, Waiting.count(waitingRows.size()), 24, INK);
-            n.setTypeface(Typeface.DEFAULT_BOLD);
-            n.setContentDescription(waitingRows.size() == 1 ? "1 item" : Waiting.count(waitingRows.size()) + " items");
-            title.addView(n);
-        }
+        boolean counted = waitingRows != null && waitingError == null && !waitingRows.isEmpty();
+        String head = !counted ? "Waiting on me" : waitingRows.size() == 1 ? "1 punch item waits on you." : Waiting.count(waitingRows.size()) + " punch items wait on you.";
+        title.addView(title(text(null, head, 24, Ui.INK)), new LinearLayout.LayoutParams(0, -2, 1));
         waitingBody.addView(title, new LinearLayout.LayoutParams(-1, -2));
-        TextView live = text(waitingBody, "", 18, INK);
+        TextView live = text(waitingBody, "", Ui.BODY, Ui.INK);
         live.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         if (waitingError != null) {
             live.setText(waitingError);
-            live.setTextColor(waitingOff ? INK : REFUSED);
+            live.setTextColor(waitingOff ? Ui.INK : Ui.OPEN_TEXT);
             if (!waitingOff) button(waitingBody, "Retry", true, 64).setOnClickListener(v -> refreshWaiting());
             return;
         }
-        if (waitingRows == null || waitingLoading && waitingRows.isEmpty()) { live.setText("Loading"); return; }
+        if (waitingRows == null || waitingLoading && waitingRows.isEmpty()) { live.setText("Loading the items that wait on you."); return; }
         if (waitingRows.isEmpty()) {
             live.setText("Nothing waits on you.");
-            if (myName != null) text(waitingBody, "Signed in as " + myName + ".", 16, SUBTLE);
+            if (myName != null) text(waitingBody, "Signed in as " + myName + ".", Ui.SMALL, Ui.SUBTLE);
             return;
         }
         live.setVisibility(View.GONE);
@@ -1993,14 +1970,18 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, -2, 1);
         ml.leftMargin = dp(14);
         row.addView(mid, ml);
-        TextView top = text(mid, r.word + "  " + r.key, 18, INK);
-        top.setTypeface(Typeface.DEFAULT_BOLD);
-        top.setPadding(0, 0, 0, dp(2));
-        TextView where = text(mid, r.place, 16, SUBTLE);
+        TextView where0 = Ui.strong(text(mid, r.place, Ui.TITLE_S, Ui.INK));
+        where0.setMaxLines(2);
+        where0.setPadding(0, 0, 0, dp(2));
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        mid.addView(line);
+        Ui.marked(this, line, r.word, Ui.stateOf(r.word), Ui.SMALL + 1).setPadding(0, 0, dp(10), 0);
+        TextView where = Ui.mono(text(line, r.key, Ui.CAPTION, Ui.SUBTLE));
         where.setPadding(0, 0, 0, 0);
         where.setMaxLines(2);
         String age = Waiting.age(r.since, now);
-        TextView ago = text(row, age, 16, SUBTLE);
+        TextView ago = Ui.mono(text(row, age, Ui.CAPTION, Ui.SUBTLE));
         ago.setPadding(dp(10), 0, 0, 0);
 
         row.setContentDescription(r.word + " " + r.key + ", " + r.place + (age.isEmpty() ? "" : ", waiting " + Waiting.spoken(age)) + ". Opens in the browser.");
@@ -2014,41 +1995,31 @@ public class MainActivity extends Activity {
     private LinearLayout listRow(String thumbId) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(88));
+        row.setMinimumHeight(dp(96));
         row.setPadding(0, dp(12), 0, dp(12));
-        row.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(RULE_BOLD), ruleUnder(), null));
-        row.addView(thumbView(thumbId, 64), new LinearLayout.LayoutParams(dp(64), dp(64)));
+        row.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Ui.SELECTED), ruleUnder(), null));
+        row.addView(thumbView(thumbId, 72), new LinearLayout.LayoutParams(dp(72), dp(72)));
         return row;
     }
 
-    /** Ground with a 1 dp rule along the bottom, under each list row. */
-    private LayerDrawable ruleUnder() {
-        LayerDrawable under = new LayerDrawable(new android.graphics.drawable.Drawable[]{new android.graphics.drawable.ColorDrawable(GROUND), new android.graphics.drawable.ColorDrawable(RULE_BOLD)});
-        under.setLayerGravity(1, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
-        under.setLayerHeight(1, dp(1));
-        return under;
-    }
+    /** A hairline along the bottom, under each list row. */
+    private LayerDrawable ruleUnder() { return Ui.ruleUnder(this); }
 
-    /** A photo (or a dashed "No photo"), from the cache or loaded beside the main queue. */
+    /** A photo (or an empty frame in outline, no words), from the cache or loaded beside the main queue. */
     private View thumbView(String id, int size) {
         View thumb;
         Bitmap b = id == null ? null : thumbs.get(id);
         if (id == null) {
-            TextView none = new TextView(this);
-            none.setText("No photo");
-            none.setTextSize(12);
-            none.setTextColor(SUBTLE);
-            none.setGravity(Gravity.CENTER);
-            GradientDrawable dash = new GradientDrawable();
-            dash.setColor(PAPER);
-            dash.setStroke(dp(1), RULE_BOLD, dp(4), dp(3));
-            none.setBackground(dash);
+            View none = new View(this);
+            GradientDrawable frame0 = new GradientDrawable();
+            frame0.setColor(Ui.SUNKEN);
+            frame0.setStroke(dp(1), Ui.BORDER);
+            none.setBackground(frame0);
             thumb = none;
         } else {
             android.widget.ImageView img = new android.widget.ImageView(this);
             img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-            img.setBackground(box(PAPER, RULE_BOLD));
-            img.setPadding(dp(1), dp(1), dp(1), dp(1));
+            img.setBackgroundColor(Ui.SUNKEN);
             if (b != null) img.setImageBitmap(b); else loadThumb(id, img, size);
             thumb = img;
         }
@@ -2097,29 +2068,25 @@ public class MainActivity extends Activity {
 
         LinearLayout title = new LinearLayout(this);
         title.setGravity(Gravity.CENTER_VERTICAL);
-        title.addView(title(text(null, "My reports", 24, INK)), new LinearLayout.LayoutParams(0, -2, 1));
-        if (mine > 0) {
-            TextView n = text(title, mine + " waiting on you", 16, ACCENT);
-            n.setTypeface(Typeface.DEFAULT_BOLD);
-        }
+        title.addView(title(text(null, "My reports", 24, Ui.INK)), new LinearLayout.LayoutParams(0, -2, 1));
         reportsBody.addView(title, new LinearLayout.LayoutParams(-1, -2));
-        TextView live = text(reportsBody, "", 18, INK);
+        if (mine > 0) Ui.marked(this, reportsBody, mine + (mine == 1 ? " of them waits on you." : " of them wait on you."), Ui.FIXING_EDGE, Ui.BODY);
+        TextView live = text(reportsBody, "", Ui.BODY, Ui.INK);
         live.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         if (catalog != null && !catalog.fromJira) { live.setText("My reports needs a SmartSnagFix project on your site."); return; }
         if (reportsError != null) {
             live.setText(reportsError);
-            live.setTextColor(REFUSED);
+            live.setTextColor(Ui.OPEN_TEXT);
             if (reportRows == null) { button(reportsBody, "Retry", true, 64).setOnClickListener(v -> refreshReports()); return; }
-        } else if (reportRows == null) { live.setText("Loading"); return; }
+        } else if (reportRows == null) { live.setText("Loading what you raised."); return; }
         else if (reportRows.isEmpty()) { live.setText("You have not raised anything yet."); return; }
         else live.setVisibility(View.GONE);
 
         long now = System.currentTimeMillis();
         for (java.util.Map.Entry<java.time.LocalDate, java.util.List<Reports.Row>> day : Reports.byDay(reportRows, java.time.ZoneId.systemDefault()).entrySet()) {
-            TextView h = text(reportsBody, Reports.dayTitle(day.getKey(), day.getValue().size()), 16, SUBTLE);
-            h.setTypeface(Typeface.DEFAULT_BOLD);
+            TextView h = text(reportsBody, Reports.dayTitle(day.getKey(), day.getValue().size()), Ui.SMALL, Ui.SUBTLE);
             h.setAccessibilityHeading(true);
-            h.setPadding(0, dp(14), 0, dp(2));
+            h.setPadding(0, dp(20), 0, dp(4));
             for (Reports.Row r : day.getValue()) reportsBody.addView(reportRow(r, Reports.shown(r, waiting), now));
         }
     }
@@ -2131,27 +2098,28 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, -2, 1);
         ml.leftMargin = dp(14);
         row.addView(mid, ml);
-        TextView where = text(mid, r.place, 18, INK);
-        where.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView where = text(mid, r.place, Ui.TITLE_S, Ui.INK);
+        where.setTypeface(Ui.BOLD);
         where.setMaxLines(2);
         where.setPadding(0, 0, 0, dp(2));
         String age = Waiting.age(r.changed, now);
         LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
         mid.addView(line);
-        TextView w = text(line, word, 16, "Waiting on you".equals(word) ? ACCENT : INK);
-        w.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView w = Ui.marked(this, line, word, Ui.stateOf(word), Ui.SMALL + 1);
         w.setPadding(0, 0, 0, 0);
-        if (!age.isEmpty()) text(line, ", " + age, 16, SUBTLE).setPadding(0, 0, 0, 0);
+        if (!age.isEmpty()) Ui.mono(text(line, "  " + age, Ui.CAPTION, Ui.SUBTLE)).setPadding(0, 0, 0, 0);
         org.json.JSONObject look = looks.get(r.key);
         if (look != null) {
-            TextView lk = text(mid, Look.card(r.key, look, now), 15, look.optBoolean("hazard") ? REFUSED : SUBTLE);
+            TextView lk = text(mid, Look.card(r.key, look, now), Ui.SMALL, look.optBoolean("hazard") ? Ui.OPEN_TEXT : Ui.SUBTLE);
             lk.setMaxLines(4);
             lk.setContentDescription(Look.LABEL + ". " + Look.card(r.key, look, now));
         }
 
         if (r.recheckable()) {
             Button again = button(null, "Re-check", false, 56);
-            again.setTextSize(16);
+            Ui.outline(again);
+            again.setTextSize(Ui.SMALL + 1);
             again.setPadding(dp(16), 0, dp(16), 0);
             again.setContentDescription("Re-check " + r.key + ", " + r.place);
             again.setOnClickListener(v -> startRecheck(r));
@@ -2201,9 +2169,9 @@ public class MainActivity extends Activity {
     // ---------- public mode: anyone, no sign-in (docs/public-phone-contract.md) ----------
     /** A scrolling column on paper, clear of the system bars. */
     private LinearLayout page() {
-        frame.setBackgroundColor(GROUND);
+        frame.setBackgroundColor(Ui.BG);
         ScrollView scroll = new ScrollView(this);
-        LinearLayout col = column(dp(20));
+        LinearLayout col = column(dp(Ui.GUTTER));
         scroll.addView(col);
         padForBars(scroll);
         frame.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
@@ -2212,10 +2180,11 @@ public class MainActivity extends Activity {
 
     /** A big button with one line under it saying who it is for. */
     private Button door(LinearLayout col, String label, String who, boolean primary) {
-        Button b = button(col, label, primary, 80);
-        b.setTextSize(20);
+        Button b = button(col, label, primary, 64);
         b.setContentDescription(label + ". " + who);
-        TextView t = text(col, who, 16, SUBTLE);
+        TextView t = text(col, who, Ui.SMALL, Ui.SUBTLE);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        t.setPadding(0, dp(4), 0, dp(Ui.GUTTER));
         t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return b;
     }
@@ -2224,8 +2193,7 @@ public class MainActivity extends Activity {
         LinearLayout col = page();
         col.setGravity(Gravity.BOTTOM);
         col.setMinimumHeight(getResources().getDisplayMetrics().heightPixels - dp(120));
-        title(text(col, Public.START_TITLE, 28, INK));
-        text(col, Public.START_LEAD, 18, SUBTLE).setPadding(0, dp(6), 0, dp(24));
+        title(text(col, Public.START_LEAD, 28, Ui.INK)).setPadding(0, 0, 0, dp(32));
         door(col, Public.GET_HELP, Public.GET_HELP_WHO, true).setOnClickListener(v -> {
             publicMode = true;
             status = "";
@@ -2236,13 +2204,13 @@ public class MainActivity extends Activity {
 
     private void showZip() {
         LinearLayout col = page();
-        title(text(col, Public.ZIP_TITLE, 24, INK));
-        text(col, Public.ZIP_LEAD, 16, SUBTLE);
+        title(text(col, Public.ZIP_TITLE, 24, Ui.INK));
+        text(col, Public.ZIP_LEAD, Ui.BODY, Ui.SUBTLE);
         EditText z = field(col, "ZIP code", "78701", 0, zip);
         z.setInputType(InputType.TYPE_CLASS_NUMBER);
         z.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(5)});
         z.setAutofillHints(View.AUTOFILL_HINT_POSTAL_CODE);
-        statusView = text(col, "", 16, REFUSED);
+        statusView = text(col, "", 16, Ui.OPEN_TEXT);
         statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         setStatus("");
         button(col, Public.ZIP_SAVE, true, 72).setOnClickListener(v -> {
@@ -2265,7 +2233,7 @@ public class MainActivity extends Activity {
         photo.setOnClickListener(v -> { px = photo.px; py = photo.py; if (px >= 0) setStatus(""); });
         LinearLayout col = withPhoto(photo);
         pickedLine(col);
-        text(col, px < 0 ? "Tap the photo where the problem is." : "The mark is where you pointed. Drag it if it is off.", 15, SUBTLE).setGravity(Gravity.CENTER);
+        text(col, px < 0 ? "Tap the photo where the problem is." : "The mark is where you pointed. Drag it if it is off.", Ui.SMALL, Ui.SUBTLE);
         noteAndTalk(col, "What is wrong", Public.WORDS_HINT, "Say what is wrong");
         if (lookError != null) setStatus(lookError);
         LinearLayout row = new LinearLayout(this);
@@ -2277,7 +2245,6 @@ public class MainActivity extends Activity {
         again.setOnClickListener(v -> { if (!looking) retake(); });
         row.addView(again, new LinearLayout.LayoutParams(0, dp(64), 1));
         Button go = button(null, looking ? Public.LOOKING : Public.LOOK, true, 64);
-        go.setTextSize(20);
         go.setEnabled(!looking);
         go.setContentDescription("Look at it. Sends the photo, your words and your ZIP to SmartSnagFix. Nothing is kept.");
         go.setOnClickListener(v -> firstLook());
@@ -2333,8 +2300,9 @@ public class MainActivity extends Activity {
         if (read == null) { show(Screen.P_WORDS); return; }
         LinearLayout col = page();
         if (!read.safety.isEmpty()) {
-            TextView s = text(col, read.safety, 20, REFUSED);
-            s.setTypeface(Typeface.DEFAULT_BOLD);
+            TextView s = Ui.marked(this, col, read.safety, Ui.OPEN, Ui.TITLE);
+            s.setTextColor(Ui.OPEN_TEXT);
+            s.setTypeface(Ui.HEAVY);
             s.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         }
         if (bmp != null) {
@@ -2344,24 +2312,26 @@ public class MainActivity extends Activity {
             photo.px = px;
             photo.py = py;
             photo.setContentDescription("Your photo, with the problem marked");
-            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, dp(180));
-            pl.topMargin = dp(8);
+            photo.setBackgroundColor(Ui.SUNKEN);
+            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, dp(240));
+            pl.topMargin = dp(Ui.STEP);
             col.addView(photo, pl);
         }
-        TextView label = text(col, Public.LABEL, 16, SUBTLE);
-        label.setTypeface(Typeface.DEFAULT_BOLD);
-        label.setAccessibilityHeading(true);
-        text(col, read.seen, 20, INK);
-        text(col, "Who fixes it: " + read.tradeLabel + ".", 18, INK);
+        // The disclaimer leads the sentence it qualifies, never as a label over it.
+        TextView seen = text(col, Public.LABEL + ": " + read.seen, Ui.TITLE_S + 1, Ui.INK);
+        seen.setPadding(0, dp(Ui.GUTTER), 0, dp(4));
+        seen.setAccessibilityHeading(true);
+        text(col, "Who fixes it: " + read.tradeLabel + ".", Ui.BODY, Ui.SUBTLE);
 
         boolean ask = !read.question.isEmpty() && answers.size() < Public.MAX_ROUNDS - 1;
         if (ask) {
-            TextView q = text(col, read.question, 20, INK);
-            q.setTypeface(Typeface.DEFAULT_BOLD);
+            TextView q = text(col, read.question, Ui.TITLE_S + 1, Ui.INK);
+            q.setTypeface(Ui.BOLD);
             q.setPadding(0, dp(16), 0, dp(4));
             // One full-width button per answer: big targets, and long answers never wrap into a clipped box.
             for (String c : read.choices) {
-                Button b = button(col, c, false, 64);
+                Button b = button(col, c, false, 56);
+                Ui.outline(b);
                 b.setEnabled(!looking);
                 b.setContentDescription("Answer: " + c);
                 b.setOnClickListener(v -> answer(c));
@@ -2372,12 +2342,11 @@ public class MainActivity extends Activity {
             send.setEnabled(!looking);
             send.setOnClickListener(v -> { String a = note.getText().toString().trim(); if (a.length() < 2) setStatus("Say or type your answer."); else answer(a); });
         } else {
-            statusView = text(col, "", 16, REFUSED);
+            statusView = text(col, "", 16, Ui.OPEN_TEXT);
             statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         }
         setStatus(lookError == null ? "" : lookError);
         Button find = button(col, Public.FIND, true, 72);
-        find.setTextSize(20);
         find.setEnabled(!looking);
         find.setContentDescription("Find a fixer near " + zip);
         find.setOnClickListener(v -> show(Screen.P_WARRANTY));
@@ -2395,18 +2364,20 @@ public class MainActivity extends Activity {
 
     private void showWarranty() {
         LinearLayout col = page();
-        title(text(col, Public.WARRANTY_TITLE, 24, INK));
-        text(col, Public.WARRANTY_LEAD, 16, SUBTLE).setPadding(0, dp(6), 0, dp(16));
-        button(col, Public.YES, false, 72).setOnClickListener(v -> show(Screen.P_BUILDER));
-        button(col, Public.NO, false, 72).setOnClickListener(v -> show(Screen.P_FIXERS));
-        button(col, Public.NOT_SURE, false, 72).setOnClickListener(v -> show(Screen.P_FIXERS));
+        title(text(col, Public.WARRANTY_TITLE, 24, Ui.INK));
+        text(col, Public.WARRANTY_LEAD, Ui.BODY, Ui.SUBTLE).setPadding(0, dp(6), 0, dp(Ui.GUTTER));
+        for (String[] a : new String[][]{{Public.YES, "b"}, {Public.NO, "f"}, {Public.NOT_SURE, "f"}}) {
+            Button b = button(col, a[0], false, 64);
+            Ui.outline(b);
+            b.setOnClickListener(v -> show(a[1].equals("b") ? Screen.P_BUILDER : Screen.P_FIXERS));
+        }
     }
 
     /** Under a builder warranty: the builder fixes it, so no fixer list; the person can send the photo on. */
     private void showBuilder() {
         LinearLayout col = page();
-        title(text(col, Public.BUILDER_TITLE, 24, INK));
-        text(col, Public.BUILDER_LEAD, 18, INK).setPadding(0, dp(6), 0, dp(16));
+        title(text(col, Public.BUILDER_TITLE, 24, Ui.INK));
+        text(col, Public.BUILDER_LEAD, Ui.BODY, Ui.INK).setPadding(0, dp(6), 0, dp(Ui.GUTTER));
         Button share = button(col, Public.BUILDER_SHARE, true, 72);
         share.setOnClickListener(v -> {
             Intent send = new Intent(Intent.ACTION_SEND).setType("image/jpeg")
@@ -2415,7 +2386,7 @@ public class MainActivity extends Activity {
             if (PhotoProvider.file(this).length() > 0) send.putExtra(Intent.EXTRA_STREAM, PhotoProvider.uri()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startSafely(Intent.createChooser(send, Public.BUILDER_SHARE), "No app on this phone can send it.");
         });
-        statusView = text(col, "", 16, REFUSED);
+        statusView = text(col, "", 16, Ui.OPEN_TEXT);
     }
 
     private void loadFixers() {
@@ -2439,26 +2410,26 @@ public class MainActivity extends Activity {
         LinearLayout col = page();
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(title(text(null, Public.fixersTitle(zip), 24, INK)), new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(title(text(null, Public.fixersTitle(zip), 24, Ui.INK)), new LinearLayout.LayoutParams(0, -2, 1));
         Button change = button(null, Public.CHANGE_ZIP, false, 56);
-        change.setPadding(dp(16), 0, dp(16), 0);
+        change.setPadding(dp(Ui.GUTTER), 0, 0, 0);
         change.setContentDescription("Change ZIP code, now " + zip);
         change.setOnClickListener(v -> show(Screen.P_ZIP));
         head.addView(change, new LinearLayout.LayoutParams(-2, dp(56)));
         col.addView(head, new LinearLayout.LayoutParams(-1, -2));
-        statusView = text(col, "", 16, REFUSED);
+        statusView = text(col, "", 16, Ui.OPEN_TEXT);
         statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         setStatus("");
         if (fixerList == null) {
             if (fixersError != null) {
                 setStatus(fixersError);
                 button(col, "Retry", true, 64).setOnClickListener(v -> { fixersError = null; loadFixers(); show(Screen.P_FIXERS); });
-            } else { text(col, "Loading", 18, INK); loadFixers(); }
+            } else { text(col, "Loading the fixers near " + zip + ".", Ui.BODY, Ui.INK); loadFixers(); }
             return;
         }
-        text(col, fixerList.note, 16, SUBTLE);
+        text(col, fixerList.note, Ui.SMALL, Ui.SUBTLE);
         String trade = fixerList.tradeLabel.isEmpty() ? read.tradeLabel : fixerList.tradeLabel;
-        if (fixerList.rows.isEmpty()) text(col, Public.noneNear(zip), 18, INK);
+        if (fixerList.rows.isEmpty()) text(col, Public.noneNear(zip), Ui.TITLE_S, Ui.INK);
         for (Public.Fixer f : fixerList.rows) fixerRow(col, f, trade);
         if (fixerList.rows.isEmpty() && fixerList.licenceUrl != null) button(col, Public.CHECK_BOARD, false, 64).setOnClickListener(v -> openInBrowser(fixerList.licenceUrl));
         if (fixerList.mapsUrl != null) {
@@ -2471,29 +2442,28 @@ public class MainActivity extends Activity {
     private void fixerRow(LinearLayout col, Public.Fixer f, String trade) {
         LinearLayout row = column(0);
         row.setPadding(0, dp(14), 0, dp(14));
-        LayerDrawable under = new LayerDrawable(new android.graphics.drawable.Drawable[]{new android.graphics.drawable.ColorDrawable(GROUND), new android.graphics.drawable.ColorDrawable(RULE_BOLD)});
-        under.setLayerGravity(1, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
-        under.setLayerHeight(1, dp(1));
-        row.setBackground(under);
+        row.setBackground(ruleUnder());
         col.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        TextView name = text(row, f.name, 20, INK);
-        name.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView name = text(row, f.name, Ui.TITLE, Ui.INK);
+        name.setTypeface(Ui.HEAVY);
         name.setAccessibilityHeading(true);
-        text(row, f.line(trade), 16, INK).setPadding(0, 0, 0, 0);
-        text(row, "License " + f.licenceState + " " + f.licence, 16, SUBTLE).setPadding(0, dp(2), 0, 0);
-        if (!f.sinceLine().isEmpty()) text(row, f.sinceLine(), 16, SUBTLE).setPadding(0, dp(2), 0, 0);
+        text(row, f.line(trade), Ui.BODY, Ui.INK).setPadding(0, 0, 0, 0);
+        Ui.mono(text(row, "License " + f.licenceState + " " + f.licence, Ui.CAPTION, Ui.SUBTLE)).setPadding(0, dp(2), 0, 0);
+        if (!f.sinceLine().isEmpty()) text(row, f.sinceLine(), Ui.SMALL, Ui.SUBTLE).setPadding(0, dp(2), 0, 0);
         LinearLayout acts = new LinearLayout(this);
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2);
         al.topMargin = dp(8);
         row.addView(acts, al);
         if (f.phone != null) {
             Button call = button(null, Public.CALL, false, 56);
+            Ui.outline(call);
             call.setContentDescription("Call " + f.name + ". Opens the dialer.");
             call.setOnClickListener(v -> startSafely(Public.dial(f.phone), "This phone cannot open the dialer."));
             acts.addView(call, new LinearLayout.LayoutParams(0, dp(56), 1));
         }
         if (f.email != null) {
             Button mail = button(null, Public.EMAIL, false, 56);
+            Ui.outline(mail);
             mail.setContentDescription("Email " + f.name + ". Opens your mail app with what you saw.");
             mail.setOnClickListener(v -> emailFixer(f));
             LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, dp(56), 1);
@@ -2542,8 +2512,8 @@ public class MainActivity extends Activity {
         catch (Exception e) { setStatus("No browser on this phone opens " + url); }
     }
 
-    // ---------- small view helpers ----------
-    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    // ---------- small view helpers (the tokens and controls live in Ui) ----------
+    private int dp(int v) { return Ui.dp(this, v); }
 
     private void setStatus(String s) {
         status = s == null ? "" : s;
@@ -2553,28 +2523,10 @@ public class MainActivity extends Activity {
     }
 
     /** Android 15 and later draw behind the system bars: keep content clear of them and of the keyboard. */
-    private void padForBars(View v) {
-        final int l = v.getPaddingLeft(), t = v.getPaddingTop(), r = v.getPaddingRight(), b = v.getPaddingBottom();
-        v.setOnApplyWindowInsetsListener((x, in) -> {
-            if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
-                x.setPadding(l + i.left, t + i.top, r + i.right, b + i.bottom);
-            } else {
-                x.setPadding(l + in.getSystemWindowInsetLeft(), t + in.getSystemWindowInsetTop(), r + in.getSystemWindowInsetRight(), b + in.getSystemWindowInsetBottom());
-            }
-            return in;
-        });
-        v.requestApplyInsets();
-    }
+    private void padForBars(View v) { Ui.padForBars(v); }
 
-    /** Dark icons on paper, light icons over the camera. */
-    private void lightBars(boolean light) {
-        if (Build.VERSION.SDK_INT < 30) return;
-        WindowInsetsController c = getWindow().getInsetsController();
-        if (c == null) return;
-        int both = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-        c.setSystemBarsAppearance(light ? both : 0, both);
-    }
+    /** Dark icons on paper (light ones in dark mode), light icons over the camera. */
+    private void lightBars(boolean paper) { Ui.bars(this, !paper); }
 
     private LinearLayout column(int pad) {
         LinearLayout c = new LinearLayout(this);
@@ -2583,24 +2535,17 @@ public class MainActivity extends Activity {
         return c;
     }
 
-    private TextView text(ViewGroup parent, String s, int sp, int color) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(sp);
-        t.setTextColor(color);
-        t.setPadding(0, dp(6), 0, dp(6));
-        if (parent != null) parent.addView(t);
-        return t;
-    }
+    private TextView text(ViewGroup parent, String s, int sp, int color) { return Ui.text(this, parent, s, sp, color); }
 
     /**
      * Upright: one column, the head, then the photo filling the middle, then the rest. On its side: the photo on the
      * left, the head and the rest on the right. Returns the column the rest goes into.
      */
     private LinearLayout withPhoto(PinImageView photo, View... head) {
-        frame.setBackgroundColor(GROUND);
+        frame.setBackgroundColor(Ui.BG);
+        photo.setBackgroundColor(Ui.SUNKEN);
         boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-        LinearLayout outer = column(dp(16));
+        LinearLayout outer = column(dp(Ui.GUTTER));
         if (wide) outer.setOrientation(LinearLayout.HORIZONTAL);
         padForBars(outer);
         frame.addView(outer, new FrameLayout.LayoutParams(-1, -1));
@@ -2609,13 +2554,13 @@ public class MainActivity extends Activity {
         if (wide) {
             outer.addView(photo, new LinearLayout.LayoutParams(0, -1, 1));
             LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, -1, 1);
-            sl.leftMargin = dp(16);
+            sl.leftMargin = dp(Ui.GUTTER);
             ScrollView scroll = new ScrollView(this);
             scroll.addView(side);
             outer.addView(scroll, sl);
         } else {
             LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, 0, 1);
-            pl.topMargin = dp(10);
+            pl.topMargin = dp(Ui.STEP);
             outer.addView(photo, pl);
         }
         return side;
@@ -2624,72 +2569,31 @@ public class MainActivity extends Activity {
     private EditText field(ViewGroup parent, String name, String hint, int type, String value) {
         EditText e = new EditText(this);
         e.setId(View.generateViewId());
-        label(parent, name, e).setPadding(0, dp(14), 0, dp(4));
+        label(parent, name, e);
         e.setHint(hint);
-        e.setHintTextColor(SUBTLE);
-        e.setTextColor(INK);
-        e.setTextSize(18);
-        e.setPadding(dp(14), dp(10), dp(14), dp(10));
-        e.setBackground(box(RAISED, RULE_BOLD));
+        Ui.field(e);
         e.setInputType(InputType.TYPE_CLASS_TEXT | type);
         e.setText(value);
-        e.setMinHeight(dp(56));
         parent.addView(e);
         return e;
     }
 
-    /** Square with 2 dp corners and a 1 dp rule, as the web's controls (no pill, no soft radius). */
-    private GradientDrawable box(int fill, int stroke) {
-        GradientDrawable d = new GradientDrawable();
-        d.setCornerRadius(dp(2));
-        d.setColor(fill);
-        d.setStroke(dp(1), stroke);
-        return d;
-    }
+    private GradientDrawable box(int fill, int stroke) { return Ui.box(this, fill, stroke); }
 
-    /** Titles: sans bold 24 sp, a heading for TalkBack (no serif italic). */
-    private TextView title(TextView t) {
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setAccessibilityHeading(true);
-        return t;
-    }
+    /** The one sentence of a screen: display size, weight 800, a heading for TalkBack. */
+    private TextView title(TextView t) { return Ui.display(t); }
 
     /** A visible label above an input, tied to it so TalkBack reads it (a hint alone disappears once typed in). */
-    private TextView label(ViewGroup parent, String s, View input) {
-        TextView l = text(parent, s, 16, INK);
-        l.setTypeface(Typeface.DEFAULT_BOLD);
-        l.setLabelFor(input.getId());
-        return l;
-    }
+    private TextView label(ViewGroup parent, String s, View input) { return Ui.label(this, parent, s, input); }
 
-    /** The key the server returned; while there is none yet, "Sending" (never a placeholder key). */
+    /** The key the server returned, as a sentence; while there is none yet, "Sending" (never a placeholder key). */
     static String sentTitle(String key) {
-        return key == null || !key.matches("[A-Z][A-Z0-9_]*-[1-9][0-9]*") ? "Sending" : key + " sent";
+        return key == null || !key.matches("[A-Z][A-Z0-9_]*-[1-9][0-9]*") ? "Sending" : key + " is sent.";
     }
 
-    /** Filled blueprint blue (the one action) or ink on raised paper; never Material gray, never an elevation shadow. */
-    private void flat(Button b, boolean filled) {
-        b.setBackground(box(filled ? ACCENT : RAISED, filled ? ACCENT : RULE_BOLD));
-        b.setTextColor(filled ? ON_ACCENT : INK);
-        b.setStateListAnimator(null);
-        b.setElevation(0);
-    }
+    /** Solid ink while on (listening), else a plain control among equals. */
+    private void flat(Button b, boolean filled) { if (filled) Ui.filled(b); else Ui.outline(b); }
 
-    /** A big flat button; added to parent when one is given (full width), else the caller places it. */
-    private Button button(ViewGroup parent, String s, boolean primary, int heightDp) {
-        Button b = new Button(this);
-        b.setText(s);
-        b.setAllCaps(false);
-        b.setTextSize(18);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setGravity(Gravity.CENTER);
-        b.setMinHeight(dp(heightDp));
-        flat(b, primary);
-        if (parent != null) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(heightDp));
-            lp.topMargin = dp(10);
-            parent.addView(b, lp);
-        }
-        return b;
-    }
+    /** The one solid ink button, or a text button; added full width when a parent is given, else the caller places it. */
+    private Button button(ViewGroup parent, String s, boolean primary, int heightDp) { return Ui.button(this, parent, s, primary, heightDp); }
 }
