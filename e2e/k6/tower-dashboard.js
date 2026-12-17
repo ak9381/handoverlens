@@ -25,8 +25,12 @@ const READY = '[data-testid="dashboard"][data-view="tower"]';
 const UV = '[data-testid="unit-view"] [data-testid="replay"]';
 const CANVAS = '[data-testid="tower-canvas"] canvas';
 const errs = (page) => page.evaluate(() => window.__errs);
-// The scene palette's four unit colors (static/building/src/colors.ts, light).
-const COLOR = { many: '#B3261E', some: '#C98A0B', fixed: '#2F6B45', clear: '#FAFAFA' };
+// The scene's four unit colors, read from the page's --scene tokens (styles/tokens.css) at run time: no hex pinned here.
+const sceneColors = (page) => page.evaluate(() => {
+  const css = getComputedStyle(document.documentElement);
+  const v = (n) => css.getPropertyValue(`--scene-${n}`).trim().toUpperCase();
+  return { many: v('open'), some: v('fixing'), fixed: v('verified'), clear: v('clear') };
+});
 // The seeded demo, by the rule: one red (an open hazard), three green, 18 yellow, the rest white.
 const SEEDED = { many: ['A-02-0201'], fixed: ['A-03-0302', 'A-05-0504', 'A-20-2004'], some: ['A-12-1204', 'A-15-1503', 'A-13-1302', 'A-07-0701'], clear: ['A-01-0101', 'A-12-1203'] };
 const SEEDED_COUNTS = { many: 1, some: 18, fixed: 3, clear: 58 };
@@ -83,6 +87,7 @@ async function colorsMatchRule() {
   const { context, page } = await openPage(browser, HOME, READY, { name: 'site' });
   try {
     await towerUp(page);
+    const COLOR = await sceneColors(page);
     const drawn = JSON.parse((await page.locator('[data-testid="tower-canvas"]').getAttribute('data-colors')) || '{}');
     const plan = await call(page, 'getPlanView', {});
     const units = plan.data.units.filter((u) => u.typeId !== 'common' && u.floor >= 1);
@@ -217,6 +222,7 @@ async function reducedMotionGrid() {
     await page.locator('[data-testid="flat-grid"]').waitFor({ timeout: 15000 });
     ok((await count(page, '[data-testid="tower-canvas"]')) === 0, 'reduced motion: no 3D canvas, the grid instead');
     const cells = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="cell-"]')].map((c) => ({ id: c.dataset.testid.slice(5), tone: c.dataset.tone, bg: getComputedStyle(c).backgroundColor, text: c.textContent.trim() })));
+    const COLOR = await sceneColors(page);
     const hex = (rgb) => '#' + rgb.match(/\d+/g).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('').toUpperCase();
     const wrong = cells.filter((c) => hex(c.bg) !== COLOR[c.tone]);
     ok(cells.length >= 80 && wrong.length === 0, `grid: each of ${cells.length} cells is filled with its color (${wrong.slice(0, 3).map((c) => `${c.id} ${c.bg}`).join(', ') || 'all match'})`);
