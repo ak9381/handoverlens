@@ -29,7 +29,7 @@
   --hl-on-stamp: #F3F5F6;
   /* state: solid for marks, bars and the scene; edge for lines; text for words; soft for a quiet fill */
   --hl-fixing: #C98A0B;
-  --hl-fixing-edge: #9A6A08;
+  --hl-fixing-edge: #8F6207;
   --hl-fixing-text: #7A4F00;
   --hl-fixing-soft: #F1E6C8;
   --hl-on-fixing: #13171A;
@@ -63,6 +63,8 @@
   --scene-pinRing: #F3F5F6;
   /* a unit that does not match the selection, the floor or the filter: still there, nearly gone */
   --scene-ghost-opacity: 0.08;
+  /* a ghosted unit's edge line stays visible while its face fades */
+  --scene-ghost-edge-opacity: 0.5;
   --scene-solid-opacity: 0.92;
   color-scheme: light;
 }
@@ -123,7 +125,23 @@ html[data-color-mode='dark'] {
   --scene-pinRing: #111416;
   color-scheme: dark;
 }
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../fonts/atkinson-hyperlegible-next-latin-wght.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Mono';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../fonts/atkinson-hyperlegible-mono-latin-wght.woff2') format('woff2');
+}
 :root {
+  --hl-font: 'Atkinson Hyperlegible Next', ui-sans-serif, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --hl-mono: 'Atkinson Hyperlegible Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   /* type: Atkinson Hyperlegible Next, and its Mono for money, keys, stamps and dimensions.
      Six steps with a jump between them. Weights 400 and 800 only (700 where 800 is too heavy at small sizes). */
   --hl-fs-display: 40px; --hl-lh-display: 44px;   /* the one sentence, 1440 wide */

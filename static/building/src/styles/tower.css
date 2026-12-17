@@ -1,9 +1,7 @@
 /* SmartSnagFix: the dashboard tower. Four unit colors (src/core/unitTone.ts): white no issues, green all fixed, yellow
    some left, red many open. Green, yellow and red are the state tokens; white is a neutral off-white with a thin edge
-   so it reads on the gray ground. Loaded after styles.css; use its --hl-* tokens. */
-:root { --hl-tone-clear: #FAFAFA; --hl-tone-clear-edge: #8C8C8C; --hl-tone-ink: #1E1F21; }
-html[data-color-mode='dark'] { --hl-tone-clear: #E6E6E6; --hl-tone-clear-edge: #5A5A5A; }
-@media (prefers-color-scheme: dark) { html:not([data-color-mode='light']) { --hl-tone-clear: #E6E6E6; --hl-tone-clear-edge: #5A5A5A; } }
+   so it reads on the gray ground. The clear tone is the scene's, so a cell matches its unit in 3D. */
+:root { --hl-tone-clear: var(--scene-clear); --hl-tone-clear-edge: var(--scene-unitEdge); --hl-tone-ink: var(--hl-text); }
 
 .tone-clear { --tone: var(--hl-tone-clear); --tone-ink: var(--hl-tone-ink); }
 .tone-fixed { --tone: var(--hl-verified); --tone-ink: var(--hl-on-ink); }

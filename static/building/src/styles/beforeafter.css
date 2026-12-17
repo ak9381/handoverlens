@@ -13,11 +13,11 @@
 .hl-ba-tag { min-width: 0; overflow-wrap: break-word; }
 .hl-ba-tag.after { text-align: right; }
 .hl-ba-handle { position: absolute; top: 0; bottom: 0; width: 44px; margin-left: -22px; display: grid; place-items: center; cursor: ew-resize; outline: none; }
-.hl-ba-handle::before { content: ''; position: absolute; top: 0; bottom: 0; left: 21px; width: 2px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35); }
-.hl-ba-grip { position: relative; width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 1px solid rgb(0 0 0 / 0.35); }
+.hl-ba-handle::before { content: ''; position: absolute; top: 0; bottom: 0; left: 21px; width: 2px; background: var(--hl-on-stamp); outline: 1px solid var(--hl-stamp); }
+.hl-ba-grip { position: relative; width: 28px; height: 28px; border-radius: 50%; background: var(--hl-on-stamp); border: 1px solid var(--hl-stamp); }
 .hl-ba-grip::before, .hl-ba-grip::after { content: ''; position: absolute; top: 9px; border: 5px solid transparent; }
-.hl-ba-grip::before { left: 1px; border-right-color: var(--hl-ink, #222); }
-.hl-ba-grip::after { right: 1px; border-left-color: var(--hl-ink, #222); }
+.hl-ba-grip::before { left: 1px; border-right-color: var(--hl-ink); }
+.hl-ba-grip::after { right: 1px; border-left-color: var(--hl-ink); }
 .hl-ba-handle:focus-visible .hl-ba-grip { outline: 3px solid var(--hl-focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {
   .hl-ba-clip { transition: clip-path 90ms linear; }

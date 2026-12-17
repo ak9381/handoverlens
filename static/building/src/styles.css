@@ -1,132 +1,7 @@
-/* SmartSnagFix Custom UI, the foundation. The job card: neutral gray stock ruled in dark ink, one blueprint blue
-   for anything you can act on, and three muted earth tones that only ever mean a state (ochre held, brick refused or
-   open, field green proven). Paper and ink are our own, not Jira's: html[data-color-mode] (set by Jira through Forge
-   theming, or by ?theme= in mock mode) only picks light or dark. Spacing still reads the --ds-space-* tokens.
+/* SmartSnagFix Custom UI, the foundation. Colors, the type scale, corners and font families live in
+   styles/tokens.css only (docs/DESIGN_SPEC.md); this file holds aliases for older token names, spacing and motion.
+   html[data-color-mode] (set by Jira through Forge theming, or by ?theme= in mock mode) picks light or dark.
    Each surface has its own partial under styles/, imported after this file so its rules win. */
-@font-face {
-  font-family: 'Atkinson Hyperlegible Next';
-  font-style: normal;
-  font-weight: 200 800;
-  font-display: swap;
-  src: url('./fonts/atkinson-hyperlegible-next-latin-wght.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'Atkinson Hyperlegible Mono';
-  font-style: normal;
-  font-weight: 200 800;
-  font-display: swap;
-  src: url('./fonts/atkinson-hyperlegible-mono-latin-wght.woff2') format('woff2');
-}
-:root {
-  /* neutral gray and ink: ground, surface, raised, sunken, then three inks */
-  --hl-bg: #EEEEEE;
-  --hl-surface: #F6F6F6;
-  --hl-raised: #FAFAFA;
-  --hl-overlay: var(--hl-raised);
-  --hl-sunken: #E6E6E6;
-  --hl-text: #1E1F21;
-  --hl-subtle: #4E5054;
-  --hl-subtlest: #5E5F62;
-  --hl-disabled: rgba(30, 31, 33, 0.4);
-  --hl-on-ink: #F6F6F6;
-  /* the one accent, blueprint blue: buttons, links, focus, selection, nothing else */
-  --hl-accent: #1E4E8C;
-  --hl-on-primary: #F6F6F6;
-  --hl-accent-hover: #173E70;
-  --hl-selected: rgba(30, 78, 140, 0.08);
-  --hl-border: #D4D4D4;
-  --hl-border-bold: #7D7D7D;
-  --hl-neutral-soft: rgba(30, 31, 33, 0.06);
-  --hl-hover: rgba(30, 31, 33, 0.06);
-  --hl-blanket: rgba(30, 31, 33, 0.45);
-  --hl-photo-edge: rgba(30, 31, 33, 0.14);
-  --hl-stamp: rgba(30, 31, 33, 0.8);
-  --hl-on-stamp: #F6F6F6;
-  /* state: held (ochre), refused or open (brick), proven (field green). Solid for dots, bars and the 3D scene; edge
-     for lines that must reach 3 to 1; text for words on paper or on the soft fill. */
-  --hl-fixing-soft: #F6EBCB;
-  --hl-fixing-edge: #9A6A08;
-  --hl-fixing-text: #7A4F00;
-  --hl-fixing: #C98A0B;
-  --hl-on-fixing: #1E1F21;
-  --hl-open-soft: #F5DCD8;
-  --hl-open: #B3261E;
-  --hl-open-text: #8E1F18;
-  --hl-verified-soft: #DCE9DD;
-  --hl-verified: #2F6B45;
-  --hl-verified-text: #24553A;
-  color-scheme: light;
-}
-/* Dark: warm charcoal paper (every channel under 80, so it reads as dark next to Jira's own charcoal). */
-html[data-color-mode='dark'] {
-  --hl-bg: #141311;
-  --hl-surface: #1C1B18;
-  --hl-raised: #252420;
-  --hl-sunken: #100F0D;
-  --hl-text: #E9E5DC;
-  --hl-subtle: #B3AEA3;
-  --hl-subtlest: #A29D92;
-  --hl-disabled: rgba(233, 229, 220, 0.38);
-  --hl-on-ink: #141311;
-  --hl-accent: #8CB4E8;
-  --hl-on-primary: #141311;
-  --hl-accent-hover: #A9C8EF;
-  --hl-selected: rgba(140, 180, 232, 0.12);
-  --hl-border: #36342F;
-  --hl-border-bold: #7A766C;
-  --hl-neutral-soft: rgba(233, 229, 220, 0.08);
-  --hl-hover: rgba(233, 229, 220, 0.08);
-  --hl-blanket: rgba(10, 9, 8, 0.7);
-  --hl-photo-edge: rgba(255, 255, 255, 0.12);
-  --hl-fixing-soft: #3A3020;
-  --hl-fixing-edge: #E0B04A;
-  --hl-fixing-text: #F0CB7A;
-  --hl-fixing: #E0B04A;
-  --hl-on-fixing: #141311;
-  --hl-open-soft: #3D2220;
-  --hl-open: #E5776D;
-  --hl-open-text: #F2A79F;
-  --hl-verified-soft: #1F3127;
-  --hl-verified: #7CC096;
-  --hl-verified-text: #A9D8B9;
-  color-scheme: dark;
-}
-@media (prefers-color-scheme: dark) {
-  html:not([data-color-mode='light']) {
-  --hl-bg: #141311;
-  --hl-surface: #1C1B18;
-  --hl-raised: #252420;
-  --hl-sunken: #100F0D;
-  --hl-text: #E9E5DC;
-  --hl-subtle: #B3AEA3;
-  --hl-subtlest: #A29D92;
-  --hl-disabled: rgba(233, 229, 220, 0.38);
-  --hl-on-ink: #141311;
-  --hl-accent: #8CB4E8;
-  --hl-on-primary: #141311;
-  --hl-accent-hover: #A9C8EF;
-  --hl-selected: rgba(140, 180, 232, 0.12);
-  --hl-border: #36342F;
-  --hl-border-bold: #7A766C;
-  --hl-neutral-soft: rgba(233, 229, 220, 0.08);
-  --hl-hover: rgba(233, 229, 220, 0.08);
-  --hl-blanket: rgba(10, 9, 8, 0.7);
-  --hl-photo-edge: rgba(255, 255, 255, 0.12);
-  --hl-fixing-soft: #3A3020;
-  --hl-fixing-edge: #E0B04A;
-  --hl-fixing-text: #F0CB7A;
-  --hl-fixing: #E0B04A;
-  --hl-on-fixing: #141311;
-  --hl-open-soft: #3D2220;
-  --hl-open: #E5776D;
-  --hl-open-text: #F2A79F;
-  --hl-verified-soft: #1F3127;
-  --hl-verified: #7CC096;
-  --hl-verified-text: #A9D8B9;
-  color-scheme: dark;
-  }
-}
-/* Theme-free tokens and aliases. Aliases resolve per element, so they follow the theme blocks above. */
 :root {
   /* the accent answers to its older role names */
   --hl-primary: var(--hl-accent);
@@ -139,25 +14,11 @@ html[data-color-mode='dark'] {
   --hl-rovo-text: var(--hl-text);
   --hl-info-soft: var(--hl-sunken);
   --hl-info-text: var(--hl-text);
-  /* Flat: depth is three tones of paper and a rule, never a shadow. The names stay so old rules resolve. */
-  --hl-shadow: none;
-  --hl-shadow-raised: none;
   /* names kept from older builds so every rule still resolves */
   --hl-serif: var(--hl-font);
   --hl-ink: var(--hl-text);
   --hl-info-bg: var(--hl-info-soft);
   --hl-info-fg: var(--hl-info-text);
-  /* type: Atkinson Hyperlegible Next for everything, its Mono for stamps, codes, keys and money. Eight fixed steps. */
-  --hl-font: 'Atkinson Hyperlegible Next', ui-sans-serif, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --hl-mono: 'Atkinson Hyperlegible Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  --hl-fs-title-l: 24px; --hl-lh-title-l: 28px;
-  --hl-fs-title: 20px; --hl-lh-title: 24px;
-  --hl-fs-title-s: 16px; --hl-lh-title-s: 20px;
-  --hl-fs-body: 14px; --hl-lh-body: 20px;
-  --hl-fs-small: 13px; --hl-lh-small: 20px;
-  --hl-fs-caption: 12px; --hl-lh-caption: 16px;
-  --hl-fs-micro: 11px; --hl-lh-micro: 16px;
-  --hl-fs-num: 28px; --hl-lh-num: 32px;
   /* space: a 4 px scale */
   --hl-s-025: var(--ds-space-025, 2px);
   --hl-s-050: var(--ds-space-050, 4px);
@@ -171,14 +32,7 @@ html[data-color-mode='dark'] {
   --hl-sp1: var(--hl-s-100);
   --hl-sp2: var(--hl-s-200);
   --hl-sp3: var(--hl-s-300);
-  /* corners: cut stock is square. 2 px stops a small control's corner looking broken; round things stay 50%;
-     the phone bottom sheet alone gets 12 px top corners. pill, md and lg keep their names and are no longer soft. */
-  --hl-r-xs: 2px;
-  --hl-r-sm: 2px;
-  --hl-r-md: 0;
-  --hl-r-lg: 0;
-  --hl-r-pill: 2px;
-  --hl-r-sheet: 12px;
+  /* corners: the --hl-r-* steps are in tokens.css */
   --hl-radius: var(--hl-r-md);
   /* motion: transitions name their properties and use these */
   --hl-dur-1: 120ms;
@@ -720,8 +574,9 @@ details.hl-card-box summary { cursor: pointer; }
 .hl-doors > .hl-spread { position: sticky; top: -20px; z-index: 1; margin: -20px -24px 0; padding: 20px 24px 8px; background: var(--hl-raised); }
 @media (max-width: 520px) { .hl-doors { top: 8px; max-height: calc(100vh - 16px); padding-left: 12px; padding-right: 12px; } .hl-doors > .hl-spread { margin: -20px -12px 0; padding: 20px 12px 8px; } }
 /* The door sign's QR code: black on white whatever the theme, so a phone reads it off paper or screen. */
-.hl-door-qr { width: 100%; max-width: 132px; aspect-ratio: 1; background: #fff; }
-.hl-door-qr path { fill: #000; }
+/* A QR code scans as dark on light in both themes: on-stamp is light and on-fixing is dark in both. */
+.hl-door-qr { width: 100%; max-width: 132px; aspect-ratio: 1; background: var(--hl-on-stamp); }
+.hl-door-qr path { fill: var(--hl-on-fixing); }
 @media print {
   body * { visibility: hidden; }
   .hl-doors, .hl-doors * { visibility: visible; }
@@ -1108,7 +963,7 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 .hl-onboard-card.wide { width: min(920px, 100%); }
 .hl-boxed { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: var(--hl-s-300); align-items: start; margin: var(--hl-s-150) 0; }
 /* A drawing is light paper in either theme, so the boxes on it keep light-theme ink and blue (the stamp tokens and the light accent). */
-.hl-boxed-plan .hl-planimg { --rbox-ink: var(--hl-stamp); --rbox-blue: #1E4E8C; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+.hl-boxed-plan .hl-planimg { --rbox-ink: var(--hl-stamp); --rbox-blue: var(--hl-accent); display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
 .hl-boxed-plan .hl-planimg img { width: 100%; }
 .hl-boxed-plan .hl-field-help { margin: var(--hl-s-100) 0 0; }
 .hl-rbox { position: absolute; display: block; padding: 0; margin: 0; border: 1.5px solid var(--rbox-ink); border-radius: 0; background: color-mix(in srgb, var(--rbox-blue) 10%, transparent); color: var(--hl-on-stamp); cursor: grab; touch-action: none; font: inherit; line-height: var(--hl-lh-caption); transition: background-color var(--hl-dur-1) var(--hl-ease); }

@@ -215,11 +215,10 @@
 }
 
 /* ---------- 3D stages ---------- */
-/* Flat stages, a 1 px rule, no glow. The dollhouse stands on the page's own ground, so it follows the theme. A scan is
-   a cloud of lit points, so it keeps the dark ground in both themes (the dark palette's literal values). */
-.hl-room3d-view { background: #141311; }
+/* Flat stages, a 1 px rule, no glow. Both stand on the page's own ground, so they follow the theme. */
+.hl-room3d-view { background: var(--hl-sunken); }
 .hl-room3d-stage.dollhouse { --stage-ink: var(--hl-subtle); background: var(--hl-bg); border: 1px solid var(--hl-border); }
-.hl-room3d-stage.scan { --stage-ink: #B3AEA3; background: #141311; border: 1px solid #36342F; }
+.hl-room3d-stage.scan { --stage-ink: var(--hl-subtle); background: var(--hl-sunken); border: 1px solid var(--hl-border); }
 .hl-room3d-stage > .hl-room3d-empty { color: var(--stage-ink); }
 .hl-room3d-size { color: var(--stage-ink); letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .hl-room3d-modes { background: var(--hl-raised); border: 1px solid var(--hl-border-bold); box-shadow: none; }
@@ -228,7 +227,7 @@
 .hl-room3d-modes button[aria-pressed='true'] { background: var(--hl-text); color: var(--hl-on-ink); }
 .hl-room3d-modes button:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 1px; }
 .hl-room3d-pin { background: var(--hl-open); color: var(--hl-on-ink); font-family: var(--hl-mono); }
-.hl-room3d-fold img, .hl-room3d-fold-icon { background: #141311; }
+.hl-room3d-fold img, .hl-room3d-fold-icon { background: var(--hl-sunken); }
 @media (max-width: 760px) { .hl-room3d-modes button { min-height: 32px; padding: 6px 14px; } }
 
 /* Where the bill check's withheld figure comes from, and which bill the running bill's numbers are. */

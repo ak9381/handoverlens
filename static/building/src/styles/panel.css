@@ -32,12 +32,6 @@
   background: var(--jc-soft);
   transition: background-color var(--hl-dur-state) var(--hl-ease), border-color var(--hl-dur-state) var(--hl-ease);
 }
-/* Dark: the warning token's fill is a grey olive that reads as mud, not as a hold. The held band takes a deep amber
-   with real chroma instead. :where() keeps this at the base rule's weight, so refused, proven and ready still win. */
-:where(html[data-color-mode='dark']) .hl-jobcard { --jc-soft: #3A2A0B; --jc-box: color-mix(in srgb, var(--hl-surface) 55%, transparent); }
-@media (prefers-color-scheme: dark) {
-  :where(html:not([data-color-mode='light'])) .hl-jobcard { --jc-soft: #3A2A0B; --jc-box: color-mix(in srgb, var(--hl-surface) 55%, transparent); }
-}
 .hl-jobcard[data-state='refused'] { --jc-soft: var(--hl-open-soft); --jc-edge: var(--hl-open); transition-duration: var(--hl-dur-2); animation: hl-jc-refuse 320ms var(--hl-ease); }
 .hl-jobcard[data-state='ok'] { --jc-soft: var(--hl-verified-soft); --jc-edge: var(--hl-verified); }
 /* Closed, then came back: the comeback colour, with Came back as HL-x in its text colour. */
@@ -205,12 +199,11 @@
 /* A sample photo's label sits top left, clear of the stamp. */
 .hl-chain .hl-step-detail .hl-illus.ai.big .hl-illus-tag { left: 8px; top: 8px; right: auto; bottom: auto; line-height: var(--hl-lh-micro); }
 /* A drawing keeps the label drawn into its corner, so its stamp sits under the picture, not over that label. */
-.hl-chain .hl-step-detail .hl-stamped:has(.hl-illus:not(.ai)) .hl-stamp { position: static; background: #22314f; }
+.hl-chain .hl-step-detail .hl-stamped:has(.hl-illus:not(.ai)) .hl-stamp { position: static; background: var(--hl-stamp); }
 
 /* A drawing is never the stage's hero: it shows at half the width of a photo. In dark its pale paper is dimmed. */
 .hl-chain .hl-step-detail .hl-stamped.drawn { max-width: 240px; }
 html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightness(0.8); }
-@media (prefers-color-scheme: dark) { html:not([data-color-mode='light']) .hl-chain .hl-illus:not(.ai) img { filter: brightness(0.8); } }
 
 /* No photo yet: one dashed line that says what proof the step needs. The band already names who records it. */
 .hl-stage-empty { display: flex; align-items: center; gap: 8px; min-height: 48px; max-width: 480px; margin-top: 8px; padding: 0 12px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); color: var(--hl-subtle); }

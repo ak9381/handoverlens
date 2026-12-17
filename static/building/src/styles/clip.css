@@ -8,7 +8,7 @@
 .hl-clipplay:focus-visible { outline: 3px solid var(--hl-focus); outline-offset: 1px; }
 .hl-clipplay:disabled { opacity: 0.6; cursor: progress; }
 .hl-clip { display: grid; gap: var(--hl-s-050); justify-items: start; margin: var(--hl-s-050) 0; }
-.hl-clip video { display: block; width: 100%; max-width: 400px; max-height: 300px; background: #000; border-radius: var(--hl-r-sm); }
+.hl-clip video { display: block; width: 100%; max-width: 400px; max-height: 300px; background: var(--hl-sunken); border-radius: var(--hl-r-sm); }
 .hl-clip-none { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
 /* On a list row: the row keeps its own tap; Play sits at its right end, and the clip opens under the row. */
 .hl-cliprow { position: relative; }

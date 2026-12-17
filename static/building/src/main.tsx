@@ -13,6 +13,8 @@ import './styles/admin.css';
 import './styles/procedure.css';
 import './styles/vp.css';
 import './styles/tower.css';
+// The one source of color, type scale and corners, last so its values win.
+import './styles/tokens.css';
 import { moduleContext, prefetch, type ModuleKind } from './api';
 import { ErrorMsg, Spinner } from './ui';
 // One chunk per surface: the issue panel, the setup page, the portal and the gadget each load only their own code, and

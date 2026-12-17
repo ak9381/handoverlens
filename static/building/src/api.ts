@@ -12,6 +12,13 @@ export const isForge = typeof window !== 'undefined' && window.self !== window.t
 if (typeof document !== 'undefined' && !isForge) {
   const theme = new URLSearchParams(location.search).get('theme');
   if (theme === 'dark' || theme === 'light') document.documentElement.dataset.colorMode = theme;
+  // Without ?theme= the system setting picks, through the same attribute, so tokens.css holds one dark block.
+  else if (typeof matchMedia === 'function') {
+    const mq = matchMedia('(prefers-color-scheme: dark)');
+    const follow = () => { document.documentElement.dataset.colorMode = mq.matches ? 'dark' : 'light'; };
+    follow();
+    mq.addEventListener('change', follow);
+  }
 }
 
 type Mock = { call: (name: string, payload: any) => Promise<any> };
