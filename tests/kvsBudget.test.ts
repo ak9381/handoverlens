@@ -116,6 +116,14 @@ const JOURNEYS: Record<string, () => Promise<unknown>> = {
   'refused close (Teamwork Graph push)': async () => { await site.store.putMeta(CONNECTION_KEY, { connectionId: 'c1', name: 'x', at: '2026-12-15' }); tally = zero(); await resolve('requestClose', { issueKey: 'HL-2' }, 'HL-2'); },
   'Rovo graph-patterns approvals': async () => { await (app.actGraphPatterns as Act)({ topic: 'approvals' }, ctx); },
   'Rovo graph-patterns money': async () => { await (app.actGraphPatterns as Act)({ topic: 'money' }, ctx); },
+  // The legal agent's resolvers and Rovo actions (18 Dec), on the seed with nothing pinned.
+  'Rules lens (getLegal)': async () => { await resolve('getLegal'); },
+  'legal register write': async () => { await resolve('writeLegalRegister'); },
+  'legal acknowledge (no such flag)': async () => { await resolve('legalAcknowledge', { flagId: 'LF1', reason: 'A reason long enough' }); },
+  'site rules draft (HOA)': async () => { await resolve('draftSiteRules', { kind: 'hoa' }); },
+  'site rules pin (no such page)': async () => { await resolve('pinSiteRules', { pageId: '999' }); },
+  'Rovo legal-check (an item)': async () => { await (app.actLegalCheck as Act)({ issueKey: 'HL-3' }, ctx); },
+  'Rovo legal-flags (a building)': async () => { await (app.actLegalFlags as Act)({ tower: 'A' }, ctx); },
   'demo first load (Try the demo, all parts)': async () => {
     site.store = counting(new MemoryStore());
     site.jira = new FakeJira('HL'); site.confluence = new FakeConfluence(); site.jiraAdmin = new FakeJiraAdmin(); site.graph = new FakeGraph();
@@ -162,6 +170,15 @@ const CEILING: Record<string, number> = {
   'comment trigger (phone answer)': 2048,
   'issue event in another project': 1024,
   'comment trigger (plain comment)': 0,
+  // New 18 Dec (legal agent, measured plus 10%): each reads the caller's role and the legal key once (empty, 1 KB);
+  // legal-check also reads the item's plan and procedure, legal-flags its work orders, units and plans only when a flag needs them.
+  'Rules lens (getLegal)': 4096,
+  'legal register write': 4096,
+  'legal acknowledge (no such flag)': 4096,
+  'site rules draft (HOA)': 4096,
+  'site rules pin (no such page)': 4096,
+  'Rovo legal-check (an item)': 8192,
+  'Rovo legal-flags (a building)': 4096,
 };
 
 /** Write ceilings (bytes written; $1.09/GB, 20x the read price): today's plus 10%. Reads-only screens stay at 0. */
@@ -198,6 +215,15 @@ const CEILING_W: Record<string, number> = {
   'comment trigger (phone answer)': 1024,
   'issue event in another project': 0,
   'comment trigger (plain comment)': 0,
+  // New 18 Dec (legal agent): reads write nothing; a draft records who drafted the page in the legal key; a Rovo
+  // action writes its Agent activity row. The register page and the issue property go to Confluence and Jira, not KVS.
+  'Rules lens (getLegal)': 0,
+  'legal register write': 0,
+  'legal acknowledge (no such flag)': 0,
+  'site rules draft (HOA)': 1024,
+  'site rules pin (no such page)': 0,
+  'Rovo legal-check (an item)': 1024,
+  'Rovo legal-flags (a building)': 1024,
 };
 
 async function measure(job: () => Promise<unknown>) {
