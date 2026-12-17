@@ -262,17 +262,17 @@ export default function Sheet(p: SheetProps) {
   } else if (lens === 'schedule') {
     sentence = d ? schedule.sentence : ' ';
     const oldest = [...late].sort((a, b) => b.daysLate - a.daysLate)[0];
-    support = d ? <>{late.length} of {left} open items are past their due day.</> : null;
+    support = d ? <>{late.length} of {left} open items {late.length === 1 ? 'is' : 'are'} past their due day.</> : null;
     if (oldest) action = { word: `Open Unit ${unitNo(oldest.unitId)}`, go: () => p.onOpenUnit(oldest.unitId, oldest.issueKey) };
   } else if (lens === 'owners') {
     sentence = owners.sentence;
     const ids = Object.keys(owners.paint);
-    support = <>{ids.length} of {drawn.length} units have an owner report open.</>;
+    support = <>{ids.length} of {drawn.length} units {ids.length === 1 ? 'has' : 'have'} an owner report open.</>;
     if (ids[0]) action = { word: `Open Unit ${flatOf(ids[0])}`, go: () => p.onOpenUnit(ids[0]) };
   } else if (lens === 'crew') {
     sentence = crew ? crew.sentence : 'Reading the crew claims on the bill.';
     const over = crew ? Object.values(crew.paint).filter((t) => t === 'many').length : 0;
-    support = crew ? <>{over} of {new Set(crewRows!.map((r) => r.unitId)).size} units on the bill have a claim over what the step allows.</> : null;
+    support = crew ? <>{over} of {new Set(crewRows!.map((r) => r.unitId)).size} units on the bill {over === 1 ? 'has' : 'have'} a claim over what the step allows.</> : null;
     const first = crew && Object.entries(crew.paint).find(([, t]) => t === 'many')?.[0];
     if (first) action = { word: `Open Unit ${flatOf(first)}`, go: () => p.onOpenUnit(first) };
   } else if (lens === 'rules') {
