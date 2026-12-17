@@ -20,8 +20,8 @@ function StepFrame({ ev, on, onGo }: { ev: ReplayEvent; on: boolean; onGo: () =>
   return (
     <li>
       <button type="button" className={`hl-proof${on ? ' on' : ''}${ev.photoKey ? '' : ' none'}`} aria-current={on ? 'step' : undefined} onClick={onGo} data-testid={`proof-${ev.stepNo ?? ev.kind}`}>
-        {p ? <img src={p.src} alt={p.alt} height={112} loading="lazy" decoding="async" /> : <span className="hl-proof-empty" aria-hidden="true">{ev.stepNo ?? ''}</span>}
-        <span className="hl-proof-word"><StatusGlyph shape={shape} />{name}, {word}</span>
+        {p ? <img src={p.src} alt={p.alt} height={112} loading="lazy" decoding="async" /> : <span className="hl-shot-empty" aria-hidden="true">{ev.stepNo ?? ''}</span>}
+        <span className="hl-shot-word"><StatusGlyph shape={shape} />{name}, {word}</span>
       </button>
     </li>
   );
@@ -33,7 +33,7 @@ export default function ProofStrip({ items, pick, onPick, photos, timeline }: { 
     return (
       <ol className="hl-photostrip" aria-label={`Proof for ${pick}`} data-testid="proof-strip" data-scroll-x>
         {shown.map(([e, k]) => <StepFrame key={k} ev={e} on={k === timeline.i} onGo={() => timeline.go(k)} />)}
-        {!shown.length && <li className="hl-proof-note">No step is recorded on {pick} yet.</li>}
+        {!shown.length && <li className="hl-shot-note">No step is recorded on {pick} yet.</li>}
       </ol>
     );
   }
@@ -43,11 +43,11 @@ export default function ProofStrip({ items, pick, onPick, photos, timeline }: { 
         <li key={s.issueKey}>
           <button type="button" className={`hl-proof${pick === s.issueKey ? ' on' : ''}`} aria-pressed={pick === s.issueKey} onClick={() => onPick(s.issueKey)}>
             <RowThumb photo={photos.find((a) => a.issueKey === s.issueKey)?.photo} size={64} />
-            <span className="hl-proof-word"><StatusGlyph shape={SHAPE[s.bucket]} />{s.issueKey}, {ITEM_WORD[s.bucket]}</span>
+            <span className="hl-shot-word"><StatusGlyph shape={SHAPE[s.bucket]} />{s.issueKey}, {ITEM_WORD[s.bucket]}</span>
           </button>
         </li>
       ))}
-      {!items.length && <li className="hl-proof-note">No punch items in this unit yet.</li>}
+      {!items.length && <li className="hl-shot-note">No punch items in this unit yet.</li>}
     </ol>
   );
 }

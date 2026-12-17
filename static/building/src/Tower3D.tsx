@@ -89,7 +89,8 @@ function CameraRig({ selectedFloor, focusUnit, rotation }: { selectedFloor: numb
   const { camera, size } = useThree();
   const look = useRef(new THREE.Vector3(0, TOP * 0.48, 0));
   useFrame((_, dt) => {
-    const narrow = size.width < 700 ? 1.25 : 1;
+    // A frame taller than it is wide (a phone's stage) pulls the camera back so the whole tower stays in it.
+    const narrow = size.width / Math.max(1, size.height) < 0.9 ? 1.25 : 1;
     const at = focusUnit ? unitAt(focusUnit, rotation.current.target) : null;
     // A picked unit: the camera comes in along the same diagonal, close enough that the unit reads among its ghosts.
     const targetPos = at ? at.clone().add(new THREE.Vector3(46 * narrow, 26 * narrow, 46 * narrow)) : selectedFloor ? new THREE.Vector3(30 * narrow, floorBase(selectedFloor) + 40 * narrow, 36 * narrow) : new THREE.Vector3(98 * narrow, TOP * 0.78, 98 * narrow);

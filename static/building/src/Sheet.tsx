@@ -317,8 +317,7 @@ export default function Sheet(p: SheetProps) {
       })}
       {trades.length > 1 && (
         <label className="hl-filter-trade">
-          <span>Trade</span>
-          <select className="hl-select" value={trade ?? ''} data-testid="filter-trade" onChange={(e) => { setToneOnly(null); setTrade(e.target.value || null); }}>
+          <select className="hl-select" aria-label="Trade" value={trade ?? ''} data-testid="filter-trade" onChange={(e) => { setToneOnly(null); setTrade(e.target.value || null); }}>
             <option value="">Every trade</option>
             {trades.map((t) => <option key={t} value={t}>{TRADE_NAMES[t] ?? t}</option>)}
           </select>

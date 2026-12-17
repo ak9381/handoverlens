@@ -86,7 +86,8 @@ export function crewLens(rows: CrewRow[], flatOf: (unitId: string) => string): {
   const held = new Set<string>();
   let worst: CrewRow | undefined;
   for (const r of rows) {
-    if ((r.withheldAmount ?? 0) > 0) held.add(r.unitId);
+    // Money held: a claim that waits on an engineer or was sent back, or dollars the bill withholds.
+    if ((r.withheldAmount ?? 0) > 0 || r.status === 'waiting' || r.status === 'sent_back') held.add(r.unitId);
     if ((r.crewOver ?? 0) > 0 && r.status !== 'accepted') {
       paint[r.unitId] = 'many';
       if (!worst || (r.crewOver ?? 0) > (worst.crewOver ?? 0)) worst = r;
