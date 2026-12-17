@@ -36,8 +36,10 @@ import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
 import { provenTitle, sampleNote, signedLine, tidyName } from './words';
 // The room scan sits in the fold: its code arrives beside the panel's, not inside it (the panel chunk's size budget).
-const loadRoomScan = () => import('./RoomScan');
-const RoomScanCard = lazy(loadRoomScan);
+// Once the chunk is in, render it directly: lazy() suspends for a tick on every first mount and the fold below it jumps.
+let RoomScanReady: typeof import('./RoomScan').default | null = null;
+const loadRoomScan = () => import('./RoomScan').then((m) => { RoomScanReady = m.default; return m; });
+const RoomScanLazy = lazy(loadRoomScan);
 void loadRoomScan();
 import { TrailBlock, hasThreadRequest, takeThreadRequest } from './Trail';
 import { itemThread } from '@app/core/thread';
@@ -365,6 +367,8 @@ function keepRefused(issueKey: string, n: number) {
 
 export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, inJira }: { issueKey: string; onChanged?: () => void; roles?: Role[]; hideRoles?: boolean; inJira?: boolean }) {
   const [data, setData] = useState<SnagChain | null>(null);
+  // Picked once per mount: switching from the lazy wrapper to the loaded one mid-life would remount the scan.
+  const [RoomScan] = useState(() => RoomScanReady ?? RoomScanLazy);
   // Comes with the chain in the one panel call, so the rule line and a flag card paint with the band.
   const [legal, setLegal] = useState<PanelLegal | undefined>();
   const [err, setErr] = useState<string | null>(null);
@@ -875,7 +879,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
         )}
         {materials && !matTop && <section className="hl-more-section" data-testid="more-materials">{materials}</section>}
         <section className="hl-more-section" data-testid="more-room3d">
-          <Suspense fallback={null}><RoomScanCard key={`${snag.issueKey}-${role ?? 'owner'}`} issueKey={snag.issueKey} /></Suspense>
+          <Suspense fallback={null}><RoomScan key={`${snag.issueKey}-${role ?? 'owner'}`} issueKey={snag.issueKey} /></Suspense>
         </section>
       </details>
     </div>
