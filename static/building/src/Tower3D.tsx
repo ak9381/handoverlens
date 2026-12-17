@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { FLAT_SLOTS, FLAT_TYPES, PLATE, TOWER, unitIdFor } from '@app/core/layout';
 import type { PlanUnit } from '@app/service/service';
 import type { Role } from '@app/core/types';
-import { bucketColor, toneColor, useScene, type Bucket, type Palette } from './colors';
+import { bucketColor, palette, toneColor, useScene, type Bucket, type Palette } from './colors';
 import type { UnitTone } from '@app/core/unitTone';
 import { lineOf, toneOf } from './tone';
 import { unitCount } from './words';
@@ -454,6 +454,16 @@ function RetainBand({ floor, kind }: { floor: number; kind: 'release' | 'held' }
   );
 }
 
+/** A room's floor on the slice, tinted a little toward its unit's color so the four units read apart. */
+const tintCache = new Map<string, string>();
+function tint(base: string, tone: UnitTone): string {
+  const S = palette();
+  const k = `${base}|${tone}|${S.open}`;
+  let c = tintCache.get(k);
+  if (!c) tintCache.set(k, (c = `#${new THREE.Color(base).lerp(new THREE.Color(toneColor(tone, S)), tone === 'clear' ? 0 : 0.18).getHexString()}`));
+  return c;
+}
+
 function SlicedFloor({ floor, units, selectedUnit, onOpenPlan, tags = true }: { floor: number; units: Map<string, PlanUnit>; selectedUnit: string | null; onOpenPlan: (u: string) => void; tags?: boolean }) {
   const S = useScene();
   const y = floorBase(floor) + 0.2;
@@ -483,7 +493,7 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan, tags = true }: { 
                 <group key={r.room}>
                   <mesh position={[w.x + w.w / 2, y + 0.03, w.z + w.d / 2]} receiveShadow onClick={(e) => { e.stopPropagation(); onOpenPlan(unitId); }}>
                     <boxGeometry args={[w.w - 0.04, 0.06, w.d - 0.04]} />
-                    <meshStandardMaterial color={b ? bucketColor(b, S) : r.room === 'Balcony' ? S.plaza : /bath|kitchen/i.test(r.room) ? S.tile : S.roomFloor} transparent opacity={b ? 0.55 : 1} roughness={1} />
+                    <meshStandardMaterial color={b ? bucketColor(b, S) : tint(r.room === 'Balcony' ? S.plaza : /bath|kitchen/i.test(r.room) ? S.tile : S.roomFloor, tone)} transparent opacity={b ? 0.55 : 1} roughness={1} />
                   </mesh>
                   {/* walls along the room outline */}
                   {[
@@ -541,7 +551,7 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan, tags = true }: { 
 }
 
 /** White vertical fins around the floor plate: the facade grid that makes the block read as a building. */
-function Fins({ floor, selectedFloor }: { floor: number; selectedFloor: number | null }) {
+function Fins({ floor, selectedFloor, dim }: { floor: number; selectedFloor: number | null; dim?: boolean }) {
   const S = useScene();
   const ref = useRef<THREE.InstancedMesh>(null);
   const mat = useRef<THREE.MeshStandardMaterial>(null);
@@ -564,7 +574,7 @@ function Fins({ floor, selectedFloor }: { floor: number; selectedFloor: number |
   }, [floor, spots]);
   useFrame((_, dt) => {
     if (!mat.current || !ref.current) return;
-    const target = selectedFloor === null ? 1 : floor > selectedFloor ? 0.06 : floor === selectedFloor ? 0 : 1;
+    const target = (selectedFloor === null ? 1 : floor > selectedFloor ? 0.06 : floor === selectedFloor ? 0 : 1) * (dim ? 0.3 : 1);
     mat.current.opacity += (target - mat.current.opacity) * (1 - Math.pow(0.002, dt));
     ref.current.visible = mat.current.opacity > 0.02;
   });
@@ -577,12 +587,12 @@ function Fins({ floor, selectedFloor }: { floor: number; selectedFloor: number |
 }
 
 /** One storey of the lift/stair core. Cut away on the sliced floor so the plan is readable. */
-function CoreSegment({ floor, selectedFloor }: { floor: number; selectedFloor: number | null }) {
+function CoreSegment({ floor, selectedFloor, dim }: { floor: number; selectedFloor: number | null; dim?: boolean }) {
   const S = useScene();
   const mat = useRef<THREE.MeshStandardMaterial>(null);
   useFrame((_, dt) => {
     if (!mat.current) return;
-    const target = selectedFloor !== null && floor > selectedFloor ? 0.1 : 1;
+    const target = (selectedFloor !== null && floor > selectedFloor ? 0.1 : 1) * (dim ? 0.3 : 1);
     mat.current.opacity += (target - mat.current.opacity) * (1 - Math.pow(0.002, dt));
   });
   return (
@@ -603,12 +613,13 @@ function FloorGroup({ floor, selectedFloor, children }: { floor: number; selecte
   return <group ref={g}>{children}</group>;
 }
 
-function Slab({ floor, selectedFloor }: { floor: number; selectedFloor: number | null }) {
+function Slab({ floor, selectedFloor, dim }: { floor: number; selectedFloor: number | null; dim?: boolean }) {
   const S = useScene();
   const mat = useRef<THREE.MeshStandardMaterial>(null);
   useFrame((_, dt) => {
     if (!mat.current) return;
-    const target = selectedFloor !== null && floor > selectedFloor ? 0.12 : 1;
+    // A picked unit or floor: the structure steps back (in dark the slabs were the brightest thing on the sheet).
+    const target = (selectedFloor !== null && floor > selectedFloor ? 0.12 : 1) * (dim && floor !== selectedFloor ? 0.3 : 1);
     mat.current.opacity += (target - mat.current.opacity) * (1 - Math.pow(0.002, dt));
   });
   return (
@@ -619,8 +630,9 @@ function Slab({ floor, selectedFloor }: { floor: number; selectedFloor: number |
   );
 }
 
-function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickUnit, onOpenPlan, dragState, rotation, role, money, rules, solid, paint, paintLine, tagDom, callout, onCallout }: Omit<TowerProps, 'onSlow'> & { tagDom: TagDom }) {
+function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickUnit, onOpenPlan, dragState, rotation, role, money, rules, solid, paint, paintLine, tagDom, callout, onCallout, focusUnit }: Omit<TowerProps, 'onSlow'> & { tagDom: TagDom }) {
   const S = useScene();
+  const dim = !!focusUnit || selectedFloor !== null;
   const group = useRef<THREE.Group>(null);
   const tapped = useRef<string | null>(null);
   const turned = useRef(false);
@@ -671,9 +683,9 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
         const mode = (fl: number): FlatMeshProps['mode'] => (selectedFloor === null ? 'tower' : fl > selectedFloor ? 'lifted' : fl === selectedFloor ? 'sliced' : 'below');
         return (
           <FloorGroup key={floor} floor={floor} selectedFloor={selectedFloor}>
-            <Slab floor={floor} selectedFloor={selectedFloor} />
-            <Fins floor={floor} selectedFloor={selectedFloor} />
-            {selectedFloor !== floor && <CoreSegment floor={floor} selectedFloor={selectedFloor} />}
+            <Slab floor={floor} selectedFloor={selectedFloor} dim={dim} />
+            <Fins floor={floor} selectedFloor={selectedFloor} dim={dim} />
+            {selectedFloor !== floor && <CoreSegment floor={floor} selectedFloor={selectedFloor} dim={dim} />}
             {FLAT_SLOTS.map((slot) => {
               const unitId = unitIdFor(floor, slot.suffix);
               const paid = money?.units[unitId];
@@ -688,13 +700,16 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
           </FloorGroup>
         );
       })}
-      <FloorGroup floor={TOWER.floors + 1} selectedFloor={selectedFloor}>
-        <Slab floor={TOWER.floors + 1} selectedFloor={selectedFloor} />
-        <mesh position={[0, TOP + 0.9, 0]}>
-          <boxGeometry args={[8, 1.6, 6]} />
-          <meshStandardMaterial color={S.slab} transparent opacity={selectedFloor === null ? 1 : 0.1} />
-        </mesh>
-      </FloorGroup>
+      {/* The roof goes with the floors lifted above a picked floor: nothing floats over the slice. */}
+      {selectedFloor === null && (
+        <FloorGroup floor={TOWER.floors + 1} selectedFloor={selectedFloor}>
+          <Slab floor={TOWER.floors + 1} selectedFloor={selectedFloor} dim={dim} />
+          <mesh position={[0, TOP + 0.9, 0]}>
+            <boxGeometry args={[8, 1.6, 6]} />
+            <meshStandardMaterial color={S.slab} transparent opacity={dim ? 0.3 : 1} />
+          </mesh>
+        </FloorGroup>
+      )}
       {/* The line sits beside the pointer: it must never take the click meant for the unit under it. */}
       {hovered && hoverPos && (
         <Html position={hoverPos} zIndexRange={[30, 20]} style={{ pointerEvents: 'none', transform: narrow ? 'translate(-50%, calc(-100% - 10px))' : 'translate(14px, -50%)' }}>

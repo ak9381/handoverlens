@@ -13,7 +13,8 @@ import type { DashTab, HomeLegal } from './Dashboard';
 import FlatPlan from './FlatPlan';
 import Settings from './Settings';
 import { SetupWizard, Start } from './Setup';
-import { Drawer, ErrorMsg, Skeleton } from './ui';
+import { ErrorMsg, Skeleton } from './ui';
+import { Drawer } from './Prims';
 import { preload3D } from './TowerBoard';
 import { turnToFace, worstUnit } from './tone';
 import { Icon } from './icons';
@@ -328,7 +329,7 @@ export default function Building() {
         if (key === view.wowIssueKey && demo) sayRole('You are the Witness, who signs and closes.');
       }}
     />
-  ) : empty ? <p className="hl-support" data-testid="tower-empty">No punch items yet. Raise the first one from a unit.</p> : null;
+  ) : null;
   const foot = (
     <footer className="hl-sheet-foot">
       <b>{projectName}</b>

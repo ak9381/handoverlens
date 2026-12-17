@@ -108,7 +108,7 @@ async function calmSidebar() {
     const found = await a.page.evaluate(() => [...document.querySelectorAll('[data-testid^="unit-row-"] button')].map((b) => b.textContent));
     ok(found.length === 4 && found.every((f) => /^19/.test(f)) && found.includes('1902'), `sidebar: typing 19 in Find a unit lists floor 19's units, the quiet ones too (${found.join(', ')})`);
     const states = await a.page.evaluate(() => [...document.querySelectorAll('[data-testid^="unit-tone-"]')].map((t) => t.textContent.trim()));
-    ok(states.length === 4 && states.every((t) => /^(Many open|Some open|All fixed|No issues)$/.test(t)), `sidebar: each result says its state in the tower's words (${states.join(', ')})`);
+    ok(states.length === 4 && states.every((t) => /^(Many open|Some open|All fixed|No punch items)$/.test(t)), `sidebar: each result says its state in the tower's words (${states.join(', ')})`);
     await a.page.keyboard.type('9');
     await a.page.waitForTimeout(300);
     ok(/No units match/.test(await text(a.page, '[data-testid="unit-results"]')), 'sidebar: a search with no match says so');

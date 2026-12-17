@@ -91,10 +91,10 @@
 .hl-band-time { border-top: var(--hl-rule); }
 .hl-photostrip { list-style: none; display: flex; gap: var(--hl-s-150); margin: 0; padding: var(--hl-s-100) var(--hl-s-200) 0; overflow-x: auto; scrollbar-width: thin; }
 .hl-photostrip > li { flex: none; }
-.hl-shot { display: grid; grid-template-rows: 72px auto; gap: var(--hl-s-050); height: 100%; padding: 0; border: 0; background: none; color: var(--hl-text); font: inherit; cursor: pointer; text-align: left; }
-.hl-shot img { height: 72px; width: auto; border: 1px solid var(--hl-photo-edge); }
+.hl-shot { display: grid; grid-template-rows: 112px auto; gap: var(--hl-s-050); height: 100%; padding: 0; border: 0; background: none; color: var(--hl-text); font: inherit; cursor: pointer; text-align: left; }
+.hl-shot img { height: 112px; width: auto; border: 1px solid var(--hl-photo-edge); }
 .hl-shot.on img, .hl-shot.on .hl-rowthumb, .hl-shot.on .hl-shot-empty { outline: 2px solid var(--hl-border-bold); outline-offset: 1px; }
-.hl-shot-empty { display: grid; place-items: center; width: 72px; height: 72px; border: 1px solid var(--hl-border-bold); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
+.hl-shot-empty { display: grid; place-items: center; width: 112px; height: 112px; border: 1px solid var(--hl-border-bold); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
 .hl-shot-word { display: inline-flex; align-items: center; gap: var(--hl-s-050); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); white-space: nowrap; }
 .hl-shot-note { align-self: center; color: var(--hl-subtle); font-size: var(--hl-fs-small); }
 .hl-unit-card { display: grid; gap: var(--hl-s-150); margin: 0; padding: 0; border: 0; }
@@ -145,7 +145,7 @@
   .hl-sheet[data-lens='vp'] .hl-sheet-stage { height: 40vh; }
   .hl-sheet:not([data-lens='items']) .hl-titleblock > .hl-tools { display: none; }
   /* Inside the unit the model takes the room it needs; the tower waits, paused, behind it. */
-  .hl-stage-inside .hl-replay-stage { min-height: 120px; }
+  .hl-stage-inside .hl-replay-stage { min-height: 0; }
 }
 @media (max-width: 480px) {
   .hl-floorunits { grid-template-columns: minmax(0, 1fr); }
@@ -204,7 +204,7 @@
 .hl-sheet.is-unit.inside .hl-stage-tower { visibility: hidden; }
 .hl-replay-controls[hidden] { display: none; }
 @media (max-width: 1099px) {
-  .hl-sheet-body > .hl-sheet-stage > .hl-stage-tower { bottom: 96px; }
+  .hl-sheet-body > .hl-sheet-stage > .hl-stage-tower { bottom: 52px; }
   .hl-sheet.is-unit .hl-sheet-stage > .hl-stage-tower { bottom: 0; }
 }
 @media (max-width: 1099px) {
@@ -212,7 +212,47 @@
   /* The pinned bar stands on the bottom edge even when the unit's content is short. */
   .hl-actionbar { margin-top: auto; }
   .hl-sheet.is-unit .hl-sheet-body { padding-bottom: 0; }
-  /* One caption line under the model on a phone. */
-  .hl-stage-inside .hl-replay-caption { flex-wrap: nowrap; }
-  .hl-stage-inside .hl-replay-caption .text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+}
+
+/* ---------- round 3 ---------- */
+/* The band is the proof strip alone until the timeline arrives (slice 3): no empty row under it. */
+.hl-sheet-band { grid-template-rows: minmax(0, 1fr); }
+.hl-sheet-band .hl-photostrip { padding-bottom: var(--hl-s-100); }
+/* Focus never scrolls the stage: what is outside it is clipped, not scrollable. */
+.hl-sheet-stage, .hl-stage-inside { overflow: clip; }
+/* Floor numbers: Mono 13, the picked floor in an ink outline, not a filled block; in a unit they end above the band. */
+.hl-floorrail button { font-family: var(--hl-mono); font-size: var(--hl-fs-caption); }
+.hl-floorrail button[aria-current='true'] { background: none; color: var(--hl-text); outline: 1.5px solid var(--hl-border-bold); outline-offset: -2px; }
+.hl-floorrail button .mark.none { visibility: hidden; }
+.hl-sheet.is-unit .hl-floorrail { top: calc((100% - var(--hl-strip)) / 2); max-height: calc(100% - var(--hl-strip) - var(--hl-s-400)); }
+/* The sentence keeps three lines of room, so changing lens or filter moves nothing under it. */
+.hl-titleblock > .hl-sentence, .hl-titleblock > .hl-legal-sentence { min-height: calc(var(--hl-lh-display) * 3); }
+/* Rework: its sentence first, the project menu under it. */
+.hl-titleblock .hl-vp { display: flex; flex-direction: column; gap: var(--hl-s-200); }
+.hl-titleblock .hl-vp > .hl-vp-head { order: 2; }
+.hl-titleblock .hl-vp > .hl-vp-more, .hl-titleblock .hl-vp > .hl-vp-list { order: 3; }
+@media (max-width: 1099px) {
+  .hl-titleblock > .hl-sentence, .hl-titleblock > .hl-legal-sentence { min-height: calc(var(--hl-lh-display-s) * 3); }
+  /* The unit view on a phone: no second title or Close (the line above says the unit, Tower goes back), the model
+     takes what is left of the stage, the caption has two lines, Play and the slider stay on the stage. */
+  .hl-stage-inside { padding-top: 44px; }
+  .hl-stage-inside .hl-replay { height: 100%; gap: var(--hl-s-050); padding-bottom: var(--hl-s-100); }
+  .hl-stage-inside .hl-replay-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .hl-stage-inside .hl-replay-stage { flex: 1 1 auto; height: auto; }
+  .hl-stage-inside .hl-replay-caption { flex: none; }
+  .hl-stage-inside .hl-replay-caption .text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .hl-stage-inside .hl-replay-ba { display: none; }
+  .hl-stage-inside .hl-replay-controls { flex: none; }
+  /* The proof band sits under the stage, above the detail, so its toggle is never under the pinned bar. */
+  .hl-sheet.is-unit .hl-sheet-band { order: 1; }
+  .hl-sheet.is-unit .hl-titleblock { order: 2; }
+  .hl-sheet-band { display: grid; justify-items: start; gap: var(--hl-s-100); padding: var(--hl-s-050) var(--hl-s-200); }
+  .hl-sheet-band.folded { display: grid; }
+  .hl-band-toggle { justify-self: start; text-align: left; }
+  .hl-sheet-band .hl-photostrip { padding: 0; width: 100%; }
+  /* The phone row above the stage at rest: the floor menu and Filter. */
+  .hl-sheet-context .hl-filter-open { min-height: 44px; }
+  .hl-floorselect, .hl-bottomsheet .hl-select { min-height: 44px; }
+  /* Unit tags on a picked floor: number and mark only on a phone, so neighbours do not collide. */
+  .hl-mini { padding: 2px 6px; gap: 4px; }
 }

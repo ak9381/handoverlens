@@ -6,16 +6,18 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
 import type { Role } from '@app/core/types';
 import type { Dashboard as Data, PlanUnit } from '@app/service/service';
 import type { FlagView } from '@app/core/legalTypes';
-import { TONE_LABEL, type UnitTone } from '@app/core/unitTone';
+import type { UnitTone } from '@app/core/unitTone';
 import { TRADE_NAMES } from '@app/core/scope';
 import { SEVERITY_WORDS } from '@app/core/severity';
 import { severityKeep } from './Severity';
 import { TOWER } from '@app/core/layout';
 import { call, useAfterWrite } from './api';
-import { BottomSheet, StatusGlyph } from './ui';
+import { StatusGlyph } from './ui';
+import { BottomSheet } from './Prims';
 import { Icon } from './icons';
 import TowerBoard, { ToneLegend } from './TowerBoard';
 import { toneOf, turnToFace, turnToShow } from './tone';
+import { TONE_WORD } from './tone';
 import { lensSentence } from './legalMath';
 import { reworkItem, reworkLens } from './vpMath';
 import type { MoneyLens, RuleTone } from './Tower3D';
@@ -89,7 +91,7 @@ export function FindUnit({ units, onOpen, quiet }: { units: PlanUnit[]; onOpen: 
           {rows.map((u) => (
             <li key={u.unitId} data-testid={`unit-row-${u.unitId}`}>
               <button type="button" className="hl-unit" onClick={() => onOpen(u)}>{u.flat}</button>
-              <span className="hl-unit-tone" data-testid={`unit-tone-${u.unitId}`} data-tone={toneOf(u).tone}><i className={`hl-sq tone-${toneOf(u).tone}`} aria-hidden="true" />{TONE_LABEL[toneOf(u).tone]}</span>
+              <span className="hl-unit-tone" data-testid={`unit-tone-${u.unitId}`} data-tone={toneOf(u).tone}><i className={`hl-sq tone-${toneOf(u).tone}`} aria-hidden="true" />{TONE_WORD[toneOf(u).tone]}</span>
             </li>
           ))}
           {!rows.length && <li className="note" data-testid="empty">No units match.</li>}
@@ -391,8 +393,15 @@ export default function Sheet(p: SheetProps) {
   const filterCount = (f: FilterId) => filterUnits(drawn, f, { late, legalUnits, heldUnits: crew?.held, trade: null, keep: severityKeep })?.size;
   const trades = tradesOf(drawn);
 
+  // The lists behind every lens's title block (spec 4).
+  const seeAll = <button type="button" className="hl-link hl-seeall" data-testid="view-list" aria-pressed="false" onClick={p.onList}>{mine.length ? `See all ${mine.length} that wait on you` : 'See the lists'}</button>;
+  const noItems = !units.some((u) => u.snags.length);
+  const filterWord = toneOnly ? TONE_WORD[toneOnly] : filter !== 'all' ? (filter === 'urgent' ? 'Critical' : FILTER_WORD[filter]) : trade ? TRADE_NAMES[trade] ?? trade : null;
   // The unit's one filled button: in the title block on a wide sheet, in a bar pinned to the bottom edge on a phone.
-  const unitAction = !unitId ? null : picked
+  // A unit with no item: the unit plan is the one way on (raise from it).
+  const unitAction = !unitId ? null : !unitSnags.length
+    ? <button type="button" className="hl-btn primary" data-variant="primary" data-testid="unit-plan-open" onClick={() => p.onFlatPlan(unitId)}>Open the unit plan</button>
+    : picked
     ? <button type="button" className="hl-btn primary" data-variant="primary" data-testid="unit-card-open" onClick={() => p.onOpenItem(picked.issueKey, unitId)}>Open punch item</button>
     : unitSnags[0] ? <button type="button" className="hl-btn primary" data-variant="primary" data-testid="unit-show" onClick={() => choose(unitSnags[0].issueKey)}>Show {unitSnags[0].issueKey}</button> : null;
 
@@ -423,8 +432,21 @@ export default function Sheet(p: SheetProps) {
       <svg className="hl-leader" aria-hidden="true"><polyline ref={leaderRef} visibility="hidden" /></svg>
       <div className="hl-sheet-body" data-testid={unitId ? 'unit-view' : undefined} role={unitId ? 'region' : undefined} aria-label={unitId ? `Unit ${flatOf(unitId)}` : undefined}>
         {/* Left: the unit's or the floor's context (spec 7). */}
-        {(unitId || floor) && (
-          <nav className="hl-sheet-context" data-scroll-x aria-label={unitId ? 'The unit in the tower' : 'The floor in the tower'}>
+        {/* On a phone this row is always there (the floor menu and Filter at rest), so picking a floor moves nothing. */}
+        {(unitId || floor || narrow) && (
+          <nav className="hl-sheet-context" data-scroll-x aria-label={unitId ? 'The unit in the tower' : floor ? 'The floor in the tower' : 'Floor and filter'}>
+            {!unitId && !floor ? (
+              <>
+                {!p.flat && (
+                  <select className="hl-select hl-floorselect" aria-label="Floor" data-testid="floor-select" value="" onChange={(e) => e.target.value && p.onFloor(Number(e.target.value))}>
+                    <option value="">Pick a floor</option>
+                    {Array.from({ length: TOWER.floors }, (_, i) => TOWER.floors - i).map((f) => <option key={f} value={f}>Floor {f}</option>)}
+                  </select>
+                )}
+                {!p.raising && <button ref={filterBtn} type="button" className="hl-link hl-filter-open" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><Icon name="sliders" size={16} />{filterWord ? `Filter: ${filterWord}` : 'Filter'}</button>}
+                {filtersOpen && <BottomSheet label="Show units" onClose={() => { setFiltersOpen(false); filterBtn.current?.focus(); }}>{filterRow}</BottomSheet>}
+              </>
+            ) : <>
             {!narrow && <Elevation units={drawn} unitId={unitId} floor={floor ?? (unitId ? byId.get(unitId)?.floor ?? null : null)} onBack={() => (unitId ? p.onCloseUnit() : p.onFloor(null))} onFloor={(f) => p.onFloor(f)} />}
             {narrow && <button type="button" className="hl-link" data-testid="sheet-tower" onClick={() => (unitId ? p.onCloseUnit() : p.onFloor(null))}>Tower</button>}
             {unitId ? (
@@ -434,9 +456,8 @@ export default function Sheet(p: SheetProps) {
                   {unitSnags.map((s) => (
                     <li key={s.issueKey}><button type="button" className="hl-link" aria-pressed={pick === s.issueKey} onClick={() => choose(s.issueKey)}><StatusGlyph shape={SHAPE[s.bucket]} />{s.issueKey} {WORD[s.bucket]}</button></li>
                   ))}
-                  {!unitSnags.length && <li>No punch items here.</li>}
                 </ul>
-                <button type="button" className="hl-link" data-testid="unit-flat-plan" onClick={() => p.onFlatPlan(unitId)}>Unit plan</button>
+                {unitSnags.length > 0 && <button type="button" className="hl-link" data-testid="unit-flat-plan" onClick={() => p.onFlatPlan(unitId)}>Unit plan</button>}
               </>
             ) : (
               <>
@@ -448,6 +469,7 @@ export default function Sheet(p: SheetProps) {
                 )}
               </>
             )}
+            </>}
           </nav>
         )}
 
@@ -478,18 +500,7 @@ export default function Sheet(p: SheetProps) {
           )}
           {atRest && (
             <div className="hl-stage-foot">
-              {narrow ? (
-                <>
-                  {!p.flat && (
-                    <select className="hl-select hl-floorselect" aria-label="Floor" data-testid="floor-select" value="" onChange={(e) => e.target.value && p.onFloor(Number(e.target.value))}>
-                      <option value="">Pick a floor</option>
-                      {Array.from({ length: TOWER.floors }, (_, i) => TOWER.floors - i).map((f) => <option key={f} value={f}>Floor {f}</option>)}
-                    </select>
-                  )}
-                  {!p.raising && <button ref={filterBtn} type="button" className="hl-link hl-filter-open" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><Icon name="sliders" size={16} />Filter</button>}
-                  {filtersOpen && <BottomSheet label="Show units" onClose={() => { setFiltersOpen(false); filterBtn.current?.focus(); }}>{filterRow}</BottomSheet>}
-                </>
-              ) : !p.raising && filterRow}
+              {!narrow && !p.raising && filterRow}
               {!p.raising && <LensRow lens={lens} money={staff} roles={roles} onLens={p.onLens} onMoney={p.onMoney} />}
             </div>
           )}
@@ -510,7 +521,6 @@ export default function Sheet(p: SheetProps) {
               ) : (
                 <>
                   <h1 ref={sentenceRef} className="hl-sentence">Unit {flatOf(unitId)} has {unitSnags.length ? `${unitSnags.filter((s) => s.bucket !== 'verified').length} open of ${unitSnags.length} punch ${unitSnags.length === 1 ? 'item' : 'items'}` : 'no punch items'}.</h1>
-                  {!unitSnags.length && <p className="hl-support">Raise one from the unit plan.</p>}
                   {!narrow && unitAction}
                 </>
               )}
@@ -529,7 +539,7 @@ export default function Sheet(p: SheetProps) {
               </ul>
               <ul className="hl-floorunits" aria-label={`Units on floor ${floor}`}>
                 {sums.units.sort((a, b) => a.flat.localeCompare(b.flat)).map((u) => (
-                  <li key={u.unitId}><button type="button" className="hl-link" data-testid={`floor-unit-${u.unitId}`} onClick={() => p.onOpenUnit(u.unitId)}><i className={`hl-sq tone-${toneOf(u).tone}`} aria-hidden="true" />{u.flat} {TONE_LABEL[toneOf(u).tone]}</button></li>
+                  <li key={u.unitId}><button type="button" className="hl-link" data-testid={`floor-unit-${u.unitId}`} onClick={() => p.onOpenUnit(u.unitId)}><i className={`hl-sq tone-${toneOf(u).tone}`} aria-hidden="true" />{u.flat} {TONE_WORD[toneOf(u).tone]}</button></li>
                 ))}
               </ul>
             </>
@@ -537,23 +547,27 @@ export default function Sheet(p: SheetProps) {
             <Suspense fallback={<p className="hl-support" role="status">Reading what came back.</p>}>
               <VpView refreshKey={p.refreshKey} role={role} units={p.flat ? units : []} can3d={false} initial={vp} onSummary={p.onVp}
                 onOpenSnag={(k, u) => p.onOpenSnag(k, u)} />
+              {seeAll}
             </Suspense>
           ) : lens === 'rules' && p.legal ? (
-            p.flat ? null : <Suspense fallback={<h1 className="hl-sentence">{sentence}</h1>}>
-              <RulesBlock legal={p.legal} units={drawn} onChanged={p.onLegal} />
-            </Suspense>
+            <>
+              {!p.flat && <Suspense fallback={<h1 className="hl-sentence">{sentence}</h1>}>
+                <RulesBlock legal={p.legal} units={drawn} onChanged={p.onLegal} />
+              </Suspense>}
+              {seeAll}
+            </>
           ) : !d ? (
             // Nothing that the opening call will move: the sentence and its lines come in together.
             narrow ? null : p.tip
           ) : (
             <>
-              {p.tip}
-              <h1 ref={sentenceRef} className="hl-sentence" data-testid="sheet-sentence">{sentence || ' '}</h1>
-              {narrowed && <p className="hl-support" data-testid="filter-sentence">{narrowed}</p>}
-              {support && <p className="hl-support">{support}</p>}
-              {lens === 'items' && <ToneLegend units={drawn} picked={toneOnly} onPick={(t) => { setToneOnly(toneOnly === t ? null : t); setFilter('all'); }} />}
+              {!noItems && p.tip}
+              <h1 ref={sentenceRef} className="hl-sentence" data-testid={noItems ? 'tower-empty' : 'sheet-sentence'}>{noItems ? 'No punch items yet. Raise the first one from a unit.' : sentence || ' '}</h1>
+              {!noItems && narrowed && <p className="hl-support" data-testid="filter-sentence">{narrowed}</p>}
+              {!noItems && support && <p className="hl-support">{support}</p>}
+              {lens === 'items' && !noItems && <ToneLegend units={drawn} picked={toneOnly} onPick={(t) => { setToneOnly(toneOnly === t ? null : t); setFilter('all'); }} />}
               {action && <button type="button" className="hl-btn primary" data-variant="primary" data-testid="sheet-open" onClick={action.go}>{action.word}</button>}
-              <button type="button" className="hl-link hl-seeall" data-testid="view-list" aria-pressed="false" onClick={p.onList}>{mine.length ? `See all ${mine.length} that wait on you` : 'See the lists'}</button>
+              {seeAll}
             </>
           )}
           {lens === 'vp' && rework && atRest && <p className="hl-sr" data-sr>Units where a repair came back are red, with the rework dollars billed there.</p>}
@@ -562,7 +576,7 @@ export default function Sheet(p: SheetProps) {
         </aside>
 
         {/* Bottom: the proof strip of the unit, and the slot the timeline takes in slice 3. */}
-        {unitId && (
+        {unitId && unitSnags.length > 0 && (
           <div className={`hl-sheet-band${narrow && !bandOpen ? ' folded' : ''}`}>
             {narrow && <button type="button" className="hl-link hl-band-toggle" aria-expanded={bandOpen} data-testid="band-toggle" onClick={() => setBandOpen(!bandOpen)}>{bandOpen ? 'Hide the proof photos' : 'Show the proof photos'}</button>}
             {(!narrow || bandOpen) && (
@@ -570,7 +584,6 @@ export default function Sheet(p: SheetProps) {
                 <ProofStrip unitId={unitId} items={unitSnags} pick={pick} onPick={choose} photos={d?.approvals ?? []} timeline={timeline} />
               </Suspense>
             )}
-            {!narrow && <div className="hl-band-time" aria-hidden="true" />}
           </div>
         )}
         {unitId && narrow && unitAction && <div className="hl-actionbar">{unitAction}</div>}

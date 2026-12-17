@@ -3,13 +3,14 @@
 // device get the same colors and line on a flat floor-by-unit grid. The rule is src/core/unitTone.ts.
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Role } from '@app/core/types';
-import { TONE_LABEL, type UnitTone } from '@app/core/unitTone';
+import type { UnitTone } from '@app/core/unitTone';
 import { TOWER } from '@app/core/layout';
 import type { PlanUnit, PlanView } from '@app/service/service';
 import { call } from './api';
 import { countedUnits } from './counts';
 import { Skeleton } from './ui';
 import { lineOf, toneOf, TONES, worstTone } from './tone';
+import { TONE_WORD } from './tone';
 import { webglAvailable } from './webgl';
 import type { MoneyLens, RuleTone } from './Tower3D';
 
@@ -51,7 +52,7 @@ export function ToneLegend({ units, children, onPick, picked }: { units: PlanUni
   return (
     <div className="hl-legend hl-tone-legend" role="group" aria-label="Unit colors" data-testid="tone-legend">
       {TONES.map((t) => {
-        const words = <><i className={`hl-swatch hl-sq tone-${t}`} aria-hidden="true" />{TONE_LABEL[t]} <b>{n(t)}</b></>;
+        const words = <><i className={`hl-swatch hl-sq tone-${t}`} aria-hidden="true" />{TONE_WORD[t]} <b>{n(t)}</b></>;
         return onPick
           ? <button key={t} type="button" className="hl-tone-count" data-testid={`tone-count-${t}`} data-n={n(t)} aria-pressed={picked === t} onClick={() => onPick(t)}>{words}</button>
           : <span key={t} data-testid={`tone-count-${t}`} data-n={n(t)}>{words}</span>;
@@ -62,7 +63,8 @@ export function ToneLegend({ units, children, onPick, picked }: { units: PlanUni
 }
 
 /** One button per floor; the current one slices the tower there, a second tap closes it again. */
-export function FloorRail({ units, floor, onFloor }: { units: PlanUnit[]; floor: number | null; onFloor: (f: number | null) => void }) {
+/** marks: the Items colors beside each floor; another lens shows the numbers in ink only (its own colors are on the units). */
+export function FloorRail({ units, floor, onFloor, marks = true }: { units: PlanUnit[]; floor: number | null; onFloor: (f: number | null) => void; marks?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   // The rail scrolls on a short screen: keep the picked floor in sight without moving the page.
   useEffect(() => {
@@ -78,8 +80,8 @@ export function FloorRail({ units, floor, onFloor }: { units: PlanUnit[]; floor:
       {Array.from({ length: TOWER.floors }, (_, i) => TOWER.floors - i).map((f) => {
         const t = worstTone(units.filter((u) => u.floor === f));
         return (
-          <button key={f} type="button" aria-current={floor === f} aria-label={`Floor ${f}: ${TONE_LABEL[t]}`} title={`Floor ${f}: ${TONE_LABEL[t]}`} data-testid={`floor-${f}`} onClick={() => onFloor(floor === f ? null : f)}>
-            <i className={`mark hl-dot tone-${t}`} />
+          <button key={f} type="button" aria-current={floor === f} aria-label={`Floor ${f}: ${TONE_WORD[t]}`} title={`Floor ${f}: ${TONE_WORD[t]}`} data-testid={`floor-${f}`} onClick={() => onFloor(floor === f ? null : f)}>
+            {marks ? <i className={`mark hl-dot tone-${t}`} /> : <i className="mark none" aria-hidden="true" />}
             {f}
           </button>
         );
@@ -213,7 +215,7 @@ export default function TowerBoard({ units, role, flat, homes = false, floor, on
             <Tower3D units={drawn} role={role} selectedFloor={floor} selectedUnit={selectedUnit} hoverUnit={hover} onHover={onHover} onPickUnit={(id) => onOpenUnit(id)} onOpenPlan={onOpenUnit} onSlow={onSlow} dragState={dragState} rotation={rotation} paused={paused} solid={solid} focusUnit={focusUnit} paint={paint} paintLine={paintLine} money={money} rules={rules} callout={callout} onCallout={onCallout} />
           </Suspense>
           <UnitKeys units={drawn} role={role} onHover={onHover} onOpen={onOpenUnit} />
-          <FloorRail units={drawn} floor={floor} onFloor={onFloor} />
+          <FloorRail units={drawn} floor={floor} onFloor={onFloor} marks={!paint && !money && !rules} />
         </>
       )}
       {legend && <ToneLegend units={flat ? units : drawn} />}

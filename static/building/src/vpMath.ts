@@ -112,7 +112,8 @@ export function causeOf(s: Pick<VpSummary, 'contractors' | 'numbers' | 'discrepa
   const n = s.numbers.comebacks.n;
   if (!g || g.keys.length < 2 || !n) return null;
   const share = `${g.keys.length} of ${n}`;
-  const step = `step ${g.stepNo} of ${g.procedureId}, ${g.stepName[0].toLowerCase()}${g.stepName.slice(1)}`;
+  // The step by its number and its own words: a procedure's code is the site's filing, not a sentence.
+  const step = `step ${g.stepNo}, ${g.stepName[0].toLowerCase()}${g.stepName.slice(1)}`;
   const text = g.keys.length * 2 > n ? `Most comebacks fail at ${step} (${share}).` : `${share} comebacks fail at ${step}.`;
   const rule = s.discrepancies.find((d) => d.rule === 'comebacks_at_step' && d.sources.join() === g.keys.join());
   return { text, ask: rule?.ask ?? `Why did ${g.procedureId} step ${g.stepNo} come back on ${g.keys.join(', ')}? Cite the decisions.`, button: `Ask Rovo now: why does step ${g.stepNo} come back?`, ...(g.evidence ? { proof: proofWords(g.evidence, !!g.photoOnly) } : {}) };

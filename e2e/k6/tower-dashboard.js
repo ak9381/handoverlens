@@ -77,7 +77,7 @@ async function opensOnTower() {
     const lensRow = await page.evaluate(() => [...document.querySelectorAll('[data-testid="lenses"] button')].map((b) => b.textContent.trim()).join(' '));
     ok((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && lensRow === 'Items Money Rework Rules Schedule Crew Owners', `one row of lenses along the stage, Items pressed (${lensRow})`);
     const legend = (await text(page, '[data-testid="tone-legend"]')).replace(/\s+/g, ' ');
-    ok(/Many open \d+ Some open \d+ All fixed \d+ No issues \d+/.test(legend), `the legend names the four colors with counts ("${legend}")`);
+    ok(/Many open \d+ Some open \d+ All fixed \d+ No punch items \d+/.test(legend), `the legend names the four colors with counts ("${legend}")`);
     const e = await errs(page);
     ok(e.length === 0, `tower dashboard: no page errors (${e.join(' | ')})`);
   } finally {
@@ -445,7 +445,7 @@ async function dotRule() {
     const bad = Object.entries(want).filter(([id, t]) => seen.tags[id] !== t || seen.rows[id.slice(-4)] !== t).map(([id, t]) => `${id} rule ${t}, tag ${seen.tags[id]}, list ${seen.rows[id.slice(-4)]}`);
     ok(Object.keys(want).length === 4 && bad.length === 0, `floor 12: the list and the unit tags follow the legend rule (${bad.join('; ') || 'all agree'})`);
     ok(want['A-12-1201'] === 'some' && seen.rows['1201'] === 'some', `1201 has one open item: Some open (yellow) in the list and on its tag (${seen.rows['1201']})`);
-    ok(seen.words.every((w) => /^(Many open|Some open|All fixed|No issues)$/.test(w)), `the list says the legend's words (${[...new Set(seen.words)].join(', ')})`);
+    ok(seen.words.every((w) => /^(Many open|Some open|All fixed|No punch items)$/.test(w)), `the list says the legend's words (${[...new Set(seen.words)].join(', ')})`);
     ok((await count(page, '.hl-roomlabel')) === 0, 'floor slice: no room name labels');
   } finally {
     await context.close();

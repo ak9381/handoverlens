@@ -66,7 +66,10 @@ const chain = async (page, key) => {
 };
 const msgText = (page) => text(page, '.hl-msg');
 /** The preview's own clock (it can run ahead of this machine's), for a photo's capture time. */
-const previewNow = (page) => page.evaluate(async () => (await import(performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/src\/previewClock\.ts(\?|$)/.test(u)) ?? '/src/previewClock.ts')).previewNow());
+const previewNow = async (page) => {
+  await page.waitForFunction(() => !!window.__hlTest, null, { timeout: 20000 });
+  return page.evaluate(() => window.__hlTest.previewNow());
+};
 
 /** The 3D tower, from whichever tab the app opens on: the Dashboard tab on its tower view, or the Tower tab. */
 async function toTower(page) {

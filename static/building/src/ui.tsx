@@ -1,8 +1,7 @@
 import type { Role, SnagState } from '@app/core/types';
 import type { SnagChain } from '@app/service/service';
 import { statusBucket, statusWord } from '@app/core/state';
-import { useEffect, useRef, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import type { ReactNode } from 'react';
 import { Icon } from './icons';
 
 /** The 10 px square status mark (DESIGN_SPEC 3) that goes before each status word; the word carries the meaning. */
@@ -119,43 +118,3 @@ export function Notice({ msg, testId, children }: { msg: Msg; testId?: string; c
   );
 }
 
-/**
- * The one drawer: a column at the right edge (the whole screen on a phone) with its name, one way out, and a body that
- * scrolls inside itself. Disclosure stops here: nothing inside it opens another drawer, dialog or tab row.
- */
-export function Drawer({ label, close, onClose, children }: { label: string; close: ReactNode; onClose: () => void; children: ReactNode }) {
-  return (
-    <aside className="hl-drawer" aria-label={label} data-testid="drawer">
-      <div className="hl-spread hl-drawer-head">
-        <span className="hl-label">{label}</span>
-        <button type="button" className="hl-btn subtle" data-testid="drawer-close" onClick={onClose}>{close}</button>
-      </div>
-      <div className="hl-drawer-body">{children}</div>
-    </aside>
-  );
-}
-
-/**
- * A sheet along the bottom edge of a phone screen (the narrow Filter): its name, its one group, and Done. It sits on the
- * page itself (a portal), over everything; focus moves into it and Escape closes it from anywhere.
- */
-export function BottomSheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    box.current?.querySelector<HTMLElement>('button, select')?.focus();
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      onClose();
-    };
-    window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
-  }, []);
-  return createPortal(
-    <div ref={box} className="hl-bottomsheet" role="region" aria-label={label} data-testid="bottom-sheet">
-      <div className="hl-spread"><b>{label}</b><button type="button" className="hl-link hl-sheet-done" onClick={onClose}>Done</button></div>
-      {children}
-    </div>,
-    document.body,
-  );
-}

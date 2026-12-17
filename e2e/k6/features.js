@@ -244,9 +244,8 @@ export async function ownerSaysNotFixed(page, unitId, ref, note) {
  */
 export function recordSteps(page, issueKey, steps) {
   return page.evaluate(async ([issueKey, steps]) => {
-    const find = (re, dflt) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => re.test(n)) ?? dflt;
-    const { call } = await import(find(/\/src\/api\.ts(\?|$)/, '/src/api.ts'));
-    const { previewNow } = await import(find(/\/src\/previewClock\.ts(\?|$)/, '/src/previewClock.ts'));
+    for (let t = 0; !window.__hlTest && t < 200; t++) await new Promise((r) => setTimeout(r, 100));
+    const { call, previewNow } = window.__hlTest;
     await call('setActingRole', { role: 'contractor', issueKey });
     const upload = async (n) => {
       const c = document.createElement('canvas');
