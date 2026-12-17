@@ -207,6 +207,8 @@ export async function createMock() {
   const rooms = new RoomScanDesk({ store: cached, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
   const looks = new PhotoLookDesk({ jira, looker, now, log: () => undefined, claim: (k, v) => store.claimMeta(k, v), done: (k, l) => store.putMeta(activityKey(l.at), lookActivity(k, l)) });
   // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).
+  // ?notadmin (mock only): nobody is a Jira admin, as on a site where QA is not one (who may acknowledge a legal flag).
+  if (q.has('notadmin')) jira.admins = new Set();
   const as = q.get('as');
   const me = { accountId: as && /^[a-z][a-z0-9-]{1,30}$/.test(as) ? as : 'local-demo-user' };
   const legal = mockLegal({ svc: svc as any, confluence });
@@ -235,6 +237,7 @@ export async function createMock() {
   }
   // ?legaledit=MS-WP-03:7:10 min (mock only): that step's hold is edited on its Confluence page before the app loads.
   if (q.get('legaledit')) await legal.edit(q.get('legaledit')!);
+  if (q.has('legalstale')) await legal.stale();
   const ps = new PropertySetup({ store: cached, jira, confluence, now });
   const book = new PropertyBook({ store: cached, jira, confluence, now });
   const persist = () => save({ store: store.snapshot(), jira: jira.snapshot(), confluence: confluence.snapshot(), ahead: previewAhead() });
@@ -413,6 +416,12 @@ export async function createMock() {
       const id = String(90_000 + jira.peopleComments.size + 1);
       jira.peopleComments.set(id, { issueKey: key, text: `${ANSWER_PREFIX} ${String(p?.answer ?? '')}`, author: me.accountId });
       return { ok: true, data: { look: (await looks.onComment(key, id)) ?? null } };
+    },
+    // Mock only: Jira's Done transition on an item, through the workflow validator (validate-close) as on a site.
+    jiraDone: async (p) => {
+      const key = String(p?.issueKey ?? '');
+      const v = await svc.validateClose(key);
+      return { ok: true, data: { moved: v.result && (await jira.transition(key, 'done')), message: v.errorMessage ?? '' } };
     },
     // Mock only: someone moves an item in plain Jira (outside the app), and the issue update event runs.
     jiraMove: async (p) => {

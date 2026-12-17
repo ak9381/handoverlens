@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import type { Finding } from '@app/core/legalTypes';
+import LegalLine from './LegalLine';
+import { reasonWhy } from './legalMath';
 import { call, loadDemoInParts, resetDemoInBatches } from './api';
 import { startTipAgain } from './StartHere';
 import { ErrorMsg, Notice, Skeleton, type Msg } from './ui';
@@ -28,6 +31,37 @@ const CHECKS: Record<string, { label: string; done: (st: any, items?: number) =>
   seed: { label: 'Demo data', done: (_st, items = SEED_SNAGS.length) => `${items} punch ${items === 1 ? 'item' : 'items'} here now.`, todo: (st) => (st.seededAt || st.seedDraft ? 'Not finished: some punch items have no fix chain yet. Press Run setup again to finish.' : 'Not loaded yet.') },
 };
 
+/** The Local rules rows the legal check names, in plain words. */
+const ROW_NAME: Record<string, string> = { dueDays: 'Repair offer days', coverYears: 'Cover years', retainagePct: 'Retainage', retainageReleaseDays: 'Retainage release days', cureDays: 'Cure days', proofAskDays: 'Proof request days' };
+const rowName = (key: string) => ROW_NAME[key] ?? (key.startsWith('clock:') ? key.slice(6) : key);
+/** approveLocalRules refused for rows off a checked rule: which rows, and the findings behind them. */
+export type RowsAsk = { rows: string[]; legal: Finding[] };
+const keyOf = (f: Finding) => (f.rule.target.kind === 'setting' ? f.rule.target.key : '');
+
+/**
+ * One reason box per Local rules row that is off a checked rule, each under its rule line. The approver's reasons go
+ * with the approval; the server stores those rows as flags the approver acknowledged.
+ */
+export function RowReasons({ ask, reasons, onChange }: { ask: RowsAsk; reasons: Record<string, string>; onChange: (key: string, v: string) => void }) {
+  const id = useId();
+  return (
+    <div className="hl-adm-reasons" data-testid="rules-reasons">
+      {ask.rows.map((key, i) => (
+        <div className="hl-field" key={key}>
+          <label htmlFor={`${id}-${i}`}>{rowName(key)}: why this number</label>
+          <LegalLine findings={ask.legal.filter((f) => keyOf(f) === key)} />
+          <textarea id={`${id}-${i}`} className="hl-textarea" rows={2} maxLength={400} data-testid={`rules-reason-${key}`} value={reasons[key] ?? ''} onChange={(e) => onChange(key, e.target.value)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+/** Why the approval with reasons cannot go yet: the first row whose reason is short or long. */
+export const reasonsWhy = (ask: RowsAsk, reasons: Record<string, string>) => {
+  const key = ask.rows.find((k) => reasonWhy(reasons[k] ?? ''));
+  return key ? `${rowName(key)}: ${reasonWhy(reasons[key] ?? '')}` : undefined;
+};
+
 type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools?: boolean; demoToolsAllowed?: boolean; items?: number; demoItems?: number };
 
 export default function Admin() {
@@ -42,6 +76,9 @@ export default function Admin() {
   const [busy, setBusy] = useState(false);
   const [country, setCountry] = useState('');
   const [rulesMsg, setRulesMsg] = useState<{ kind: string; text: string; url?: string; override?: boolean } | null>(null);
+  // Rows the legal check refused without a reason, and the approver's reasons for them.
+  const [rowsAsk, setRowsAsk] = useState<RowsAsk | null>(null);
+  const [reasons, setReasons] = useState<Record<string, string>>({});
   const draftRules = async () => {
     setBusy(true);
     const r = await call<{ url: string; title: string; fromLibrary: boolean; problems: string[] }>('draftLocalRules', { country });
@@ -51,8 +88,12 @@ export default function Admin() {
   };
   const approveRules = async (demoOverride = false) => {
     setBusy(true);
-    const r = await call<{ label: string; dueDays: number }>('approveLocalRules', { demoOverride });
+    const given = rowsAsk ? Object.fromEntries(rowsAsk.rows.map((k) => [k, (reasons[k] ?? '').trim()])) : undefined;
+    const r = await call<{ label: string; dueDays: number }>('approveLocalRules', { demoOverride, ...(given ? { reasons: given } : {}) });
     setBusy(false);
+    const d = r.ok ? undefined : (r.error.details as { needsReason?: boolean; rows?: string[]; legal?: Finding[] } | undefined);
+    setRowsAsk(d?.needsReason && d.rows?.length ? { rows: d.rows, legal: d.legal ?? [] } : r.ok ? null : rowsAsk);
+    if (r.ok) setReasons({});
     setRulesMsg(r.ok ? { kind: 'success', text: `Approved. Due dates now follow ${r.data.label} (${r.data.dueDays} days).` } : { kind: 'error', text: r.error.message, override: !!(r.error.details as { demoOverride?: boolean } | undefined)?.demoOverride && !s?.settings.property });
     load();
   };
@@ -198,8 +239,10 @@ export default function Admin() {
           <div className="hl-row">
             <input id="adm-country" className="hl-input" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="Oregon" aria-describedby="adm-country-help" />
             <button type="button" className="hl-btn" disabled={busy || country.trim().length < 2} onClick={draftRules}>Draft its rules</button>
-            {st.rulesDraft && <button type="button" className="hl-btn primary" disabled={busy} onClick={() => approveRules()}>Approve "{st.rulesDraft.label}"</button>}
+            {st.rulesDraft && <button type="button" className="hl-btn primary" data-testid="rules-approve" disabled={busy || (!!rowsAsk && !!reasonsWhy(rowsAsk, reasons))} onClick={() => approveRules()}>{rowsAsk ? 'Approve with these reasons' : `Approve "${st.rulesDraft.label}"`}</button>}
           </div>
+          {st.rulesDraft && rowsAsk && <RowReasons ask={rowsAsk} reasons={reasons} onChange={(k, v) => setReasons({ ...reasons, [k]: v })} />}
+          {st.rulesDraft && rowsAsk && reasonsWhy(rowsAsk, reasons) && <span className="hl-why">{reasonsWhy(rowsAsk, reasons)}</span>}
           <span className="hl-field-help" id="adm-country-help">The draft is a cited Confluence page. The approving engineer approves it before any due date changes.</span>
         </div>
         <Notice msg={rulesMsg}>

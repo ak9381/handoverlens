@@ -1,10 +1,12 @@
 // Mock mode only: ?legaledit=<procedureId>:<stepNo>:<period> edits that step's hold on the in-memory Confluence page,
 // as a person would in Confluence, then reads it back live so the server desk raises its flags (plan Task 6).
+// ?legalstale edits the pinned subcontract page, so its pin reads "changed since pinned".
 import { parse } from 'node-html-parser';
 import type { FakeConfluence } from '@app/service/memory';
 import { parseProcedurePage } from '@app/core/procedure';
+import { LEGAL_LABEL_TAG } from '@app/core/legalPage';
 
-export function mockLegal({ svc, confluence }: { svc: { loadProcedure: (pageId: string, live: boolean) => Promise<unknown> }; confluence: FakeConfluence }) {
+export function mockLegal({ svc, confluence }: { svc: { loadProcedure: (pageId: string, live: boolean) => Promise<unknown>; legal: { checkPins: () => Promise<number> } }; confluence: FakeConfluence }) {
   /** ?legaledit=MS-WP-03:7:10 min: that step's hold is edited on its Confluence page, as a person would, then read back. */
   async function edit(spec: string) {
     const m = /^([A-Za-z0-9-]+):(\d+):(.+)$/.exec(spec);
@@ -24,5 +26,13 @@ export function mockLegal({ svc, confluence }: { svc: { loadProcedure: (pageId: 
     await svc.loadProcedure(page.pageId, true);
   }
 
-  return { edit };
+  /** ?legalstale: the pinned subcontract page is edited in Confluence, then the daily check marks its pin stale. */
+  async function stale() {
+    const page = [...confluence.pages.values()].find((p) => p.label === LEGAL_LABEL_TAG && /subcontract/i.test(p.title));
+    if (!page) return;
+    await confluence.updatePage(page.pageId, page.title, `${page.body}<p>Edited in Confluence.</p>`);
+    await svc.legal.checkPins();
+  }
+
+  return { edit, stale };
 }
