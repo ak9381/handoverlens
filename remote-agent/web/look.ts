@@ -5,7 +5,7 @@ export const MAX_PX = 768;
 export const MAX_ROUNDS = 3;
 /** Under the Worker's 200,000 character cap once the JPEG is base64 (4/3) with its data URL prefix. */
 export const MAX_BYTES = 145_000;
-export const LABEL = 'Photo read (a suggestion)';
+export const LABEL = 'What we see (a suggestion)';
 
 export const validZip = (zip: string | null | undefined) => /^[0-9]{5}$/.test((zip ?? '').trim());
 

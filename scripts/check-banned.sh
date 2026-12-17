@@ -11,7 +11,7 @@ names=$(grep -v '^[[:space:]]*\(#\|$\)' "$LIST" || true)
 [[ -z "$names" ]] && { echo "check-banned: list is empty"; exit 1; }
 pattern=$(echo "$names" | paste -sd'|' -)
 # Vendored third-party code, unmodified (minified browser checks there match a name by chance; see its NOTICE.txt).
-VENDOR="remote-agent/public/mediapipe/"
+VENDOR="remote-agent/public/mediapipe/vision_bundle.mjs"
 
 if [[ "${1:-}" == "--all" ]]; then
   hits=$(git ls-files -z | grep -zv -e '^docs/private/' -e "^$VENDOR" | xargs -0 grep -I -n -i -E "$pattern" 2>/dev/null || true)

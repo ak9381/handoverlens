@@ -84,12 +84,12 @@ which `[build]` runs before `wrangler dev` and `wrangler deploy`, and which copi
 - Point and speak: the rear camera (video only), MediaPipe's hand landmarker in VIDEO mode on about 5 frames a
   second, and `web/point.ts`, a line for line port of the Android `Point.java`. Speech is the browser's own
   recognizer, run on its own; the words can always be typed. No finger seen, or no hand finder: a tap on the photo.
-  "Take a photo instead" opens the phone's camera through `<input capture>` for older phones.
+  "Take a photo" opens the phone's camera through `<input capture>` for older phones.
 - The hand finder loads only when the camera screen opens. First load is about 62 KB before compression (page, CSS,
   script, one font). The hand finder is 17.7 MB (WASM 9.5 MB, model 7.8 MB, loaders 0.3 MB), cached by `public/sw.js`
   after first use. The service worker never caches `/public/*`.
 - `public/mediapipe/`: `vision_bundle.mjs`, `vision_wasm_internal.js` and `.wasm` from `@mediapipe/tasks-vision`
   0.10.17 (Apache 2.0, Google), unmodified; see `NOTICE.txt` there for what was checked.
-- Tests: `npx vitest run tests/publicWebPoint.test.ts` (the Point port with SelfCheck's cases, the photo and the
-  request), and `node e2e/public-web.mjs` against `npx wrangler dev --port 8799` (fake camera, mocked `/public/look`,
+- Tests: `npx vitest run tests/publicWebPoint.test.ts tests/publicWebLook.test.ts` (the Point port with SelfCheck's cases, the photo and the
+  request), and `node e2e/public-web.mjs` against `npx wrangler dev --port 8799` (fake camera, mocked `/public/look` with 3 rounds, a 429 and a dropped connection,
   390x844 and 360x573, light and dark).

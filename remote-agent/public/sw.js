@@ -17,8 +17,8 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.open(MODEL).then(async (c) => (await c.match(e.request)) ?? fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; })));
     return;
   }
-  const key = e.request.mode === 'navigate' ? '/' : url.pathname;
-  if (!SHELL_FILES.includes(key)) return;
+  const key = url.pathname;
+  if (!SHELL_FILES.includes(key) || (e.request.mode === 'navigate' && key !== '/')) return;
   e.respondWith(fetch(e.request).then((r) => {
     if (r.ok) { const copy = r.clone(); caches.open(SHELL).then((c) => c.put(key, copy)); }
     return r;

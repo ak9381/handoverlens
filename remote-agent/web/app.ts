@@ -8,10 +8,14 @@ import { encodeUnder, fitSize, lookPayload, mailBody, markLine, markRadius, MAX_
 type Read = { seen: string; trade: string; tradeLabel: string; hazard: string; safety: string; question?: string; choices?: string[] };
 type FixerRow = { name: string; trades: string[]; miles?: number; licence: string; licenceState: string; licenseUrl?: string; phone?: string; email?: string; since?: string; fictional?: true };
 type Fixers = { zip: string; trade: string; tradeLabel: string; fixers: FixerRow[]; note: string; mapsUrl?: string; licenceUrl?: string };
-type Screen = 'start' | 'camera' | 'words' | 'read' | 'warranty' | 'builder' | 'fixers';
+type Screen = 'start' | 'camera' | 'words' | 'trade' | 'read' | 'warranty' | 'builder' | 'fixers';
 
 const NO_FINGER = 'The app did not see a pointing finger, so tap where the problem is.';
-const IDLE = 'Hold the button, point at the problem and say what is wrong.';
+const TAP = 'Tap the photo where the problem is.';
+const NO_SPEECH = 'Could not listen, so type it.';
+/** The trades the Worker knows (src/core/fixer.ts), for a fixer search when the read is not there. */
+const TRADES: [string, string][] = [['plumber', 'Plumber'], ['electrician', 'Electrician'], ['roofer', 'Roofer'], ['hvac', 'HVAC'], ['general-contractor', 'General contractor'],
+  ['drywall-painter', 'Drywall and painting'], ['mold-water', 'Mold and water damage'], ['structural-engineer', 'Structural engineer']];
 const MP = '/mediapipe/';
 const PIN_RED = '#B3261E';
 
@@ -20,7 +24,7 @@ let zip = '';
 try { zip = localStorage.getItem('ssf.zip') ?? ''; } catch { /* private mode: the ZIP is asked each visit */ }
 let screen: Screen = 'start';
 let photo: { blob: Blob; url: string; bmp: ImageBitmap } | null = null;
-let px = -1, py = -1, pointFound = false, fromPicker = false;
+let px = -1, py = -1;
 let words = '';
 let read: Read | null = null, firstSeen: string | null = null;
 const answers: QA[] = [];
@@ -28,6 +32,8 @@ let lookBlob: Blob | null = null;
 let looking = false, lookError: string | null = null;
 let fixers: Fixers | null = null, fixersError: string | null = null;
 let status = '';
+let chosenTrade: string | null = null; // picked by the person when the read failed or is used up
+let answerDraft = '';
 
 const app = document.getElementById('app')!;
 
@@ -56,7 +62,7 @@ function show(s: Screen, push = true) {
   if (screen === 'camera' && s !== 'camera') stopCamera();
   if (push && s !== screen) history.pushState({ s }, '');
   screen = s;
-  ({ start: showStart, camera: showCamera, words: showWords, read: showRead, warranty: showWarranty, builder: showBuilder, fixers: showFixers } as const)[s]();
+  ({ start: showStart, camera: showCamera, words: showWords, trade: showTrade, read: showRead, warranty: showWarranty, builder: showBuilder, fixers: showFixers } as const)[s]();
 }
 window.addEventListener('popstate', (e) => {
   const s = (e.state?.s ?? 'start') as Screen;
@@ -75,17 +81,17 @@ function showStart() {
     zip = t;
     try { localStorage.setItem('ssf.zip', t); } catch { /* kept for this visit only */ }
     fixers = null;
-    show(read ? 'fixers' : 'camera');
+    show(read || chosenTrade ? 'fixers' : 'camera');
   };
   field.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
   page(false,
     h('h1', { class: 'display' }, 'Point at a problem at home, say what is wrong, and see who nearby can fix it.'),
-    h('p', { class: 'lead' }, 'No account and no sign-in. Fictional DemoDev fixers fill the list for the demo.'),
+    h('p', { class: 'lead' }, 'No account and no sign-in.'),
     h('label', { for: 'zip', class: 'label' }, 'Your ZIP code'),
     field,
-    h('p', { class: 'small' }, 'We use it to list fixers near you. It stays on this phone.'),
+    h('p', { class: 'small' }, 'Saved on this phone. Sent with your photo to find fixers, and not kept.'),
     msg,
-    btn(validZip(zip) && !read ? 'Get help with a problem at home' : 'Save my ZIP', 'fill', save, { 'data-testid': 'zip-save' }));
+    btn(validZip(zip) && !read && !chosenTrade ? 'Get help with a problem at home' : 'Save my ZIP', 'fill', save, { 'data-testid': 'zip-save' }));
 }
 
 // ---------- 2. camera: point and speak ----------
@@ -93,14 +99,18 @@ let stream: MediaStream | null = null;
 let timer = 0, recording = false, recStart = 0, downAt = 0, finishing = false;
 let samples: Sample[] = [], frames: Promise<Blob | null>[] = [];
 let heard = '';
+let speechFailed = false;
 let rec: SpeechRec | null = null;
 
 type HandsTask = { detectForVideo(src: CanvasImageSource, t: number): { landmarks: { x: number; y: number }[][] } };
 let handsP: Promise<HandsTask | null> | null = null;
 
+/** Any iPhone or iPad, whatever the browser (they all run WebKit), and an iPad that says it is a Mac. */
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
 function gpuOk(): boolean {
-  // shortcut: GPU only where WebGL2 starts and the browser is not Safari (its WebGL path has been the unreliable one); else CPU.
-  if (/Safari/.test(navigator.userAgent) && !/Chrome|CriOS|Android/.test(navigator.userAgent)) return false;
+  // shortcut: GPU only where WebGL2 starts and the device is not an iPhone or iPad (WebKit's WebGL path has been the unreliable one); else CPU.
+  if (isIOS()) return false;
   try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
 }
 
@@ -131,18 +141,24 @@ function showCamera() {
   const video = h('video', { autoplay: true, muted: true, playsinline: true, 'aria-hidden': 'true' }) as HTMLVideoElement;
   video.muted = true;
   const tip = h('div', { class: 'tip', hidden: true });
-  const say = h('p', { class: 'stamp', role: 'status', 'aria-live': 'polite' }, IDLE);
+  const say = h('p', { class: 'stamp', role: 'status', 'aria-live': 'polite' }, SR ? 'Hold the button, point at the problem and say what is wrong.' : 'Hold the button and point at the problem. You type what is wrong after.');
   const shutter = h('button', { type: 'button', class: 'shutter', 'aria-label': 'Record. Point at the problem and say what is wrong. Tap again to stop.', 'data-testid': 'shutter' });
   const pick = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'sr', id: 'pick', 'data-testid': 'pick' }) as HTMLInputElement;
-  pick.addEventListener('change', () => { const f = pick.files?.[0]; if (f) usePicked(f); });
-  const pickLabel = h('label', { for: 'pick', class: 'stamp side' }, 'Take a photo instead');
+  pick.addEventListener('change', () => { const f = pick.files?.[0]; if (f) void usePicked(f, setSay); });
+  const pickLabel = h('label', { for: 'pick', class: 'stamp side' }, 'Take a photo');
   const back = btn('Back', 'text', () => history.back(), { class: 'stamp top' });
   app.replaceChildren(video, tip, back, say, h('div', { class: 'row-cam' }, pickLabel, shutter, h('span', { class: 'side' })), pick);
 
   const setSay = (s: string) => { say.textContent = s; };
   // Hold to record and let go to stop, or tap to start and tap to stop (easier in gloves), as on Android.
-  shutter.addEventListener('pointerdown', (e) => { e.preventDefault(); if (recording) stop(); else { downAt = performance.now(); start(); } });
-  shutter.addEventListener('pointerup', () => { if (recording && performance.now() - downAt > 600) stop(); });
+  shutter.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { shutter.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+    if (recording) void stop(); else { downAt = performance.now(); start(); }
+  });
+  shutter.addEventListener('pointerup', () => { if (recording && performance.now() - downAt > 600) void stop(); });
+  // A call, a system gesture or a scroll took the finger: end the clip as if let go.
+  shutter.addEventListener('pointercancel', () => { if (recording) void stop(); });
   shutter.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (recording) stop(); else start(); } });
 
   if (!navigator.mediaDevices?.getUserMedia) { noCamera(); return; }
@@ -157,7 +173,7 @@ function showCamera() {
     .catch(() => noCamera());
 
   function noCamera() {
-    setSay('The camera did not start. Allow the camera for this site, or take a photo instead.');
+    setSay('The camera did not start. Allow the camera for this site, or take a photo.');
     shutter.hidden = true;
     pickLabel.classList.add('wide');
   }
@@ -172,10 +188,14 @@ function showCamera() {
     samples = [];
     frames = [];
     heard = '';
+    speechFailed = false;
     shutter.classList.add('on');
     shutter.setAttribute('aria-label', 'Recording. Tap to stop.');
-    setSay(hands ? 'Recording. Point at the problem and say what is wrong.' : 'Recording. Say what is wrong. You can tap the spot after.');
-    rec = listen((final) => { heard = (heard + ' ' + final).trim(); setSay(heard); }, (interim) => setSay((heard + ' ' + interim).trim()), true);
+    setSay(hands ? (SR ? 'Recording. Point at the problem and say what is wrong.' : 'Recording. Point at the problem.')
+      : SR ? 'Recording. Say what is wrong. You can tap the spot after.' : 'Recording. You can tap the spot after.');
+    rec = listen((final) => { heard = (heard + ' ' + final).trim(); setSay(heard); }, (interim) => setSay((heard + ' ' + interim).trim()), true,
+      (code) => { if (code !== 'no-speech' && code !== 'aborted') speechFailed = true; });
+    if (SR && !rec) speechFailed = true;
     timer = window.setInterval(sample, 200);
   }
 
@@ -222,15 +242,18 @@ function showCamera() {
     setSay('Finding where you pointed.');
     const done = rec ? rec.stopSoon(2500) : Promise.resolve(); // the last words, if the recognizer is slow
     rec = null;
-    const c = choose(samples);
+    const c = choose(samples), sawHands = !!hands;
     const blob = c ? await frames[c.index] : null;
     await done;
     finishing = false;
+    if (screen !== 'camera') return; // the person left while the clip was being read
     if (!c || !blob) { setSay('Nothing was recorded. Hold the button a little longer.'); return; }
     await setPhoto(blob);
-    px = c.px; py = c.py; pointFound = c.found; fromPicker = false;
+    if (screen !== 'camera') return;
+    px = c.px; py = c.py;
     words = heard;
-    status = c.found ? '' : NO_FINGER;
+    // No finger seen by a working hand finder, or no hand finder at all (still loading, or it failed): a tap.
+    status = [c.found ? '' : sawHands ? NO_FINGER : TAP, speechFailed ? NO_SPEECH : ''].filter(Boolean).join(' ');
     resetRead();
     show('words');
   }
@@ -250,12 +273,13 @@ async function setPhoto(blob: Blob) {
   photo = { blob, url: URL.createObjectURL(blob), bmp: await createImageBitmap(blob) };
 }
 
-function resetRead() { read = null; firstSeen = null; answers.length = 0; fixers = null; lookError = null; lookBlob = null; }
+function resetRead() { read = null; firstSeen = null; answers.length = 0; fixers = null; fixersError = null; lookError = null; lookBlob = null; chosenTrade = null; answerDraft = ''; }
 
 /** A photo from the phone's camera app or library: pinned by a tap, like a clip with no point. */
-async function usePicked(f: File) {
-  try { await setPhoto(f); } catch { status = 'That photo could not be opened. Try another one.'; return; }
-  px = py = -1; pointFound = false; fromPicker = true;
+async function usePicked(f: File, say: (s: string) => void) {
+  try { await setPhoto(f); } catch { say('That photo could not be opened, so try another one.'); return; }
+  if (screen !== 'camera') return;
+  px = py = -1;
   words = '';
   status = '';
   resetRead();
@@ -304,17 +328,16 @@ function talkButton(box: HTMLTextAreaElement, msg: HTMLElement): HTMLElement | n
   if (!SR) return null;
   let r: SpeechRec | null = null, at = 0;
   const b = btn('Hold to talk', 'line', () => undefined, { class: 'b line talk' });
-  const idle = () => { r = null; b.textContent = 'Hold to talk'; b.classList.remove('fill'); b.classList.add('line'); };
+  const idle = () => { r = null; b.textContent = 'Hold to talk'; };
   const add = (s: string) => { box.value = (box.value.trim() + ' ' + s).trim(); };
   const begin = () => {
     msg.textContent = '';
     r = listen(add, () => undefined, false, (code) => {
-      msg.textContent = code === 'no-speech' ? 'Did not catch that. Hold to talk and try again, or type it.' : code === 'network' ? 'Talking needs a signal here. Type it instead.' : 'Could not listen, so type it instead.';
+      msg.textContent = code === 'no-speech' ? 'Did not catch that. Hold to talk and try again, or type it.' : code === 'network' ? 'Talking needs a signal here, so type it.' : NO_SPEECH;
       idle();
     });
-    if (!r) { msg.textContent = 'Could not listen, so type it instead.'; return; }
+    if (!r) { msg.textContent = NO_SPEECH; return; }
     b.textContent = 'Listening. Let go when done.';
-    b.classList.remove('line'); b.classList.add('fill');
     void r.stopSoon(60_000).then(idle);
   };
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (r) void r.stopSoon(1500); else { at = performance.now(); begin(); } });
@@ -352,21 +375,23 @@ function showWords() {
   box.value = words;
   box.addEventListener('input', () => { words = box.value; });
   const msg = statusLine(lookError ?? status);
-  const hint = h('p', { class: 'small' }, px < 0 ? 'Tap the photo where the problem is.' : 'The mark is where you pointed. Drag it if it is off.');
-  const go = btn(looking ? 'Looking' : 'Look at it', 'fill', () => void firstLook(), { disabled: looking, 'data-testid': 'look', 'aria-label': 'Look at it. Sends the photo, your words and your ZIP to SmartSnagFix. Nothing is kept.' });
+  const hint = h('p', { class: 'small' }, px < 0 ? TAP : 'The mark is where you pointed. Drag it if it is off.');
+  const go = btn(looking ? 'Looking' : 'Look at it', 'fill', () => void firstLook(), { disabled: looking, 'data-testid': 'look' });
   page(true,
-    pinPhoto(true, () => { msg.textContent = ''; hint.textContent = 'The mark is where you pointed. Drag it if it is off.'; }),
+    pinPhoto(true, () => { status = ''; lookError = null; msg.textContent = ''; hint.textContent = 'The mark is where you pointed. Drag it if it is off.'; }),
     hint,
     h('label', { for: 'words', class: 'label' }, 'What is wrong'),
     box,
     msg,
+    lookError && !looking ? btn('Find a fixer without the read', 'line', () => show('trade'), { 'data-testid': 'no-read' }) : null,
     talkButton(box, msg),
-    h('div', { class: 'pair' }, btn('Retake', 'line', () => { if (!looking) history.back(); }), go));
+    h('p', { class: 'small' }, 'Look at it sends the photo, your words and your ZIP for the read. Nothing is kept.'),
+    h('div', { class: 'pair pinned' }, btn('Retake', 'line', () => { if (!looking) history.back(); }), go));
 
   async function firstLook() {
     if (looking) return;
     words = box.value.trim();
-    if (px < 0) { msg.textContent = 'Tap the photo where the problem is.'; return; }
+    if (px < 0) { msg.textContent = TAP; return; }
     if (words.length < 3) { msg.textContent = 'Say or type what is wrong, in a few words.'; box.focus(); return; }
     answers.length = 0;
     await lookRound(async () => {
@@ -398,9 +423,9 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   let res: Response;
   try {
     res = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-  } catch { throw new Error('No connection. Try again.'); }
+  } catch { throw new Error('No connection, so try again.'); }
   const j = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new Error(j.error || `SmartSnagFix could not answer (${res.status}). Try again.`);
+  if (!res.ok) throw new Error(j.error || 'SmartSnagFix could not answer just now, so try again.');
   return j as T;
 }
 
@@ -414,6 +439,8 @@ async function lookRound(make: () => Promise<Record<string, unknown>>) {
     looking = false;
     if (answers.length === 0) firstSeen = got.seen;
     read = got;
+    chosenTrade = null;
+    answerDraft = '';
     fixers = null;
     show('read', screen !== 'read');
   } catch (e) {
@@ -433,13 +460,15 @@ function showRead() {
   let answerBits: (HTMLElement | null)[] = [];
   if (ask) {
     const box = h('textarea', { id: 'answer', class: 'field', rows: '2', placeholder: 'Type your answer' }) as HTMLTextAreaElement;
+    box.value = answerDraft; // kept when a round fails
+    box.addEventListener('input', () => { answerDraft = box.value; });
     answerBits = [
       h('p', { class: 'question' }, r.question!),
       ...(r.choices ?? []).slice(0, 3).map((c) => btn(c, 'line', () => answer(c), { disabled: looking, 'aria-label': `Answer: ${c}` })),
       h('label', { for: 'answer', class: 'label' }, 'Or say or type your answer'),
       box,
       talkButton(box, msg),
-      btn(looking ? 'Looking' : 'Send my answer', 'line', () => { const a = box.value.trim(); if (a.length < 2) msg.textContent = 'Say or type your answer.'; else answer(a); }, { disabled: looking }),
+      btn(looking ? 'Looking' : 'Send my answer', 'line', () => { const a = box.value.trim(); answerDraft = box.value; if (a.length < 2) msg.textContent = 'Say or type your answer.'; else answer(a); }, { disabled: looking }),
     ];
   }
   page(true,
@@ -457,6 +486,14 @@ function answer(a: string) {
   answers.push({ q: read.question ?? '', a });
   const round = answers.length + 1, sofar = [...answers], seen = firstSeen ?? read.seen;
   void lookRound(async () => lookPayload(null, -1, -1, seen, words, zip, round, sofar));
+}
+
+// ---------- 3b. no read (it failed, or is used up for today): the person picks the trade ----------
+function showTrade() {
+  page(true,
+    h('h1', { class: 'display' }, 'Who do you need for this?'),
+    h('p', { class: 'lead' }, 'Pick the trade, and we list the fixers near you.'),
+    ...TRADES.map(([key, label]) => btn(label, 'line', () => { chosenTrade = key; fixers = null; show('warranty'); })));
 }
 
 // ---------- 5. warranty, and the builder ----------
@@ -503,19 +540,22 @@ function showFixers() {
   }
   const f = fixers;
   const trade = f.tradeLabel || read?.tradeLabel || '';
+  const again = () => { resetRead(); words = ''; show('camera'); };
   page(true, ...head,
     h('p', { class: 'small' }, f.note),
     f.fixers.length ? null : h('p', { class: 'title-s' }, `No fixer who joined SmartSnagFix covers ${zip} for this yet.`),
     h('ul', { class: 'fixers', 'data-testid': 'fixers' }, ...f.fixers.map((x) => fixerRow(x, trade))),
     !f.fixers.length && f.licenceUrl ? h('a', { class: 'b line', href: f.licenceUrl, target: '_blank', rel: 'noopener' }, 'Check a license with the state board') : null,
-    f.mapsUrl ? h('a', { class: 'b line', href: f.mapsUrl, target: '_blank', rel: 'noopener', 'aria-label': `Search Google Maps for ${an(trade)} near ${zip}. Opens in the browser.` }, 'Search Google Maps') : null);
+    f.mapsUrl ? h('a', { class: 'b line', href: f.mapsUrl, target: '_blank', rel: 'noopener', 'aria-label': `Search on a map for ${an(trade)} near ${zip}. Opens in the browser.` }, 'Search on a map') : null,
+    btn('Report another problem', 'text', again, { 'data-testid': 'again' }));
 }
 
 async function loadFixers() {
-  if (!read) return;
+  const trade = read?.trade ?? chosenTrade;
+  if (!trade) return;
   const at = zip;
   try {
-    const got = await call<Fixers>('GET', `/public/fixers?trade=${encodeURIComponent(read.trade)}&zip=${encodeURIComponent(at)}`);
+    const got = await call<Fixers>('GET', `/public/fixers?trade=${encodeURIComponent(trade)}&zip=${encodeURIComponent(at)}`);
     if (at === zip) fixers = got;
   } catch (e) { fixersError = (e as Error).message; }
   if (screen === 'fixers') show('fixers', false);
@@ -523,7 +563,15 @@ async function loadFixers() {
 
 function fixerRow(f: FixerRow, trade: string): HTMLElement {
   const since = f.fictional ? 'Fictional, for the demo.' : f.since ? `On SmartSnagFix since ${month(f.since)}` : '';
-  const mail = () => { location.href = `mailto:${encodeURIComponent(f.email!)}?subject=${encodeURIComponent(subject(trade, zip))}&body=${encodeURIComponent(mailBody(f.name, words, read?.seen ?? null, answers, zip))}`; };
+  const mail = async () => {
+    const subj = subject(trade, zip), body = mailBody(f.name, words, read?.seen ?? null, answers, zip);
+    const file = lookBlob ? new File([lookBlob], 'problem.jpg', { type: 'image/jpeg' }) : null;
+    // With the photo through the share sheet where files can be shared (the address goes in the text); else the mail app.
+    if (file && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: subj, text: `To: ${f.email}\n\n${body}` }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
+    }
+    location.href = `mailto:${encodeURIComponent(f.email!)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
+  };
   return h('li', { class: 'fixer' },
     h('h2', { class: 'name' }, f.name),
     h('p', { class: 'body' }, f.miles !== undefined ? `${trade}, ${f.miles} miles` : trade),
@@ -531,7 +579,7 @@ function fixerRow(f: FixerRow, trade: string): HTMLElement {
     since ? h('p', { class: 'small' }, since) : null,
     h('div', { class: 'pair' },
       f.phone ? h('a', { class: 'b line', href: `tel:${f.phone.replace(/[^0-9+]/g, '')}`, 'aria-label': `Call ${f.name}. Opens the dialer.` }, 'Call') : null,
-      f.email ? btn('Email', 'line', mail, { 'aria-label': `Email ${f.name}. Opens your mail app with what you saw.` }) : null),
+      f.email ? btn('Email', 'line', () => void mail(), { 'aria-label': `Email ${f.name}. Opens your mail app with what you saw.` }) : null),
     f.licenseUrl ? h('a', { class: 'b line', href: f.licenseUrl, target: '_blank', rel: 'noopener', 'aria-label': `Check the license of ${f.name} with the state. Opens in the browser.` }, 'Check the license') : null);
 }
 

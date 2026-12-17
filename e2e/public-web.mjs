@@ -25,7 +25,8 @@ try {
 } catch { /* the test pattern */ }
 
 const READ1 = { label: 'What we see (a suggestion)', seen: 'A brown water stain on the ceiling, about a foot across, near the light fitting.', trade: 'plumber', tradeLabel: 'plumber', hazard: 'water', safety: 'Make it safe first. Turn off the water at the main valve.', round: 1, question: 'Is it still dripping?', choices: ['Yes', 'No', 'Not sure'] };
-const READ2 = { ...READ1, round: 2, question: undefined, choices: undefined };
+const READ2 = { ...READ1, round: 2, question: 'Is the stain soft when you press it?' };
+const READ3 = { ...READ1, round: 3, question: undefined, choices: undefined };
 
 /** Width and height from a JPEG's frame header. */
 function jpegSize(b) {
@@ -45,15 +46,20 @@ for (const [w, h] of [[390, 844], [360, 573]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, deviceScaleFactor: 2, hasTouch: true, isMobile: true, permissions: ['camera', 'microphone'] });
     const page = await ctx.newPage();
     const errors = [];
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    let induced = false; // the 429 and the dropped connection below log their own network lines
+    page.on('console', (m) => { if (m.type() === 'error' && !(induced && /Failed to load resource|ERR_FAILED/.test(m.text()))) errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(String(e)));
     const bytes = new Map();
     page.on('response', async (r) => { try { bytes.set(new globalThis.URL(r.url()).pathname, (await r.body()).length); } catch { /* redirects */ } });
     const asks = [];
+    const fail = []; // 'capped' answers 429 as the Worker does, 'offline' drops the connection
     await page.route('**/public/look', async (route) => {
       const body = JSON.parse(route.request().postData() ?? '{}');
+      const f = fail.shift();
+      if (f === 'offline') return route.abort('failed');
+      if (f === 'capped') return route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: 'The photo read is used up for today.' }) });
       asks.push(body);
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body.round === 1 ? READ1 : READ2) });
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([READ1, READ2, READ3][body.round - 1]) });
     });
     const noSideways = async (where) => check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${tag} ${where}: no sideways scroll`);
     const shot = (name) => page.screenshot({ path: join(SHOTS, `${tag}-${name}.png`) });
@@ -88,6 +94,8 @@ for (const [w, h] of [[390, 844], [360, 573]]) {
     await page.waitForSelector('[data-testid="photo"]', { timeout: 15000 });
     check(await page.evaluate(() => document.documentElement.dataset.hands) === 'ready', `${tag} the hand finder ran on every sampled frame`);
     check(await page.getByText('The app did not see a pointing finger, so tap where the problem is.').isVisible(), `${tag} no finger: the Android sentence`);
+    check(await page.getByTestId('look').evaluate((b) => b.getBoundingClientRect().bottom <= window.innerHeight), `${tag} Look at it is on the first screen`);
+    check(await page.getByText('Look at it sends the photo, your words and your ZIP for the read. Nothing is kept.').isVisible(), `${tag} the photo is said to be sent for the read`);
     await page.getByTestId('look').click();
     check(await page.getByText('Tap the photo where the problem is.').first().isVisible() && asks.length === 0, `${tag} Look at it waits for the tap`);
     const img = await page.locator('[data-testid="photo"] img').boundingBox();
@@ -95,6 +103,19 @@ for (const [w, h] of [[390, 844], [360, 573]]) {
     await page.fill('#words', 'Water stain on the ceiling under the bathroom');
     await noSideways('words');
     await shot('3-pin');
+    if (w === 390 && scheme === 'light') {
+      induced = true;
+      fail.push('capped');
+      await page.getByTestId('look').click();
+      await page.getByText('The photo read is used up for today.').waitFor();
+      check(await page.getByTestId('no-read').isVisible(), `${tag} capped: the reason and a way on to the fixers`);
+      await shot('3b-capped');
+      fail.push('offline');
+      await page.getByTestId('look').click();
+      await page.getByText('No connection, so try again.').waitFor();
+      check(await page.locator('#words').inputValue() === 'Water stain on the ceiling under the bathroom', `${tag} offline: the reason, and the words are kept`);
+      await shot('3c-offline');
+    }
     await page.getByTestId('look').click();
     await page.waitForSelector('[data-testid="seen"]');
     const a1 = asks[0];
@@ -102,12 +123,29 @@ for (const [w, h] of [[390, 844], [360, 573]]) {
     const size = jpegSize(jpg);
     check(a1.round === 1 && a1.zip === '78701' && Math.abs(a1.pin.x - 0.4) < 0.03 && Math.abs(a1.pin.y - 0.35) < 0.03, `${tag} round 1 sends the pin where it was tapped`);
     check(jpg[0] === 0xff && jpg[1] === 0xd8 && size && Math.max(size.w, size.h) <= 768 && String(a1.image).length <= 200000 && !jpg.includes(Buffer.from('Exif')), `${tag} the photo is a fresh JPEG, ${size?.w}x${size?.h}, ${jpg.length} bytes, no EXIF`);
-    check(await page.getByText('Photo read (a suggestion): A brown water stain').isVisible() && await page.getByText('Make it safe first. Turn off the water at the main valve.').isVisible(), `${tag} the read is labelled a suggestion, with the safety line`);
+    check(await page.getByText('What we see (a suggestion): A brown water stain').isVisible() && await page.getByText('Make it safe first. Turn off the water at the main valve.').isVisible(), `${tag} the read is labelled a suggestion, with the safety line`);
     await noSideways('read');
     await shot('4-read');
     await page.getByRole('button', { name: 'Answer: Yes' }).click();
     await page.waitForFunction(() => !document.body.textContent.includes('Is it still dripping?'));
     check(asks[1]?.round === 2 && asks[1].answers?.[0]?.a === 'Yes' && asks[1].seen === READ1.seen && !('image' in asks[1]), `${tag} round 2 carries the answer and the first reading, no photo`);
+    await page.getByText(READ2.question).waitFor();
+    if (scheme === 'dark') {
+      induced = true;
+      fail.push('offline');
+      await page.fill('#answer', 'It is soft near the light');
+      await page.getByRole('button', { name: 'Send my answer' }).click();
+      await page.getByText('No connection, so try again.').waitFor();
+      check(await page.locator('#answer').inputValue() === 'It is soft near the light', `${tag} a failed round keeps the typed answer`);
+      await page.getByRole('button', { name: 'Send my answer' }).click();
+    } else {
+      await page.fill('#answer', 'It is soft near the light');
+      await page.getByRole('button', { name: 'Send my answer' }).click();
+    }
+    await page.waitForFunction((q) => !document.body.textContent.includes(q), READ2.question);
+    const a3 = asks[asks.length - 1];
+    check(a3?.round === 3 && a3.answers?.length === 2 && a3.answers[1].a === 'It is soft near the light' && a3.answers[1].q === READ2.question, `${tag} round 3 carries both answers, and asks nothing more`);
+    await shot('4c-read-final');
     await page.getByTestId('find').click();
     await noSideways('warranty');
     await shot('5-warranty');
@@ -124,14 +162,26 @@ for (const [w, h] of [[390, 844], [360, 573]]) {
     await noSideways('fixers');
     await shot('7-fixers');
 
-    // The plain photo path for old phones: a file from the phone's camera, then a tap.
+    // The plain photo path for old phones: a file from the phone's camera, then a tap; then no read, so a trade.
     if (w === 360 && scheme === 'light') {
-      for (let k = 0; k < 6 && !(await page.locator('[data-testid="pick"]').count()); k++) await page.goBack(); // Back, screen by screen, to the camera
+      await page.getByTestId('again').click();
       await page.waitForSelector('[data-testid="pick"]', { state: 'attached' });
       await page.setInputFiles('[data-testid="pick"]', sample);
       await page.waitForSelector('[data-testid="photo"]');
-      check(await page.getByText('Tap the photo where the problem is.').isVisible(), `${tag} a picked photo asks for a tap`);
+      check(await page.getByText('Tap the photo where the problem is.').first().isVisible(), `${tag} a picked photo asks for a tap`);
       await shot('8-picked');
+      const pim = await page.locator('[data-testid="photo"] img').boundingBox();
+      await page.mouse.click(pim.x + pim.width / 2, pim.y + pim.height / 2);
+      await page.fill('#words', 'Wet floor by the tub');
+      induced = true;
+      fail.push('capped');
+      await page.getByTestId('look').click();
+      await page.getByTestId('no-read').click();
+      await shot('9-trade');
+      await page.getByRole('button', { name: 'Plumber', exact: true }).click();
+      await page.getByRole('button', { name: 'Not sure', exact: true }).click();
+      await page.waitForSelector('[data-testid="fixers"] li', { timeout: 15000 });
+      check(await page.locator('[data-testid="fixers"] li').count() > 0, `${tag} with no read, the picked trade lists fixers`);
     }
     check(errors.length === 0, `${tag} no console errors${errors.length ? ': ' + errors.join(' | ').slice(0, 400) : ''}`);
     await ctx.close();
