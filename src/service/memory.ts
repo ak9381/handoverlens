@@ -76,8 +76,10 @@ export class MemoryStore implements Store {
   async deleteWorkOrders(ids: string[]) { for (const id of ids) this.wos.delete(id); }
   async removeSnag(k: string) { await this.clearChain(k); this.snags.delete(k); }
   async getMeta<T = unknown>(k: string) { return clone(this.meta.get(k)) as T | undefined; }
-  async putMeta(k: string, v: unknown) { this.meta.set(k, clone(v)); }
-  async claimMeta(k: string, v: unknown) { if (this.meta.has(k)) return false; this.meta.set(k, clone(v)); return true; }
+  /** The TTL each meta key was last written with, in days (Forge storage deletes it then; tests check it is set). */
+  metaTtl = new Map<string, number>();
+  async putMeta(k: string, v: unknown, ttlDays?: number) { this.meta.set(k, clone(v)); if (ttlDays) this.metaTtl.set(k, ttlDays); else this.metaTtl.delete(k); }
+  async claimMeta(k: string, v: unknown, ttlDays?: number) { if (this.meta.has(k)) return false; this.meta.set(k, clone(v)); if (ttlDays) this.metaTtl.set(k, ttlDays); return true; }
   async deleteMeta(k: string) { this.meta.delete(k); }
   async listMeta<T = unknown>(prefix: string) { return [...this.meta.keys()].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key, value: clone(this.meta.get(key)) as T })); }
   async getSecret(k: string) { return this.meta.get(`secret:${k}`) as string | undefined; }

@@ -1687,11 +1687,11 @@ export class HandoverService {
   /**
    * One send runs once, as the phone's block id does (src/service/phone.ts): the browser's outbox sends again when it
    * never heard back. The id is claimed first, a refusal or a crash frees it, and a repeat gets the first answer.
-   * shortcut: the kept answers are never trimmed (one small row per send); trim them with the other send rows if they pile up.
+   * Each send's row lives SEND_TTL_DAYS (KVS ttl), longer than any outbox waits, so the rows never pile up.
    */
   private async once<T>(key: string | undefined, run: () => Promise<Result<T>>): Promise<Result<T>> {
     if (!key) return run();
-    if (!(await this.store.claimMeta(key, { at: this.now() }))) {
+    if (!(await this.store.claimMeta(key, { at: this.now() }, SEND_TTL_DAYS))) {
       const was = await this.store.getMeta<{ result?: Result<T> }>(key);
       return was?.result ?? fail('CONFLICT', 'This is still being sent. It goes again shortly.');
     }
@@ -1702,7 +1702,7 @@ export class HandoverService {
       await this.store.deleteMeta(key);
       throw e;
     }
-    if (r.ok) await this.store.putMeta(key, { at: this.now(), result: r });
+    if (r.ok) await this.store.putMeta(key, { at: this.now(), result: r }, SEND_TTL_DAYS);
     else await this.store.deleteMeta(key);
     return r;
   }
@@ -5696,6 +5696,8 @@ function roomIn(unit: Unit, words: string): string {
 
 /** A send's id from the browser's outbox: as the phone's block id, 8 to 32 lower-case letters and digits. */
 const SEND_ID = /^[a-z0-9]{8,32}$/;
+/** How long a send's row is kept: a phone offline for weeks still sends once. */
+const SEND_TTL_DAYS = 30;
 const BAD_SEND = 'The send has no valid id. Send it again.';
 /** The send's claim key per person; undefined when no id came (an older page), false when the id is not valid. */
 const sendKey = (caller: Caller, id: unknown): string | undefined | false => (id === undefined || id === null || id === '' ? undefined : SEND_ID.test(String(id)) ? `send:${caller.accountId}:${id}` : false);

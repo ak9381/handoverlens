@@ -53,6 +53,8 @@ describe('the web walk raises with the photo read', () => {
     const repeat = await w.svc.raiseCapture(QA, { ...raise, cropDataUrl: crop, clientId: 'walk0002' });
     expect(first.ok && repeat.ok && repeat.data.issueKey).toBe(first.ok ? first.data.issueKey : 'none');
     expect([...w.jira.issues.values()].filter((i) => i.labels?.includes('handoverlens-capture')).length).toBe(1);
+    // The send's row expires on its own (KVS ttl), so per-send keys never pile up.
+    expect(w.store.metaTtl.get(`send:${QA.accountId}:walk0002`)).toBe(30);
   });
 
   it('refuses a send id or a crop that is not what the phone sends', async () => {
@@ -99,6 +101,7 @@ describe('the crew step from the outbox', () => {
     expect(one.ok && one.data.status).toBe('verified');
     expect(two).toEqual(one);
     expect((await m.store.listRecords('HL-3')).filter((x) => x.seq === 3).length).toBe(1);
+    expect(m.store.metaTtl.get('send:portal-customer-1:step0003a')).toBe(30);
     expect((await m.svc.portalRecordStep(sub, { ...send, clientId: 'bad id' })).ok).toBe(false);
   });
 });

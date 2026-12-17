@@ -139,9 +139,10 @@ export interface Store {
 
   /** Small JSON values: persona views, tenant acknowledgements, flat report links. */
   getMeta<T = unknown>(key: string): Promise<T | undefined>;
-  putMeta(key: string, value: unknown): Promise<void>;
+  /** ttlDays: Forge storage deletes the key that many days after this write (KVS ttl). */
+  putMeta(key: string, value: unknown, ttlDays?: number): Promise<void>;
   /** Writes the value only when the key is free (KVS keyPolicy FAIL_IF_EXISTS); true when this call took it. */
-  claimMeta(key: string, value: unknown): Promise<boolean>;
+  claimMeta(key: string, value: unknown, ttlDays?: number): Promise<boolean>;
   deleteMeta(key: string): Promise<void>;
   /** Every meta value whose key starts with the prefix, sorted by key. For small sets (agent activity keeps 200). */
   listMeta<T = unknown>(prefix: string): Promise<{ key: string; value: T }[]>;

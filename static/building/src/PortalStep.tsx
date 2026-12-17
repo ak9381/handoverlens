@@ -13,7 +13,8 @@ import './styles/sendlist.css';
 import { cropAround, preparePhoto } from './photo';
 import LookWatch, { PinPhoto, type Pin } from './LookWatch';
 import { SayButton } from './speech';
-import { newSendId, sendOrKeep, useOutbox, waitingLine } from './outbox';
+import { keptWords, newSendId, online, sendOrKeep, useOutbox } from './outbox';
+import OutboxLine from './OutboxLine';
 import { parseSpoken, spokenNumber } from '@app/core/spoken';
 import type { PhotoLook } from '@app/core/look';
 import { ErrorMsg, HoldTag, Skeleton, Spinner, Stepper, WhyDisabled } from './ui';
@@ -264,10 +265,7 @@ function ContractorStep() {
   const [heard, setHeard] = useState<string | null>(null);
   // Steps kept on this phone until there is signal (Android's Outbox): sent again on load and when back online.
   const scope = `portal:${requestParam() ?? ''}`;
-  const waiting = useOutbox(scope, (p, r) => {
-    setMsg(r.ok ? { kind: 'success', text: `${p.label} sent.` } : { kind: 'error', text: `${p.label} was not saved: ${r.error.message}` });
-    load();
-  });
+  const waiting = useOutbox(scope);
   const load = async () => {
     const requestKey = new URLSearchParams(location.search).get('request') ?? undefined;
     // Side by side: the step paints once with its money line, so the photo and the fold below never jump.
@@ -315,7 +313,7 @@ function ContractorStep() {
     busyRef.current = false;
     setBusy(false);
     if (sent.kept) {
-      setMsg({ kind: 'info', text: `Step ${step.seq} is kept on this phone. It sends when there is signal.` });
+      setMsg({ kind: 'info', text: keptWords(`Step ${step.seq}`, online()) });
       setPhoto(null);
       setReading('');
       setMat('');
@@ -513,7 +511,7 @@ function ContractorStep() {
       {v.laborAsks && <LaborAsks asks={v.laborAsks} timeZone={zone} onSent={load} send={(_a, body) => call('portalLaborEvidence', { requestKey: requestParam(), ...body })} />}
       {v.waitingOnWitness.length > 0 && <div className="hl-helper">{quick ? 'QA or a witness checks it next.' : `Waiting on the witness for step ${v.waitingOnWitness.join(', ')}.`}</div>}
       {/* Save stays in reach at the bottom, with the reason it is disabled right above it; the two ways out sit under it. */}
-      {waiting.length > 0 && <p className="hl-outbox-line" role="status" data-testid="portal-waiting">{waitingLine(waiting.length)}</p>}
+      <OutboxLine scope={scope} testid="portal-waiting" onSent={(p) => { setMsg({ kind: 'success', text: `${p.label} sent.` }); load(); }} />
       <div className="hl-psave">
         {step && v.planApproved && !recorded && (
           <>

@@ -8,7 +8,8 @@ import { DISCIPLINES } from '@app/core/types';
 import { call } from './api';
 import { cropAround, preparePhoto } from './photo';
 import LookWatch, { PinPhoto, readLook, type Pin } from './LookWatch';
-import { newSendId, sendOrKeep, useOutbox, waitingLine } from './outbox';
+import { keptWords, newSendId, online, sendOrKeep } from './outbox';
+import OutboxLine from './OutboxLine';
 import type { PhotoLook } from '@app/core/look';
 import WhoCanFix from './WhoCanFix';
 import AskWalk from './AskWalk';
@@ -29,7 +30,6 @@ export default function RaiseCard({ units, onRaised, onTower }: { units: string[
   const [photo, setPhoto] = useState<{ dataUrl: string; file: File } | null>(null);
   const [spot, setSpot] = useState<Pin | null>(null);
   const [look, setLook] = useState('');
-  const waiting = useOutbox('walk-card', (_p, r) => { if (r.ok) onRaised((r.data as { issueKey: string }).issueKey, unitId); });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
   const [raised, setRaised] = useState('');
@@ -92,7 +92,7 @@ export default function RaiseCard({ units, onRaised, onTower }: { units: string[
     setBusy(false);
     if (sent.kept) {
       setOpen(false);
-      return setMsg({ kind: 'info', text: 'Kept on this phone. It sends when there is signal.' });
+      return setMsg({ kind: 'info', text: keptWords('This punch item', online()) });
     }
     const r = sent.r;
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
@@ -111,7 +111,7 @@ export default function RaiseCard({ units, onRaised, onTower }: { units: string[
       {onTower && <button className="hl-btn primary" data-testid="raise-tower" onClick={onTower}>Raise a punch item</button>}
       <button className={onTower ? 'hl-link' : 'hl-btn primary'} data-testid="raise-open" onClick={() => setOpen(true)}>{onTower ? 'Search units' : 'Raise a punch item'}</button>
       {msg && <span className={`hl-msg ${msg.kind}`} role="status">{msg.text}</span>}
-      {waiting.length > 0 && <p className="hl-outbox-line" role="status" data-testid="raise-waiting">{waitingLine(waiting.length)}</p>}
+      <OutboxLine scope="walk-card" testid="raise-waiting" onSent={(_p, r) => { if (r.ok) onRaised((r.data as { issueKey: string }).issueKey, unitId); }} />
       {look && <LookWatch key={look} read={readLook(look)} answer={(a) => call<{ look: PhotoLook }>('answerPhotoRead', { issueKey: look, answer: a })} failText="The photo could not be read. Triage it from the words." />}
       {raised && <AskWalk issueKey={raised} />}
     </div>

@@ -19,7 +19,8 @@ import { call } from './api';
 import { BUCKET_LABEL, type Bucket } from './colors';
 import { cropAround, preparePhoto } from './photo';
 import LookWatch, { PinPhoto, readLook, type Pin } from './LookWatch';
-import { newSendId, sendOrKeep, useOutbox, waitingLine } from './outbox';
+import { keptWords, newSendId, online, sendOrKeep } from './outbox';
+import OutboxLine from './OutboxLine';
 import type { PhotoLook } from '@app/core/look';
 import { pinOnImage, usePlanLoad } from './PlanImage';
 import QaWalk from './QaWalk';
@@ -172,8 +173,6 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
   const dialog = useRef<HTMLDivElement>(null);
   const raiseCard = useRef<HTMLElement>(null);
   const raiseBtn = useRef<HTMLButtonElement>(null);
-  // Raises waiting for signal: sent on the next load or when the phone is back online.
-  const waiting = useOutbox('walk-plan', (_p, r) => { if (r.ok) onCreated((r.data as { issueKey: string }).issueKey); });
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
   const building = view.property?.buildings.find((b) => b.id === unit.tower)?.name ?? TOWER.name;
   const inRoom = draft?.room ? unit.snags.filter((s) => s.room === draft.room && s.bucket !== 'verified') : [];
@@ -253,7 +252,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
     const kept = sent.kept;
     if (kept) {
       setToastWarn(false);
-      setToast('Kept on this phone. It sends when there is signal.');
+      setToast(keptWords('This punch item', online()));
     }
     const r = sent.kept ? ({ ok: true, data: null } as const) : sent.r;
     if (!r.ok) {
@@ -437,7 +436,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
           <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setPhoto((await preparePhoto(f)).dataUrl); setOrig(f); setSpot(null); } }} data-testid="walk-file" />
           {hint && <div className="hl-msg info" role="status">{hint}</div>}
           {toast && <div className={`hl-msg ${toastWarn ? 'warning' : 'success'}`} role="status" data-testid="raise-toast">{toast}</div>}
-          {waiting.length > 0 && <p className="hl-outbox-line" role="status" data-testid="walk-waiting">{waitingLine(waiting.length)}</p>}
+          <OutboxLine scope="walk-plan" testid="walk-waiting" onSent={(_p, r) => { if (r.ok) onCreated((r.data as { issueKey: string }).issueKey); }} />
           {watch && <LookWatch key={watch} read={readLook(watch)} answer={(a) => call<{ look: PhotoLook }>('answerPhotoRead', { issueKey: watch, answer: a })} failText="The photo could not be read. Triage it from the words." />}
           {draft ? (
             <section ref={raiseCard} tabIndex={-1} className="hl-card-box hl-plan-raise" aria-label="New punch item" data-testid="new-snag">

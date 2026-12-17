@@ -4,34 +4,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Result } from '@app/core/types';
 import { call } from './api';
+import { backoffMs, flush, retryable, type Box, type Pending } from './phoneMath';
 
-export type Pending = { id: string; scope: string; name: string; payload: Record<string, unknown>; label: string; at: number };
-export type Box = { all(): Promise<Pending[]>; put(p: Pending): Promise<void>; del(id: string): Promise<void> };
-export type Send = (name: string, payload: Record<string, unknown>) => Promise<Result<unknown>>;
-
-/** A send's id: 32 lower-case letters and digits, as the server checks it (and as the phone's block id). */
-export const newSendId = () => (crypto.randomUUID?.() ?? `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`).replace(/[^a-z0-9]/g, '').slice(0, 32).padEnd(8, '0');
-
-/** No answer worth keeping: the call never arrived, the server failed, or the first send is still being saved. */
-export const retryable = (r: Result<unknown>) => !r.ok && (r.error.code === 'INTERNAL' || r.error.code === 'UNAVAILABLE' || r.error.code === 'CONFLICT');
-
-/** The quiet line under the screen: empty when nothing waits. */
-export const waitingLine = (n: number) => (n > 0 ? `Waiting for signal, ${n} to send` : '');
-
-/**
- * Sends what waits, oldest first. A send that needs to go again stops the run (the signal is gone: the rest waits too);
- * every other answer, yes or a refusal, takes the send out and is handed to onDone. Returns how many still wait.
- */
-export async function flush(box: Box, send: Send, onDone?: (p: Pending, r: Result<unknown>) => void): Promise<number> {
-  const all = (await box.all()).sort((a, b) => a.at - b.at);
-  for (let i = 0; i < all.length; i++) {
-    const r = await send(all[i].name, all[i].payload).catch((e): Result<unknown> => ({ ok: false, error: { code: 'INTERNAL', message: String(e) } }));
-    if (retryable(r)) return all.length - i;
-    await box.del(all[i].id);
-    onDone?.(all[i], r);
-  }
-  return 0;
-}
+export type { Pending, Box } from './phoneMath';
+export { keptWords, newSendId, waitingLine } from './phoneMath';
+/** False only when the device says it is offline. */
+export const online = () => typeof navigator === 'undefined' || navigator.onLine !== false;
 
 // ---------- the browser's box: IndexedDB, one object store keyed by the send id ----------
 const DB = 'ssf-outbox';
@@ -70,10 +48,15 @@ const doneListeners = new Set<(p: Pending, r: Result<unknown>) => void>();
 const changed = () => listeners.forEach((f) => f());
 let flushing: Promise<number> | null = null;
 
-/** Sends everything waiting once (one run at a time). */
+/** Sends everything due once (one run at a time), then wakes for the next send's backoff. */
+let timer: ReturnType<typeof setTimeout> | undefined;
 export function flushNow(): Promise<number> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(-1);
-  flushing ??= flush(browserBox, (n, p) => call(n, p), (p, r) => doneListeners.forEach((f) => f(p, r))).finally(() => {
+  flushing ??= flush(browserBox, (n, p) => call(n, p), Date.now(), (p, r) => doneListeners.forEach((f) => f(p, r))).then((x) => {
+    clearTimeout(timer);
+    if (x.nextAt !== undefined) timer = setTimeout(() => void flushNow(), Math.max(500, x.nextAt - Date.now()));
+    return x.left;
+  }).finally(() => {
     flushing = null;
     changed();
   });
@@ -90,13 +73,24 @@ export async function sendOrKeep<T>(scope: string, name: string, payload: Record
   changed();
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { kept: true };
   const r = await call<T>(name, payload);
-  if (retryable(r)) return { kept: true };
+  if (retryable(r)) {
+    // The first of MAX_TRIES sends: the rest go on their backoff.
+    await browserBox.put({ ...p, tries: 1, nextAt: Date.now() + backoffMs(1) });
+    changed();
+    clearTimeout(timer);
+    timer = setTimeout(() => void flushNow(), backoffMs(1));
+    return { kept: true };
+  }
   await browserBox.del(p.id);
   changed();
   return { kept: false, r };
 }
 
-if (typeof window !== 'undefined') window.addEventListener('online', () => void flushNow());
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => void flushNow());
+  // The line says signal or retry as the device goes on and off line.
+  window.addEventListener('offline', changed);
+}
 
 /**
  * The sends waiting in this scope (a scope prefix: "walk", "portal:DCP-1"), sent again on the first use in a page load

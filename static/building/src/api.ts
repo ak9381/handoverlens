@@ -52,7 +52,8 @@ async function sendCall<T>(name: string, payload: any): Promise<Result<T>> {
     const r = isForge ? ((await (await import('@forge/bridge')).invoke(name, payload)) as Result<T>) : ((await (await mock()).call(name, payload)) as Result<T>);
     return r?.ok ? afterCall(name, payload, r) : r;
   } catch (e) {
-    return { ok: false, error: { code: 'INTERNAL', message: e instanceof Error ? e.message : String(e) } };
+    // transport: the call never got an answer (fetch or the Forge bridge rejected, or it timed out), so the outbox may send it again.
+    return { ok: false, error: { code: 'INTERNAL', message: e instanceof Error ? e.message : String(e), details: { transport: true } } };
   } finally {
     btn?.removeAttribute('data-pending');
     if (!keeps) writes++;
