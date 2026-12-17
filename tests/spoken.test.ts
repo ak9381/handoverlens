@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { canonUnit, parseSpoken, type SpokenStep } from '../src/core/spoken';
+import { canonUnit, parseSpoken, spokenNumber, type SpokenStep } from '../src/core/spoken';
 
 type Case = { said: string; step: SpokenStep; expect: { crew?: number; hours?: number; materialQty?: number; qty?: number } };
 const cases = JSON.parse(readFileSync(join(__dirname, '../android/app/src/debug/assets/spoken-cases.json'), 'utf8')) as Case[];
@@ -40,5 +40,20 @@ describe('spoken materials and labor', () => {
     expect(canonUnit('sq. ft')).toBe('sq ft');
     expect(canonUnit('Rolls')).toBe('roll');
     expect(canonUnit('bag')).toBe('bag');
+  });
+});
+
+describe('a spoken gauge reading (the portal reading field)', () => {
+  it('reads the first number said, in words or digits', () => {
+    expect(spokenNumber('forty five')).toBe(45);
+    expect(spokenNumber('two point five psi')).toBe(2.5);
+    expect(spokenNumber('it reads 30')).toBe(30);
+    expect(spokenNumber('a hundred and twenty')).toBe(100);
+    expect(spokenNumber('a reading of twelve')).toBe(12);
+    expect(spokenNumber('one and a half')).toBe(1.5);
+  });
+  it('says nothing when no number was said', () => {
+    expect(spokenNumber('')).toBeUndefined();
+    expect(spokenNumber('the gauge is fine')).toBeUndefined();
   });
 });

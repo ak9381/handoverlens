@@ -98,6 +98,19 @@ function numberAt(t: string[], i: number): Num | undefined {
   return { value, next };
 }
 
+/**
+ * The first number said, for a gauge reading ("forty five", "two point five psi", "reads 30"). An article on its own
+ * ("a reading of ...") is not a number. Undefined when no number was said.
+ */
+export function spokenNumber(text: string): number | undefined {
+  const t = tokens(text);
+  for (let i = 0; i < t.length; i++) {
+    const n = numberAt(t, i);
+    if (n && !(['a', 'an', 'another'].includes(t[i]) && n.next === i + 1)) return n.value;
+  }
+  return undefined;
+}
+
 /** A unit at token i (two-word units first). */
 function unitAt(t: string[], i: number): { unit: string; next: number } | undefined {
   const two = t[i + 1] !== undefined ? `${t[i]} ${t[i + 1]}` : '';
