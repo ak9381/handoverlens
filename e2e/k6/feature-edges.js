@@ -675,12 +675,14 @@ async function vpPanelOpen() {
     await page.locator('[data-testid="vp-disc-comebacks_at_step"] [data-testid^="vp-key-"]').first().click();
     await page.locator('.hl-drawer [data-testid="trail-block"]').waitFor();
     await page.waitForTimeout(400);
+    // Rework is a lens on the sheet (slice 1): no tab row over it. Its headline and strip sit clear of the lens row and See all.
     const hit = await page.evaluate(() => {
-      const sub = document.querySelector('.hl-dash-sub')?.getBoundingClientRect();
       const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-      return sub ? [...document.querySelectorAll('.hl-dash-tabs [role="tab"], [data-testid="view-list"]')].filter((t) => meet(t.getBoundingClientRect(), sub)).map((t) => t.textContent.trim()) : ['no rules line'];
+      const own = [...document.querySelectorAll('[data-testid="vp-headline"], [data-testid="vp-strip"]')].map((e) => e.getBoundingClientRect());
+      if (own.length < 2) return ['no headline or strip'];
+      return [...document.querySelectorAll('[data-testid="lenses"] button, [data-testid="view-list"]')].filter((t) => own.some((r) => meet(t.getBoundingClientRect(), r))).map((t) => t.textContent.trim());
     });
-    ok(hit.length === 0, `vp with the panel open: the rules line sits clear of the tabs and List (${hit.join(', ') || 'none touch'})`);
+    ok(hit.length === 0, `vp with the panel open: the headline and strip sit clear of the lens row and See all (${hit.join(', ') || 'none touch'})`);
     const broken = await page.evaluate(() => {
       const bad = [];
       for (const b of document.querySelectorAll('[data-testid="vp-strip"] .hl-kpi b')) {

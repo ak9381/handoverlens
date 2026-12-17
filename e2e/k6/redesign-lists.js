@@ -50,8 +50,9 @@ async function queueJourney() {
     ok(!!n, `queue: a row carries its step button inline ("${label}")`);
     const thumbs = await count(page, '.hl-qrow [data-testid^="row-thumb"]');
     ok(thumbs > 0, `queue 390px: every card leads with a photo slot (${thumbs})`);
-    const filled = await page.evaluate(() => [...document.querySelectorAll('.hl-qrow .hl-qgo')].filter((b) => getComputedStyle(b).backgroundColor === getComputedStyle(document.body).color).length);
-    ok(filled === 0, `queue: the step buttons are outlined, not a stack of ink buttons (${filled} filled)`);
+    // The accent is ink (spec 2): the lead row's button is the screen's one filled button; every other row is outlined.
+    const filled = await page.evaluate(() => [...document.querySelectorAll('.hl-qrow .hl-qgo:not([data-testid="queue-lead"])')].filter((b) => getComputedStyle(b).backgroundColor === getComputedStyle(document.body).color).length);
+    ok(filled === 0, `queue: the step buttons are outlined, not a stack of ink buttons (${filled} filled besides the lead)`);
     await timed('queue-record-open', () => go.click(), visible(page, '[data-testid="record-form"]'));
     const btn = await page.evaluate(() => [...document.querySelectorAll('[data-testid="record-form"] button')].map((b) => (b.textContent ?? '').trim()).find((x) => /^Record step \d+/.test(x)) ?? '');
     ok(btn.startsWith(`Record step ${n}`), `queue: the row's step opens (row said step ${n}, the form says "${btn}")`);

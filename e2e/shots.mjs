@@ -362,7 +362,8 @@ if (!ONLY || ONLY === 'loop') {
   const t0 = await dashStat(page, 'tenantReports');
   const over0 = await num(page, 'kpi-overdue');
   check((await page.getByTestId('kpis').locator('b').count()) === 4 && (await page.locator('#dash-panel .hl-kpi').count()) === 0 && (await page.getByTestId('kpi-claims').count()) === 0 && (await page.getByTestId('kpi-tenant').count()) === 0, 'overview has four counts: open, being fixed, proven, overdue');
-  check((await text(page, '[data-testid="dash-tab-bills"] .hl-dash-count')) === '1', 'the Bills tab counts the one claim over allowance (HL-10 step 6)');
+  // The sheet carries no count badge (spec 3): the claim over the allowance is read inside Money, below.
+  check((await page.getByTestId('dash-tab-bills').locator('.hl-dash-count').count()) === 0, 'the Money lens carries no count badge');
   check(over0 >= 2, `dashboard shows overdue punch items against the repair offer date (${over0})`);
   check(/rules: Texas/.test(await text(page, '.hl-dash-sub')) && !/six years/i.test(await page.innerText('body')), 'dashboard states the active rules (Texas), never six years');
   check((await page.getByTestId('bill-check').count()) === 0 && (await page.getByTestId('crew-today').count()) === 0 && (await page.getByTestId('flats').isVisible()), 'the Overview tab holds counts and records, not the bill check or the muster');
@@ -767,8 +768,7 @@ if (!ONLY || ONLY === 'loop') {
   // different item under the same key). The demo's Type A units have a drawn plan, labelled Illustration.
   await page.goto(BASE + '?mock&persona=developer&role=qa&floor=12&flat=A-12-1202');
   await page.waitForTimeout(6000);
-  await page.locator('[data-flat="A-12-1202"]').click();
-  // The unit opens in 3D; raising on the drawing is on its Flat plan.
+  // The deep link lands on the unit stage (slice 1); raising on the drawing is on its Unit plan.
   // Software WebGL compiles the unit model on the first frame: wait for it to settle before the next tap.
   await page.waitForFunction(() => document.querySelector('[data-testid="replay-room"]')?.dataset.view === 'unit', null, { timeout: 20000 }).catch(() => {});
   await page.getByTestId('unit-flat-plan').click();
@@ -978,7 +978,8 @@ if (!ONLY || ONLY === 'views') {
   check(await page.getByTestId('hover-card').isVisible(), 'hover card shows flat status');
   await shot(page, '02-tower-hover');
   await page.context().close();
-  page = await open('?mock&reset&floor=12&flat=A-12-1204', { wait: 6000 });
+  // ?flat= now lands on the unit stage (slice 1): the floor's own link shows its unit tags.
+  page = await open('?mock&reset&floor=12', { wait: 6000 });
   check(await page.locator('[data-flat="A-12-1204"]').isVisible(), 'floor slice shows per-flat card for 1204');
   await shot(page, '03-floor-slice');
   await page.locator('[data-flat="A-12-1204"]').click();
@@ -986,7 +987,8 @@ if (!ONLY || ONLY === 'views') {
   // The camera flies in from above the building, then settles on the whole unit.
   await page.waitForFunction(() => document.querySelector('[data-testid="replay-room"]')?.dataset.view === 'unit', null, { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(800);
-  check((await page.getByTestId('flat-plan').count()) === 0 && (await page.locator('[data-testid="unit-view"] canvas').count()) === 1, 'tapping a unit card flies into the whole unit in 3D, its items pinned');
+  // One unit model over the stage; the tower's canvas stays under it (spec 7), so the unit's canvas is counted in its room.
+  check((await page.getByTestId('flat-plan').count()) === 0 && (await page.locator('[data-testid="unit-view"] [data-testid="replay-room"] canvas').count()) === 1, 'tapping a unit card flies into the whole unit in 3D, its items pinned');
   await shot(page, '04a-unit-3d');
   await page.evaluate(() => document.querySelector('[data-testid="unit-pin-HL-3"]').click());
   await page.getByTestId('unit-card-HL-3').waitFor();
@@ -1017,7 +1019,8 @@ if (!ONLY || ONLY === 'views') {
   check(!!tileTop && tileTop.y + tileTop.height <= 900, 'the first row of step tiles is on screen without scrolling (1440 x 900)');
   await shot(page, '05-fix-chain');
   // The person who signs (the witness) tries to close: the button is there but refused, with the cited reason.
-  check((await page.locator('.hl-side').innerText()).match(/acting as/i) === null && /Demo: acting as QA/.test(await page.getByTestId('demo-pill').innerText()), 'the demo role switcher is a small "Demo: acting as QA" pill, not in the sidebar');
+  // The sidebar is gone (slice 1): the switcher is the one demo menu, and nothing else on the page says "acting as".
+  check((await page.getByText(/acting as/i).count()) === 1 && /Demo: acting as QA/.test(await page.getByTestId('demo-pill').innerText()), 'the demo role switcher is a small "Demo: acting as QA" menu, said once on the page');
   await demoRole(page, 'witness');
   const gateText = await page.getByTestId('gate').innerText();
   check(/Can't close HL-3/.test(gateText) && /MS-WP-03/.test(gateText) && (await page.getByTestId('close-snag').isDisabled()), 'close is disabled; the gate gives the reason, cited, under "Why"');
@@ -1314,7 +1317,8 @@ if (!ONLY || ONLY === 'views') {
     check(overflow <= 1, `${name}: no horizontal overflow on a 390 px phone (${overflow}px)`);
     if (name.startsWith('33')) {
       const extra = await page.evaluate(() => [...document.querySelectorAll('.hl-side-section, .hl-table-wrap, .hl-project')].filter((e) => e.getBoundingClientRect().height > 0).length);
-      check(extra === 0 && (await page.locator('.hl-dash-title').count()) === 1, `${name}: the tab shows only its own content on a phone (no unit list or second header under it)`);
+      // The sheet at rest heads with its sentence, a list with its title (slice 1): one of them, never both.
+      check(extra === 0 && (await page.locator('.hl-dash-title, [data-testid="sheet-sentence"]').count()) === 1, `${name}: the tab shows only its own content on a phone (no unit list or second header under it)`);
     }
     if (name === '35-mobile-tenant') {
       // The report button sits in a bar fixed to the bottom of the phone screen (so shots here are the viewport, never the full page).
@@ -1519,13 +1523,14 @@ if (!ONLY || ONLY === 'dark') {
   // The unit finder lists on demand (wave 2B): floor 12 by its first digits.
   await page.getByTestId('find-unit').fill('12');
   await page.waitForTimeout(300);
-  const side = { unit: await contrast(page, 'table.hl-flats .hl-unit'), head: await contrast(page, 'table.hl-flats th'), status: await contrast(page, 'table.hl-flats .hl-unit-tone') };
-  check((await isDark(page)) && (await page.getByTestId('tower-canvas').isVisible()) && readable(side), `dark: the tower renders and the unit table is readable (${JSON.stringify(side)})`);
+  // The finder's matches are a list of units with their state word (slice 1); the sentence heads the title block.
+  const side = { unit: await contrast(page, '[data-testid="unit-results"] .hl-unit'), head: await contrast(page, '[data-testid="sheet-sentence"]'), status: await contrast(page, '[data-testid="unit-results"] .hl-unit-tone') };
+  check((await isDark(page)) && (await page.getByTestId('tower-canvas').isVisible()) && readable(side), `dark: the tower renders and the unit finder is readable (${JSON.stringify(side)})`);
   await shot(page, 'd01-tower-dark');
   await page.context().close();
   // The unit plan with a punch item open beside it.
+  // ?flat= lands on the unit stage (slice 1).
   page = await open('?mock&reset&floor=12&flat=A-12-1204&theme=dark', { wait: 6000 });
-  await page.locator('[data-flat="A-12-1204"]').click();
   // Software WebGL compiles the unit model on the first frame: wait for it to settle before the next tap.
   await page.waitForFunction(() => document.querySelector('[data-testid="replay-room"]')?.dataset.view === 'unit', null, { timeout: 20000 }).catch(() => {});
   await page.getByTestId('unit-flat-plan').click();
@@ -1763,12 +1768,12 @@ if (!ONLY || ONLY === 'wave2b') {
   // unit finder (a search box, results on demand), Rework (the VP headline over the building), and a phone capture's
   // ring, question thread and clip on the item and on its list row.
   const page = await open('?mock&reset&role=qa', { wait: 4000 });
-  check((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && (await page.locator('[data-testid="lenses"] button').count()) === 4, 'wave 2B: one row of lenses over the tower, Items pressed');
+  check((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && (await page.locator('[data-testid="lenses"] button').count()) === 7, 'wave 2B: one row of lenses along the stage, Items pressed');
   check((await page.locator('table.hl-flats').count()) === 0 && (await page.getByTestId('find-unit').isVisible()), 'wave 2B: a unit finder beside the tower, no ticket list');
   await shot(page, '70-tower-lenses');
   await page.getByTestId('find-unit').fill('13');
   await page.waitForTimeout(300);
-  check((await page.locator('table.hl-flats tbody .hl-unit').count()) === 4, 'wave 2B: typing 13 lists floor 13 on demand');
+  check((await page.locator('[data-testid="unit-results"] [data-testid^="unit-row-"]').count()) === 4, 'wave 2B: typing 13 lists floor 13 on demand');
   await shot(page, '71-unit-finder');
   await page.getByTestId('find-unit').fill('');
   await page.getByTestId('dash-tab-vp').click();

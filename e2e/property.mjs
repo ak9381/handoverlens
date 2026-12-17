@@ -150,9 +150,9 @@ await page.waitForTimeout(400);
 await noDemo(page, 'walking a unit');
 // The dashboard, every tab.
 await page.getByRole('button', { name: 'Close', exact: true }).first().click().catch(() => undefined);
-// One building: the dashboard is it (wave 2B). The working view's Dashboard button goes back when a unit was picked there.
-if (await page.getByTestId('mode-overview').count()) await page.getByTestId('mode-overview').click();
-// The dashboard opens on the building; its lists are behind List, Money beside it.
+// One building: the sheet is it. Escape steps back one level, the unit to its floor, the floor to the sheet at rest.
+for (let i = 0; i < 3 && (await page.locator('[data-testid="unit-view"], [data-testid="floor-sentence"]').count()); i++) await page.keyboard.press('Escape');
+// The sheet at rest: its lists are behind "See all" in the title block, Money beside them.
 await page.getByTestId('view-list').click();
 // Site and Overview are lists; Money (dash-tab-bills) is the lens beside List, so it comes last.
 for (const t of ['site', 'overview', 'bills']) {

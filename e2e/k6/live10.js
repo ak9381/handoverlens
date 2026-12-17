@@ -40,7 +40,9 @@ const tagState = (page, board) => page.evaluate((sel) => {
     if (w <= 0 || h <= 0) return 0;
     const d = g.getImageData(x0, y0, w, h).data;
     let n = 0;
-    for (let i = 0; i < d.length; i += 4) if (d[i] > 150 && d[i + 1] < 80 && d[i + 2] < 80) n++;
+    // Brick by hue, not by brightness: the sheet's Rework lens colors units in place on the Items camera, so a came-back
+    // unit's visible face is often the shaded one (about 138, 65, 69 in light).
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 110 && d[i] > 1.8 * d[i + 1] && d[i] > 1.8 * d[i + 2]) n++;
     return n;
   };
   const tags = [...layer.querySelectorAll('[data-testid^="money-tag-"]')].filter((e) => e.style.display !== 'none').map((e) => {
@@ -265,11 +267,13 @@ const slop = (page) => page.evaluate(() => {
     // A small bold heading of one or two words over a section, as an eyebrow ("Rework" above the Project row).
     if (/^H[1-6]$/.test(e.tagName) && /^(Rework|Money)$/.test(t)) out.push(`lens heading "${t}"`);
     if (/^[A-Z][a-z]+( [a-z]+)?$/.test(t) && parseFloat(st.fontSize) <= 12 && parseFloat(st.letterSpacing) > 0.5) out.push(`spaced small label "${t}"`);
-    // An honesty or source label is plain words: no fill behind it unless it sits on a photo (where a shadow holds it).
+    // An honesty or source label is plain words: no fill behind it unless it sits on a photo, as the photo's stamp
+    // (spec 3: "AI sample" as plain text in the stamp, which is a square ink plate on the photo's edge).
     if (/sample|suggestion|draft|no AI|illustration/i.test(t) && t.length < 40) {
       const bg = st.backgroundColor;
       const filled = bg && !/rgba\(0, 0, 0, 0\)|transparent/.test(bg);
-      if (filled && parseFloat(st.borderRadius) >= 0 && parseFloat(st.paddingLeft) > 0) out.push(`pill "${t}"`);
+      const onPhoto = !!e.closest('.hl-illus, .hl-stamped') && parseFloat(st.borderRadius) === 0;
+      if (filled && !onPhoto && parseFloat(st.borderRadius) >= 0 && parseFloat(st.paddingLeft) > 0) out.push(`pill "${t}"`);
     }
   }
   // The plan drawing is an image: its caption has no all-caps label either.

@@ -89,7 +89,8 @@ export async function billCheck() {
     await page.getByTestId('view-list').click();
     await page.getByTestId('dash-tab-overview').waitFor();
     await timed('tab-overview', () => page.getByTestId('dash-tab-overview').click(), visible(page, '[data-testid="kpi-open"]'));
-    ok((await text(page, '[data-testid="dash-tab-bills"] .hl-dash-count')) === '1', 'bills: the Bills tab counts the one claim over allowance');
+    // No count badge on a lens (spec 3): the one claim over the allowance is counted on its contractor's line.
+    ok((await count(page, '[data-testid="dash-tab-bills"] .hl-dash-count')) === 0 && /1 claim over allowance: 1 waiting/.test(await text(page, '[data-testid="score-WO-114"]')), 'bills: the Overview counts the one claim over allowance on its contractor, not on the Money lens');
     const errs = await errors();
     ok(errs.length === 0, `bills: no console errors (${errs.join(' | ')})`);
   } finally {

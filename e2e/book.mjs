@@ -207,7 +207,8 @@ check(/Unit 101/.test(await page.getByTestId('flat-plan').innerText()), 'first r
 const img = page.getByTestId('plan-image');
 await img.waitFor();
 const ib = await img.boundingBox();
-await img.click({ position: { x: ((bath.left + bath.width / 2) / 100) * ib.width, y: ((bath.top + bath.height / 2) / 100) * ib.height } });
+// Below the box's middle: the imported item's pin stands on the middle, its tip on the point.
+await img.click({ position: { x: ((bath.left + bath.width / 2) / 100) * ib.width, y: ((bath.top + bath.height * 0.75) / 100) * ib.height } });
 const chip = page.getByTestId('plan-rooms').getByRole('button', { name: 'Bath', exact: true });
 check((await chip.getAttribute('aria-pressed')) === 'true', 'a tap on the Bath box picks Bath');
 await page.screenshot({ path: `${OUT}/b09-tap.png` });
@@ -255,9 +256,9 @@ const gate = await page.evaluate(async () => (await import('/src/api.ts')).call(
 check(gate && !gate.ok && /Bring the demo back/.test(gate.error.message), 'HL-3 after own property: the panel read is refused too, with the way back');
 await page.goto(`${BASE}?mock`);
 await page.waitForTimeout(1500);
-// A single home opens on its rooms over a scrim: close them, then Settings in the home bar.
+// A single home opens on its rooms over a scrim: close them, then Settings in the title block's tools.
 if (await page.locator('.hl-scrim').count()) await page.locator('.hl-scrim').click({ position: { x: 5, y: 5 } });
-await page.locator('.hl-homebar').getByRole('button', { name: 'Settings' }).click();
+await page.getByTestId('open-settings').click();
 await page.getByTestId('demo-back-open').click();
 await page.getByTestId('demo-back-go').click();
 await page.waitForURL(/mock/);

@@ -702,6 +702,8 @@ async function lists() {
     await chk(page, acc.ok, `lists: QA accepted HL-10's claim (${acc.ok ? 'ok' : acc.error.message})`);
     await go(page, `?mock&role=witness${LAG}`);
     const mine = '[data-testid="approvals-mine"]';
+    // The sheet at rest holds no rows (slice 1): the witness's own list is behind "See all" in the title block.
+    await page.getByTestId('view-list').click();
     await page.locator(mine).waitFor();
     await chk(page, /HL-10/.test(await text(page, mine)), 'lists: Sign and close HL-10 waits on the witness');
     await page.locator(`${mine} .hl-wait-row`, { hasText: 'HL-10' }).first().click();
