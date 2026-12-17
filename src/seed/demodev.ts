@@ -113,7 +113,8 @@ export const WORK_ORDERS: WorkOrder[] = [
   { woId: 'WO-112', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 11, floorTo: 20, labourRate: 280 },
   { woId: 'WO-114', contractorName: 'AquaSeal Contractors', trade: 'Plumbing', scope: 'Plumbing and waterproofing repairs', discipline: 'plumbing', tower: 'A', floorFrom: 1, floorTo: 10, ...AQUA },
   { woId: 'WO-113', contractorName: 'AquaSeal Contractors', trade: 'Plumbing', scope: 'Plumbing and waterproofing repairs', discipline: 'plumbing', tower: 'A', floorFrom: 11, floorTo: 20, ...AQUA, boq: WO113_BOQ },
-  { woId: 'WO-121', contractorName: 'VoltLine Electric', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 1, floorTo: 10, ...VOLT },
+  // 5% retainage, below the DemoDev subcontract's clause 7.2: the demo's one acknowledged legal flag (DEMO_LEGAL_FLAG).
+  { woId: 'WO-121', contractorName: 'VoltLine Electric', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 1, floorTo: 10, ...VOLT, retentionPct: 5 },
   { woId: 'WO-122', contractorName: 'VoltLine Electric', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 11, floorTo: 20, ...VOLT },
   { woId: 'WO-131', contractorName: 'AirFlow MEP', trade: 'HVAC', discipline: 'mechanical', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 350 },
 ];
@@ -152,6 +153,12 @@ export const SEED_NAMES: Record<string, string> = {
   'demo:arun:witness': 'Aaron Price (witness)',
   agent: 'SmartSnagFix agent',
 };
+
+/**
+ * The demo's one legal flag (fictional): WO-121's retainage lowered to 5% below the pinned DemoDev subcontract clause
+ * 7.2, changed by the seeded QA lead with a reason and acknowledged by the seeded approver. It holds nothing.
+ */
+export const DEMO_LEGAL_FLAG = { woId: 'WO-121', clause: '7.2', from: 10, to: 5, by: SEED_ACTORS.qa, reason: 'Short job, owner agreed in writing', ackBy: SEED_ACTORS.approver, ackReason: 'Read the owner letter. 5% is fine for this short job.' };
 
 export type SeedTarget = 'raised' | 'rca_recorded' | 'rca_confirmed' | 'plan_approved' | 'in_progress' | 'chain_complete' | 'closed';
 
