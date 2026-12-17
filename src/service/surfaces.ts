@@ -12,7 +12,7 @@ export const PORTAL_CALLS = new Set([
   'getContextIssue',
   'portalView', 'portalDispute', 'portalNeedAccess', 'portalDisputePayer', 'portalRecordStep', 'portalLaborEvidence', 'portalConfirmReceipt', 'portalReplay', 'portalPhoto', 'portalMoney', 'portalListView',
   'fixerPortalView', 'fixerJoinSave', 'fixerJobReply', 'fixerJobPhoto', 'fixerJobDone',
-  'ownerView', 'ownerConfirm',
+  'ownerView', 'ownerConfirm', 'ownerPinLook', 'ownerLookAnswer',
 ]);
 
 export type CallContext = { moduleKey?: unknown; accountType?: unknown };

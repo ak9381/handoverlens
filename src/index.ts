@@ -65,6 +65,10 @@ resolver.define('setActingRole', async (req: Req) => service().setActingRole(cal
 resolver.define('getPlanView', async (req: Req) => service().getPlanView(caller(req), req.payload));
 resolver.define('getUnit', async (req: Req) => service().getUnit(caller(req), req.payload));
 resolver.define('createSnag', async (req: Req) => service().createSnag(caller(req), req.payload));
+// The web walk on a phone browser: the raise plus the photo read (the capture trigger reads crop.jpg once it lands).
+resolver.define('raiseCapture', async (req: Req) => service().raiseCapture(caller(req), req.payload ?? {}));
+resolver.define('getPhotoRead', async (req: Req) => service().photoRead(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('answerPhotoRead', async (req: Req) => service().answerPhotoRead(caller(req), { answer: req.payload?.answer, issueKey: issueKeyOf(req) }));
 resolver.define('importPunchItems', async (req: Req) => service().importPunchItems(caller(req), { csv: req.payload?.csv, from: req.payload?.from }));
 resolver.define('getSnagChain', async (req: Req) => service().getSnagChain(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('recordRca', async (req: Req) => service().recordRca(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
@@ -169,6 +173,9 @@ resolver.define('decideFixer', async (req: Req) => service().decideFixer(caller(
 resolver.define('ownerView', async (req: Req) => service('app').ownerView(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('ownerConfirm', async (req: Req) => service('app').ownerConfirm(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 resolver.define('portalRecordStep', async (req: Req) => service('app').portalRecordStep(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
+// The resident's tap on their own report's photo, then the photo read on its punch item (checked as ownerView is).
+resolver.define('ownerPinLook', async (req: Req) => service('app').ownerPinLook(caller(req), { ...(req.payload ?? {}), requestKey: portalRequestKey(req) }));
+resolver.define('ownerLookAnswer', async (req: Req) => service('app').ownerLookAnswer(caller(req), { answer: req.payload?.answer, requestKey: portalRequestKey(req) }));
 resolver.define('portalLaborEvidence', async (req: Req) => service('app').portalLaborEvidence(caller(req), { ...(req.payload ?? {}), requestKey: portalRequestKey(req) }));
 resolver.define('draftLocalRules', async (req: Req) => service().draftLocalRules(caller(req), req.payload));
 resolver.define('approveLocalRules', async (req: Req) => service().approveLocalRules(caller(req), req.payload ?? {}));

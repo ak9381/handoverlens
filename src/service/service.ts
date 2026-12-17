@@ -45,6 +45,7 @@ import { buildHandoverReport, reportTitle } from '../core/report';
 import { allUnits, fakeSha, FLAT_TYPES, roomsFor, typeFor } from '../core/layout';
 import { demoPlanRoomPoint } from '../seed/demoPlan';
 import { photoBytes, photoSha, sha256Hex } from '../core/photo';
+import { PhotoLookDesk } from './photoLook';
 import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
@@ -64,7 +65,7 @@ import { checkWalk, type Walk, type WalkSaved } from '../core/walk';
 import { bytesToBase64 } from '../core/roomScan';
 import { COMPARE_PROPERTY, compareLine, phasesOf, raiseAndFinal, raiseSpot, type Phase, type PhotoCompare } from '../core/compare';
 import { CompareDesk } from './compare';
-import { LOOK_PROPERTY, LOOK_SOURCE_NOTE, lookDiscipline, lookLine, lookSettled, lookTradeWords, type PhotoLook } from '../core/look';
+import { CROP_FILE, LOOK_PROPERTY, LOOK_SOURCE_NOTE, lookDiscipline, lookLine, lookSettled, lookTradeWords, shouldStartLook, type PhotoLook } from '../core/look';
 import { buildReplay, chainKeys, replayState, type Replay, type ReplayItem } from '../core/replay';
 import { GraphDesk, type GraphSyncStatus } from './graphSync';
 import { BILLING_GROUP } from '../core/graphMap';
@@ -284,13 +285,18 @@ export class HandoverService {
     return { sn };
   }
 
-  async ownerView(caller: Caller, p: { requestKey: string }): Promise<Result<{ issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string }>> {
+  async ownerView(caller: Caller, p: { requestKey: string }): Promise<Result<{ issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string; look?: PhotoLook; pinPhoto?: string }>> {
     return this.safe(async () => {
       const o = await this.ownerOf(caller, p?.requestKey);
       if ('ok' in o) return o;
       const st = await this.ownerStatus(o.sn);
       const comeback = (await this.store.listSnags()).find((x) => x.comebackOf === o.sn.issueKey)?.issueKey;
-      return ok({ issueKey: o.sn.issueKey, room: o.sn.room, label: st.label, detail: st.detail, canConfirm: DONE_STATES.includes(o.sn.state) && o.sn.state !== 'no_defect' && !o.sn.ownerConfirmedAt && !comeback, confirmed: !!o.sn.ownerConfirmedAt, ...(comeback ? { comeback } : {}) });
+      // The photo read: the reading once one ran, or the owner's own photo to tap while the repair is open and none has.
+      const open = !DONE_STATES.includes(o.sn.state);
+      const look = await this.readLook(o.sn.issueKey);
+      const again = !look || shouldStartLook(look, Date.parse(this.now()));
+      const pinPhoto = open && again && o.sn.photoKey ? await this.store.getPhoto(o.sn.photoKey) : undefined;
+      return ok({ issueKey: o.sn.issueKey, room: o.sn.room, label: st.label, detail: st.detail, canConfirm: DONE_STATES.includes(o.sn.state) && o.sn.state !== 'no_defect' && !o.sn.ownerConfirmedAt && !comeback, confirmed: !!o.sn.ownerConfirmedAt, ...(comeback ? { comeback } : {}), ...(look ? { look } : {}), ...(pinPhoto && this.deps.looker ? { pinPhoto } : {}) });
     });
   }
 
@@ -1311,7 +1317,7 @@ export class HandoverService {
    * The raise path. `imp` is the CSV import's hold on one row: `issueKey` when an earlier try already made the Jira
    * issue (it is reused, never made again), `onIssue` to note a new issue's key before anything else can fail.
    */
-  private async raise(caller: Caller, p: RaiseInput, imp?: { issueKey?: string; onIssue?: (issueKey: string) => Promise<void>; extra?: Pick<Snag, 'causedBy' | 'lane'> }): Promise<Result<Raised>> {
+  private async raise(caller: Caller, p: RaiseInput, imp?: { issueKey?: string; onIssue?: (issueKey: string) => Promise<void>; extra?: Pick<Snag, 'causedBy' | 'lane'>; labels?: string[] }): Promise<Result<Raised>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
@@ -1345,7 +1351,7 @@ export class HandoverService {
         wo = findWorkOrder(theirs, unit, p.discipline) ?? theirs[0];
       }
       const issueKey = imp?.issueKey ?? (await this.deps.jira.createIssues(settings.projectKey, settings.issueTypeName || 'Task', [
-        { summary: snagSummary(unitWords(unit, unit.unitId, settings.property), p.room, raw), description: snagDescription(unitWords(unit, unit.unitId, settings.property), p.room, p.discipline, wo, raw) },
+        { summary: snagSummary(unitWords(unit, unit.unitId, settings.property), p.room, raw), description: snagDescription(unitWords(unit, unit.unitId, settings.property), p.room, p.discipline, wo, raw), ...(imp?.labels ? { labels: imp.labels } : {}) },
       ]))[0];
       if (!imp?.issueKey) await imp?.onIssue?.(issueKey);
       const now = this.now();
@@ -1506,7 +1512,8 @@ export class HandoverService {
         c.snag.comebackOf && v?.persona !== 'tenant' ? this.comebackView(c.snag, v) : undefined,
         this.doorView(c.snag.unitId, !!v?.demoMode, v?.role === 'contractor' ? v.accountId : undefined),
         dev ? this.store.getMeta<WalkSaved>(`walk:${key}`) : undefined,
-        dev && c.snag.source === 'field' ? this.readLook(key) : undefined,
+        // Any item may carry a read: the phone's capture, the web walk's raise, or the resident's tap in the portal.
+        dev ? this.readLook(key) : undefined,
         dev ? this.compareDesk().read(key) : undefined,
       ]);
       const addedAfter = (stepId: string) => learned.find((x) => x.kind !== 'tighten-limit' && `${x.procedureId}#${x.stepNo}` === stepId)?.comebacks.length;
@@ -1667,6 +1674,121 @@ export class HandoverService {
       const compare = cmp ? { compareLine: compareLine(key, cmp) } : {};
       if (!l) return ok({ issueKey: key, status: 'none' as const, line: `${key} has no photo read. Only phone captures with a photo are read.`, note: LOOK_SOURCE_NOTE, ...compare });
       return ok({ issueKey: key, status: l.status, line: lookLine(key, l), note: LOOK_SOURCE_NOTE, look: { ...l, tradeLabel: lookTradeWords(l.trade), ...(lookDiscipline(l.trade) ? { discipline: lookDiscipline(l.trade) } : {}), settled: lookSettled(l) }, ...compare });
+    });
+  }
+
+  // ---------- the photo read from a phone browser (the web walk in Jira, the resident in the portal) ----------
+  /** A read started from a resolver: the model must answer inside the resolver's own 25 s, with time kept for the write. */
+  private lookDesk(): PhotoLookDesk | undefined {
+    if (!this.deps.looker) return undefined;
+    return new PhotoLookDesk({ jira: this.deps.jira, looker: this.deps.looker, now: () => this.now(), log: () => undefined, claim: (k, v) => this.store.claimMeta(k, v), deadlineMs: Date.now() + RESOLVER_LOOK_MS, done: (k, l) => this.store.putMeta(activityKey(l.at), lookActivity(k, l)) });
+  }
+
+  /**
+   * One send runs once, as the phone's block id does (src/service/phone.ts): the browser's outbox sends again when it
+   * never heard back. The id is claimed first, a refusal or a crash frees it, and a repeat gets the first answer.
+   * shortcut: the kept answers are never trimmed (one small row per send); trim them with the other send rows if they pile up.
+   */
+  private async once<T>(key: string | undefined, run: () => Promise<Result<T>>): Promise<Result<T>> {
+    if (!key) return run();
+    if (!(await this.store.claimMeta(key, { at: this.now() }))) {
+      const was = await this.store.getMeta<{ result?: Result<T> }>(key);
+      return was?.result ?? fail('CONFLICT', 'This is still being sent. It goes again shortly.');
+    }
+    let r: Result<T>;
+    try {
+      r = await run();
+    } catch (e) {
+      await this.store.deleteMeta(key);
+      throw e;
+    }
+    if (r.ok) await this.store.putMeta(key, { at: this.now(), result: r });
+    else await this.store.deleteMeta(key);
+    return r;
+  }
+
+  /**
+   * The web walk's raise with the photo read, for a phone browser in Jira. The same raise as createSnag (role, routing,
+   * frozen words), on a Jira issue labelled handoverlens-capture; then, as the user, the handoverlens.capture property,
+   * crop.jpg and the photo. The capture trigger starts the read once crop.jpg lands, as it does for the phone.
+   */
+  async raiseCapture(caller: Caller, p: RaiseInput & { cropDataUrl?: string; pointX?: number; pointY?: number; clientId?: string }): Promise<Result<Raised & { look: boolean }>> {
+    return this.safe(async () => {
+      const send = sendKey(caller, p?.clientId);
+      if (send === false) return fail('VALIDATION', BAD_SEND);
+      const crop = p?.cropDataUrl ? cropBytes(p.cropDataUrl) : undefined;
+      if (p?.cropDataUrl && !crop) return fail('VALIDATION', 'The crop must be a JPEG up to 170 KB.');
+      const photo = p?.dataUrl ? photoBytes(p.dataUrl) : undefined;
+      return this.once(send, async (): Promise<Result<Raised & { look: boolean }>> => {
+        const r = await this.raise(caller, p, photo ? { labels: ['handoverlens-capture'] } : undefined);
+        if (!r.ok || !photo) return r.ok ? ok({ ...r.data, look: false }) : r;
+        const key = r.data.issueKey;
+        const at = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.5);
+        // The punch item is saved by now: a failure here leaves it raised, and the read is said to be off.
+        try {
+          await this.deps.jira.setIssueProperty(key, CAPTURE_PROPERTY, { unitId: p.unitId, room: p.room, trade: p.discipline, text: p.rawText, pointX: at(p.pointX), pointY: at(p.pointY), pointFound: false });
+          if (crop) await this.deps.jira.addAttachment(key, CROP_FILE, crop, 'image/jpeg');
+          const mime = /^data:(image\/[a-z]+);/.exec(p.dataUrl!)![1];
+          await this.deps.jira.addAttachment(key, `photo.${mime.split('/')[1].replace('jpeg', 'jpg')}`, photo, mime);
+          return ok({ ...r.data, look: true });
+        } catch {
+          return ok({ ...r.data, look: false });
+        }
+      });
+    });
+  }
+
+  /** The person's answer to the photo read's open question, from the panel or the web walk: the next round runs now. */
+  async answerPhotoRead(caller: Caller, p: { issueKey: string; answer: string }): Promise<Result<{ look: PhotoLook }>> {
+    return this.safe(async () => {
+      const key = String(p?.issueKey ?? '').trim().toUpperCase();
+      const snag = await this.store.getSnag(key);
+      if (!snag) return fail('NOT_FOUND', `${key || 'This issue'} is not a SmartSnagFix punch item.`);
+      const v = await this.viewer(caller);
+      if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The site team answers the photo read.');
+      const blocked = await this.guard(v, snag);
+      if (blocked) return blocked;
+      return this.lookAnswer(key, p?.answer, v.actorId);
+    });
+  }
+
+  private async lookAnswer(issueKey: string, answer: unknown, by: string): Promise<Result<{ look: PhotoLook }>> {
+    const a = String(answer ?? '').trim();
+    if (a.length < 1 || a.length > 600) return fail('VALIDATION', 'Answer in a few words, up to 600 characters.');
+    const desk = this.lookDesk();
+    if (!desk) return fail('UNAVAILABLE', 'The photo read is off on this site.');
+    const l = await desk.answer(issueKey, a, { by });
+    return l ? ok({ look: l }) : fail('INVALID_STATE', 'There is no open question on this photo read.');
+  }
+
+  /**
+   * The resident, on their own report in the portal: a tap where the problem is on their photo, then the photo read on
+   * the punch item it became (QA sees it at triage). Read with the app's rights after the same check as ownerView.
+   */
+  async ownerPinLook(caller: Caller, p: { requestKey: string; pointX: number; pointY: number; cropDataUrl?: string }): Promise<Result<{ look: PhotoLook }>> {
+    return this.safe(async () => {
+      const o = await this.ownerOf(caller, p?.requestKey);
+      if ('ok' in o) return o;
+      if (DONE_STATES.includes(o.sn.state)) return fail('INVALID_STATE', 'This repair is already closed.');
+      const x = Number(p?.pointX);
+      const y = Number(p?.pointY);
+      if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return fail('VALIDATION', 'Tap the photo where the problem is.');
+      const crop = p?.cropDataUrl ? cropBytes(p.cropDataUrl) : undefined;
+      if (p?.cropDataUrl && !crop) return fail('VALIDATION', 'The crop must be a JPEG up to 170 KB.');
+      const frame = o.sn.photoKey ? await this.store.getPhoto(o.sn.photoKey) : undefined;
+      if (!frame) return fail('VALIDATION', 'Your report has no photo to point at.');
+      const desk = this.lookDesk();
+      if (!desk) return fail('UNAVAILABLE', 'The photo read is off on this site.');
+      const l = await desk.startWith(o.sn.issueKey, { ...(p.cropDataUrl ? { crop: p.cropDataUrl } : {}), frame, pin: { x, y }, words: o.sn.rawText, room: o.sn.room });
+      return l ? ok({ look: l }) : fail('INVALID_STATE', 'Your photo is already being read.');
+    });
+  }
+
+  async ownerLookAnswer(caller: Caller, p: { requestKey: string; answer: string }): Promise<Result<{ look: PhotoLook }>> {
+    return this.safe(async () => {
+      const o = await this.ownerOf(caller, p?.requestKey);
+      if ('ok' in o) return o;
+      return this.lookAnswer(o.sn.issueKey, p?.answer, o.sn.raisedBy);
     });
   }
 
@@ -2751,11 +2873,13 @@ export class HandoverService {
   }
 
   /** One step from the portal: photo (fingerprinted here), reading if it's a test. Same checks as the panel. */
-  async portalRecordStep(caller: Caller, p: { requestKey: string; seq: number; dataUrl: string; reading?: number; crew?: number; materialQty?: number; qty?: number; capturedAt?: string; doorCode?: string }): Promise<Result<{ status: RecordStatus; claim?: string }>> {
+  async portalRecordStep(caller: Caller, p: { requestKey: string; seq: number; dataUrl: string; reading?: number; crew?: number; materialQty?: number; qty?: number; capturedAt?: string; doorCode?: string; clientId?: string }): Promise<Result<{ status: RecordStatus; claim?: string }>> {
     return this.safe(async () => {
+      const send = sendKey(caller, p?.clientId);
+      if (send === false) return fail('VALIDATION', BAD_SEND);
       const pc = await this.portalContractor(caller, p?.requestKey);
       if ('ok' in pc) return pc;
-      return this.portalRecordResult(await this.portalRecordFor(pc, p));
+      return this.once(send, async () => this.portalRecordResult(await this.portalRecordFor(pc, p)));
     });
   }
   /**
@@ -3679,7 +3803,7 @@ export class HandoverService {
       const cmp = pair ? await this.compareDesk().read(c.snag.issueKey) : undefined;
       const line = cmp && pair && cmp.before === pair.before.photoKey && cmp.after === pair.after.photoKey ? compareLine(c.snag.issueKey, cmp) : undefined;
       // A phone capture's follow-up questions and answers (handoverlens.look) go on the record with the item.
-      const look = c.snag.source === 'field' ? await this.readLook(c.snag.issueKey) : undefined;
+      const look = await this.readLook(c.snag.issueKey);
       const photoRead = look && (look.seen || look.answers?.length) ? { photoRead: { seen: look.seen ?? '', answers: look.answers ?? [] } } : {};
       const report = (urls?: { before: string; after: string }) => buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel, ...photoRead, ...(urls || line ? { beforeAfter: { ...(urls ? { urls } : {}), ...(line ? { line } : {}) } } : {}) });
       const body = report();
@@ -5570,6 +5694,18 @@ function roomIn(unit: Unit, words: string): string {
   return [...unit.rooms].sort((a, b) => b.length - a.length).find((r) => w.includes(r.toLowerCase())) ?? '';
 }
 
+/** A send's id from the browser's outbox: as the phone's block id, 8 to 32 lower-case letters and digits. */
+const SEND_ID = /^[a-z0-9]{8,32}$/;
+const BAD_SEND = 'The send has no valid id. Send it again.';
+/** The send's claim key per person; undefined when no id came (an older page), false when the id is not valid. */
+const sendKey = (caller: Caller, id: unknown): string | undefined | false => (id === undefined || id === null || id === '' ? undefined : SEND_ID.test(String(id)) ? `send:${caller.accountId}:${id}` : false);
+/** crop.jpg from the browser: a JPEG of at most 170 KB, as the phone sends (docs/photo-look-contract.md). */
+const cropBytes = (dataUrl: string) => {
+  const b = String(dataUrl).startsWith('data:image/jpeg;') ? photoBytes(dataUrl) : undefined;
+  return b && b.length <= 170_000 ? b : undefined;
+};
+/** The read's share of a resolver call (Forge stops a resolver at 25 s). */
+const RESOLVER_LOOK_MS = 20_000;
 const clamp01 = (n: number) => Math.max(0.05, Math.min(0.95, Number(n)));
 
 /** Crew phones stay with the builder's setup screens; every other view gets the work order without them. */

@@ -259,7 +259,17 @@ export class FakeJira implements Jira {
     const issue = this.issues.get(key);
     const cap = this.captures.get(key);
     if (!cap && !issue) return undefined;
-    return { labels: [], ...cap, ...(issue ? { summary: issue.summary, text: issue.description } : {}) };
+    return { labels: [], ...(cap ? {} : this.capturedHere(key)), ...cap, ...(issue ? { summary: issue.summary, text: issue.description } : {}) };
+  }
+  /** A capture made through this fake's own calls (the web walk): its label, its property and its image files, as Jira has them. */
+  private capturedHere(key: string) {
+    const labels = this.issues.get(key)?.labels ?? [];
+    if (!labels.includes('handoverlens-capture')) return {};
+    const files = [...this.attachments.values()].filter((a) => a.issueKey === key && /^image\//.test(a.mimeType));
+    const url = (a?: { mimeType: string; base64: string }) => (a ? `data:${a.mimeType};base64,${a.base64}` : undefined);
+    const crop = url(files.find((a) => a.fileName === 'crop.jpg'));
+    const photo = url(files.find((a) => a.fileName !== 'crop.jpg'));
+    return { labels, capture: this.properties.get(`${key}/handoverlens.capture`), ...(photo ? { photoDataUrl: photo } : {}), ...(crop ? { cropDataUrl: crop } : {}) };
   }
   /** Owner requests customers raised in the portal (tests add them). */
   ownerRequests = new Map<string, { requestTypeId: string; reporterAccountId: string; reporterEmail?: string; summary: string; description: string; photoDataUrl?: string }>();
