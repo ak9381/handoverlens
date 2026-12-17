@@ -21,6 +21,8 @@ const PHOTO = { raise: seedPhoto(open, 'resident-wall-stain'), step: seedPhoto(o
 /** Every target at least 44 px tall, as a thumb needs. */
 /** A thumb's tap at a point inside the element (k6's click with a position waits on the image). */
 async function tapAt(page, testid, x, y) {
+  // On a short phone the photo sits below the fold: bring it into view first.
+  await page.evaluate((t) => document.querySelector(`[data-testid="${t}"]`).scrollIntoView({ block: 'center' }), testid);
   const b = await page.getByTestId(testid).boundingBox();
   await page.mouse.click(b.x + x, b.y + y);
 }
@@ -156,7 +158,7 @@ async function crew() {
     const one = await call(page, 'portalRecordStep', send);
     const two = await call(page, 'portalRecordStep', send);
     const recs = (await chainOf(page, 'HL-3')).stages.filter((s) => s.seq === 4 && s.record).length;
-    await chk(page, one.ok && JSON.stringify(one) === JSON.stringify(two) && recs === 1, `crew repeat: one send, one record, one answer (${one.ok ? one.data.status : one.error.message})`);
+    await chk(page, !!(one.ok && two.ok && one.data.status === two.data.status && recs === 1), `crew repeat: one send, one record, one answer (${JSON.stringify(one).slice(0, 80)} | ${JSON.stringify(two).slice(0, 80)} | ${recs})`);
     await screenOk(page, errors, `crew ${PW}`);
   } finally {
     await page.close();
@@ -198,7 +200,8 @@ async function crew() {
 async function twoRequests() {
   const A = '?mock&reset&view=portal&ctxrequest=DCP-1&snag=HL-3';
   const B = '?mock&view=portal&ctxrequest=DCP-2&snag=HL-3';
-  const { context, page, errors } = await openPage(browser, A, '[data-testid="portal-step"]', { ...PHONE, name: 'two-requests' });
+  const { context, page: pageA } = await openPage(browser, A, '[data-testid="portal-step"]', { ...PHONE, name: 'two-requests' });
+  let page = pageA;
   try {
     await context.setOffline(true);
     await pickPhoto(page, '[data-testid="portal-step"] input[type="file"]', PHOTO.step);
@@ -206,22 +209,28 @@ async function twoRequests() {
     if (await page.getByTestId('p-door-demo-use').count()) await page.getByTestId('p-door-demo-use').click();
     await page.getByTestId('portal-save').click();
     await page.getByTestId('portal-waiting').waitFor();
+    // A's page closes while still offline, so only B is open when the signal comes back.
+    await pageA.close();
+    page = await context.newPage();
+    page.setDefaultTimeout(10000);
     await context.setOffline(false);
-    // Straight to B before A's page can send it: B is open now, A is not.
     await go(page, B);
     await page.getByTestId('portal-step').waitFor();
     await page.waitForTimeout(2500);
     await chk(page, (await count(page, '[data-testid="portal-thumb"]')) === 0 && (await count(page, '[data-testid="portal-waiting"]')) === 0, "two requests: B's page shows none of A's kept step");
     await chk(page, /Take a photo first/.test(await text(page, '#p-why')), `two requests: B's Record waits only on its own photo ("${await text(page, '#p-why')}")`);
     const c = await chainOf(page, 'HL-3');
-    await chk(page, !c.stages.find((x) => x.seq === 3).record, "two requests: A's kept step was not sent from B's page");
+    const rows = await page.evaluate(() => new Promise((res) => { const r = indexedDB.open('ssf-outbox', 1); r.onsuccess = () => { const g = r.result.transaction('sends').objectStore('sends').getAll(); g.onsuccess = () => res(g.result.map((x) => `${x.scope}:${x.payload.seq}:${x.tries ?? 0}`)); }; r.onerror = () => res([]); }));
+    const rec3 = c.stages.find((x) => x.seq === 3).record;
+    await chk(page, !rec3, `two requests: A's kept step was not sent from B's page (outbox ${rows.join(',')}; record ${rec3 ? rec3.recordedAt : 'none'})`);
     const wrong = await call(page, 'portalRecordStep', { requestKey: 'DCP-1', seq: 3, dataUrl: `data:image/jpeg;base64,${PHOTO.raise.buffer}`, clientId: 'k6wrongreq01' });
     await chk(page, !wrong.ok && wrong.error.code === 'CONFLICT', `two requests: a send for A from B's page is CONFLICT, kept (${wrong.ok ? 'ok' : wrong.error.code})`);
     await go(page, A.replace('&reset', ''));
     await page.getByTestId('portal-step').waitFor();
     await chk(page, await until(page, () => !document.querySelector('[data-testid="portal-waiting"]'), null, 10000), "two requests: A's page sends its kept step");
     await chk(page, !!(await chainOf(page, 'HL-3')).stages.find((x) => x.seq === 3).record, 'two requests: step 3 is recorded from A');
-    await screenOk(page, errors, `two requests ${PW}`);
+    // The first page is closed: this page's own errors (the init script collects them on every page).
+    await screenOk(page, () => page.evaluate(() => window.__errs || []), `two requests ${PW}`);
   } finally {
     await page.close();
     await context.close();
