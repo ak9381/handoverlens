@@ -486,7 +486,7 @@ public class PortalActivity extends Activity {
         ImageView img = new ImageView(this);
         img.setImageBitmap((Bitmap) shot[1]);
         img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        View f = Ui.stamped(this, img, Ui.when((String) shot[2]));
+        View f = Ui.stamped(this, img, stamp(null, (String) shot[2]));
         f.setContentDescription(spoken + (mark == null ? "" : ". " + mark));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(200));
         lp.topMargin = dp(8);
@@ -585,7 +585,7 @@ public class PortalActivity extends Activity {
             ImageView img = new ImageView(this);
             img.setImageBitmap(bmp);
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            View f = Ui.stamped(this, img, "Step " + seq + (Ui.when(takenAt).isEmpty() ? "" : ", " + Ui.when(takenAt)));
+            View f = Ui.stamped(this, img, stamp("Step " + seq, takenAt));
             f.setContentDescription("The photo of step " + seq);
             col.addView(f, new LinearLayout.LayoutParams(-1, dp(240)));
             pickedLine(col);
@@ -707,7 +707,7 @@ public class PortalActivity extends Activity {
             ImageView img = new ImageView(this);
             img.setImageBitmap(bmp);
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            View f = Ui.stamped(this, img, "Step " + seq + (Ui.when(takenAt).isEmpty() ? "" : ", " + Ui.when(takenAt)));
+            View f = Ui.stamped(this, img, stamp("Step " + seq, takenAt));
             f.setContentDescription("The photo of step " + seq);
             col.addView(f, new LinearLayout.LayoutParams(-1, dp(280)));
         }
@@ -779,6 +779,15 @@ public class PortalActivity extends Activity {
         report.setOnClickListener(v -> { room = null; said = ""; danger = null; px = py = -1; asking = null; camera(Screen.PIN); });
         Button pick = galleryButton(bottom, Screen.PIN, "Report a problem with a photo from the gallery");
         pick.setOnClickListener(v -> { room = null; said = ""; danger = null; px = py = -1; asking = null; gallery(Screen.PIN); });
+    }
+
+    /** A photo's stamp: what it is, when, and who took it (the signed-in person's name before the @; a demo name in samples). */
+    private String stamp(String what, String at) {
+        String who = sample ? (crewMode ? "Ana Ruiz" : "Maya Chen") : "";
+        if (!sample && secrets.email() != null) { int i = secrets.email().indexOf('@'); if (i > 0) who = secrets.email().substring(0, i); }
+        StringBuilder b = new StringBuilder();
+        for (String part : new String[]{what, Ui.when(at), who}) if (part != null && !part.isEmpty()) b.append(b.length() == 0 ? "" : ", ").append(part);
+        return b.toString();
     }
 
     /** The room from the report's summary ("Kitchen: water under the sink"), else the summary itself. */
@@ -928,7 +937,7 @@ public class PortalActivity extends Activity {
             ImageView img = new ImageView(this);
             img.setImageBitmap(b);
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            View shown = Ui.stamped(this, img, roomOf(asking));
+            View shown = Ui.stamped(this, img, stamp(roomOf(asking), null));
             shown.setContentDescription("Your photo of the problem");
             col.addView(shown, new LinearLayout.LayoutParams(-1, dp(260)));
         }
@@ -989,7 +998,7 @@ public class PortalActivity extends Activity {
             ImageView img = new ImageView(this);
             img.setImageBitmap(px >= 0 && asking == null ? Shot.marked(bmp, px, py, 1) : bmp);
             img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            View f = Ui.stamped(this, img, Ui.when(takenAt));
+            View f = Ui.stamped(this, img, stamp(null, takenAt));
             f.setContentDescription("The photo you sent");
             col.addView(f, new LinearLayout.LayoutParams(-1, dp(280)));
         }

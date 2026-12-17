@@ -31,21 +31,22 @@ final class Public {
     static final String START_TITLE = "SmartSnagFix", START_LEAD = "Point at a problem at home, say what is wrong, and see who nearby can fix it.",
             SIGN_IN = "Sign in", SIGN_IN_WHO = "For staff, crew and residents of a builder on SmartSnagFix.",
             GET_HELP = "Get help with a problem at home", GET_HELP_WHO = "No account and no sign-in.",
-            ZIP_TITLE = "Your ZIP code", ZIP_LEAD = "We use it to list fixers near you. It stays on this phone.", ZIP_SAVE = "Save my ZIP",
+            ZIP_TITLE = "Your ZIP code", ZIP_LEAD = "Saved on this phone. Sent with your photo to find fixers, and not kept.", ZIP_SAVE = "Save my ZIP",
             ZIP_BAD = "Type the 5 digits of your ZIP code, like 78701.",
-            WORDS_HINT = "For example: water stain on the ceiling under the bathroom", LOOK = "Look at it", LOOKING = "Looking",
+            WORDS_HINT = "For example: water stain on the ceiling under the bathroom", LOOK = "Look at it",
+            LOOK_NOTE = "Look at it sends the photo, your words and your ZIP for the read. Nothing is kept.", LOOKING = "Looking",
             LABEL = "What we see (a suggestion)", ASK_SAY = "Or say or type your answer", ANSWER = "Send my answer", FIND = "Find a fixer",
             WARRANTY_TITLE = "Is the home under a builder warranty?", WARRANTY_LEAD = "A new home often is, for the first year or longer.",
             YES = "Yes", NO = "No", NOT_SURE = "Not sure",
             BUILDER_TITLE = "Report it to your builder first", BUILDER_LEAD = "The builder fixes defects under the warranty at no cost to you. Send them the photo and what you saw.",
             BUILDER_SHARE = "Send the photo to my builder",
             NOTE = "Results come from fixers who joined SmartSnagFix. We have not checked them.",
-            CHECK_LICENSE = "Check the license", CHECK_BOARD = "Check a license with the state board", CALL = "Call", EMAIL = "Email", MAPS = "Search Google Maps",
+            CHECK_LICENSE = "Check the license", CHECK_BOARD = "Check a license with the state board", CALL = "Call", EMAIL = "Email", MAPS = "Search on a map",
             ATTACH_ASK = "Send the photo with the email?", ATTACH = "Attach the photo", NO_ATTACH = "Without the photo",
             CHANGE_ZIP = "Change ZIP", FICTIONAL = "Fictional, for the demo.";
 
     static String[] allWords() {
-        return new String[]{START_TITLE, START_LEAD, SIGN_IN, SIGN_IN_WHO, GET_HELP, GET_HELP_WHO, ZIP_TITLE, ZIP_LEAD, ZIP_SAVE, ZIP_BAD, WORDS_HINT, LOOK, LOOKING,
+        return new String[]{START_TITLE, START_LEAD, SIGN_IN, SIGN_IN_WHO, GET_HELP, GET_HELP_WHO, ZIP_TITLE, ZIP_LEAD, ZIP_SAVE, ZIP_BAD, WORDS_HINT, LOOK, LOOK_NOTE, LOOKING,
                 LABEL, ASK_SAY, ANSWER, FIND, WARRANTY_TITLE, WARRANTY_LEAD, YES, NO, NOT_SURE, BUILDER_TITLE, BUILDER_LEAD, BUILDER_SHARE, NOTE, CHECK_LICENSE,
                 CHECK_BOARD, CALL, EMAIL, MAPS, ATTACH_ASK, ATTACH, NO_ATTACH, CHANGE_ZIP, FICTIONAL, fixersTitle("78701"), noneNear("78701"),
                 safetyLine("fire"), safetyLine("gas"), safetyLine("electric"), safetyLine("water"), safetyLine("structure")};

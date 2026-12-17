@@ -574,8 +574,26 @@ public class MainActivity extends Activity {
         // TalkBack's double tap arrives as a click: start, or stop if recording.
         shutter.setOnClickListener(v -> { if (recording) stopRecording(); else startRecording(); });
         FrameLayout.LayoutParams shl = new FrameLayout.LayoutParams(dp(92), dp(92), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        shl.bottomMargin = dp(32);
+        shl.bottomMargin = dp(36);
         over.addView(shutter, shl);
+        // The shutter's word under it, so the round button is never an icon alone.
+        TextView word = Ui.strong(text(null, "Hold to record", Ui.SMALL, Ui.ON_STAMP));
+        word.setShadowLayer(dp(3), 0, 0, 0xCC000000);
+        word.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        FrameLayout.LayoutParams wl0 = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        wl0.bottomMargin = dp(8);
+        over.addView(word, wl0);
+        if (recheck != null) {
+            // A way out that is seen, beside the system's back: the re-check ends and My reports comes back.
+            TextView cancel = entry(() -> { if (!recording && !finishing) { recheck = null; status = ""; show(Screen.REPORTS); refreshReports(); } });
+            cancel.setText("Cancel");
+            cancel.setPaintFlags(cancel.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+            cancel.setContentDescription("Cancel the re-check of " + recheck.key + " and go back to My reports");
+            FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+            cl.bottomMargin = dp(44);
+            cl.rightMargin = dp(12);
+            over.addView(cancel, cl);
+        }
 
         // Beside the shutter: a photo already taken, from the system Photo Picker (no storage permission).
         TextView pick = entry(() -> { if (!recording && !finishing) { picking = true; startActivityForResultSafely(Shot.pickIntent(), PICK); } });
@@ -2238,6 +2256,7 @@ public class MainActivity extends Activity {
         text(col, px < 0 ? "Tap the photo where the problem is." : "The mark is where you pointed. Drag it if it is off.", Ui.SMALL, Ui.SUBTLE);
         noteAndTalk(col, "What is wrong", Public.WORDS_HINT, "Say what is wrong");
         if (lookError != null) setStatus(lookError);
+        text(col, Public.LOOK_NOTE, Ui.SMALL, Ui.SUBTLE).setPadding(0, dp(Ui.STEP), 0, 0);
         LinearLayout row = new LinearLayout(this);
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
         rl.topMargin = dp(10);
@@ -2439,7 +2458,7 @@ public class MainActivity extends Activity {
         if (fixerList.rows.isEmpty() && fixerList.licenceUrl != null) button(col, Public.CHECK_BOARD, false, 64).setOnClickListener(v -> openInBrowser(fixerList.licenceUrl));
         if (fixerList.mapsUrl != null) {
             Button maps = button(col, Public.MAPS, false, 64);
-            maps.setContentDescription("Search Google Maps for " + Public.an(trade) + " near " + zip + ". Opens in the browser.");
+            maps.setContentDescription("Search a map for " + Public.an(trade) + " near " + zip + ". Opens in the browser.");
             maps.setOnClickListener(v -> openInBrowser(fixerList.mapsUrl));
         }
     }

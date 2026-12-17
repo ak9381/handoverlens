@@ -307,7 +307,7 @@ public class SelfCheck extends Instrumentation {
                     set(a, "px", 0.5);
                     set(a, "py", 0.56);
                     set(a, "noteText", "Cracked tile by the sink");
-                    set(a, "sentKey", args.getString("key")); // none: the title reads "Sending"
+                    set(a, "sentKey", args.getString("key", "HL-62")); // -e key none: the title reads "Sending"
                     set(a, "sentUrl", "about:blank");
                     set(a, "sentPlace", "Unit 0101, Kitchen");
                     java.lang.reflect.Method show = MainActivity.class.getDeclaredMethod("show", Class.forName("com.handoverlens.capture.MainActivity$Screen"));
@@ -321,6 +321,15 @@ public class SelfCheck extends Instrumentation {
             out.putString(Instrumentation.REPORT_KEY_STREAMRESULT, "FAIL " + t + "\n");
         }
         finish(0, out);
+    }
+
+    /** The camera bar's unit and room for a demo screen, in prefs of their own, so the phone's own pick stays. */
+    private void samplePlace(MainActivity a, String unitLabel, String room) throws Exception {
+        Units.Catalog cat = Units.demo();
+        Place p = new Place(getTargetContext(), "place-sample");
+        for (Units.Unit u : cat.units) if (u.label.equals(unitLabel)) p.set(u, room);
+        set(a, "place", p);
+        set(a, "catalog", cat);
     }
 
     private static void set(Object o, String field, Object v) throws Exception {
@@ -427,7 +436,7 @@ public class SelfCheck extends Instrumentation {
                         screen = which.equals("recheck-camera") ? "CAMERA" : which.equals("recheck-pin") ? "PIN" : which.equals("recheck-words") ? "RECHECK" : "SENT";
                         if (which.equals("recheck-sent")) {
                             set(a, "recheck", null);
-                            set(a, "sentKey", args.getString("key")); // none: no key is shown
+                            set(a, "sentKey", args.getString("key", "HL-63")); // -e key none: no key is shown
                             set(a, "sentUrl", "about:blank");
                             set(a, "sentPlace", "Unit 1204, Kitchen");
                             set(a, "sentRecheckOf", "HL-14");
@@ -763,6 +772,7 @@ public class SelfCheck extends Instrumentation {
             runOnMainSync(() -> {
                 try {
                     set(a, "sample", true);
+                    samplePlace(a, "Unit 0101", "Kitchen");
                     a.looks.put("HL-61", look);
                     a.lookKey = "HL-61";
                     set(a, "reportRows", rows);
@@ -799,8 +809,8 @@ public class SelfCheck extends Instrumentation {
                     {"tile-crack", "Kitchen", "Cracked tile by the sink", "0.46", "0.52"},
                     {"ceiling-stain", "Master bath", "Stain on the ceiling by the vent", "0.55", "0.35"},
                     {"outlet-scorched", "Kitchen", "Outlet by the stove is burnt", "0.5", "0.45"},
-                    {"scuff", "Hall", "", "0.5", "0.5"},
-                    {"floor-tile", "Living room", "Floor tile sounds hollow by the door", "0.4", "0.6"}};
+                    {"scuff", "Master bedroom", "", "0.5", "0.5"},
+                    {"floor-tile", "Living", "Floor tile sounds hollow by the door", "0.4", "0.6"}};
             for (String[] r : rows) {
                 android.graphics.Bitmap b = sample(r[0]);
                 java.io.ByteArrayOutputStream jb = new java.io.ByteArrayOutputStream();
@@ -810,7 +820,7 @@ public class SelfCheck extends Instrumentation {
             }
             String now = java.time.Instant.now().toString();
             java.util.Map<String, JSONObject> looks = new java.util.HashMap<>();
-            looks.put("HL-71", new JSONObject().put("round", 1).put("status", "ready").put("seen", "Two floor tiles are cracked across the corner.").put("trade", "general-contractor").put("hazard", false).put("question", JSONObject.NULL).put("at", now));
+            looks.put("HL-71", new JSONObject().put("round", 1).put("status", "ready").put("seen", "A wall tile by the sink is cracked from corner to corner.").put("trade", "general-contractor").put("hazard", false).put("question", JSONObject.NULL).put("at", now));
             looks.put("HL-72", new JSONObject().put("round", 1).put("status", "pending").put("seen", "").put("at", now));
             looks.put("HL-73", new JSONObject().put("round", 1).put("status", "ready").put("seen", "The outlet cover is scorched and melted at one socket.").put("trade", "electrician").put("hazard", true).put("question", "Is the power to this outlet off?").put("at", now));
             final int[] made = {70};
@@ -836,9 +846,9 @@ public class SelfCheck extends Instrumentation {
                     set(a, "sample", true);
                     set(a, "walk", w);
                     set(a, "walkOffline", true);
-                    set(a, "catalog", Units.demo());
+                    samplePlace(a, "Unit 1204", "Living");
                     set(a, "waitingRows", new ArrayList<Waiting.Row>());
-                    if (which.equals("walk-camera")) set(a, "status", "Added item 5 in Living room.");
+                    if (which.equals("walk-camera")) set(a, "status", "Added item 5 in Living.");
                     java.lang.reflect.Method show = MainActivity.class.getDeclaredMethod("show", Class.forName("com.handoverlens.capture.MainActivity$Screen"));
                     show.setAccessible(true);
                     show.invoke(a, Enum.valueOf((Class) Class.forName("com.handoverlens.capture.MainActivity$Screen"), which.equals("walk-camera") ? "CAMERA" : "WALK"));
@@ -910,6 +920,7 @@ public class SelfCheck extends Instrumentation {
                             screen = "CLAIM";
                             setOn(a, "bmp", photo);
                             setOn(a, "jpeg", new byte[]{1});
+                            setOn(a, "takenAt", java.time.Instant.now().toString());
                             boolean over = which.equals("crew-claim-over");
                             setOn(a, "heard", over ? "three guys three hours two gallons forty square feet" : "two guys three hours one and a half gallons forty square feet");
                             setOn(a, "crew", over ? 3 : 2);
@@ -930,7 +941,7 @@ public class SelfCheck extends Instrumentation {
                             setOn(a, "workerNames", "Ana Ruiz, Ben Cole, Joe Kim");
                             break;
                         }
-                        case "crew-sent": screen = "SENT"; setOn(a, "bmp", photo); setOn(a, "seq", 5); setOn(a, "sentText", PhoneBlock.sentWords(5, cards.get("DCP-1").step(5), false)); break;
+                        case "crew-sent": screen = "SENT"; setOn(a, "bmp", photo); setOn(a, "seq", 6); setOn(a, "takenAt", java.time.Instant.now().toString()); setOn(a, "sentText", PhoneBlock.sentWords(6, cards.get("DCP-1").step(6), false)); break;
                         case "home-pin": screen = "PIN"; setOn(a, "bmp", photo); setOn(a, "px", 0.47); setOn(a, "py", 0.64); break;
                         case "home-words": screen = "WORDS"; setOn(a, "bmp", photo); setOn(a, "room", "Kitchen"); setOn(a, "said", "Water under the kitchen sink, the cabinet floor is wet"); setOn(a, "danger", Boolean.FALSE); break;
                         case "home-ask": screen = "ASK"; setOn(a, "asking", reqs.get(0)); break;
