@@ -28,7 +28,14 @@ export type TowerProps = {
   role?: Role | null;
   /** The money lens (Bills): units take the color of their pay app dollars and push them out as blocks. */
   money?: MoneyLens;
+  /** The Rules lens: a unit with an open legal flag is red, an acknowledged one yellow, the rest white. */
+  rules?: Record<string, RuleTone>;
 };
+
+export type RuleTone = 'open' | 'acknowledged';
+const ruleColor = (t: RuleTone | undefined, S: Palette) => (t === 'open' ? S.open : t === 'acknowledged' ? S.fixing : S.clear);
+const RULE_TONE = { open: 'many', acknowledged: 'some' } as const;
+const ruleLine = (flat: string, t?: RuleTone) => `Unit ${flat}: ${t === 'open' ? 'a rule is off.' : t === 'acknowledged' ? 'a flag is acknowledged.' : 'every checked rule is met.'}`;
 
 export type MoneyKind = 'proven' | 'held' | 'back';
 /** One unit's dollars on the pay app: its tag ("$1,654"), its hover line, and its parts in order (proven first). */
@@ -547,7 +554,7 @@ function Slab({ floor, selectedFloor }: { floor: number; selectedFloor: number |
   );
 }
 
-function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickUnit, onOpenPlan, dragState, rotation, role, money, tagDom }: Omit<TowerProps, 'onSlow'> & { tagDom: TagDom }) {
+function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickUnit, onOpenPlan, dragState, rotation, role, money, rules, tagDom }: Omit<TowerProps, 'onSlow'> & { tagDom: TagDom }) {
   const S = useScene();
   const group = useRef<THREE.Group>(null);
   const tapped = useRef<string | null>(null);
@@ -608,7 +615,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
               const paid = money?.units[unitId];
               return (<group key={unitId}>
                 {paid && <MoneyBlocks floor={floor} slot={slot} paint={paid} max={money!.max} onPick={() => onPickUnit(unitId, floor)} anchor={anchorFor(unitId)} />}
-                <FlatMesh key={unitId} paint={money ? (paid ? moneyColor(moneyKind(paid), S) : S.clear) : undefined} unit={byId.get(unitId)} unitId={unitId} floor={floor} slot={slot} mode={mode(floor)} hovered={hoverUnit === unitId} selected={selectedUnit === unitId} tapped={tapped} onHover={onHover} onPickUnit={onPickUnit} onOpenPlan={onOpenPlan} dragState={dragState} />
+                <FlatMesh key={unitId} paint={money ? (paid ? moneyColor(moneyKind(paid), S) : S.clear) : rules ? ruleColor(rules[unitId], S) : undefined} unit={byId.get(unitId)} unitId={unitId} floor={floor} slot={slot} mode={mode(floor)} hovered={hoverUnit === unitId} selected={selectedUnit === unitId} tapped={tapped} onHover={onHover} onPickUnit={onPickUnit} onOpenPlan={onOpenPlan} dragState={dragState} />
               </group>);
             })}
             {money?.floors?.[floor] && selectedFloor === null && <RetainBand floor={floor} kind={money.floors[floor]} />}
@@ -628,8 +635,8 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
       {hovered && hoverPos && (
         <Html position={hoverPos} zIndexRange={[30, 20]} style={{ pointerEvents: 'none', transform: narrow ? 'translate(-50%, calc(-100% - 10px))' : 'translate(14px, -50%)' }}>
           <div className="hl-card line" data-testid="hover-card">
-            <i className={`hl-dot tone-${money ? (money.units[hovered.unitId] ? MONEY_TONE[moneyKind(money.units[hovered.unitId])] : 'clear') : toneOf(hovered).tone}`} />
-            {money ? money.units[hovered.unitId]?.line ?? `Unit ${hovered.flat}: nothing billed on this pay app.` : lineOf(hovered, role)}
+            <i className={`hl-dot tone-${money ? (money.units[hovered.unitId] ? MONEY_TONE[moneyKind(money.units[hovered.unitId])] : 'clear') : rules ? (rules[hovered.unitId] ? RULE_TONE[rules[hovered.unitId]] : 'clear') : toneOf(hovered).tone}`} />
+            {money ? money.units[hovered.unitId]?.line ?? `Unit ${hovered.flat}: nothing billed on this pay app.` : rules ? ruleLine(hovered.flat, rules[hovered.unitId]) : lineOf(hovered, role)}
           </div>
         </Html>
       )}
@@ -652,7 +659,7 @@ export default function Tower3D(props: TowerProps) {
   const money = props.money;
   const flatOf = useMemo(() => new Map(props.units.map((u) => [u.unitId, u.flat])), [props.units]);
   // The color each unit block is drawn in, for the e2e checks: WebGL pixels can't be read by unit.
-  const drawn = useMemo(() => JSON.stringify(Object.fromEntries(props.units.map((u) => [u.unitId, props.money ? (props.money.units[u.unitId] ? moneyColor(moneyKind(props.money.units[u.unitId]), S) : S.clear) : toneColor(toneOf(u).tone, S)]))), [props.units, props.money, S]);
+  const drawn = useMemo(() => JSON.stringify(Object.fromEntries(props.units.map((u) => [u.unitId, props.money ? (props.money.units[u.unitId] ? moneyColor(moneyKind(props.money.units[u.unitId]), S) : S.clear) : props.rules ? ruleColor(props.rules[u.unitId], S) : toneColor(toneOf(u).tone, S)]))), [props.units, props.money, props.rules, S]);
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;

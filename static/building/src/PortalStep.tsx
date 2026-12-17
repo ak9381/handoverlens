@@ -21,6 +21,8 @@ import type { JobMoney } from '@app/core/crewMoney';
 import { clockTime, dayTime, zoneOf } from './clock';
 import { ReadingBar } from './Decide';
 import { LaborAsks } from './LaborEvidence';
+import type { Finding } from '@app/core/legalTypes';
+import LegalLine from './LegalLine';
 import { citeShort, closeRefusal, moreSummary, nudgeReading, readingStep, recordedLine } from './portalMath';
 
 type OwnerView = { issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string };
@@ -231,6 +233,8 @@ function ContractorStep() {
     load();
   }, []);
   const step = v?.next ?? null;
+  // portalView's step carries legal (the server's stepLine, contractor rules only) once the legal desk is there.
+  const stepLegal = (step as { legal?: Finding[] } | null)?.legal;
   // The crew starts at the allowance; the contractor changes it only when more people were needed.
   useEffect(() => {
     setCrew(step?.crewMax !== undefined ? String(step.crewMax) : '');
@@ -367,6 +371,8 @@ function ContractorStep() {
           <div className={quick ? 'hl-portal-progress' : 'hl-sr'} data-testid="portal-progress">{quick ? 'Quick fix: one after photo' : `Step ${step.seq} of ${v.total}`}</div>
           <h2 id="p-step">{step.retry ? 'Again: ' : ''}{step.name}</h2>
           {step.citation && <small className="hl-cite-tag" title={step.citation}><Icon name="doc" size={12} /><span>{citeShort(step.citation)}</span></small>}
+          {/* The rules that bind the crew on this step, in the same call as the step: nothing moves when it paints. */}
+          {stepLegal && <LegalLine findings={stepLegal} />}
           {step.evidence && <div className="hl-helper hl-evidence"><Icon name="camera" size={14} /> <span>{step.evidence}</span></div>}
           <StepMoney job={job} seq={step.seq} testid="portal-step-money" />
           {step.sentBack !== undefined && <div className="hl-msg warning">Claim sent back: {step.sentBack}</div>}

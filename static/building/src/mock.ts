@@ -20,6 +20,7 @@ import { PROCEDURES } from '@app/seed/demodev';
 import { samplePhotoUrl } from '@app/seed/illustrations';
 import { activityEntry, activityKey, lookActivity, recordActivity } from '@app/core/activity';
 import { READS } from './api';
+import { mockLegal } from './mockLegal';
 
 /**
  * Mock mode has no Worker and no model: "Scan the room" really reads the frames from the video, waits a few seconds,
@@ -202,12 +203,14 @@ export async function createMock() {
   const cached = new Proxy(store, { get: (_t, prop) => Reflect.get(perCall, prop) }) as MemoryStore;
   const looker = new SampleLooker();
   const svc = new PhoneDesk({ store: cached, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, graph, looker });
-  jira.validator = (k) => svc.validateClose(k);
+  jira.validator = (k) => legal.wrap.validateClose(k);
   const rooms = new RoomScanDesk({ store: cached, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
   const looks = new PhotoLookDesk({ jira, looker, now, log: () => undefined, claim: (k, v) => store.claimMeta(k, v), done: (k, l) => store.putMeta(activityKey(l.at), lookActivity(k, l)) });
   // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).
   const as = q.get('as');
   const me = { accountId: as && /^[a-z][a-z0-9-]{1,30}$/.test(as) ? as : 'local-demo-user' };
+  // The legal desk's calls, until the server has them (mockLegal.ts).
+  const legal = mockLegal({ svc: svc as any, store: cached, confluence, me, now, isAdmin: () => jira.isAdmin(me.accountId) });
   if (q.has('reset')) await clear();
   const saved = await load();
   setPreviewAhead(saved?.ahead ?? 0);
@@ -229,6 +232,9 @@ export async function createMock() {
     // ?fresh: an empty site, as a judge or builder first sees it.
     await store.putSettings({ ...(await store.getSettings()), projectKey: 'HL', spaceKey: 'DD', demoMode: true });
   }
+  await legal.seed();
+  // ?legaledit=MS-WP-03:7:10 min (mock only): that step's hold is edited on its Confluence page before the app loads.
+  if (q.get('legaledit')) await legal.edit(q.get('legaledit')!);
   const ps = new PropertySetup({ store: cached, jira, confluence, now });
   const book = new PropertyBook({ store: cached, jira, confluence, now });
   const persist = () => save({ store: store.snapshot(), jira: jira.snapshot(), confluence: confluence.snapshot(), ahead: previewAhead() });
@@ -344,8 +350,20 @@ export async function createMock() {
     // As the resolver in src/index.ts: the panel in one call, with the room scan beside it.
     getIssuePanel: async (p) => {
       const [panel, roomScan] = await Promise.all([svc.getIssuePanel(me, p ?? {}), rooms.getRoomScan(me, p ?? {})]);
-      return panel.ok ? { ...panel, data: { ...panel.data, roomScan } } : panel;
+      return legal.wrap.panel(panel.ok ? { ...panel, data: { ...panel.data, roomScan } } : panel);
     },
+    getHome: legal.wrap.getHome,
+    portalView: legal.wrap.portalView,
+    getRates: legal.wrap.getRates,
+    saveRates: legal.wrap.saveRates,
+    releaseRetainage: legal.wrap.releaseRetainage,
+    certifyRunningBill: legal.wrap.certifyRunningBill,
+    signAndClose: legal.wrap.signAndClose,
+    legalAcknowledge: legal.wrap.legalAcknowledge,
+    getLegal: legal.wrap.getLegal,
+    draftSiteRules: legal.wrap.draftSiteRules,
+    pinSiteRules: legal.wrap.pinSiteRules,
+    writeLegalRegister: legal.wrap.writeLegalRegister,
     roomScanPart: (p) => rooms.roomScanPart(me, p),
     startRoomScan: (p) => rooms.startRoomScan(me, p),
     roomScanStatus: (p) => rooms.roomScanStatus(me, p),

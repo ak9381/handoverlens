@@ -18,6 +18,8 @@ import { PropertyBookCard } from './PropertyBook';
 import { PunchImport } from './PunchImport';
 import Fixers from './Fixers';
 import { Notice, Skeleton, type Msg } from './ui';
+import SiteRules from './SiteRules';
+import type { PinView } from '@app/core/legalTypes';
 
 /** One crew member per line, "Name, +1 555 555 0100". The server checks and normalises each phone. */
 const parseCrew = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const i = l.lastIndexOf(','); return i < 0 ? { name: '', phone: l } : { name: l.slice(0, i).trim(), phone: l.slice(i + 1).trim() }; });
@@ -85,6 +87,7 @@ export default function Settings({ onClose, units, start = 'contractors' }: { on
             {sum && tab === 'layouts' && <Layouts layouts={sum.property?.layouts} plans={sum.plans} onSaved={load} />}
             {sum && tab === 'owners' && <Owners units={units} onSaved={load} owners={sum.owners} />}
             {sum && tab === 'rules' && <Rules current={sum.rulesPack} serviceTarget={sum.serviceTargetDays} warranty={sum.warranty} onSaved={load} />}
+            {sum && tab === 'rules' && <LegalSettings />}
             {sum && tab === 'procedures' && <Procedures list={sum.procedures} onSaved={load} />}
             {sum && tab === 'items' && <div className="hl-set-sec first" data-testid="items"><PunchImport open /></div>}
             {sum && tab === 'fixers' && <Fixers />}
@@ -435,6 +438,55 @@ function Rules({ current, serviceTarget, warranty, onSaved }: { current?: string
       </div>
       <Notice msg={msg} />
     </section>
+  );
+}
+
+/**
+ * Site rules (HOA, subcontract, owner pages in Confluence) under the Rules, and the legal register page. Shown when the
+ * server answers getLegal (staff only); the server refuses a pin by the drafter and anyone who may not pin.
+ */
+function LegalSettings() {
+  const [pins, setPins] = useState<PinView[] | null>(null);
+  const [demoPin, setDemoPin] = useState<string | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [reg, setReg] = useState<{ url: string } | 'working' | null>(null);
+  const load = async () => {
+    const r = await call<{ pins: PinView[] }>('getLegal');
+    setPins(r.ok ? r.data.pins : null);
+  };
+  useEffect(() => void load(), []);
+  if (!pins) return null;
+  const pin = async (pageId: string, demoOverride = false) => {
+    const r = await call('pinSiteRules', { pageId, ...(demoOverride ? { demoOverride: true } : {}) });
+    if (!r.ok) {
+      setDemoPin((r.error.details as { demoOverride?: boolean } | undefined)?.demoOverride ? pageId : null);
+      throw new Error(r.error.message);
+    }
+    setDemoPin(null);
+    await load();
+  };
+  const draft = async (kind: string) => {
+    const r = await call('draftSiteRules', { kind });
+    if (!r.ok) throw new Error(r.error.message);
+    await load();
+  };
+  const write = async () => {
+    setReg('working');
+    setMsg(null);
+    const r = await call<{ url: string }>('writeLegalRegister');
+    setReg(r.ok ? r.data : null);
+    if (!r.ok) setMsg({ kind: 'error', text: r.error.message });
+  };
+  return (
+    <>
+      <SiteRules pins={pins} onDraft={draft} onPin={(id) => pin(id)} />
+      <div className="hl-set-actions">
+        {demoPin && <button type="button" className="hl-btn" data-testid="site-rules-pin-demo" onClick={() => void pin(demoPin, true).catch((e: Error) => setMsg({ kind: 'error', text: e.message }))}>Demo only: pin as a second person</button>}
+        <button type="button" className="hl-btn" data-testid="legal-register" disabled={reg === 'working'} onClick={() => void write()}><Icon name="doc" size={14} />{reg === 'working' ? 'Writing' : 'Write the legal register'}</button>
+        {reg && reg !== 'working' && <a className="hl-link" href={reg.url} target="_blank" rel="noreferrer" data-testid="legal-register-link">Open the legal register</a>}
+      </div>
+      <Notice msg={msg} />
+    </>
   );
 }
 

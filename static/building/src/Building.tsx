@@ -2,7 +2,8 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { Result, Role } from '@app/core/types';
 import { TOWER, typeFor } from '@app/core/layout';
 import type { PlanUnit, PlanView } from '@app/service/service';
-import { call, loadDemoInParts, useAfterWrite } from './api';
+import { call, legalPart, loadDemoInParts, useAfterWrite } from './api';
+import type { FlagView } from '@app/core/legalTypes';
 // The punch item drawer and the Bills and VP tabs load after the tower: the landing paints without them.
 const loadChain = () => import('./Chain');
 const Chain = lazy(loadChain);
@@ -48,6 +49,8 @@ const hintSeenBefore = () => {
 
 export default function Building() {
   const [view, setView] = useState<PlanView | null>(null);
+  // The legal flags for the Rules lens, from the same getHome (staff only; absent on a server without them).
+  const [legalFlags, setLegalFlags] = useState<FlagView[] | undefined>();
   const [err, setErr] = useState<string | null>(null);
   const [mode, setMode] = useState<'overview' | 'tower'>(() => {
     const q = new URLSearchParams(location.search);
@@ -98,8 +101,9 @@ export default function Building() {
 
   const load = useCallback(async () => {
     // One call for the whole tower page (KVS reads are billed by size): the lists under it take their parts from it.
-    const h = await call<{ plan: Result<PlanView>; whoami: Result<any> }>('getHome');
+    const h = await call<{ plan: Result<PlanView>; whoami: Result<any>; legal?: unknown }>('getHome');
     const [v, w] = h.ok ? [h.data.plan, h.data.whoami] : [h, h];
+    setLegalFlags(h.ok ? legalPart<{ flags: FlagView[] }>(h.data.legal)?.flags : undefined);
     if (v.ok) {
       setView(v.data);
       setErr(null);
@@ -146,6 +150,8 @@ export default function Building() {
   const allUnits = useMemo(() => countedUnits(view?.units ?? [], severityKeep(sev)), [view, sev]);
   const stats = unitStats(allUnits);
   const units = allUnits.filter((u) => u.tower === bId);
+  // A work order's flag shades the floors it covers in this building (tower '*' covers every building).
+  const legal = legalFlags && view ? { flags: legalFlags, woFloors: Object.fromEntries(view.workorders.filter((w) => w.tower === bId || w.tower === '*').map((w) => [w.woId, { from: w.floorFrom, to: w.floorTo }])) } : undefined;
   const byId = useMemo(() => new Map(units.map((u) => [u.unitId, u])), [units]);
   const unit = unitId ? byId.get(unitId) : undefined;
   // The tower opens turned to the unit with the most left to do, so the one red unit never faces away. Once per load,
@@ -317,8 +323,8 @@ export default function Building() {
   // Unit, to fix, status: the unit's type is on its plan, not needed to pick it here.
   const cols = 3;
   const onVp = mode === 'overview' && dashTab === 'vp' && dashView === 'list';
-  // Rework and Money are their own pictures of the building: no unit finder beside them.
-  const noUnitList = onVp || (mode === 'overview' && dashTab === 'bills' && dashView === 'list');
+  // Rework, Money and Rules are their own pictures of the building: no unit finder beside them.
+  const noUnitList = onVp || (mode === 'overview' && (dashTab === 'bills' || dashTab === 'rules') && dashView === 'list');
 
   return (
     <div className={`hl-app ${view.property?.kind === 'home' ? 'home' : ''} ${mode === 'overview' ? 'overview' : ''}`} data-testid="building">
@@ -428,7 +434,7 @@ export default function Building() {
         {mode === 'overview' && <Dashboard view={dashView} onView={pickView} title={projectName} units={units} can3d={isDemo && !grid} tower={<>
           <SeverityFilter value={sev} onChange={setSev} />
           <TowerBoard units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} floor={dashFloor} onFloor={setDashFloor} hover={hover} onHover={setHover} onOpenUnit={openPlan} onSlow={() => !unitView && setGrid(true)} dragState={dragState} rotation={rotation} paused={!!unitView} />
-        </>} refreshKey={dashKey} role={role} onRaised={load} onTab={setDashTab} onRaiseFromTower={raiseFromTower} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
+        </>} legal={legal} onLegal={load} refreshKey={dashKey} role={role} onRaised={load} onTab={setDashTab} onRaiseFromTower={raiseFromTower} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
         {mode === 'tower' && (<>
         {!grid && isDemo ? (
           <Suspense fallback={<CanvasWait units={units.filter((u) => u.typeId !== 'common' && u.floor >= 1)} />}>
