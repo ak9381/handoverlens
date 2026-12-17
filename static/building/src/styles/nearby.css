@@ -27,8 +27,8 @@
 .hl-proofmap .home { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 18px; height: 18px; margin: -9px 0 0 -9px; color: var(--hl-text); }
 .hl-proofmap figcaption { margin-top: var(--hl-s-050); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtlest); text-align: center; text-wrap: balance; }
 
-.hl-proofmap-dot, .hl-nearby-row .rank { display: grid; place-items: center; box-sizing: border-box; border: 1.5px solid var(--hl-text); border-radius: 50%; background: var(--hl-surface); color: var(--hl-text); font: inherit; font-size: var(--hl-fs-micro); line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease), outline-color var(--hl-dur-1) var(--hl-ease); }
-.hl-proofmap-dot:not(:focus-visible) { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; padding: 0; cursor: pointer; outline: 2px solid var(--hl-surface); }
+.hl-proofmap-dot, .hl-nearby-row .rank { display: grid; place-items: center; box-sizing: border-box; border: 1.5px solid var(--hl-text); background: var(--hl-surface); color: var(--hl-text); font: inherit; font-size: var(--hl-fs-micro); line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease), outline-color var(--hl-dur-1) var(--hl-ease); }
+.hl-proofmap-dot:not(:focus-visible) { position: absolute; border-radius: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; padding: 0; cursor: pointer; outline: 2px solid var(--hl-surface); }
 /* A 32 px target around a 20 px dot. */
 .hl-proofmap-dot::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; }
 .hl-proofmap-dot.wo:not(:focus-visible) { outline: 1px solid var(--hl-text); outline-offset: 2px; }
@@ -60,7 +60,6 @@
 
 .hl-nearby-row.skel { cursor: default; grid-template-columns: 24px minmax(0, 1fr); }
 .hl-nearby-row.skel:hover { background: none; }
-.hl-nearby-row.skel > .hl-skel { border-radius: 50%; }
 
 .hl-nearby-empty, .hl-nearby-nozip, .hl-nearby-note { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); text-wrap: pretty; }
 .hl-nearby-empty { padding: var(--hl-s-150) 0; border-top: 1px solid var(--hl-border); border-bottom: 1px solid var(--hl-border); color: var(--hl-text); }

@@ -83,7 +83,7 @@
 .hl-mat-steps li { display: inline-flex; align-items: center; gap: 4px; }
 .hl-mat-steps li.done { color: var(--mat-ok); }
 .hl-mat-steps li.now { color: var(--mat-ink); font-weight: 700; }
-.hl-mat-steps .dot { width: 6px; height: 6px; margin: 0 4px; border-radius: 50%; background: var(--mat-rule); }
+.hl-mat-steps .dot { width: 6px; height: 6px; margin: 0 4px; background: var(--mat-rule); }
 .hl-mat-by { font-size: var(--hl-fs-small); line-height: 16px; color: var(--mat-subtle); white-space: nowrap; }
 .hl-mat-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: var(--hl-fs-small); line-height: 16px; color: var(--mat-subtle); font-variant-numeric: tabular-nums; }
 .hl-mat-bar .hl-pbar { flex: 1 1 120px; max-width: 260px; }

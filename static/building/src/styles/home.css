@@ -56,7 +56,7 @@
 .hl-timeline { list-style: none; padding: 0; margin: var(--hl-s-100) 0 0; border: 0; border-top: 1px solid var(--hl-border); padding-top: var(--hl-s-150); }
 .hl-timeline ul { list-style: none; margin: 0; padding: 0; }
 .hl-timeline > li { position: relative; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: var(--hl-s-100); padding: 0 0 var(--hl-s-200) var(--hl-s-200); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
-.hl-timeline > li::before { content: ''; position: absolute; left: 0; top: 6px; width: 8px; height: 8px; margin: 0; border-radius: 50%; background: var(--hl-raised); border: 1.5px solid var(--hl-border-bold); box-sizing: border-box; }
+.hl-timeline > li::before { content: ''; position: absolute; left: 0; top: 6px; width: 8px; height: 8px; margin: 0; background: var(--hl-raised); border: 1.5px solid var(--hl-border-bold); box-sizing: border-box; }
 .hl-timeline > li::after { content: ''; position: absolute; left: 3.5px; top: 18px; bottom: -2px; width: 1px; background: var(--hl-border); }
 .hl-timeline > li:last-child { padding-bottom: 0; }
 .hl-timeline > li:last-child::before { background: var(--hl-text); border-color: var(--hl-text); }

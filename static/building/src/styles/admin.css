@@ -27,8 +27,8 @@
 .hl-said .hl-ic { flex: none; margin: 3px 0 0; }
 .hl-said > span { min-width: 0; overflow-wrap: anywhere; }
 
-/* Ready or not, as a shape and a word: a solid ink disc (ready) or a hollow ring (not yet). */
-.hl-wa-dot, .hl-adm-checks .mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--hl-border-bold); color: var(--hl-on-ink); }
+/* Ready or not, as a square mark and a word: solid ink (ready) or hollow (not yet). */
+.hl-wa-dot, .hl-adm-checks .mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--hl-mark); height: var(--hl-mark); box-sizing: border-box; border: 1.5px solid var(--hl-border-bold); color: var(--hl-on-ink); }
 /* Ready and connected are set-up state, not proven work: ink, not green. */
 .hl-wa-dot.on, .hl-adm-checks .ok .mark { border-color: transparent; background: var(--hl-text); }
 
@@ -60,7 +60,7 @@
 .hl-stepline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-150); list-style: none; margin: 0; padding: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtlest); }
 .hl-stepline li { display: inline-flex; align-items: center; gap: var(--hl-s-100); }
 .hl-stepline li + li::before { content: ''; width: 24px; height: 1px; background: var(--hl-border-bold); margin-right: var(--hl-s-050); }
-.hl-stepline .n { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--hl-border-bold); font-size: var(--hl-fs-micro); font-weight: 700; font-variant-numeric: tabular-nums; }
+.hl-stepline .n { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 1px solid var(--hl-border-bold); font-size: var(--hl-fs-micro); font-weight: 700; font-variant-numeric: tabular-nums; }
 .hl-stepline .now { color: var(--hl-text); font-weight: 700; }
 .hl-stepline .now .n { background: var(--hl-text); border-color: var(--hl-text); color: var(--hl-on-ink); }
 .hl-stepline .done { color: var(--hl-subtle); }
@@ -110,7 +110,7 @@
 
 .hl-runlist { gap: var(--hl-s-150); margin: 0 0 var(--hl-s-300); }
 .hl-runlist li { gap: var(--hl-s-150); }
-.hl-runlist li > i { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-top: 0; background: none; border: 1.5px solid var(--hl-border-bold); color: var(--hl-on-ink); font-style: normal; }
+.hl-runlist li > i { display: inline-flex; align-items: center; justify-content: center; width: var(--hl-mark); height: var(--hl-mark); margin-top: 6px; background: none; border: 1.5px solid var(--hl-border-bold); color: var(--hl-on-ink); font-style: normal; }
 /* Shape carries the state: outline waiting, hatch running, solid ink done, red with a cross only when a step failed. */
 .hl-runlist li.busy > i { border-color: var(--hl-text); background: repeating-linear-gradient(135deg, var(--hl-text) 0 1.5px, transparent 1.5px 4px); }
 .hl-runlist li.ok > i { border-color: transparent; background: var(--hl-text); }

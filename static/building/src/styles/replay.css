@@ -30,7 +30,7 @@
 .hl-replay-state { display: inline-flex; align-items: center; gap: var(--hl-s-050); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 20ch; }
 .hl-replay-state { --mark: var(--hl-open); color: var(--hl-text); }
 .hl-replay-state::before { content: ''; flex: none; width: var(--hl-mark); height: var(--hl-mark); background: var(--mark); }
-.hl-replay-state > .hl-ic { display: none; }
+.hl-replay-state > .hl-glyph { display: none; }
 .hl-replay-state.fixing { --mark: var(--hl-fixing-edge); }
 .hl-replay-state.proven { --mark: var(--hl-verified); }
 

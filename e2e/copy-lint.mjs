@@ -4,7 +4,7 @@
 // A button's own words may not start or end with an arrow glyph. Text next to a canvas (a model's label) is often not
 // on screen when the page opens, so --src also reads the UI's source for a middle dot or a button arrow.
 //   node e2e/copy-lint.mjs <url> [<url> ...]     exits 1 when any page breaks a rule
-//   node e2e/copy-lint.mjs --src <dir>           exits 1 when a .ts or .tsx file under <dir> holds either glyph
+//   node e2e/copy-lint.mjs --src <dir>           exits 1 when a .ts, .tsx or .css file under <dir> holds either glyph
 //   node e2e/copy-lint.mjs --self-test           checks the rules on fixed strings
 import { createRequire } from 'node:module';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -25,7 +25,7 @@ export const lintButton = (label) => (BUTTON_ARROW.test(label) ? [`arrow on a bu
 /** Source lines with a middle dot, or a JSX text node that starts or ends with an arrow glyph. */
 export function lintSource(src) {
   return src.split('\n').flatMap((l, i) =>
-    /\u00B7|\\u00[Bb]7/.test(l) ? [`middle dot in source, line ${i + 1}`] : new RegExp(`>\\s*[${ARROW}]|[${ARROW}]\\s*<`).test(l) ? [`arrow glyph in button text, line ${i + 1}`] : []);
+    /\u00B7|\\u00[Bb]7|\\00[Bb]7/.test(l) ? [`middle dot in source, line ${i + 1}`] : new RegExp(`>\\s*[${ARROW}]|[${ARROW}]\\s*<`).test(l) ? [`arrow glyph in button text, line ${i + 1}`] : []);
 }
 const SENTENCE_END = /(?<=[.!?])\s+/;
 
@@ -61,12 +61,13 @@ if (process.argv[2] === '--self-test') {
   assert.equal(lintSource('<button>\u2039 Queue</button>').length, 1);
   assert.equal(lintSource("{[room, size].join(' \u00B7 ')}").length, 1);
   assert.deepEqual(lintSource("{[room, size].join(', ')}"), []);
+  assert.equal(lintSource("span + span::before { content: '\\00B7'; }").length, 1);
   console.log('copy-lint self-test passed');
   process.exit(0);
 }
 
 if (process.argv[2] === '--src') {
-  const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : /\.tsx?$/.test(f) ? [join(d, f)] : []));
+  const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : /\.(tsx?|css)$/.test(f) ? [join(d, f)] : []));
   const found = walk(process.argv[3] ?? 'static/building/src').flatMap((f) => lintSource(readFileSync(f, 'utf8')).map((m) => `${f}: ${m}`));
   console.log(found.length ? found.join('\n') : 'no glyph problems in source');
   process.exit(found.length ? 1 : 0);

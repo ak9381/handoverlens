@@ -73,8 +73,8 @@ a:hover { text-decoration: underline; }
 .hl-stat { color: var(--hl-text); cursor: pointer; text-align: left; }
 .hl-stat b { display: block; font-weight: 700; font-variant-numeric: tabular-nums; }
 .hl-stat span { font-size: var(--hl-fs-caption); color: var(--hl-subtle); display: flex; align-items: center; }
-.hl-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
-.hl-dot.open { background: var(--hl-open); } .hl-dot.fixing { background: var(--hl-fixing); } .hl-dot.verified { background: var(--hl-verified); } .hl-dot.none { background: var(--hl-border); }
+.hl-dot { width: var(--hl-mark); height: var(--hl-mark); display: inline-block; flex: none; }
+.hl-dot.open { background: var(--hl-open); } .hl-dot.fixing { background: var(--hl-fixing-edge); } .hl-dot.verified { background: var(--hl-verified); } .hl-dot.none { background: var(--hl-border); }
 .hl-label { font-size: var(--hl-fs-small); font-weight: 700; color: var(--hl-subtle); margin: 8px 0 6px; display: block; }
 .hl-select { width: 100%; min-height: 32px; padding: 5px 8px; border: 1px solid var(--hl-border-input); border-radius: var(--hl-r-sm); background-color: var(--hl-raised); color: var(--hl-text); font: inherit; transition: border-color var(--hl-dur-1) var(--hl-ease); }
 .hl-picker { display: grid; grid-template-columns: 1fr 1fr; }
@@ -100,7 +100,7 @@ table.hl-flats tr { cursor: pointer; }
 .hl-pill { position: absolute; top: 50%; transform: translateY(-50%); background: var(--hl-overlay); border-radius: var(--hl-r-md); border: 1px solid var(--hl-border-bold); display: flex; flex-direction: column; align-items: center; z-index: 2; }
 .hl-pill button { border: 0; border-radius: var(--hl-r-xs); background: none; font-size: var(--hl-fs-micro); color: var(--hl-subtle); cursor: pointer; position: relative; }
 .hl-pill button[aria-current='true'] { background: var(--hl-text); color: var(--hl-on-ink); font-weight: 700; }
-.hl-pill button .mark { left: 1px; top: 6px; border-radius: 50%; }
+.hl-pill button .mark { left: 1px; top: 6px; }
 .hl-pill .cap { color: var(--hl-subtlest); }
 
 /* hover / floating cards (rendered inside the 3D scene with drei Html) */
@@ -118,6 +118,12 @@ table.hl-flats tr { cursor: pointer; }
 .hl-tag.verified, .hl-loz.success, .hl-rchip.ok > button, .hl-holdtag.proven, .hl-rolechip.witness { --mark: var(--hl-verified); }
 .hl-tag.none::before, .hl-loz.default::before, .hl-loz.information::before, .hl-loz.inprogress::before, .hl-loz.discovery::before, .hl-due:not(.late):not(.soon)::before, .hl-rchip.none > button::before, .hl-rolechip:not(.approver):not(.witness)::before { background: none; outline: 1px solid var(--hl-border-bold); outline-offset: -1px; }
 .hl-glyph { flex: none; display: inline-block; vertical-align: -1px; }
+/* A refused or late word in a sentence: the square mark in the state color, the word in ink. */
+.hl-overdue-line > b::before, .hl-claim-bars .over::before, .hl-danger-mark::before, .hl-decide-hazard::before { content: ''; display: inline-block; flex: none; width: var(--hl-mark); height: var(--hl-mark); background: var(--hl-open); }
+.hl-overdue-line > b::before, .hl-claim-bars .over::before { margin-right: 6px; vertical-align: 0; }
+.hl-sq { width: var(--hl-mark); height: var(--hl-mark); background: var(--hl-subtle); }
+.hl-sq.open { background: var(--hl-open); } .hl-sq.fixing, .hl-sq.ready { background: var(--hl-fixing-edge); } .hl-sq.verified { background: var(--hl-verified); }
+.hl-sq.none { background: none; outline: 1px solid var(--hl-border-bold); outline-offset: -1px; }
 .hl-mini { background: var(--hl-overlay); border-radius: var(--hl-r-md); padding: 5px 8px; font-size: var(--hl-fs-caption); border: 1px solid var(--hl-border-bold); white-space: nowrap; cursor: pointer; user-select: none; display: flex; align-items: center; gap: 6px; }
 .hl-mini b { font-size: var(--hl-fs-caption); }
 /* Floor slice: each unit's callout is a small chip (status dot and number), so it clears the room names around it.
@@ -199,7 +205,8 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-input[aria-invalid='true'], .hl-textarea[aria-invalid='true'], .hl-select[aria-invalid='true'] { border-color: var(--hl-open); }
 .hl-textarea { min-height: 70px; resize: vertical; }
 .hl-msg { border-radius: var(--hl-r-md); padding: 8px 12px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); margin: 12px 0; text-wrap: pretty; }
-.hl-msg.error { background: var(--hl-open-soft); color: var(--hl-open-text); }
+/* An error is a plain block in ink: the service's own words, no colored band (DESIGN_SPEC 3). */
+.hl-msg.error { background: none; color: var(--hl-text); border: 1px solid var(--hl-border-bold); }
 .hl-msg.success { background: var(--hl-verified-soft); color: var(--hl-verified-text); animation: hl-fade var(--hl-dur-2) var(--hl-ease); }
 @keyframes hl-fade { from { opacity: 0; } to { opacity: 1; } }
 .hl-msg .hl-ic { margin-right: 6px; }
@@ -213,6 +220,7 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-agent ol { margin: 6px 0; padding-left: 18px; }
 .hl-agent p { margin: 6px 0; }
 .hl-empty { color: var(--hl-subtle); padding: 16px 0; text-wrap: pretty; }
+.hl-side-empty { margin: 0; padding: var(--hl-s-200); color: var(--hl-text); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
 .hl-spinner { width: 22px; height: 22px; border: 3px solid var(--hl-border); border-top-color: var(--hl-text); border-radius: 50%; animation: hl-spin 0.8s linear infinite; margin: 30px auto; }
 @keyframes hl-spin { to { transform: rotate(360deg); } }
 .hl-audit { font-size: var(--hl-fs-small); display: grid; gap: 6px; }
@@ -302,7 +310,7 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-bar-row { display: grid; align-items: center; }
 .hl-bar-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-bar-row .bar i { display: block; height: 100%; }
-.hl-bar-row .bar i.open { background: var(--hl-open); } .hl-bar-row .bar i.fixing { background: var(--hl-fixing); } .hl-bar-row .bar i.verified { background: var(--hl-verified); }
+.hl-bar-row .bar i.open { background: var(--hl-open); } .hl-bar-row .bar i.fixing { background: var(--hl-fixing-edge); } .hl-bar-row .bar i.verified { background: var(--hl-verified); }
 .hl-bar-row .late.on { color: var(--hl-open-text); font-weight: 700; font-size: var(--hl-fs-caption); }
 .hl-err-inline { color: var(--hl-open-text); font-size: var(--hl-fs-caption); margin-right: 8px; }
 
@@ -323,7 +331,7 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-progress.cells { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 8px; gap: 2px; width: auto; background: none; border-radius: 0; overflow: visible; vertical-align: middle; }
 .hl-progress.cells i { border-radius: 1px; background: var(--hl-neutral-soft); }
 .hl-progress.cells i.done { background: var(--hl-verified); }
-.hl-progress.cells i.wait { background: var(--hl-fixing); }
+.hl-progress.cells i.wait { background: var(--hl-fixing-edge); }
 .hl-progress.cells i.rejected { background: var(--hl-open); }
 .hl-progress.cells i.next:not(:focus-visible) { background: transparent; outline: 1px solid var(--hl-text); outline-offset: -1px; }
 .hl-cq-drawer { position: fixed; top: 50px; width: min(600px, 100%); }
@@ -394,7 +402,7 @@ ul.hl-steps { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap
 .hl-chip button { border: 0; background: none; cursor: pointer; color: var(--hl-subtle); font-size: var(--hl-fs-body); line-height: 1; padding: 0 4px; }
 .hl-runlist { list-style: none; padding: 0; display: grid; }
 .hl-runlist li { display: flex; align-items: flex-start; }
-.hl-runlist li > i { border-radius: 50%; flex: none; }
+.hl-runlist li > i { flex: none; }
 .hl-runlist li.busy > i { animation: hl-pulse 1s infinite alternate; }
 .hl-runlist small { display: block; color: var(--hl-subtle); font-size: var(--hl-fs-caption); }
 @keyframes hl-pulse { from { opacity: 0.4; } to { opacity: 1; } }
@@ -416,7 +424,7 @@ ul.hl-steps { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap
 .hl-proofbar-cells { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; max-width: 360px; }
 .hl-proofbar-cells i { height: 8px; border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); }
 .hl-proofbar-cells i.done { background: var(--hl-verified); }
-.hl-proofbar-cells i.wait { background: var(--hl-fixing); }
+.hl-proofbar-cells i.wait { background: var(--hl-fixing-edge); }
 .hl-proofbar-cells i.rejected { background: var(--hl-open); }
 .hl-proofbar-cells i.next:not(:focus-visible) { background: transparent; outline: 1.5px solid var(--hl-text); outline-offset: -1.5px; }
 .hl-csv { display: block; font-size: var(--hl-fs-small); margin: -6px 0 14px; }
@@ -448,7 +456,7 @@ details.hl-card-box summary { cursor: pointer; }
 /* Seeded demo evidence: a drawn illustration, always labelled as one. */
 .hl-illus { position: relative; display: inline-block; line-height: 0; }
 /* Honesty labels on a photo are plain words, not a pill: white text held off the photo by a shadow alone. */
-.hl-illus-tag { position: absolute; right: 4px; bottom: 4px; line-height: 1; font-size: var(--hl-fs-micro); font-weight: 700; color: var(--hl-on-stamp); text-shadow: 0 0 2px rgb(0 0 0 / 0.9), 0 1px 3px rgb(0 0 0 / 0.8); pointer-events: none; }
+.hl-illus-tag { position: absolute; right: 4px; bottom: 4px; line-height: 1; font-size: var(--hl-fs-micro); font-weight: 700; color: var(--hl-on-stamp); background: var(--hl-stamp); padding: 2px 4px; pointer-events: none; }
 .hl-beforeafter .hl-illus .hl-photo { display: block; }
 .hl-illus.big { display: block; margin-top: 10px; }
 .hl-illus.big { max-width: 400px; }
@@ -653,7 +661,7 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-stack i.prev { background: var(--hl-verified-text); }
 .hl-stack i.hold, .hl-hb .track i.held { background: repeating-linear-gradient(135deg, var(--hl-open) 0 3px, var(--hl-open-soft) 3px 6px); }
 .hl-stack i.none { background: var(--hl-border-bold); }
-.hl-stack i.wait { background: var(--hl-fixing); }
+.hl-stack i.wait { background: var(--hl-fixing-edge); }
 .hl-stack i + i { border-left: 2px solid var(--hl-raised); }
 .hl-pbar { position: relative; display: block; height: 12px; border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); overflow: hidden; min-width: 60px; }
 .hl-pbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--hl-r-xs); }
@@ -775,7 +783,7 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-tile-pic .hl-illus-tag { right: 3px; bottom: 3px; font-size: var(--hl-fs-micro); }
 .hl-tile-ph { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--hl-subtle); }
 .hl-tile-ph small { font-weight: 700; }
-.hl-tile-badge:not(:focus-visible) { position: absolute; left: 4px; top: 4px; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--hl-on-ink); background: var(--hl-subtle); outline: 2px solid var(--hl-raised); }
+.hl-tile-badge:not(:focus-visible) { position: absolute; left: 4px; top: 4px; width: var(--hl-mark); height: var(--hl-mark); display: inline-flex; align-items: center; justify-content: center; color: var(--hl-on-ink); background: var(--hl-subtle); outline: 2px solid var(--hl-raised); }
 .hl-tile-badge.done { background: var(--hl-verified-text); }
 .hl-tile-badge.wait { background: var(--hl-fixing-text); }
 .hl-tile-badge.rejected { background: var(--hl-open-text); }
@@ -789,7 +797,7 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-tile.locked .hl-tile-ph { color: var(--hl-subtlest); }
 .hl-tile.locked .hl-tile-name { color: var(--hl-subtlest); }
 .hl-tile.rejected .hl-tile-pic:not(:focus-visible) { border-color: var(--hl-open); outline: 2px solid var(--hl-open); outline-offset: -2px; }
-.hl-tile.wait .hl-tile-pic { border-color: var(--hl-fixing); }
+.hl-tile.wait .hl-tile-pic { border-color: var(--hl-fixing-edge); }
 .hl-tile.sel .hl-tile-pic { outline: 3px solid var(--hl-text); outline-offset: 2px; }
 .hl-tile > button:focus-visible .hl-tile-pic { outline: 3px solid var(--hl-link); outline-offset: 2px; }
 .hl-step-detail { border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); background: var(--hl-raised); padding: 12px 14px; display: grid; gap: 8px; }
@@ -920,7 +928,7 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 /* "Why can't it close": one row per missing step, an empty ring, the step, the citation as a tag that never wraps. */
 .hl-checklist { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
 .hl-checklist li { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: start; font-size: var(--hl-fs-small); }
-.hl-checklist .ring:not(:focus-visible) { width: 12px; height: 12px; margin-top: 3px; border-radius: 50%; outline: 1.5px solid var(--hl-border-bold); outline-offset: -1.5px; }
+.hl-checklist .ring:not(:focus-visible) { width: var(--hl-mark); height: var(--hl-mark); margin-top: 4px; outline: 1.5px solid var(--hl-border-bold); outline-offset: -1.5px; }
 .hl-checklist small { display: block; color: var(--hl-subtle); font-size: var(--hl-fs-caption); }
 .hl-checklist .cite { white-space: nowrap; font-size: var(--hl-fs-caption); }
 /* Plan: proven pins step back so the held ones stand out. */
@@ -998,7 +1006,7 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 .hl-decide-photo { position: relative; display: block; width: 100%; max-width: 480px; margin: 0; overflow: hidden; }
 .hl-decide-photo img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: var(--hl-sunken); outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; }
 .hl-decide-photo .hl-decide-wait { display: block; width: 100%; aspect-ratio: 4 / 3; background: var(--hl-sunken); }
-.hl-decide-sample { position: absolute; left: 6px; top: 4px; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 700; color: var(--hl-on-stamp); text-shadow: 0 0 2px rgb(0 0 0 / 0.9), 0 1px 3px rgb(0 0 0 / 0.8); }
+.hl-decide-sample { position: absolute; left: 6px; top: 4px; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 700; color: var(--hl-on-stamp); background: var(--hl-stamp); padding: 0 4px; }
 .hl-decide-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-150); font-size: var(--hl-fs-small); color: var(--hl-subtle); }
 .hl-decide-who { text-wrap: pretty; }
 .hl-decide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }

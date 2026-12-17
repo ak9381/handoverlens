@@ -49,7 +49,7 @@ export async function preparePhoto(file: File): Promise<{ dataUrl: string; sha: 
 export async function preparePlan(file: File): Promise<string> {
   const bmp = await createImageBitmap(file);
   // Drawings often have a transparent background; JPEG would turn it black.
-  return encodePlan(bmp, bmp.width, bmp.height, '#fff');
+  return encodePlan(bmp, bmp.width, bmp.height, paper());
 }
 
 /** A drawing at an image URL (such as the sample plans' SVG data URLs), as a plan image the same size preparePlan makes. */
@@ -57,9 +57,11 @@ export async function planFromUrl(url: string): Promise<string> {
   const img = new Image();
   img.src = url;
   await img.decode();
-  // The sample drawings' own paper color, so the margin matches the plan.
-  return encodePlan(img, img.naturalWidth, img.naturalHeight, '#fbfaf7');
+  return encodePlan(img, img.naturalWidth, img.naturalHeight, paper());
 }
+
+/** The plan's margin: the stamp's light token, light in both themes, so a drawing's black lines read on it. */
+const paper = () => getComputedStyle(document.documentElement).getPropertyValue('--hl-on-stamp').trim();
 
 function encodePlan(src: CanvasImageSource, w: number, h: number, bg: string): string {
   let side = Math.min(1600, Math.max(w, h));

@@ -344,7 +344,9 @@ export default function Building() {
           </div>
         </div>
         {/* The VP reads numbers, not units: no demo tip and no unit list beside the VP tab. */}
-        {demo && isDemo && view.seeded && !onVp && (
+        {/* No punch items at all: one sentence says so, and the tip that opens one is not shown. */}
+        {!onVp && !view.units.some((u) => u.snags.length) && <p className="hl-empty hl-side-empty" data-testid="tower-empty">No punch items yet. Raise the first one from a unit.</p>}
+        {demo && isDemo && view.seeded && !onVp && view.units.some((u) => u.snags.length) && (
           <StartHere
             story={view.storyIssueKey}
             wow={view.wowIssueKey}

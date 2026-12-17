@@ -66,7 +66,7 @@
   /* a unit that does not match the selection, the floor or the filter: still there, nearly gone */
   --scene-ghost-opacity: 0.08;
   /* a ghosted unit's edge line stays visible while its face fades */
-  --scene-ghost-edge-opacity: 0.5;
+  --scene-ghost-edge-opacity: 0.8;
   --scene-solid-opacity: 0.92;
   color-scheme: light;
 }
@@ -106,7 +106,7 @@ html[data-color-mode='dark'] {
   --hl-verified-soft: #1B2D23;
   --scene-sky: #111416;
   --scene-ground: #0B0D0F;
-  --scene-slab: #3A4248;
+  --scene-slab: #A3ACB1;
   --scene-podium: #9DA6AC;
   --scene-core: #252A2E;
   --scene-mullion: #5A646B;
@@ -119,7 +119,7 @@ html[data-color-mode='dark'] {
   --scene-roomFloor: #2E353A;
   --scene-tile: #3A4248;
   --scene-hemiSky: #DDE2E5;
-  --scene-hemiGround: #2E3439;
+  --scene-hemiGround: #8A949A;
   --scene-open: #E5776D;
   --scene-fixing: #E0B04A;
   --scene-verified: #7CC096;

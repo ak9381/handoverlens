@@ -91,9 +91,10 @@ async function sampleJpeg(shade: number, step: number): Promise<Uint8Array> {
     g.drawImage(await createImageBitmap(await (await fetch(file)).blob()), 0, 0, c.width, c.height);
     g.font = '600 18px sans-serif';
     const w = Math.ceil(g.measureText('AI sample').width) + 20;
-    g.fillStyle = 'rgba(0,0,0,0.66)';
+    const css = getComputedStyle(document.documentElement);
+    g.fillStyle = css.getPropertyValue('--hl-stamp').trim();
     g.fillRect((c.width - w) / 2, 0, w, 30);
-    g.fillStyle = '#fff';
+    g.fillStyle = css.getPropertyValue('--hl-on-stamp').trim();
     g.fillText('AI sample', (c.width - w) / 2 + 10, 21);
     g.fillStyle = `rgb(${shade - 120},${shade - 120},${shade - 120})`;
     g.fillRect((c.width - w) / 2, 28, 8, 2); // the shade keeps each photo's fingerprint its own

@@ -1,7 +1,6 @@
 // SmartSnagFix's own icon set, drawn like marks on a drawing: a 20 px grid, a 1.5 px technical-pen line with square
 // ends and mitred corners, straight lines and 45 degree angles first, curves only where the object is round (clock,
-// lens, pin head, rings). Solid fills only for the status rings and a few marks. Drawn at 16 and 20 px; the status
-// rings also at 10 px. The stroke does not scale (styles.css sets vector-effect), so every size keeps the same pen.
+// lens, pin head). Solid fills only for a few marks. Drawn at 16 and 20 px. The stroke does not scale (styles.css sets vector-effect), so every size keeps the same pen.
 // Icons are decoration only (aria-hidden): the word or the number next to them carries the meaning.
 
 const F = { fill: 'currentColor' } as const;
@@ -34,10 +33,6 @@ const PATHS = {
   sliders: <><path d="M2.5 6h15M2.5 14h15" /><path d="M10.5 4h3v4h-3zM5.5 12h3v4h-3z" {...F} /></>,
   plus: <path d="M10 4v12M4 10h12" />,
   list: <><path d="M7 5.5h10.5M7 10h10.5M7 14.5h10.5" /><path d="M2.5 4.5h2v2h-2zM2.5 9h2v2h-2zM2.5 13.5h2v2h-2z" {...F} /></>,
-  /* The status rings: hollow (open), half (being fixed), full (ready to sign). */
-  ringOpen: <circle cx="10" cy="10" r="6.5" />,
-  ringHalf: <><circle cx="10" cy="10" r="6.5" /><path d="M10 3.5a6.5 6.5 0 0 0 0 13z" {...F} /></>,
-  ringFull: <circle cx="10" cy="10" r="6.5" {...F} />,
   /* A flat rule: "no defect", nothing to show. */
   dash: <path d="M5 10h10" />,
   caretDown: <path d="M5.5 8h9L10 13z" {...F} />,

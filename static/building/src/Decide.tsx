@@ -114,7 +114,7 @@ export default function Decide(p: DecideProps) {
   return (
     <section className="hl-decide" data-testid="decide" aria-labelledby={`${id}-s`} aria-busy={busy || undefined}>
       <h3 id={`${id}-s`} className="hl-decide-sentence">{p.sentence}</h3>
-      {p.hazard && <p className="hl-decide-hazard" data-testid="decide-hazard"><Icon name="warning" size={14} />Urgent</p>}
+      {p.hazard && <p className="hl-decide-hazard" data-testid="decide-hazard">Urgent</p>}
       {p.photo && (
         <figure className="hl-decide-photo hl-stamped">
           {/* Sample keeps to the top, on the side away from the ring. */}

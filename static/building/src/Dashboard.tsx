@@ -64,7 +64,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const ready = (f: Data['flats'][number]) => f.open + f.fixing === 0 && f.verified > 0;
 
 const GLYPH_TONE: Record<string, string> = { open: 'hold', fixing: 'wait', verified: 'ok' };
-/** A count beside its status mark: "◯ 2" open, "◐ 1" being fixed, "✓ 1" proven. The word is there for screen readers. */
+/** A count beside its square status mark. The word is there for screen readers. */
 function GlyphCount({ shape, n, what }: { shape: 'open' | 'fixing' | 'verified'; n: number; what: string }) {
   return (
     <span className={`hl-icount ${GLYPH_TONE[shape]}`} title={`${n} ${what}`}>
@@ -252,7 +252,7 @@ function Overdue({ rows, onOpen }: { rows: Data['overdue']; onOpen: (issueKey: s
   return (
     <div className="hl-overdue" data-testid="overdue">
       <p className="hl-overdue-line">
-        <Icon name="clock" size={14} /><b>{rows.length} overdue</b> <button className="hl-link" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button>
+        <b>{rows.length} overdue</b> <button className="hl-link" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button>
       </p>
       <ul id={id} className="hl-dlist hl-wait late" hidden={!open}>
         {rows.map((o) => (

@@ -35,7 +35,7 @@ const TOKEN: Record<ColorKey, string> = {
   hemiSky: '--scene-hemiSky', hemiGround: '--scene-hemiGround', pin: '--scene-pin', pinRing: '--scene-pinRing', shade: '--scene-shade',
 };
 /** Light strengths are not colors, so they stay here: dark paper needs more light to keep the walls readable. */
-const LIGHTS = { light: { hemi: 0.85, sun: 1.6, fill: 0.35 }, dark: { hemi: 1.35, sun: 1.7, fill: 0.45 } } as const;
+const LIGHTS = { light: { hemi: 0.85, sun: 1.6, fill: 0.35 }, dark: { hemi: 4.2, sun: 1.7, fill: 1.6 } } as const;
 export type SceneMode = keyof typeof LIGHTS;
 
 let cached: { mode: SceneMode; p: Palette } | null = null;

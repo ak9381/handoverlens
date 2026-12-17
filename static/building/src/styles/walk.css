@@ -19,7 +19,7 @@ button.hl-walkroom:hover { border-color: var(--hl-border-bold); }
 .hl-walkroom .name, .hl-walkroom .n { position: relative; }
 .hl-walkroom .name { font-weight: 700; }
 .hl-walkroom .n { font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
-.hl-walkroom .bad { position: absolute; top: var(--hl-s-050); right: var(--hl-s-050); width: 8px; height: 8px; border-radius: 50%; background: var(--hl-open); }
+.hl-walkroom .bad { position: absolute; top: var(--hl-s-050); right: var(--hl-s-050); width: var(--hl-mark); height: var(--hl-mark); background: var(--hl-open); }
 
 /* One room per screen: each check point with its three marks. */
 .hl-walkpoints { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hl-s-075); }

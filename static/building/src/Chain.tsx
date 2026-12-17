@@ -1799,7 +1799,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
                   ) : (
                     <span className="hl-tile-ph"><Icon name={TILE_ICON[kind]} size={20} /><small className="hl-sr">{kind === 'next' ? (role === 'contractor' ? 'Take photo' : 'Next') : kind === 'wait' ? 'Needs a check' : s.step?.witness ? 'Needs photo and witness' : 'Needs photo'}</small></span>
                   )}
-                  <span className={`hl-tile-badge ${kind}`} aria-hidden="true"><Icon name={TILE_ICON[kind]} size={12} /></span>
+                  <span className={`hl-tile-badge ${kind}`} aria-hidden="true" />
                   {s.step?.witness && <span className="hl-tile-hold" title="Hold point: a witness checks it" aria-hidden="true">W</span>}
                   {s.addedAfter && <span className="hl-tile-new" title={`Added after ${s.addedAfter} comebacks`} data-testid={`added-after-${s.seq}`}><Icon name="repeat" size={12} /><span className="hl-sr">Added after {s.addedAfter} comebacks</span></span>}
                   {s.tightened && <span className="hl-tile-new" title={`Tightened from ${s.tightened.from} to ${s.tightened.to} after ${s.tightened.after} comebacks`} data-testid={`tightened-${s.seq}`}><Icon name="sliders" size={12} /><span className="hl-sr">Tightened after {s.tightened.after} comebacks</span></span>}

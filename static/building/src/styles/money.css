@@ -2,12 +2,15 @@
    hatched brick is held because the repair came back. One primary button on the screen: Certify. */
 .hl-money { display: flex; flex-direction: column; min-width: 0; }
 .hl-money .proven { --m: var(--hl-verified); --m-soft: var(--hl-verified-soft); --m-text: var(--hl-verified-text); }
-.hl-money .held { --m: var(--hl-fixing); --m-soft: var(--hl-fixing-soft); --m-text: var(--hl-fixing-text); }
+.hl-money .held { --m: var(--hl-fixing-edge); --m-soft: var(--hl-fixing-soft); --m-text: var(--hl-fixing-text); }
 .hl-money .back { --m: var(--hl-open); --m-soft: var(--hl-open-soft); --m-text: var(--hl-open-text); }
 
 .hl-money-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--hl-s-050) var(--hl-s-300); align-items: start; margin-bottom: var(--hl-s-150); }
 .hl-money-head h2 { margin: 0; min-height: calc(2 * var(--hl-lh-title-l)); max-width: 30em; font-size: var(--hl-fs-display-s); line-height: var(--hl-lh-display-s); font-weight: 800; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; text-wrap: balance; }
-.hl-money-head h2 b { color: var(--m-text); font-weight: 700; }
+.hl-money-head h2 b { color: var(--hl-text); font-weight: 800; }
+/* The mark stays on the line of the amount it marks. */
+.hl-money-head h2 b > i { font-style: normal; white-space: nowrap; }
+.hl-money-head h2 b > i::before { content: ''; display: inline-block; width: var(--hl-mark); height: var(--hl-mark); margin-right: 0.3em; vertical-align: 0.2em; background: var(--m); }
 .hl-money-switch { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--hl-s-100); }
 .hl-money-switch .hl-chips { margin: 0; flex-wrap: nowrap; gap: 0; }
 .hl-money-switch .hl-chips button { display: inline-flex; align-items: center; gap: var(--hl-s-050); min-height: 36px; border-color: var(--hl-border-bold); font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -130,9 +133,9 @@
 
 /* 17 Dec, retainage by floor (src/core/retention.ts): a band on the floor's slab, green when it can be released,
    hatched ochre while an item holds it. The release is a plain button: Certify stays the one primary button. */
-.hl-money-key i.band { height: 6px; background: linear-gradient(90deg, var(--hl-verified) 0 50%, var(--hl-fixing) 50% 100%); }
+.hl-money-key i.band { box-sizing: border-box; height: 6px; background: var(--hl-verified); border-right: 7px solid var(--hl-fixing-edge); }
 .hl-mgrid-floor.retain { color: var(--hl-text); font-weight: 700; border-bottom: 4px solid var(--hl-verified); }
-.hl-mgrid-floor.retain.held {  background: linear-gradient(transparent calc(100% - 4px), var(--hl-fixing) 0); }
+.hl-mgrid-floor.retain.held { border-bottom-color: var(--hl-fixing-edge); }
 .hl-money-retain, .hl-money-owed { display: grid; gap: var(--hl-s-100); padding-top: var(--hl-s-150); border-top: 1px solid var(--hl-text); }
 .hl-money-retain h3, .hl-money-owed h3 { display: flex; align-items: baseline; gap: var(--hl-s-100); margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; font-variant-numeric: tabular-nums; }
 .hl-money-retain h3 span { margin-left: auto; font-size: var(--hl-fs-small); font-weight: 700; color: var(--hl-subtle); }

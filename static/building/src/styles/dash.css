@@ -225,14 +225,14 @@
 /* ---------- Distill (15 Dec): the work first, one chart ---------- */
 /* Overdue: one red line at the foot of the waiting card; Show opens the same rows under it. */
 .hl-overdue { margin-top: var(--hl-s-100); border-top: 1px solid var(--hl-border); }
-.hl-overdue-line { margin: 0; padding: var(--hl-s-100) 0; color: var(--hl-open-text); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-variant-numeric: tabular-nums; }
+.hl-overdue-line { margin: 0; padding: var(--hl-s-100) 0; color: var(--hl-text); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-variant-numeric: tabular-nums; }
 .hl-overdue-line b { font-weight: 700; }
 .hl-overdue-line .hl-link { min-height: 24px; }
 .hl-overdue > .hl-dlist.hl-wait { border-top: 0; }
 .hl-overdue > .hl-dlist.hl-wait[hidden] { display: none; }
 /* Daily headcount folded to its heading line: the date, how far the count got, Count. */
 .hl-crew > h2 { display: block; font-variant-numeric: tabular-nums; }
-.hl-crew > h2 .hl-ic, .hl-overdue-line .hl-ic { vertical-align: -2px; margin-right: var(--hl-s-050); }
+.hl-crew > h2 .hl-ic { vertical-align: -2px; margin-right: var(--hl-s-050); }
 .hl-crew:not(.open) > h2 { margin-bottom: 0; }
 .hl-crew > h2 .hl-crew-state { font-size: inherit; font-weight: 400; color: var(--hl-subtle); }
 .hl-crew > h2 .hl-link { min-height: 24px; font-size: var(--hl-fs-body); }
@@ -270,7 +270,7 @@
 .hl-rowthumb.none { align-content: center; gap: 2px; background: none; border: 1px dashed var(--hl-border-bold); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 700; text-align: center; }
 .hl-rowthumb.count { background: var(--hl-neutral-soft); color: var(--hl-text); font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-variant-numeric: tabular-nums; }
 /* An AI sample photo says so on the photo itself, as the stamp does on the panel. */
-.hl-rowthumb-tag { position: absolute; left: 0; right: 0; bottom: 1px; color: var(--hl-on-stamp); text-shadow: 0 0 2px rgb(0 0 0 / 0.9), 0 1px 3px rgb(0 0 0 / 0.8); font-size: var(--hl-fs-micro); line-height: 13px; font-weight: 700; text-align: center; }
+.hl-rowthumb-tag { position: absolute; left: 0; right: 0; bottom: 1px; color: var(--hl-on-stamp); background: var(--hl-stamp); font-size: var(--hl-fs-micro); line-height: 13px; font-weight: 700; text-align: center; }
 @media (max-width: 760px) { .hl-rowthumb { --hl-rowthumb: 64px; } }
 
 /* Waiting on your team: the count per decision as one ruled strip; each cell jumps to its group. */

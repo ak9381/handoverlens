@@ -128,7 +128,7 @@
 .hl-jobcard .hl-tile.wait .hl-tile-ph { color: var(--hl-fixing-text); }
 .hl-jobcard .hl-tile.rejected .hl-tile-ph { color: var(--hl-open-text); }
 /* The state badge: only on cells that hold a photo. An empty cell's own icon already says it. */
-.hl-jobcard .hl-tile-badge:not(:focus-visible) { left: 3px; top: 3px; width: 18px; height: 18px; outline: 1.5px solid var(--hl-surface); }
+.hl-jobcard .hl-tile-badge:not(:focus-visible) { left: 3px; top: 3px; width: var(--hl-mark); height: var(--hl-mark); outline: 1.5px solid var(--hl-surface); }
 .hl-jobcard .hl-tile-badge.done { background: var(--hl-verified); }
 .hl-jobcard .hl-tile-badge.wait { background: var(--hl-fixing-edge); }
 .hl-jobcard .hl-tile-badge.rejected { background: var(--hl-open); }
@@ -231,7 +231,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-chain .hl-claim-bars .hl-hb .track { height: 10px; }
 .hl-chain .hl-claim-bars .hl-hb .v { text-align: left; font-weight: 700; white-space: nowrap; }
 .hl-chain .hl-claim-bars .hl-hb .n { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
-.hl-chain .hl-claim-bars .hl-hb .n .over { color: var(--hl-open-text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.hl-chain .hl-claim-bars .hl-hb .n .over { color: var(--hl-text); font-weight: 700; font-variant-numeric: tabular-nums; }
 @media (max-width: 480px) {
   .hl-chain .hl-claim-bars .hl-hb { grid-template-columns: 84px minmax(40px, 1fr) 4.5em; }
   .hl-chain .hl-claim-bars .hl-hb .n { grid-column: 2 / -1; margin-top: -6px; }
@@ -355,7 +355,8 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-reported .raw::before { content: open-quote; }
 .hl-reported .raw::after { content: close-quote; }
 .hl-chain .hl-facts-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin: 4px 0 0 80px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
-.hl-facts-line > span + span::before { content: '\00B7'; margin-right: 6px; color: var(--hl-subtlest); }
+/* Between two facts: a short hairline, not a middle dot (no middle dot in visible copy). */
+.hl-facts-line > span + span::before { content: ''; display: inline-block; width: 1px; height: 12px; margin-right: 6px; vertical-align: -1px; background: var(--hl-border-bold); }
 .hl-payer { margin-top: 12px; }
 
 /* ---------- Loading and error ---------- */
@@ -430,7 +431,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-step-period { font-size: var(--hl-fs-caption); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
 
 /* Calm pass: the hazard mark on a decision, the plan's step names on the approver's card, More as folds, history's last rows. */
-.hl-decide-hazard { display: flex; align-items: center; gap: var(--hl-s-075); margin: 0; font-weight: 700; color: var(--hl-open-text); }
+.hl-decide-hazard { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 700; color: var(--hl-text); }
 .hl-decide-steps { margin: 0; padding-left: 1.4em; display: grid; gap: 2px; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
 .hl-decide .hl-claim { margin: 0; padding: 0; border: 0; background: none; }
 .hl-more-fold > summary { cursor: pointer; display: list-item; padding: var(--hl-s-100) 0; color: var(--hl-link); }

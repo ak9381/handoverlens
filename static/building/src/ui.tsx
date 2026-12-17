@@ -2,15 +2,11 @@ import type { Role, SnagState } from '@app/core/types';
 import type { SnagChain } from '@app/service/service';
 import { statusBucket, statusWord } from '@app/core/state';
 import type { ReactNode } from 'react';
-import { Icon, type IconName } from './icons';
+import { Icon } from './icons';
 
-/**
- * The shape that goes with each status word, so status is never color alone: a hollow ring (open), a half ring
- * (being fixed), a full ring (ready to sign), a check (proven), a dash (no defect). Decoration: the word carries it.
- */
+/** The 10 px square status mark (DESIGN_SPEC 3) that goes before each status word; the word carries the meaning. */
 export type StatusShape = 'open' | 'fixing' | 'ready' | 'verified' | 'none';
-const GLYPH: Record<StatusShape, IconName> = { open: 'ringOpen', fixing: 'ringHalf', ready: 'ringFull', verified: 'check', none: 'dash' };
-export const StatusGlyph = ({ shape }: { shape: StatusShape }) => <Icon name={GLYPH[shape]} size={10} className="hl-glyph" />;
+export const StatusGlyph = ({ shape }: { shape: StatusShape }) => <i className={`hl-glyph hl-sq ${shape}`} aria-hidden="true" />;
 export const statusShape = (state: SnagState): StatusShape => (state === 'no_defect' ? 'none' : state === 'chain_complete' ? 'ready' : statusBucket(state));
 
 // The same chip as the lists (unit table, plan list): one shape, one word, one color per bucket, everywhere.
