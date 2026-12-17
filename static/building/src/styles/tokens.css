@@ -126,6 +126,8 @@ html[data-color-mode='dark'] {
   --scene-pin: #E5776D;
   --scene-pinRing: #111416;
   --scene-shade: #050607;
+  /* dark glass: a ghost on a dark sheet reads as glass at a higher face opacity, in the clear tone */
+  --scene-ghost-opacity: 0.35;
   color-scheme: dark;
 }
 @font-face {

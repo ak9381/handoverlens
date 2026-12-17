@@ -67,7 +67,7 @@ async function opensOnTower() {
     const red = await page.evaluate(() => document.querySelector('[data-testid^="key-"][data-tone="many"]')?.dataset.key ?? null);
     await page.waitForTimeout(1500);
     const turned = await page.evaluate(async (id) => {
-      const { turnToFace } = await import('/src/tone.ts');
+      const { turnToFace } = window.__hlTone;
       let y = null;
       window.__hlTower3d.traverse((o) => { if (y === null && o.type === 'Group' && Math.abs(o.rotation.y) > 0.001) y = o.rotation.y; });
       const want = turnToFace(id);
@@ -324,7 +324,8 @@ async function openBudget() {
   }
 }
 
-const SLICE = '?mock&reset&floor=12&flat=A-12-1204';
+// The floor slice (a link with &flat= opens the unit itself, checked in sliceOpensUnit3D).
+const SLICE = '?mock&reset&floor=12';
 const ROOM = '[data-testid="unit-view"] [data-testid="replay-room"]';
 /** The items the unit's model should pin: every punch item but a turned-down owner report. */
 async function itemsOf(page, unitId) {
@@ -369,6 +370,9 @@ async function sliceOpensUnit3D() {
     ok((await page.locator('[data-testid="plan-raise"]').isVisible()) && (await count(page, '[data-testid="unit-view"]')) === 0, 'slice: Flat plan shows the 2D plan with Raise a punch item');
     await page.locator('[data-testid="plan-3d"]').click();
     ok(await page.locator(ROOM).waitFor({ timeout: 10000 }).then(() => true, () => false), 'slice: 3D view on the flat plan goes back to the unit model');
+    // A link to the unit (?flat=, without &plan) opens the unit on the sheet, not only its floor.
+    await page.goto(BASE + '?mock&floor=12&flat=A-12-1204', { waitUntil: 'load' });
+    ok(await until(page, () => /1204/.test(document.querySelector('[data-testid="unit-view"]')?.getAttribute('aria-label') ?? ''), null, 15000), 'link: &flat=A-12-1204 opens unit 1204');
     const e = await errs(page);
     ok(e.length === 0, `slice to unit: no page errors (${e.join(' | ')})`);
   } finally {

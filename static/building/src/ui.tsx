@@ -137,7 +137,7 @@ export function Drawer({ label, close, onClose, children }: { label: string; clo
 /** A sheet along the bottom edge of a phone screen (the narrow Filter): its name, its one group, and Done. */
 export function BottomSheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   return (
-    <div className="hl-bottomsheet" role="region" aria-label={label} data-testid="bottom-sheet">
+    <div className="hl-bottomsheet" role="region" aria-label={label} data-testid="bottom-sheet" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } }}>
       <div className="hl-spread"><b>{label}</b><button type="button" className="hl-link" onClick={onClose}>Done</button></div>
       {children}
     </div>

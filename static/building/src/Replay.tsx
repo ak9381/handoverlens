@@ -304,7 +304,7 @@ export default function Replay({ onClose, actions, card, onItem, onTimeline, ...
             )}
             {three && !plan && <Photo ev={ev} requestKey={src.requestKey} />}
             {plan && modelPhoto && (
-              <button type="button" className="hl-btn hl-replay-photo-key" onClick={() => setBig(true)} data-testid="replay-photo" aria-label={`Open the ${modelPhoto.alt.toLowerCase()}`}>
+              <button type="button" className="hl-btn hl-replay-photo-key" onClick={() => setBig(true)} data-testid="replay-photo" aria-label={`Open the ${modelPhoto.alt.charAt(0).toLowerCase()}${modelPhoto.alt.slice(1)}`}>
                 Open the photo
               </button>
             )}
@@ -328,7 +328,8 @@ export default function Replay({ onClose, actions, card, onItem, onTimeline, ...
           )}
           {ba && d && <BeforeAfterDialog events={d.events} i={i} onClose={() => setBa(false)} requestKey={src.requestKey} />}
           {card}
-          <div className="hl-replay-controls">
+          {/* The whole unit with nothing picked has nothing to play: the controls come with a picked item. */}
+          <div className="hl-replay-controls" hidden={!!d && !d.focus}>
             <button type="button" className="hl-btn" onClick={toggle} disabled={n < 2} aria-pressed={reduced ? undefined : playing} data-testid="replay-play">{playWord}</button>
             <div className="hl-replay-track">
               <input

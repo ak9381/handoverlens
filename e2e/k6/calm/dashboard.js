@@ -245,7 +245,9 @@ async function raiseFromTower() {
       const tower = await until(page, () => !!document.querySelector('[data-testid="tower-canvas"], [data-testid="flat-grid"]'), null, 15000);
       ok(tower, `${w}px raise: Raise opens the building`);
       if (await count(page, '[data-testid="tower-canvas"]')) {
-        await page.getByTestId('floor-19').click();
+        // Floor numbers on the stage's edge on a wide sheet; a floor menu under the drawing on a phone.
+        if (w < 1100) await page.selectOption('[data-testid="floor-select"]', '19');
+        else await page.getByTestId('floor-19').click();
         await page.locator('[data-testid="unit-tag-A-19-1901"]').waitFor({ state: 'attached' });
         await page.waitForTimeout(1200);
         await page.locator('[data-testid="unit-tag-A-19-1901"]').click({ force: true });

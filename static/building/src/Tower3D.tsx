@@ -39,6 +39,9 @@ export type TowerProps = {
   /** A lens's own colors (Schedule, Crew, Owners): a unit in a tone, its hover line beside it. */
   paint?: Record<string, UnitTone>;
   paintLine?: (flat: string, unitId: string) => string;
+  /** The unit the title block's sentence is about: its centre in canvas pixels each drawn frame (null when hidden). */
+  callout?: string | null;
+  onCallout?: (p: { x: number; y: number } | null) => void;
 };
 
 export type RuleTone = 'open' | 'acknowledged';
@@ -52,7 +55,9 @@ export type MoneyPaint = { tag: string; line: string; parts: { amount: number; k
 /** max: the largest unit total, the scale every block is drawn to. picked: the unit whose piece is open. */
 /** The camera fits the lit units, and each tag stands in a column beside the drawing with a leader to its unit. */
 /** floors: retainage per floor ("release": every item there proven; "held": an item still holds it), drawn as a band. */
-export type MoneyLens = { units: Record<string, MoneyPaint>; max: number; picked?: string | null; floors?: Record<number, 'release' | 'held'> };
+/** inPlace: the units take the color where they stand and the tags point at them; no blocks, and the camera stays the
+ * Items camera (the sheet's Rework lens). */
+export type MoneyLens = { units: Record<string, MoneyPaint>; max: number; picked?: string | null; floors?: Record<number, 'release' | 'held'>; inPlace?: boolean };
 /** A unit is as bad as its worst dollar: came back, then held, then proven. */
 export const moneyKind = (p: MoneyPaint): MoneyKind => (p.parts.some((x) => x.kind === 'back') ? 'back' : p.parts.some((x) => x.kind === 'held') ? 'held' : 'proven');
 const moneyColor = (k: MoneyKind, S: Palette) => (k === 'back' ? S.open : k === 'held' ? S.fixing : S.verified);
@@ -93,7 +98,7 @@ function CameraRig({ selectedFloor, focusUnit, rotation }: { selectedFloor: numb
     const narrow = size.width / Math.max(1, size.height) < 0.9 ? 1.25 : 1;
     const at = focusUnit ? unitAt(focusUnit, rotation.current.target) : null;
     // A picked unit: the camera comes in along the same diagonal, close enough that the unit reads among its ghosts.
-    const targetPos = at ? at.clone().add(new THREE.Vector3(46 * narrow, 26 * narrow, 46 * narrow)) : selectedFloor ? new THREE.Vector3(30 * narrow, floorBase(selectedFloor) + 40 * narrow, 36 * narrow) : new THREE.Vector3(98 * narrow, TOP * 0.78, 98 * narrow);
+    const targetPos = at ? at.clone().add(new THREE.Vector3(46 * narrow, 26 * narrow, 46 * narrow)) : selectedFloor ? new THREE.Vector3(30 * narrow, floorBase(selectedFloor) + 40 * narrow, 36 * narrow) : new THREE.Vector3(102 * narrow, TOP * 0.8, 102 * narrow);
     const targetLook = at ?? (selectedFloor ? new THREE.Vector3(0, floorBase(selectedFloor) + 1, 0) : new THREE.Vector3(0, TOP * 0.44, 0));
     // Reduced motion gets the end state at once.
     const k = reducedMotion() ? 1 : 1 - Math.pow(0.0015, dt);
@@ -161,7 +166,8 @@ function FlatMesh({ unit, paint, unitId, floor, slot, mode, hovered, selected, g
   const mesh = useRef<THREE.Mesh>(null);
   const edge = useRef<{ material: { opacity: number } }>(null);
   const h = TOWER.floorHeight - 0.42;
-  const color = useMemo(() => new THREE.Color(paint ?? toneColor(tone, S)), [paint, tone, S]);
+  // A ghost is glass in the clear tone, never a state color (no ochre or brick cast through the building).
+  const color = useMemo(() => new THREE.Color(ghost ? S.clear : paint ?? toneColor(tone, S)), [ghost, paint, tone, S]);
   useFrame((_, dt) => {
     if (!mat.current || !mesh.current) return;
     const k = 1 - Math.pow(0.002, dt);
@@ -253,7 +259,7 @@ const sideOf = (slot: (typeof FLAT_SLOTS)[number]) => { const f = flatWorld(slot
 export type MoneyAnchor = { end: [number, number, number]; box: [number, number, number, number, number, number]; unit: [number, number, number][] };
 
 /** A unit's pay app dollars pushed out of its side face: block length is dollars, on one scale for the tower. */
-function MoneyBlocks({ floor, slot, paint, max, onPick, anchor }: { floor: number; slot: (typeof FLAT_SLOTS)[number]; paint: MoneyPaint; max: number; onPick: () => void; anchor: (o: THREE.Object3D | null, a: MoneyAnchor) => void }) {
+function MoneyBlocks({ floor, slot, paint, max, onPick, anchor, inPlace }: { floor: number; slot: (typeof FLAT_SLOTS)[number]; paint: MoneyPaint; max: number; onPick: () => void; anchor: (o: THREE.Object3D | null, a: MoneyAnchor) => void; inPlace?: boolean }) {
   const S = useScene();
   const f = flatWorld(slot);
   const dir = sideOf(slot);
@@ -278,6 +284,11 @@ function MoneyBlocks({ floor, slot, paint, max, onPick, anchor }: { floor: numbe
   });
   // The leader ends just inside the block's outer end, on the face toward the camera's side of the plate.
   const a: MoneyAnchor = { end: [x - dir * 0.3, y, z], box: [Math.min(f.x, x), Math.max(f.x + f.w, x), y - h / 2 - 0.15, y + h / 2 + 0.15, f.z, f.z + f.d], unit: [[f.x, y, f.z], [f.x + f.w, y, f.z], [f.x, y, f.z + f.d], [f.x + f.w, y, f.z + f.d]] };
+  // In place: no blocks; the leader ends on the unit's own outer face.
+  if (inPlace) {
+    const fx = dir > 0 ? f.x + f.w : f.x;
+    return <group ref={(o) => anchor(o, { end: [fx, y, z], box: [f.x, f.x + f.w, y - h / 2, y + h / 2, f.z, f.z + f.d], unit: a.unit })} />;
+  }
   return <group ref={(o) => anchor(o, a)}>{blocks}</group>;
 }
 
@@ -311,7 +322,7 @@ function MoneyRig({ money, selectedFloor, group, anchors, dom }: { money: MoneyL
   const reach = { [-1]: 0, [1]: 0 } as Record<number, number>;
   for (const id of ids) {
     const slot = FLAT_SLOTS.find((x) => id.endsWith(x.suffix));
-    if (slot) reach[sideOf(slot)] = Math.max(reach[sideOf(slot)], blockLens(money.units[id], money.max).reduce((n, l) => n + l, 0));
+    if (slot && !money.inPlace) reach[sideOf(slot)] = Math.max(reach[sideOf(slot)], blockLens(money.units[id], money.max).reduce((n, l) => n + l, 0));
   }
   const lit = litFloors(money);
   useFrame((_, dt) => {
@@ -359,11 +370,13 @@ function MoneyRig({ money, selectedFloor, group, anchors, dom }: { money: MoneyL
     if (!f) return;
     // The whole view stands where it fits from the first frame (a resize refits at once), so its tags are still and
     // tappable; a picked floor eases in.
-    const k = !selectedFloor || !look.current ? 1 : 1 - Math.pow(0.0015, dt);
-    look.current ??= f.target.clone();
-    camera.position.lerp(f.pos, k);
-    look.current.lerp(f.target, k);
-    camera.lookAt(look.current);
+    if (!money.inPlace) {
+      const k = !selectedFloor || !look.current ? 1 : 1 - Math.pow(0.0015, dt);
+      look.current ??= f.target.clone();
+      camera.position.lerp(f.pos, k);
+      look.current.lerp(f.target, k);
+      camera.lookAt(look.current);
+    }
     camera.updateMatrixWorld();
     const sx = (p: THREE.Vector3) => [((p.x + 1) * W) / 2, ((1 - p.y) * H) / 2] as const;
     // The drawing on screen: the plate and the longest blocks at the fitted floors. Tags stay outside it.
@@ -606,7 +619,7 @@ function Slab({ floor, selectedFloor }: { floor: number; selectedFloor: number |
   );
 }
 
-function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickUnit, onOpenPlan, dragState, rotation, role, money, rules, solid, paint, paintLine, tagDom }: Omit<TowerProps, 'onSlow'> & { tagDom: TagDom }) {
+function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickUnit, onOpenPlan, dragState, rotation, role, money, rules, solid, paint, paintLine, tagDom, callout, onCallout }: Omit<TowerProps, 'onSlow'> & { tagDom: TagDom }) {
   const S = useScene();
   const group = useRef<THREE.Group>(null);
   const tapped = useRef<string | null>(null);
@@ -618,7 +631,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
     if (!group.current) return;
     const r = rotation.current;
     // The money tower opens already turned, as its camera fits at once (MoneyRig).
-    if (money && !turned.current) {
+    if (money && !money.inPlace && !turned.current) {
       group.current.rotation.y = r.target;
       turned.current = true;
     }
@@ -639,6 +652,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
   return (
     <>
     {money && <MoneyRig money={money} selectedFloor={selectedFloor} group={group} anchors={anchors} dom={tagDom} />}
+    {onCallout && <CalloutProbe unitId={callout ?? null} group={group} onPos={onCallout} />}
     <group ref={group}>
       {/* A soft contact shadow so the tower stands: drawn once, it turns with the tower, so it costs no frame after. */}
       <ContactShadows position={[0, 0.01, 0]} scale={Math.max(PLATE.w, PLATE.d) * 2.2} blur={2.4} far={10} opacity={0.4} resolution={512} frames={1} color={S.shade} />
@@ -664,7 +678,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
               const unitId = unitIdFor(floor, slot.suffix);
               const paid = money?.units[unitId];
               return (<group key={unitId}>
-                {paid && <MoneyBlocks floor={floor} slot={slot} paint={paid} max={money!.max} onPick={() => onPickUnit(unitId, floor)} anchor={anchorFor(unitId)} />}
+                {paid && <MoneyBlocks floor={floor} slot={slot} paint={paid} max={money!.max} onPick={() => onPickUnit(unitId, floor)} anchor={anchorFor(unitId)} inPlace={money!.inPlace} />}
                 <FlatMesh key={unitId} paint={money ? (paid ? moneyColor(moneyKind(paid), S) : S.clear) : rules ? ruleColor(rules[unitId], S) : paint ? toneColor(paint[unitId] ?? 'clear', S) : undefined} unit={byId.get(unitId)} unitId={unitId} floor={floor} slot={slot} mode={mode(floor)} hovered={hoverUnit === unitId} selected={selectedUnit === unitId} ghost={!!solid && !solid.has(unitId)} tapped={tapped} onHover={onHover} onPickUnit={onPickUnit} onOpenPlan={onOpenPlan} dragState={dragState} />
               </group>);
             })}
@@ -693,6 +707,28 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
     </group>
     </>
   );
+}
+
+/** Projects the sentence's unit to canvas pixels every drawn frame, for the leader line the sheet draws over the page. */
+function CalloutProbe({ unitId, group, onPos }: { unitId: string | null; group: { current: THREE.Group | null }; onPos: (p: { x: number; y: number } | null) => void }) {
+  const { camera, size } = useThree();
+  const v = useMemo(() => new THREE.Vector3(), []);
+  const local = useMemo(() => {
+    if (!unitId) return null;
+    const slot = FLAT_SLOTS.find((x) => unitId.endsWith(x.suffix));
+    const floor = Number(unitId.split('-')[1]);
+    if (!slot || !Number.isFinite(floor)) return null;
+    const f = flatWorld(slot);
+    return new THREE.Vector3(f.x + f.w / 2, floorBase(floor) + TOWER.floorHeight / 2, f.z + f.d / 2);
+  }, [unitId]);
+  useEffect(() => () => onPos(null), []);
+  useFrame(() => {
+    if (!local || !group.current) return onPos(null);
+    v.copy(local).applyMatrix4(group.current.matrixWorld).project(camera);
+    const p = { x: ((v.x + 1) / 2) * size.width, y: ((1 - v.y) / 2) * size.height };
+    onPos(v.z < 1 && p.x >= 0 && p.x <= size.width && p.y >= 0 && p.y <= size.height ? p : null);
+  });
+  return null;
 }
 
 /** The lowest and highest floor with a lit unit ("A-13-1302" is floor 13) or a retainage band. */
@@ -768,7 +804,7 @@ export default function Tower3D(props: TowerProps) {
         <hemisphereLight args={[S.hemiSky, S.hemiGround, S.hemi]} />
         <directionalLight position={[60, 110, 40]} intensity={S.sun} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-80} shadow-camera-right={80} shadow-camera-top={90} shadow-camera-bottom={-40} shadow-bias={-0.0004} />
         <directionalLight position={[-50, 40, -30]} intensity={S.fill} />
-        {!money && <CameraRig selectedFloor={props.selectedFloor} focusUnit={props.focusUnit} rotation={props.rotation} />}
+        {(!money || money.inPlace) && <CameraRig selectedFloor={props.selectedFloor} focusUnit={props.focusUnit} rotation={props.rotation} />}
         <Settle kick={kick} deps={[props.selectedFloor, props.selectedUnit, props.hoverUnit, props.money, props.rules, props.units, props.paused, hidden, S, solidIds, props.focusUnit, props.paint]} />
         <FpsWatch onSlow={props.onSlow} />
         {/* The tower alone on a plain gray backdrop: no site, no neighbours (its contact shadow turns with it). */}

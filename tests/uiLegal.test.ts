@@ -71,8 +71,8 @@ describe('legalMath', () => {
     expect(lensSentence([flag()], floors)).toBe('Retainage on WO-113 is off on floors 9 to 13.');
     expect(lensSentence([flag(), flag({ id: 'fl-2', key: 'pack:dueDays:tx' })], floors)).toBe('2 rules are off. Tap a floor.');
     const acked = (id: string) => flag({ id, ack: { by: 'u2', at: '2026-12-17T11:00:00Z', reason: 'Checked with counsel.' }, ackName: 'Megan Shaw' });
-    expect(lensSentence([acked('a')], floors)).toBe('1 flag is acknowledged. Tap to read the reason.');
-    expect(lensSentence([acked('a'), acked('b'), acked('c')], floors)).toBe('3 flags are acknowledged. Tap to read the reasons.');
+    expect(lensSentence([acked('a')], floors)).toBe('1 of 1 legal flag is acknowledged.');
+    expect(lensSentence([acked('a'), acked('b'), acked('c')], floors)).toBe('3 of 3 legal flags are acknowledged.');
     expect(lensSentence([], floors)).toBe('Every checked rule is met.');
     expect(lensSentence([flag({ closed: { at: '2026-12-17T12:00:00Z', why: 'restored' } })], floors)).toBe('Every checked rule is met.');
   });

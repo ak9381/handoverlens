@@ -91,6 +91,8 @@ export default function Building() {
   // "See all" opens the list looked at last; Money is a lens, never behind it.
   const lastList = useRef<DashTab>('site');
   if (listTab !== 'bills') lastList.current = listTab;
+  // The Rework lens's one read (getVpSummary), kept while the page is open.
+  const [vp, setVp] = useState<import('./VpView').Summary | null>(null);
   const dragState = useRef({ moved: false });
   const rotation = useRef({ target: -0.55, idleSince: performance.now() });
 
@@ -178,6 +180,15 @@ export default function Building() {
   }, [units.length]);
 
   const has3D = (id: string) => isDemo && !!typeFor(id);
+  // A link to a unit (?flat=A-12-1204, without &plan) opens that unit on the sheet, once the building is read.
+  const linkedUnit = useRef(new URLSearchParams(location.search).get('plan') ? null : new URLSearchParams(location.search).get('flat'));
+  useEffect(() => {
+    const id = linkedUnit.current;
+    if (!id || !view || !byId.has(id)) return;
+    linkedUnit.current = null;
+    openUnit(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, byId]);
   /** The unit plan: tap a room or a spot to raise a punch item. */
   function openFlat(id: string) {
     const u = byId.get(id);
@@ -342,7 +353,7 @@ export default function Building() {
           lens={lens} onLens={(l) => { setLens(l); setFloor(null); }} onMoney={() => { setListTab('bills'); setDashView('list'); }} onList={() => { setListTab(lastList.current); setDashView('list'); }}
           floor={floor} onFloor={(f) => { setUnitView(null); setFloor(f); }} unitId={unitView} unitFocus={unitFocus} onOpenUnit={openUnit} onCloseUnit={closeUnit}
           onOpenItem={(k, u) => openFromUnit(k, { unitId: u, model: true, item: k })} onOpenSnag={(k, u) => void openSnagFrom(k, u)} onFlatPlan={(id) => { setUnitView(null); openFlat(id); }}
-          hover={hover} onHover={setHover} onSlow={() => setGrid(true)} dragState={dragState} rotation={rotation} paused={!!planUnit} tools={tools} tip={tip} foot={foot} raising={raising} />
+          hover={hover} onHover={setHover} onSlow={() => setGrid(true)} dragState={dragState} rotation={rotation} paused={!!planUnit} tools={tools} tip={tip} foot={foot} raising={raising} vp={vp} onVp={setVp} />
       )}
       {err && (
         <div className="hl-main-err">

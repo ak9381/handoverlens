@@ -172,7 +172,7 @@ async function vp() {
     const { context, page, errors } = await openPage(browser, '?mock&reset&role=vp&tab=rules', '[data-testid="rules-lens"]', { width: w, height: h, name: `legal-vp-${w}` });
     try {
       const s = (await text(page, '[data-testid="legal-sentence"]')).trim();
-      await chk(page, s === '1 flag is acknowledged. Tap to read the reason.', `${w}px vp: the sentence ("${s}")`);
+      await chk(page, s === '1 of 1 legal flag is acknowledged.', `${w}px vp: the sentence ("${s}")`);
       await chk(page, await until(page, () => !!document.querySelector('[data-testid="rules-lens"] canvas, [data-testid="rules-lens"] .hl-legal-grid'), null, 20000), `${w}px vp: the building is drawn in the Rules lens`);
       await timed('legal-lens', () => page.getByTestId('legal-sentence').click(), visible(page, '[data-testid="legal-flag"]'));
       await chk(page, (await count(page, '[data-testid="legal-ack"]')) === 0, `${w}px vp: the flag card has no Acknowledge`);

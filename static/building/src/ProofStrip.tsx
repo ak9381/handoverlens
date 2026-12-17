@@ -12,10 +12,25 @@ const SHAPE = { open: 'open', fixing: 'fixing', verified: 'verified', proven: 'v
 const ITEM_WORD = { open: 'Open', fixing: 'Check', verified: 'Proven' } as const;
 
 /** One step's frame: its photo at its own aspect, or the empty outlined frame with the step's number. */
-function StepFrame({ ev, on, onGo }: { ev: ReplayEvent; on: boolean; onGo: () => void }) {
+/**
+ * A step's own proof state from the whole timeline: Proven once a later event witnesses that step or signs the item,
+ * Sent back when a later event rejects it, Missing with no photo, else Check (it waits on a person).
+ */
+export function stepProof(events: ReplayEvent[], k: number): 'Proven' | 'Sent back' | 'Missing' | 'Check' {
+  const ev = events[k];
+  const later = events.slice(k + 1);
+  if (ev.kind !== 'step_recorded') return ev.photoKey ? (ev.state === 'proven' ? 'Proven' : 'Check') : 'Missing';
+  const last = [...later].reverse().find((e) => (e.stepNo === ev.stepNo && (e.kind === 'witnessed' || e.kind === 'rejected' || e.kind === 'step_recorded')) || e.kind === 'signed');
+  if (last?.kind === 'rejected') return 'Sent back';
+  if (last?.kind === 'step_recorded') return 'Check';
+  if (last) return 'Proven';
+  return ev.photoKey ? 'Check' : 'Missing';
+}
+const PROOF_SHAPE = { Proven: 'verified', 'Sent back': 'open', Missing: 'open', Check: 'fixing' } as const;
+
+function StepFrame({ ev, word, on, onGo }: { ev: ReplayEvent; word: ReturnType<typeof stepProof>; on: boolean; onGo: () => void }) {
   const p = usePhoto(ev);
-  const word = !ev.photoKey ? 'Missing' : ev.state === 'proven' ? 'Proven' : 'Check';
-  const shape = !ev.photoKey ? 'open' : ev.state === 'proven' ? 'verified' : 'fixing';
+  const shape = PROOF_SHAPE[word];
   const name = ev.stepNo ? `Step ${ev.stepNo}` : ev.kind === 'came_back' ? 'Came back' : ev.kind === 'rechecked' ? 'Re-check' : 'Reported';
   return (
     <li>
@@ -32,7 +47,7 @@ export default function ProofStrip({ items, pick, onPick, photos, timeline }: { 
     const shown = timeline.events.map((e, k) => [e, k] as const).filter(([e]) => e.photoKey || e.kind === 'step_recorded');
     return (
       <ol className="hl-photostrip" aria-label={`Proof for ${pick}`} data-testid="proof-strip" data-scroll-x>
-        {shown.map(([e, k]) => <StepFrame key={k} ev={e} on={k === timeline.i} onGo={() => timeline.go(k)} />)}
+        {shown.map(([e, k]) => <StepFrame key={k} ev={e} word={stepProof(timeline.events, k)} on={k === timeline.i} onGo={() => timeline.go(k)} />)}
         {!shown.length && <li className="hl-shot-note">No step is recorded on {pick} yet.</li>}
       </ol>
     );

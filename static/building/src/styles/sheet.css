@@ -120,7 +120,9 @@
   .hl-floorrail { right: var(--hl-s-100); }
   /* A picked unit or floor is the whole screen: a line above the stage, the stage, the detail, the proof. */
   .hl-sheet.is-unit .hl-sheet-body { position: fixed; inset: 0; z-index: 50; overflow-y: auto; }
-  .hl-sheet.is-unit .hl-sheet-stage { height: 44vh; }
+  /* One stage height for the building and for the inside of the unit, so opening a unit moves nothing twice. */
+  .hl-sheet.is-unit .hl-sheet-stage { height: 52vh; min-height: 300px; }
+  .hl-sheet.is-unit .hl-sheet-body > * { flex-shrink: 0; }
   .hl-sheet-context { position: static; flex-direction: row; flex-wrap: wrap; align-items: center; width: auto; padding: var(--hl-s-100) var(--hl-s-200); border-right: 0; border-bottom: var(--hl-rule-ink); }
   .hl-sheet-context .hl-ctx-items { display: flex; flex-wrap: wrap; gap: 0 var(--hl-s-150); }
   .hl-ctx-name { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); }
@@ -128,19 +130,22 @@
   .hl-stage-inside { left: 0; bottom: 0; padding-top: 48px; }
   .hl-stage-inside .hl-replay { padding: 0 var(--hl-s-150); }
   .hl-sheet-band { position: static; order: 5; height: auto; grid-template-rows: auto; }
+  .hl-sheet-band.folded { display: flex; align-items: center; min-height: 56px; padding: 0 var(--hl-s-200); }
+  .hl-band-toggle { min-height: 44px; }
   .hl-band-time { display: none; }
   /* The sentence and its one filled button stay together on the first screen. */
+  /* The sentence and its filled button first; the tools and the demo tip after them. */
   .hl-titleblock > * { order: 3; }
-  .hl-titleblock > .hl-tools, .hl-titleblock > .hl-start { order: 1; }
-  .hl-titleblock > .hl-sentence { order: 2; }
-  .hl-titleblock > .hl-btn.primary { order: 2; }
+  .hl-titleblock > .hl-sentence, .hl-titleblock > .hl-btn.primary { order: 1; }
+  .hl-titleblock > .hl-tools, .hl-titleblock > .hl-start { order: 4; }
+  /* Floor numbers would be a sliver on a phone: a floor menu under the drawing instead. */
+  .hl-floorrail { display: none; }
+  .hl-floorselect { width: auto; min-height: 44px; pointer-events: auto; }
   /* The Rework lens's sentence and its cause are long: the stage gives a little room so Rework list stays on the first screen. */
   .hl-sheet[data-lens='vp'] .hl-sheet-stage { height: 40vh; }
   .hl-sheet:not([data-lens='items']) .hl-titleblock > .hl-tools { display: none; }
   /* Inside the unit the model takes the room it needs; the tower waits, paused, behind it. */
-  .hl-sheet.is-unit.inside .hl-sheet-stage { height: auto; min-height: 44vh; }
-  .hl-sheet.inside .hl-stage-inside { position: relative; inset: auto; padding-top: 48px; }
-  .hl-stage-inside .hl-replay-stage { min-height: 260px; }
+  .hl-stage-inside .hl-replay-stage { min-height: 120px; }
 }
 @media (max-width: 480px) {
   .hl-floorunits { grid-template-columns: minmax(0, 1fr); }
@@ -165,3 +170,28 @@
 /* The Rules lens's sentence is the title block's one sentence: display size, with the scale icon beside it. */
 .hl-titleblock .hl-legal-sentence.hl-sentence { font-size: var(--hl-fs-display); line-height: var(--hl-lh-display); font-weight: var(--hl-fw-display); color: var(--hl-text); }
 @media (max-width: 1099px) { .hl-titleblock .hl-legal-sentence.hl-sentence { font-size: var(--hl-fs-display-s); line-height: var(--hl-lh-display-s); } }
+/* A phone's unit: the one filled button pinned to the bottom edge, over nothing it would hide. */
+.hl-actionbar { position: sticky; bottom: 0; z-index: 6; order: 9; display: flex; padding: var(--hl-s-150) var(--hl-s-200); border-top: var(--hl-rule-ink); background: var(--hl-bg); }
+.hl-actionbar .hl-btn { flex: 1; min-height: 44px; }
+.hl-marked { display: flex; align-items: baseline; gap: var(--hl-s-100); }
+/* The leader: a 1 px ink line from the unit the sentence is about to the sentence (spec 4, 7). */
+.hl-leader { position: absolute; inset: 0; z-index: 7; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.hl-leader polyline { fill: none; stroke: var(--hl-border-bold); stroke-width: 1; }
+@media (max-width: 1099px) {
+  .hl-leader { display: none; }
+  /* On a phone a short ink tick from the stage's lower edge to the sentence. */
+  .hl-sheet[data-leader] .hl-titleblock { position: relative; }
+  .hl-sheet[data-leader] .hl-titleblock::before { content: ''; position: absolute; top: 0; left: var(--hl-s-300); width: 1px; height: var(--hl-s-200); background: var(--hl-border-bold); }
+}
+@media (max-width: 1099px) {
+  /* The floor menu and Filter share one row under the drawing; the lenses take the row under them. */
+  .hl-stage-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050) var(--hl-s-200); }
+  .hl-stage-foot > .hl-lensrow { flex: 1 0 100%; }
+  .hl-floorselect { min-height: 40px; padding-top: 0; padding-bottom: 0; }
+}
+@media (max-width: 1099px) {
+  /* The unit's line above the stage is one row the height of the app bar it covers, so the stage keeps its place. */
+  .hl-sheet-context { flex-wrap: nowrap; height: 50px; overflow-x: auto; overflow-y: hidden; white-space: nowrap; scrollbar-width: none; gap: var(--hl-s-150); }
+  .hl-sheet-context .hl-ctx-items { flex-wrap: nowrap; }
+}
+@media (max-width: 1099px) { .hl-sheet-context > * { flex: none; } }
