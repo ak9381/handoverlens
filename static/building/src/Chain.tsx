@@ -1770,6 +1770,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
   // Who checked it: the witness, else the engineer who accepted the claim. A step still waiting on a person says so.
   const rec = cur?.record;
   const checkedBy = rec?.witnessDecision === 'witnessed' && cur?.witnessByName ? cur.witnessByName : rec?.claimDecision === 'accepted' ? data.names[rec.claimReviewedBy ?? ''] : undefined;
+  const crewRecords = role === 'contractor' && nextStage?.seq === cur?.seq && !done;
   const ruleLine = legal && cur?.step ? <LegalLine key={`legal-${cur.seq}`} findings={legal.steps[cur.seq] ?? []} ack={legal.flags.find((f) => f.ack && f.scope.kind === 'procedure' && f.scope.stepNo === cur.step?.stepNo)?.ackName} /> : null;
   const waitsOnCheck = !!rec && !checkedBy && (cur?.status === 'witness_pending' || cur?.status === 'headcount_pending' || cur?.status === 'claim_pending');
   // A step that became proven while this item was open: its check badge scales in once. Nothing animates on load.
@@ -1842,7 +1843,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
             )}
           </div>
           {/* The step's rule line: meets, off, or no checked rule. A recorded step keeps it in its proof fold. */}
-          {!cur.record && ruleLine}
+          {!cur.record && !crewRecords && ruleLine}
           {!cur.record?.photoKey && !ownPhoto && (
             <div className="hl-stage-empty">
               <Icon name="camera" size={16} />
@@ -1866,6 +1867,8 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
             </details>
           )}
           {open && <div className="hl-step-inline">{open}</div>}
+          {/* The crew's record form keeps its save bar on the first screen: the rule line follows the form. */}
+          {!cur.record && crewRecords && ruleLine}
         </section>
       )}
       {role === 'contractor' && !nextStage && !done && <div className="hl-empty" style={{ padding: 14 }}>Every step is recorded. Hold points wait for the witness.</div>}
