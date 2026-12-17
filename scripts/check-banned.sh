@@ -10,11 +10,13 @@ fi
 names=$(grep -v '^[[:space:]]*\(#\|$\)' "$LIST" || true)
 [[ -z "$names" ]] && { echo "check-banned: list is empty"; exit 1; }
 pattern=$(echo "$names" | paste -sd'|' -)
+# Vendored third-party code, unmodified (minified browser checks there match a name by chance; see its NOTICE.txt).
+VENDOR="remote-agent/public/mediapipe/"
 
 if [[ "${1:-}" == "--all" ]]; then
-  hits=$(git ls-files -z | grep -zv '^docs/private/' | xargs -0 grep -I -n -i -E "$pattern" 2>/dev/null || true)
+  hits=$(git ls-files -z | grep -zv -e '^docs/private/' -e "^$VENDOR" | xargs -0 grep -I -n -i -E "$pattern" 2>/dev/null || true)
 else
-  hits=$(git diff --cached -U0 --diff-filter=ACM -- . ':(exclude)docs/private' | grep -E '^\+[^+]' | grep -i -E "$pattern" || true)
+  hits=$(git diff --cached -U0 --diff-filter=ACM -- . ':(exclude)docs/private' ":(exclude)$VENDOR" | grep -E '^\+[^+]' | grep -i -E "$pattern" || true)
 fi
 if [[ -n "$hits" ]]; then
   echo "BANNED NAME found (real company/institution data is not allowed):"; echo "$hits" | cut -c1-160
