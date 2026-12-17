@@ -41,6 +41,10 @@ const scopeKey = (s: FlagScope) => (s.kind === 'wo' ? `wo:${s.woId}` : s.kind ==
 const auditKey = (s: FlagScope) => (s.kind === 'wo' ? `legal:wo:${s.woId}` : s.kind === 'pack' ? 'legal:pack' : `legal:proc:${s.procedureId}`);
 const flagKey = (s: FlagScope, key: SettingKey | undefined, ruleId: string) => (s.kind === 'procedure' ? `${scopeKey(s)}:${ruleId}` : `${scopeKey(s)}:${key}:${ruleId}`);
 const boundWords = (r?: LegalRule) => (r?.bound ? ` (${r.bound.op === '>=' ? 'at least' : 'at most'} ${r.bound.unit === '%' ? `${r.bound.value}%` : `${r.bound.value} ${r.bound.unit}`})` : '');
+/** Evidence a rule needs is what the step asks for, shown on its line: never a flag or a hold from reading the page. */
+const asNeed = (f: Finding): Finding => (f.status === 'deviates' && f.rule.target.kind === 'step' && f.rule.target.on === 'evidence' ? { ...f, status: 'info', gate: false, options: [] } : f);
+/** Only a step's own hold time or limit looser than a checked bound is a procedure flag. */
+const pageValue = (f: Finding) => f.status === 'deviates' && f.rule.target.kind === 'step' && (f.rule.target.on === 'period' || f.rule.target.on === 'value');
 const staff = (v: Viewer | undefined): v is Viewer => !!v && v.persona === 'developer' && v.role !== 'contractor' && v.role !== 'tenant';
 
 export class LegalDesk {
@@ -271,7 +275,7 @@ export class LegalDesk {
     const steps: Record<number, Finding[]> = {};
     for (const st of plan.stages) {
       const step = procedure.steps.find((x) => x.stepId === st.stepId);
-      if (step) steps[st.seq] = checkStep(step, procedure.procedureId, rules, viewer);
+      if (step) steps[st.seq] = checkStep(step, procedure.procedureId, rules, viewer).map(asNeed);
     }
     const version = Number(plan.pageVersion);
     const flags = state.flags.filter((f) => !f.closed && f.scope.kind === 'procedure' && f.scope.procedureId === procedure.procedureId && f.scope.version <= version);
@@ -283,7 +287,7 @@ export class LegalDesk {
     const { rules } = await this.rules();
     // An hours rule has nothing to compare before a record: shown as information on the step.
     const hours = rules.filter((r) => r.checked && r.target.kind === 'step' && r.target.on === 'hours').map((r) => ({ ...r, target: { ...r.target, on: 'info' as const } }) as LegalRule);
-    return [...checkStep(step, procedureId, rules, 'contractor'), ...checkStep(step, procedureId, hours, 'contractor')];
+    return [...checkStep(step, procedureId, rules, 'contractor').map(asNeed), ...checkStep(step, procedureId, hours, 'contractor')];
   }
 
   /**
@@ -298,7 +302,7 @@ export class LegalDesk {
       const raised: LegalFlag[] = [];
       for (const step of proc.steps) {
         const scope: FlagScope = { kind: 'procedure', procedureId: proc.procedureId, stepNo: step.stepNo, version: page.version };
-        for (const f of checkStep(step, proc.procedureId, rules).filter((x) => x.status === 'deviates')) {
+        for (const f of checkStep(step, proc.procedureId, rules).filter(pageValue)) {
           const key = flagKey(scope, undefined, f.rule.id);
           off.add(key);
           if (!open.has(key)) raised.push(this.flag(f, scope, key, 'confluence-edit', f.value ?? '', page.versionBy ? { author: page.versionBy } : {}));

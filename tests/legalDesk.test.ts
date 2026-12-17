@@ -201,6 +201,20 @@ describe('a procedure page edited in Confluence', () => {
     expect(legal?.steps[8]).toEqual([]);
   });
 
+  it('an evidence rule (HOA clause 6.1) on an unchanged page raises no flag and holds nothing; the step line shows what it needs', async () => {
+    const m = await site();
+    await pin(m, DEMO_HOA, DEMO_HOA_TITLE);
+    await m.svc.pinProcedureVersion(wpPage(m).pageId);
+    expect((await m.svc.proposeFromProcedure(ME, { issueKey: 'HL-13' })).ok).toBe(true);
+    const l = await m.svc.getLegal(ME);
+    expect(l.ok && l.data.flags).toEqual([]);
+    expect(await m.svc.validateClose('HL-1')).toEqual({ result: true });
+    expect((await m.svc.validateClose('HL-13')).errorMessage ?? '').not.toMatch(/clause 6\.1/);
+    const p = await m.svc.getIssuePanel(ME, { issueKey: 'HL-3' });
+    const step7 = p.ok ? (p.data as { legal?: { steps: Record<number, { cite: string; status: string; gate: boolean }[]> } }).legal?.steps[7] : [];
+    expect(step7?.find((f) => f.cite === 'DemoDev Skyline HOA rules, clause 6.1')).toMatchObject({ status: 'info', gate: false });
+  });
+
   it('re-pinning a page without the clause closes its open flags as rule_changed', async () => {
     const m = await site();
     const pageId = await pin(m, DEMO_SUBCONTRACT, DEMO_SUBCONTRACT_TITLE);
