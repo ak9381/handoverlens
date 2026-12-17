@@ -89,7 +89,7 @@ function showStart() {
     h('p', { class: 'lead' }, 'No account and no sign-in.'),
     h('label', { for: 'zip', class: 'label' }, 'Your ZIP code'),
     field,
-    h('p', { class: 'small' }, 'Saved on this phone. Sent with your photo to find fixers, and not kept.'),
+    h('p', { class: 'small' }, 'Your ZIP is saved on this phone. It goes with each photo read and fixer search, and we do not keep it.'),
     msg,
     btn(validZip(zip) && !read && !chosenTrade ? 'Get help with a problem at home' : 'Save my ZIP', 'fill', save, { 'data-testid': 'zip-save' }));
 }
