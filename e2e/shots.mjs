@@ -273,7 +273,7 @@ async function override(page) {
   }
 }
 async function closeDrawer(page) {
-  const btn = page.locator('.hl-drawer button', { hasText: /^Close$|‹ Queue/ }).first();
+  const btn = page.locator('.hl-drawer button', { hasText: /^Close$|^Back to queue$/ }).first();
   if (await btn.count()) await btn.click();
   await page.waitForTimeout(300);
 }

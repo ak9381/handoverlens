@@ -129,7 +129,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
                         <span className="hl-qhead">
                           <b>{unitLabel(u)}, {i.room}</b>
                           <HoldTag issueKey={i.issueKey} proven={i.bucket === 'done'} />
-                          {i.urgent && <span className="hl-danger-mark" data-testid="danger-mark"><Icon name="warning" size={12} />Urgent</span>}
+                          {i.urgent && <span className="hl-danger-mark" data-testid="danger-mark">Urgent</span>}
                           <span className={`hl-due ${i.overdue ? 'late' : i.daysLeft <= 7 && i.bucket !== 'done' ? 'soon' : ''}`}>
                             {i.bucket === 'done' ? i.next : i.overdue ? overdueWords(-i.daysLeft) : `due ${fmtDate(i.dueAt)}`}
                           </span>
@@ -172,7 +172,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
       {open && (
         <aside className="hl-drawer hl-cq-drawer" aria-label="Fix chain">
           <div className="hl-cq-back">
-            <button className="hl-btn subtle" onClick={() => setOpen(null)} data-testid="back-to-queue">‹ Queue</button>
+            <button className="hl-btn subtle" onClick={() => setOpen(null)} data-testid="back-to-queue">Back to queue</button>
           </div>
           <div className="hl-drawer-body">
             <Suspense fallback={<Skeleton lines={6} />}>

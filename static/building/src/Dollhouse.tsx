@@ -503,7 +503,7 @@ export default function Dollhouse({ issueKey, layout, pin, canPin, onPin, childr
         <PinLabel root={root} at={pinAt} label={label} />
       </Canvas>
       {pinAt && <span ref={label} className="hl-room3d-pin" data-testid="room3d-pin">{issueKey}</span>}
-      {(layout.room || size) && <span className="hl-room3d-size" data-testid="room3d-size">{[layout.room, size].filter(Boolean).join(' · ')}</span>}
+      {(layout.room || size) && <span className="hl-room3d-size" data-testid="room3d-size">{[layout.room, size].filter(Boolean).join(', ')}</span>}
     </>
   );
 }
