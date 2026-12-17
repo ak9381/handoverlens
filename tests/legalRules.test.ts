@@ -37,7 +37,7 @@ describe('LEGAL_LIBRARY', () => {
   });
 
   it('no dashes or middle dots in any text', () => {
-    expect(JSON.stringify(LEGAL_LIBRARY)).not.toMatch(/[–—·]/);
+    expect(JSON.stringify(LEGAL_LIBRARY)).not.toMatch(/[\u2013\u2014\u00b7]/);
   });
 
   it('the seeded forces match the spec table', () => {
