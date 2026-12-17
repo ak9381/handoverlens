@@ -279,7 +279,7 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
     <section className="hl-money" data-testid="money-tower" aria-busy={!loaded || undefined}>
       <header className="hl-money-head">
         <h2 data-testid="money-headline">
-          {s && mm ? <>{payApp(s.billNo)} bills {m(mm.billed)}. <b className="proven"><i>{m(ok)}</i> is {sheet?.status === 'certified' ? 'certified' : 'proven'}</b>{mm.hold > 0 ? <> and <b className="held"><i>{m(mm.hold)}</i> is held at {plural(heldUnits, 'unit')}</b> until the proof arrives.</> : '.'}</>
+          {s && mm ? <>{payApp(s.billNo)} bills {m(mm.billed)}. <b className="proven"><span>{m(ok)}</span> is {sheet?.status === 'certified' ? 'certified' : 'proven'}</b>{mm.hold > 0 ? <> and <b className="held"><span>{m(mm.hold)}</span> is held at {plural(heldUnits, 'unit')}</b> until the proof arrives.</> : '.'}</>
             : loaded ? (err ?? (woId ? `No pay application imported for ${woId} yet.` : 'No pay application to check yet.')) : <span className="hl-sr">Working out the bills</span>}
         </h2>
         <div className="hl-money-switch">

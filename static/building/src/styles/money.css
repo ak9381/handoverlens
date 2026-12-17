@@ -9,8 +9,8 @@
 .hl-money-head h2 { margin: 0; min-height: calc(2 * var(--hl-lh-title-l)); max-width: 30em; font-size: var(--hl-fs-display-s); line-height: var(--hl-lh-display-s); font-weight: 800; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; text-wrap: balance; }
 .hl-money-head h2 b { color: var(--hl-text); font-weight: 800; }
 /* The mark stays on the line of the amount it marks. */
-.hl-money-head h2 b > i { font-style: normal; white-space: nowrap; }
-.hl-money-head h2 b > i::before { content: ''; display: inline-block; width: var(--hl-mark); height: var(--hl-mark); margin-right: 0.3em; vertical-align: 0.2em; background: var(--m); }
+.hl-money-head h2 b > span { white-space: nowrap; }
+.hl-money-head h2 b > span::before { content: ''; display: inline-block; width: var(--hl-mark); height: var(--hl-mark); margin-right: 0.3em; vertical-align: 0.2em; background: var(--m); }
 .hl-money-switch { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--hl-s-100); }
 .hl-money-switch .hl-chips { margin: 0; flex-wrap: nowrap; gap: 0; }
 .hl-money-switch .hl-chips button { display: inline-flex; align-items: center; gap: var(--hl-s-050); min-height: 36px; border-color: var(--hl-border-bold); font-weight: 700; font-variant-numeric: tabular-nums; }

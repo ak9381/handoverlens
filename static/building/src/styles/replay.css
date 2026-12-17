@@ -90,7 +90,7 @@
 .hl-u3d-pin.fixing i { background: var(--hl-fixing); }
 .hl-u3d-pin.proven i { background: var(--hl-verified); }
 .hl-u3d-pin[aria-pressed='true'] i { border-width: 2.5px; }
-.hl-u3d-pin span { position: absolute; left: calc(100% - 6px); top: 50%; transform: translateY(-50%); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hl-u3d-pin span { position: absolute; left: calc(100% - 6px); top: 50%; transform: translateY(-50%); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; padding: 1px 4px; background: var(--hl-text); color: var(--hl-on-ink); }
 /* The flip is a transform, not left/right, so a key changing sides while the camera moves is never a layout shift. */
 .hl-u3d-pin.flip span { transform: translate(calc(-100% - 20px), -50%); }
 .hl-u3d-pin.quiet span { visibility: hidden; }

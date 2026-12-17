@@ -40,7 +40,6 @@ export function JobMoneyLine({ job, issueKey }: { job?: JobMoney; issueKey: stri
   if (!job) return null;
   return (
     <span className="hl-qmoney" data-testid={`qmoney-${issueKey}`}>
-      <Icon name="lock" size={12} />
       {jobLine(job)}
     </span>
   );
