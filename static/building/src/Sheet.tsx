@@ -511,7 +511,8 @@ export default function Sheet(p: SheetProps) {
           )}
           {atRest && (
             <div className="hl-stage-foot">
-              {!narrow && !p.raising && filterRow}
+              {/* With the opening call's counts, not before them: a count arriving later would push its neighbours. */}
+              {!narrow && !p.raising && (d ? filterRow : <div className="hl-filterrow hl-filterrow-wait" aria-hidden="true" />)}
               {!p.raising && <LensRow lens={lens} money={staff} roles={roles} onLens={p.onLens} onMoney={p.onMoney} />}
             </div>
           )}

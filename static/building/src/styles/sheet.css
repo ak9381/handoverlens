@@ -271,3 +271,4 @@
   /* Text buttons are a finger's height. */
   .hl-seeall, .hl-sheet-context .hl-link, .hl-stage-views .hl-link { min-height: 44px; }
 }
+.hl-filterrow-wait { min-height: 32px; }
