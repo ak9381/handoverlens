@@ -59,8 +59,10 @@ async function opensOnTower() {
   const { context, page } = await openPage(browser, HOME, READY, { name: 'site' });
   try {
     ok(await towerUp(page), 'the dashboard opens on the 3D tower');
-    ok((await count(page, '[data-testid="approvals"], [data-testid="dash-panel"], table.hl-flats')) === 0, 'no ticket list or unit table on the tower dashboard');
-    ok((await text(page, '[data-testid="view-list"]')).trim() === 'List', 'a small List switch sits above the tower');
+    ok((await count(page, '[data-testid="approvals"], [data-testid="dash-panel"], [data-testid="unit-results"]')) === 0, 'no ticket list or unit table on the tower dashboard');
+    // The lists sit behind one text button in the title block that says how many wait on you (DESIGN_SPEC 4).
+    const seeAll = (await text(page, '[data-testid="view-list"]')).trim();
+    ok(/^See all \d+ that wait on you$/.test(seeAll), `one text button opens the lists ("${seeAll}")`);
     // The tower opens turned to the unit with the most left to do (wave 2B), so the one red unit never faces away.
     const red = await page.evaluate(() => document.querySelector('[data-testid^="key-"][data-tone="many"]')?.dataset.key ?? null);
     await page.waitForTimeout(1500);
@@ -72,7 +74,8 @@ async function opensOnTower() {
       return { y, want, off: y === null || want === undefined ? 9 : Math.abs(Math.atan2(Math.sin(y - want), Math.cos(y - want))) };
     }, red);
     ok(!!red && turned.off < 0.5, `the tower opens with the red unit (${red}) turned to the camera (turn ${Number(turned.y).toFixed(2)}, wanted ${Number(turned.want).toFixed(2)})`);
-    ok((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && (await count(page, '[data-testid="lenses"] button')) === 4, 'one row of lenses over the tower: Items pressed, Money, Rework, List');
+    const lensRow = await page.evaluate(() => [...document.querySelectorAll('[data-testid="lenses"] button')].map((b) => b.textContent.trim()).join(' '));
+    ok((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && lensRow === 'Items Money Rework Rules Schedule Crew Owners', `one row of lenses along the stage, Items pressed (${lensRow})`);
     const legend = (await text(page, '[data-testid="tone-legend"]')).replace(/\s+/g, ' ');
     ok(/Many open \d+ Some open \d+ All fixed \d+ No issues \d+/.test(legend), `the legend names the four colors with counts ("${legend}")`);
     const e = await errs(page);
@@ -170,17 +173,20 @@ async function listToggle() {
   }
 }
 
-/** 6. A witness sees "Waiting on you" first, the tower under it; the contractor's queue comes before its tower; owners never see it. */
+/** 6. A witness's sheet speaks of the witness's own decisions first; the contractor's queue comes before its tower; owners never see it. */
 async function rolesFirst() {
   const w = await openPage(browser, '?mock&reset&as=aaron-witness&role=witness', READY, { name: 'witness' });
   try {
-    await w.page.locator('[data-testid="approvals-mine"]').waitFor({ timeout: 10000 });
-    const order = await w.page.evaluate(() => {
-      const a = document.querySelector('[data-testid="approvals-mine"]');
-      const b = document.querySelector('[data-testid="tower-board"]');
-      return !!a && !!b && !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) && a.getBoundingClientRect().top < b.getBoundingClientRect().top;
-    });
-    ok(order, 'witness: "Waiting on you" comes first, the tower under it');
+    await w.page.locator('[data-testid="sheet-sentence"]').waitFor({ timeout: 10000 });
+    const dash = await call(w.page, 'getDashboard', {});
+    const mine = dash.data.approvals.filter((a) => a.role === 'witness');
+    const said = (await text(w.page, '[data-testid="sheet-sentence"]')).trim();
+    const units = mine.map((a) => `Unit ${a.unitId.split('-')[2]}`);
+    const seeAll = (await text(w.page, '[data-testid="view-list"]')).trim();
+    const own = mine.length ? units.some((u) => said.includes(u)) && seeAll === `See all ${mine.length} that wait on you` : said === 'Nothing waits on you today.' && seeAll === 'See the lists';
+    ok(own, `witness: the sentence is about the witness's own decisions ("${said}"; ${seeAll}; ${mine.length} waiting), the tower beside it`);
+    await w.page.getByTestId('view-list').click();
+    ok(await w.page.locator('[data-testid="approvals-mine"]').waitFor({ timeout: 10000 }).then(() => true, () => false), 'witness: the lists open on "Waiting on you"');
   } finally {
     await w.context.close();
   }
@@ -338,7 +344,7 @@ async function landingIsTower() {
     const again = await context.newPage();
     await again.goto(BASE + '?mock', { waitUntil: 'load' });
     ok(await again.locator(READY).waitFor({ timeout: 15000 }).then(() => true, () => false), 'landing: a new visit opens on the tower, not on the lists picked before');
-    ok((await count(again, '[data-testid="approvals"], table.hl-flats')) === 0, 'landing: no ticket list or unit table on the landing tower');
+    ok((await count(again, '[data-testid="approvals"], [data-testid="unit-results"]')) === 0, 'landing: no ticket list or unit table on the landing tower');
     ok((await again.locator('[data-testid="lens-items"]').getAttribute('aria-pressed')) === 'true' && (await count(again, '[data-testid="mode-tower"]')) === 0, 'landing: one tower, on its Items lens, with no second Tower tab');
   } finally {
     await context.close();
@@ -419,17 +425,17 @@ async function unitPhone() {
 async function dotRule() {
   const { context, page } = await openPage(browser, SLICE, '[data-flat="A-12-1204"]', { name: 'dots' });
   try {
-    await until(page, () => document.querySelectorAll('.hl-mini[data-flat]').length === 4, null, 10000);
+    await until(page, () => document.querySelectorAll('[data-testid^="unit-tag-"]').length === 4, null, 10000);
     const plan = await call(page, 'getPlanView', {});
     const want = Object.fromEntries(plan.data.units.filter((u) => u.floor === 12).map((u) => [u.unitId, rule(u.snags)]));
     // The unit finder lists on demand (wave 2B): floor 12's units by their first digits.
-    ok((await count(page, 'table.hl-flats')) === 0, 'floor slice: no unit list beside the tower until a search');
+    ok((await count(page, '[data-testid="unit-results"]')) === 0, 'floor slice: no unit list beside the tower until a search');
     await page.locator('[data-testid="find-unit"]').fill('12');
     await page.waitForTimeout(300);
     const seen = await page.evaluate(() => ({
-      tags: Object.fromEntries([...document.querySelectorAll('.hl-mini[data-flat]')].map((m) => [m.dataset.flat, (m.querySelector('.hl-dot').className.match(/tone-(\w+)/) || [])[1]])),
-      rows: Object.fromEntries([...document.querySelectorAll('table.hl-flats tbody tr')].filter((r) => r.querySelector('.hl-unit-tone')).map((r) => [r.querySelector('.hl-unit').textContent.trim(), r.querySelector('.hl-unit-tone').dataset.tone])),
-      words: [...document.querySelectorAll('table.hl-flats tbody .hl-unit-tone')].map((t) => t.textContent.trim()),
+      tags: Object.fromEntries([...document.querySelectorAll('[data-testid^="unit-tag-"]')].map((m) => [m.dataset.flat, m.querySelector('[data-testid="tone-dot"]').dataset.tone])),
+      rows: Object.fromEntries([...document.querySelectorAll('[data-testid^="unit-row-"]')].map((r) => [r.querySelector('button').textContent.trim(), r.querySelector('[data-testid^="unit-tone-"]').dataset.tone])),
+      words: [...document.querySelectorAll('[data-testid^="unit-tone-"]')].map((t) => t.textContent.trim()),
     }));
     const bad = Object.entries(want).filter(([id, t]) => seen.tags[id] !== t || seen.rows[id.slice(-4)] !== t).map(([id, t]) => `${id} rule ${t}, tag ${seen.tags[id]}, list ${seen.rows[id.slice(-4)]}`);
     ok(Object.keys(want).length === 4 && bad.length === 0, `floor 12: the list and the unit tags follow the legend rule (${bad.join('; ') || 'all agree'})`);

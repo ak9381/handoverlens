@@ -56,7 +56,7 @@ async function lands() {
     ok(JSON.stringify(hatch) === '[false,true,true]', `lands: proven is solid, held and came back are hatched (${hatch})`);
     ok((await text(page, CERTIFY)).trim() === 'Certify $694' && (await inView(page, CERTIFY)), 'lands: Certify $694 is in view at 1440 with no scroll');
     ok((await count(page, '.hl-money .hl-btn.primary')) === 1, 'lands: one primary button on the screen');
-    ok((await count(page, 'table.hl-flats')) === 0, 'lands: no unit list beside the money tower');
+    ok((await count(page, '[data-testid="unit-results"]')) === 0, 'lands: no unit list beside the money tower');
     const side = await sideways(page);
     ok(side.scroll <= 0, `lands: no sideways scroll at 1440 (${JSON.stringify(side)})`);
     await page.waitForTimeout(1200);
