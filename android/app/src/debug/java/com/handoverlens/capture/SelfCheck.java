@@ -310,6 +310,8 @@ public class SelfCheck extends Instrumentation {
                     set(a, "sentKey", args.getString("key", "HL-62")); // -e key none: the title reads "Sending"
                     set(a, "sentUrl", "about:blank");
                     set(a, "sentPlace", "Unit 0101, Kitchen");
+                    set(a, "sentAt", java.time.Instant.now().toString());
+                    set(a, "sample", true);
                     java.lang.reflect.Method show = MainActivity.class.getDeclaredMethod("show", Class.forName("com.handoverlens.capture.MainActivity$Screen"));
                     show.setAccessible(true);
                     show.invoke(a, Enum.valueOf((Class) Class.forName("com.handoverlens.capture.MainActivity$Screen"), "SENT"));
@@ -332,6 +334,9 @@ public class SelfCheck extends Instrumentation {
         set(a, "catalog", cat);
     }
 
+    /** Thumbs s1 to s6, so one item shows one photo on every demo screen: HL-62, HL-61, HL-29, HL-10, HL-3, HL-14. */
+    private static final String[] SAMPLE_TILES = {"tile-crack", "ceiling-stain", "floor-tile", "bath-fan", "seep", "gas-stove"};
+
     private static void set(Object o, String field, Object v) throws Exception {
         java.lang.reflect.Field f = MainActivity.class.getDeclaredField(field);
         f.setAccessible(true);
@@ -349,7 +354,8 @@ public class SelfCheck extends Instrumentation {
         android.graphics.Bitmap b = null;
         try (java.io.InputStream in = getTargetContext().getAssets().open("samples/sample-" + name + ".jpg")) {
             android.graphics.Bitmap d = android.graphics.BitmapFactory.decodeStream(in);
-            if (d != null) b = d.copy(android.graphics.Bitmap.Config.ARGB_8888, true);
+            // The bottom 8% holds the image maker's sparkle mark, so it is cut off.
+            if (d != null) b = android.graphics.Bitmap.createBitmap(d, 0, 0, d.getWidth(), (int) (d.getHeight() * 0.92f)).copy(android.graphics.Bitmap.Config.ARGB_8888, true);
         } catch (Exception e) { }
         if (b == null) {
             b = android.graphics.Bitmap.createBitmap(600, 800, android.graphics.Bitmap.Config.ARGB_8888);
@@ -358,9 +364,10 @@ public class SelfCheck extends Instrumentation {
         }
         android.graphics.Paint t = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         t.setColor(0xFFFFFFFF);
-        t.setTextSize(b.getWidth() / (thumb ? 7f : 16f));
+        t.setTextSize(b.getWidth() / (thumb ? 7f : 28f));
         t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        float w = t.measureText("AI sample"), x = (b.getWidth() - w) / 2, h = t.getTextSize() * 1.5f, y = thumb ? b.getHeight() * 0.6f : 0;
+        // Caption size in the top right corner, clear of the stamp on the lower edge; thumbs keep it large to survive the crop.
+        float w = t.measureText("AI sample"), h = t.getTextSize() * 1.5f, x = thumb ? (b.getWidth() - w) / 2 : b.getWidth() - w - 24, y = thumb ? b.getHeight() * 0.6f : 12;
         android.graphics.Canvas cv = new android.graphics.Canvas(b);
         cv.drawRect(x - 12, y, x + w + 12, y + h, paint(0xA8000000));
         cv.drawText("AI sample", x, y + h * 0.72f, t);
@@ -405,15 +412,15 @@ public class SelfCheck extends Instrumentation {
             MainActivity a = (MainActivity) startActivitySync(i);
             long now = System.currentTimeMillis(), day = 86400_000L;
             List<Reports.Row> rows = new ArrayList<>();
-            rows.add(new Reports.Row("HL-64", "Open", "Unit 0101, Kitchen", "A-01-0101", "Kitchen", now - 2 * 3600_000L, now - 2 * 3600_000L, "s1", "s1"));
-            rows.add(new Reports.Row("HL-61", "Being fixed", "Unit 0101, Bath", "A-01-0101", "Bath", now - 2 * 3600_000L - 60_000L, now - 3 * 3600_000L, "s2", "s2"));
-            rows.add(new Reports.Row("HL-29", "Ready to sign", "Unit 1204, Master bath", "A-12-1204", "Master bath", now - 6 * day, now - day, "s3", "s1"));
-            rows.add(new Reports.Row("HL-14", "Proven", "Unit 1204, Kitchen", "A-12-1204", "Kitchen", now - 6 * day, now - 6 * day, "s2", "s3"));
-            rows.add(new Reports.Row("HL-10", "Came back", "Unit 1401, Hall bath", "A-14-1401", "Hall bath", now - 9 * day, now - 2 * day, null, null));
+            rows.add(new Reports.Row("HL-62", "Open", "Unit 0101, Kitchen", "A-01-0101", "Kitchen", now - 2 * 3600_000L, now - 2 * 3600_000L, "s1", "s1"));
+            rows.add(new Reports.Row("HL-61", "Being fixed", "Unit 0101, Common bath", "A-01-0101", "Common bath", now - 2 * 3600_000L - 60_000L, now - 3 * 3600_000L, "s2", "s2"));
+            rows.add(new Reports.Row("HL-29", "Ready to sign", "Unit 1204, Master bath", "A-12-1204", "Master bath", now - 6 * day, now - day, "s3", "s3"));
+            rows.add(new Reports.Row("HL-14", "Proven", "Unit 1204, Kitchen", "A-12-1204", "Kitchen", now - 6 * day, now - 6 * day, "s6", "s6"));
+            rows.add(new Reports.Row("HL-10", "Came back", "Unit 1401, Common bath", "A-14-1401", "Common bath", now - 9 * day, now - 2 * day, "s4", "s4"));
             List<Waiting.Row> waiting = new ArrayList<>();
-            waiting.add(new Waiting.Row("HL-61", "Check", "Unit 0101, Bath", now - 3600_000L, "s2"));
-            java.util.Map<String, android.graphics.Bitmap> tiles = sampleTiles("tile-crack", "ceiling-stain", "floor-tile");
-            android.graphics.Bitmap photo = sample("tile-crack");
+            waiting.add(new Waiting.Row("HL-61", "Triage", "Unit 0101, Common bath", now - 3600_000L, "s2"));
+            java.util.Map<String, android.graphics.Bitmap> tiles = sampleTiles(SAMPLE_TILES);
+            android.graphics.Bitmap photo = sample("gas-stove");
             runOnMainSync(() -> {
                 try {
                     set(a, "sample", true);
@@ -427,10 +434,10 @@ public class SelfCheck extends Instrumentation {
                     if (which.startsWith("recheck")) {
                         set(a, "recheck", rows.get(3));
                         set(a, "bmp", photo);
-                        set(a, "px", which.equals("recheck-camera") ? -1.0 : 0.5);
-                        set(a, "py", which.equals("recheck-camera") ? -1.0 : 0.56);
+                        set(a, "px", which.equals("recheck-camera") ? -1.0 : 0.3);
+                        set(a, "py", which.equals("recheck-camera") ? -1.0 : 0.6);
                         set(a, "verdict", "not_fixed");
-                        set(a, "noteText", which.equals("recheck-pin") ? "" : "Half the joint by the sink is still open");
+                        set(a, "noteText", which.equals("recheck-pin") ? "" : "The burner cap is still missing on the front left burner");
                         set(a, "hazard", which.equals("recheck-words") ? Boolean.FALSE : null);
                         set(a, "status", which.equals("recheck-camera") ? "Frame the same spot as the small photo." : "");
                         screen = which.equals("recheck-camera") ? "CAMERA" : which.equals("recheck-pin") ? "PIN" : which.equals("recheck-words") ? "RECHECK" : "SENT";
@@ -439,6 +446,7 @@ public class SelfCheck extends Instrumentation {
                             set(a, "sentKey", args.getString("key", "HL-63")); // -e key none: no key is shown
                             set(a, "sentUrl", "about:blank");
                             set(a, "sentPlace", "Unit 1204, Kitchen");
+                            set(a, "sentAt", java.time.Instant.now().toString());
                             set(a, "sentRecheckOf", "HL-14");
                             set(a, "sentHazard", args.getString("hazard") != null);
                             if ("fire".equals(args.getString("hazard"))) set(a, "noteText", "Sparks and a burning smell at the outlet by the sink");
@@ -471,7 +479,7 @@ public class SelfCheck extends Instrumentation {
             android.graphics.Bitmap photo = sample(fire ? "outlet-scorched" : "ceiling-stain");
             Public.Read read = fire
                     ? new Public.Read("Black scorch marks around a wall outlet, and the cover plate is melted at one corner.", "electrician", "electrician", "fire", "", null)
-                    : new Public.Read("A brown water stain on the ceiling, about a foot across, near the light fitting.", "plumber", "plumber", "water",
+                    : new Public.Read("A brown water stain on the ceiling, about a foot across, near the light fixture.", "plumber", "plumber", "water",
                     which.equals("public-read-last") ? "" : "Is it still dripping, or is it dry to the touch?", java.util.Arrays.asList("Still dripping", "Dry", "Not sure"));
             List<String[]> answers = new ArrayList<>();
             if (which.equals("public-read-last")) { answers.add(new String[]{"Is it still dripping, or is it dry to the touch?", "Still dripping"}); answers.add(new String[]{"Is there a bathroom above it?", "Yes"}); }
@@ -531,17 +539,17 @@ public class SelfCheck extends Instrumentation {
             long now = System.currentTimeMillis();
             List<Waiting.Row> rows = new ArrayList<>();
             if (which.equals("waiting")) {
-                rows.add(new Waiting.Row("HL-61", "Triage", "Unit 0101, Kitchen", now - 2 * 3600_000L, "s1"));
-                rows.add(new Waiting.Row("HL-29", "Witness", "Unit 1204, Bath", now - 86400_000L, "s2"));
-                rows.add(new Waiting.Row("HL-10", "Check", "Unit 1401, Hall bath", now - 10 * 86400_000L, "s3"));
-                rows.add(new Waiting.Row("HL-3", "Sign", "Unit 0302, Master bath", now - 3 * 86400_000L, null));
+                rows.add(new Waiting.Row("HL-61", "Triage", "Unit 0101, Common bath", now - 2 * 3600_000L, "s2"));
+                rows.add(new Waiting.Row("HL-29", "Witness", "Unit 1204, Master bath", now - 86400_000L, "s3"));
+                rows.add(new Waiting.Row("HL-10", "Check", "Unit 1401, Common bath", now - 10 * 86400_000L, "s4"));
+                rows.add(new Waiting.Row("HL-3", "Sign", "Unit 1204, Master bath", now - 3 * 86400_000L, "s5"));
             }
-            java.util.Map<String, android.graphics.Bitmap> tiles = sampleTiles("tile-crack", "ceiling-stain", "floor-tile");
+            java.util.Map<String, android.graphics.Bitmap> tiles = sampleTiles(SAMPLE_TILES);
             runOnMainSync(() -> {
                 try {
                     set(a, "sample", true);
                     set(a, "waitingRows", rows);
-                    set(a, "myName", "Sample name");
+                    set(a, "myName", "Dana Ortiz");
                     set(a, "waitingError", which.equals("waiting-offline") ? "No signal, so try again." : null);
                     java.lang.reflect.Field f = MainActivity.class.getDeclaredField("thumbs");
                     f.setAccessible(true);
@@ -728,9 +736,9 @@ public class SelfCheck extends Instrumentation {
         long now = java.time.Instant.parse("2026-12-15T10:02:00Z").toEpochMilli();
         JSONObject ready = new JSONObject().put("round", 1).put("seen", "A brown stain on the ceiling where it meets the wall, with paint lifting.").put("trade", "mold-water").put("hazard", false)
                 .put("question", "Is it wet to the touch now?").put("answers", new org.json.JSONArray()).put("status", "ready").put("at", "2026-12-15T10:00:04.120Z");
-        run++; check("HL-61: A brown stain on the ceiling where it meets the wall, with paint lifting. Mold and water damage. Is it wet to the touch now?".equals(Look.card("HL-61", ready, now)), "ready card: " + Look.card("HL-61", ready, now));
+        run++; check("HL-61: A brown stain on the ceiling where it meets the wall, with paint lifting. Trade: mold and water damage. Is it wet to the touch now?".equals(Look.card("HL-61", ready, now)), "ready card: " + Look.card("HL-61", ready, now));
         JSONObject hazard = new JSONObject(ready.toString()).put("hazard", true).put("trade", "electrician").put("seen", "Bare wires hang from an open box").put("question", JSONObject.NULL);
-        run++; check("Make it safe first.\nHL-61: Bare wires hang from an open box. Electrician.".equals(Look.card("HL-61", hazard, now)), "hazard card: " + Look.card("HL-61", hazard, now));
+        run++; check("Make it safe first.\nHL-61: Bare wires hang from an open box. Trade: electrician.".equals(Look.card("HL-61", hazard, now)), "hazard card: " + Look.card("HL-61", hazard, now));
         run++; check("HL-61: Reading the photo.".equals(Look.card("HL-61", null, now)) && "HL-61: Reading the photo.".equals(Look.card("HL-61", new JSONObject().put("status", "pending").put("seen", "").put("at", "2026-12-15T10:01:50Z"), now)), "no property or pending: Reading the photo");
         run++; check("HL-61: The photo could not be read. It is saved, and QA will check it.".equals(Look.card("HL-61", new JSONObject().put("status", "error").put("seen", ""), now)), "error before any reading");
         JSONObject r2 = new JSONObject(ready.toString()).put("round", 2).put("status", "pending").put("at", "2026-12-15T10:01:50Z");
@@ -766,13 +774,13 @@ public class SelfCheck extends Instrumentation {
                     : ready;
             long t = System.currentTimeMillis(), day = 86400_000L;
             List<Reports.Row> rows = new ArrayList<>();
-            rows.add(new Reports.Row("HL-61", "Open", "Unit 0101, Kitchen", "A-01-0101", "Kitchen", t - 600_000L, t - 600_000L, "s1", "s1"));
-            rows.add(new Reports.Row("HL-29", "Being fixed", "Unit 1204, Master bath", "A-12-1204", "Master bath", t - 2 * day, t - day, "s2", "s2"));
-            java.util.Map<String, android.graphics.Bitmap> tiles = sampleTiles("ceiling-stain", "under-sink");
+            rows.add(new Reports.Row("HL-61", "Open", "Unit 0101, Common bath", "A-01-0101", "Common bath", t - 600_000L, t - 600_000L, "s2", "s2"));
+            rows.add(new Reports.Row("HL-29", "Being fixed", "Unit 1204, Master bath", "A-12-1204", "Master bath", t - 2 * day, t - day, "s3", "s3"));
+            java.util.Map<String, android.graphics.Bitmap> tiles = sampleTiles(SAMPLE_TILES);
             runOnMainSync(() -> {
                 try {
                     set(a, "sample", true);
-                    if (!which.equals("look-reports")) samplePlace(a, "Unit 0101", "Kitchen");
+                    if (!which.equals("look-reports")) samplePlace(a, "Unit 0101", "Common bath");
                     a.looks.put("HL-61", look);
                     a.lookKey = "HL-61";
                     set(a, "reportRows", rows);
@@ -899,7 +907,7 @@ public class SelfCheck extends Instrumentation {
             reqs.add(new PortalClient.Req("DCP-22", "14", "321", "Kitchen: water under the sink", "", "indeterminate", null, now - 2 * day, now - 3 * 3600_000L));
             android.graphics.Bitmap photo = sample(crew ? "membrane" : "under-sink");
             java.util.Map<String, android.graphics.Bitmap> tiles = new java.util.HashMap<>();
-            String[] keys = {"DCP-1", "DCP-20", "DCP-22"}, names = {"seep", "scuff", "under-sink"};
+            String[] keys = {"DCP-1", "DCP-4", "DCP-20", "DCP-22"}, names = {"seep", "grout-fixed", "scuff", "under-sink"};
             for (int k = 0; k < keys.length; k++) tiles.put(keys[k], sample(names[k], true));
             runOnMainSync(() -> {
                 try {
@@ -945,7 +953,7 @@ public class SelfCheck extends Instrumentation {
                         case "home-pin": screen = "PIN"; setOn(a, "bmp", photo); setOn(a, "px", 0.47); setOn(a, "py", 0.64); break;
                         case "home-words": screen = "WORDS"; setOn(a, "bmp", photo); setOn(a, "room", "Kitchen"); setOn(a, "said", "Water under the kitchen sink, the cabinet floor is wet"); setOn(a, "danger", Boolean.FALSE); break;
                         case "home-ask": screen = "ASK"; setOn(a, "asking", reqs.get(0)); break;
-                        case "home-done": screen = "DONE"; setOn(a, "bmp", photo); setOn(a, "px", 0.47); setOn(a, "py", 0.64); setOn(a, "doneText", "Your report is sent. The site team will look at it."); setOn(a, "doneWarn", "Make it safe first. Turn off the water or power if you can, and call the site office."); break;
+                        case "home-done": screen = "DONE"; setOn(a, "bmp", photo); setOn(a, "takenAt", java.time.Instant.now().toString()); setOn(a, "px", 0.47); setOn(a, "py", 0.64); setOn(a, "doneText", "Your report is sent. The site team will look at it."); break;
                         default: break;
                     }
                     java.lang.reflect.Method show = PortalActivity.class.getDeclaredMethod("show", PortalActivity.Screen.class);

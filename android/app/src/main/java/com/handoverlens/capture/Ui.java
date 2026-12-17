@@ -281,15 +281,28 @@ final class Ui {
     /** A photo with its stamp burned on the lower edge in Mono (step, time): the proof, square corners. */
     static FrameLayout stamped(Context c, View photo, String stamp) {
         FrameLayout f = new FrameLayout(c);
-        f.setBackgroundColor(SUNKEN);
-        f.addView(photo, new FrameLayout.LayoutParams(-1, -1));
+        // The inner frame hugs the fitted photo, so the stamp sits on the picture and not in the letterbox.
+        FrameLayout hug = new FrameLayout(c) {
+            @Override protected void onMeasure(int ws, int hs) {
+                Drawable d = photo instanceof android.widget.ImageView ? ((android.widget.ImageView) photo).getDrawable() : null;
+                int iw = d == null ? 0 : d.getIntrinsicWidth(), ih = d == null ? 0 : d.getIntrinsicHeight();
+                int w = View.MeasureSpec.getSize(ws), h = View.MeasureSpec.getSize(hs);
+                if (iw <= 0 || ih <= 0 || w == 0) { super.onMeasure(ws, hs); return; }
+                if (View.MeasureSpec.getMode(hs) == View.MeasureSpec.UNSPECIFIED) h = w * ih / iw;
+                float k = Math.min(w / (float) iw, h / (float) ih); // fit, scaling up as well as down
+                super.onMeasure(View.MeasureSpec.makeMeasureSpec(Math.round(iw * k), View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(Math.round(ih * k), View.MeasureSpec.EXACTLY));
+            }
+        };
+        hug.addView(photo, new FrameLayout.LayoutParams(-1, -1));
+        f.addView(hug, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         if (stamp != null && !stamp.isEmpty()) {
             TextView s = text(c, null, stamp, CAPTION, ON_STAMP);
             s.setTypeface(MONO);
             s.setBackgroundColor(STAMP);
             s.setPadding(dp(c, STEP), dp(c, 4), dp(c, STEP), dp(c, 4));
             s.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            f.addView(s, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START));
+            hug.addView(s, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START));
         }
         return f;
     }

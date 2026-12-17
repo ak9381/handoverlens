@@ -365,6 +365,8 @@ public class PortalActivity extends Activity {
         scroll.addView(band);
         int next = c.next();
         View current = null;
+        // Two and a half cells across, so the cut at the edge reads as more to scroll.
+        int cellW = (int) ((getResources().getDisplayMetrics().widthPixels - dp(2 * Ui.GUTTER)) / 2.5f) - dp(Ui.STEP);
         for (Map<String, String> s : c.steps) {
             int n = PhoneBlock.intOf(s.get("step"));
             String state = s.get("state"), word = PhoneBlock.stateWord(state);
@@ -385,14 +387,14 @@ public class PortalActivity extends Activity {
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             cell.setContentDescription("Step " + n + ", " + s.getOrDefault("name", "") + ". " + word);
             cell.setFocusable(true);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(128), -2);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cellW, -2);
             lp.rightMargin = dp(Ui.STEP);
             band.addView(cell, lp);
             if (now) current = cell;
         }
         col.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
         final View at = current;
-        if (at != null) scroll.post(() -> scroll.scrollTo(Math.max(0, at.getLeft() - dp(2 * 136)), 0));
+        if (at != null) scroll.post(() -> scroll.scrollTo(Math.max(0, at.getLeft() - 2 * (cellW + dp(Ui.STEP))), 0));
     }
 
     /** A labor day with workers not seen on site: the ask, the money withheld, where it stands. Tappable while it may be sent. */
@@ -1011,9 +1013,10 @@ public class PortalActivity extends Activity {
             w.setTextColor(Ui.OPEN_TEXT);
         }
         if (bmp != null) {
-            ImageView img = new ImageView(this);
-            img.setImageBitmap(px >= 0 && asking == null ? Shot.marked(bmp, px, py, 1) : bmp);
-            img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            PinImageView img = new PinImageView(this); // the numbered mark, as on the pin screen
+            img.pinnable = false;
+            img.setImageBitmap(bmp);
+            if (asking == null) { img.px = px; img.py = py; }
             View f = Ui.stamped(this, img, stamp(null, takenAt));
             f.setContentDescription("The photo you sent");
             col.addView(f, new LinearLayout.LayoutParams(-1, dp(280)));

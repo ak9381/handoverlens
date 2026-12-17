@@ -87,14 +87,15 @@ final class Look {
         }
     }
 
-    /** "HL-61: <seen> <Trade>. <question>" (the question only while one is asked). */
+    /** "HL-61: <seen> Trade: <trade>. <question>" (the question only while one is asked). */
     static String line(String key, JSONObject look) {
         String seen = look.optString("seen").trim();
         String trade = tradeWords(look.optString("trade"));
         String q = look.isNull("question") ? "" : look.optString("question").trim();
         StringBuilder b = new StringBuilder(key).append(": ").append(seen);
         if (!seen.isEmpty() && !seen.endsWith(".") && !seen.endsWith("?")) b.append('.');
-        if (!trade.isEmpty()) b.append(' ').append(trade).append('.');
+        // A trade alone ("Electrician.") would be a one-word sentence, so it reads "Trade: electrician.".
+        if (!trade.isEmpty()) b.append(" Trade: ").append(trade.equals("HVAC") ? trade : trade.toLowerCase()).append('.');
         if (!q.isEmpty()) b.append(' ').append(q);
         return b.toString();
     }

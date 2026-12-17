@@ -83,7 +83,7 @@ public class MainActivity extends Activity {
     private byte[] jpeg;
     private Bitmap bmp;
     private double px = -1, py = -1;
-    private String noteText = "", status = "", sentKey, sentUrl, sentPlace;
+    private String noteText = "", status = "", sentKey, sentUrl, sentPlace, sentAt;
     private boolean sending, askedCamera, askingCamera;
     // A photo chosen from the gallery: pinned by a tap (no hand to find), and pickedAt is its own EXIF time or null.
     private boolean fromGallery, picking;
@@ -1038,7 +1038,7 @@ public class MainActivity extends Activity {
         photo.py = py;
         photo.setContentDescription(px < 0 ? "Photo: tap where the problem is." : "Photo with the defect marked. Tap again to move the mark.");
         photo.setOnClickListener(v -> { px = photo.px; py = photo.py; if (px >= 0) setStatus(""); });
-        LinearLayout col = withPhoto(photo, placeBar(false));
+        LinearLayout col = recheck != null ? withPhoto(photo, title(text(null, "Is it still fixed?", 24, Ui.INK)), placeBar(false)) : withPhoto(photo, placeBar(false));
         pickedLine(col);
         if (recheck != null) { verdictButtons(col, photo); return; }
         text(col, px < 0 ? "Tap the photo where the problem is." : "The mark is where you pointed. Drag it if it is off.", Ui.SMALL, Ui.SUBTLE);
@@ -1386,6 +1386,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     sending = false;
                     sentKey = key;
+                    sentAt = java.time.Instant.now().toString();
                     sentUrl = j.browseUrl(key);
                     sentPlace = where;
                     sentRecheckOf = of == null ? null : of.key;
@@ -1420,7 +1421,7 @@ public class MainActivity extends Activity {
         photo.px = px;
         photo.py = py;
         photo.setContentDescription("The photo, with the defect marked");
-        LinearLayout col = withPhoto(photo, t, text(null, sentPlace, 16, Ui.SUBTLE));
+        LinearLayout col = withPhoto(Ui.stamped(this, photo, sentStamp()), t, text(null, sentPlace, 16, Ui.SUBTLE));
         TextView n = text(col, noteText, Ui.BODY, Ui.INK);
         n.setMaxLines(3);
         Button ask = button(col, "Ask SmartSnagFix", false, 64);
@@ -1442,7 +1443,7 @@ public class MainActivity extends Activity {
         photo.py = py;
         photo.setContentDescription("The re-check photo");
         String saved = sentTitle(sentKey).equals("Sending") ? sentPlace : "Saved as " + sentKey + " in " + sentPlace + ".";
-        LinearLayout col = withPhoto(photo, t, text(null, saved, 16, Ui.SUBTLE));
+        LinearLayout col = withPhoto(Ui.stamped(this, photo, sentStamp()), t, text(null, saved, 16, Ui.SUBTLE));
         if (sentHazard) {
             TextView d = Ui.marked(this, col, "Make it safe now. Call your site lead.", Ui.OPEN, Ui.TITLE_S);
             d.setTextColor(Ui.OPEN_TEXT);
@@ -1454,6 +1455,14 @@ public class MainActivity extends Activity {
         Button back = button(col, "My reports", true, 72);
         back.setContentDescription("Back to My reports");
         back.setOnClickListener(v -> { sentRecheckOf = null; show(Screen.REPORTS); refreshReports(); });
+    }
+
+    /** The sent photo's stamp: when it was sent and by whom (the name before the @; a demo name in samples). */
+    private String sentStamp() {
+        String who = sample ? "Dana Ortiz" : "";
+        if (!sample && secrets.email() != null) { int i = secrets.email().indexOf('@'); if (i > 0) who = secrets.email().substring(0, i); }
+        String at = Ui.when(sentAt);
+        return at.isEmpty() ? who : who.isEmpty() ? at : at + ", " + who;
     }
 
     static String recheckSentTitle(String of) { return "Your re-check is sent. " + of + " will be checked again."; }
@@ -1993,7 +2002,7 @@ public class MainActivity extends Activity {
         LinearLayout row = listRow(r.thumbId);
         LinearLayout mid = column(0);
         LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, -2, 1);
-        ml.leftMargin = dp(14);
+        ml.leftMargin = r.thumbId == null ? 0 : dp(14);
         row.addView(mid, ml);
         TextView where0 = Ui.strong(text(mid, r.place, Ui.TITLE_S, Ui.INK));
         where0.setMaxLines(2);
@@ -2023,7 +2032,7 @@ public class MainActivity extends Activity {
         row.setMinimumHeight(dp(96));
         row.setPadding(0, dp(12), 0, dp(12));
         row.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Ui.SELECTED), ruleUnder(), null));
-        row.addView(thumbView(thumbId, 72), new LinearLayout.LayoutParams(dp(72), dp(72)));
+        if (thumbId != null) row.addView(thumbView(thumbId, 72), new LinearLayout.LayoutParams(dp(72), dp(72))); // no empty box for a row without a photo
         return row;
     }
 
@@ -2121,7 +2130,7 @@ public class MainActivity extends Activity {
         LinearLayout row = listRow(r.thumbId);
         LinearLayout mid = column(0);
         LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, -2, 1);
-        ml.leftMargin = dp(14);
+        ml.leftMargin = r.thumbId == null ? 0 : dp(14);
         row.addView(mid, ml);
         TextView where = text(mid, r.place, Ui.TITLE_S, Ui.INK);
         where.setTypeface(Ui.BOLD);
@@ -2482,7 +2491,10 @@ public class MainActivity extends Activity {
         name.setAccessibilityHeading(true);
         text(row, f.line(trade), Ui.BODY, Ui.INK).setPadding(0, 0, 0, 0);
         Ui.mono(text(row, "License " + f.licenceState + " " + f.licence, Ui.CAPTION, Ui.SUBTLE)).setPadding(0, dp(2), 0, 0);
-        if (!f.sinceLine().isEmpty()) text(row, f.sinceLine(), Ui.SMALL, Ui.SUBTLE).setPadding(0, dp(2), 0, 0);
+        String since = f.sinceLine();
+        // Say "fictional" once: skip the row's line when the list's note already says it.
+        if (f.fictional && fixerList.note != null && fixerList.note.toLowerCase(java.util.Locale.US).contains("fictional")) since = "";
+        if (!since.isEmpty()) text(row, since, Ui.SMALL, Ui.SUBTLE).setPadding(0, dp(2), 0, 0);
         LinearLayout acts = new LinearLayout(this);
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2);
         al.topMargin = dp(8);
@@ -2578,7 +2590,7 @@ public class MainActivity extends Activity {
      * Upright: one column, the head, then the photo filling the middle, then the rest. On its side: the photo on the
      * left, the head and the rest on the right. Returns the column the rest goes into.
      */
-    private LinearLayout withPhoto(PinImageView photo, View... head) {
+    private LinearLayout withPhoto(View photo, View... head) {
         frame.setBackgroundColor(Ui.BG);
         photo.setBackgroundColor(Ui.SUNKEN);
         boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
