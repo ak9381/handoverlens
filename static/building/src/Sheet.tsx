@@ -547,14 +547,15 @@ export default function Sheet(p: SheetProps) {
             <Suspense fallback={<p className="hl-support" role="status">Reading what came back.</p>}>
               <VpView refreshKey={p.refreshKey} role={role} units={p.flat ? units : []} can3d={false} initial={vp} onSummary={p.onVp}
                 onOpenSnag={(k, u) => p.onOpenSnag(k, u)} />
-              {seeAll}
+              {/* With the summary, not before it: the line under it never moves when it arrives. */}
+              {vp && seeAll}
             </Suspense>
           ) : lens === 'rules' && p.legal ? (
             <>
-              {!p.flat && <Suspense fallback={<h1 className="hl-sentence">{sentence}</h1>}>
-                <RulesBlock legal={p.legal} units={drawn} onChanged={p.onLegal} />
-              </Suspense>}
-              {seeAll}
+              <Suspense fallback={null}>
+                {!p.flat && <RulesBlock legal={p.legal} units={drawn} onChanged={p.onLegal} />}
+                {seeAll}
+              </Suspense>
             </>
           ) : !d ? (
             // Nothing that the opening call will move: the sentence and its lines come in together.

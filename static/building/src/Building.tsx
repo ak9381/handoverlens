@@ -252,11 +252,15 @@ export default function Building() {
     setSnag(issueKey);
   };
 
-  // After setup, or for a single home: go straight to the first unit's rooms, ready to raise.
+  // After setup, or for a single home: go straight to the first unit's rooms, ready to raise. A home opens its rooms
+  // once per visit: closing them stays closed when the data is read again.
+  const homeOpened = useRef(false);
   useEffect(() => {
     if (!view?.property) return;
     const first = view.units.find((u) => u.typeId !== 'common');
-    if (first && (openFirst || (view.property.kind === 'home' && !planUnit))) {
+    const home = view.property.kind === 'home' && !planUnit && !homeOpened.current;
+    if (first && (openFirst || home)) {
+      homeOpened.current = true;
       setOpenFirst(false);
       setPlanUnit(first.unitId);
     }
