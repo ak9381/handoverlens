@@ -693,7 +693,7 @@ public class SelfCheck extends Instrumentation {
         run++; check(lab != null && "2026-11-25".equals(lab.get("day")) && "2".equals(lab.get("notseen")) && "rejected".equals(lab.get("state")) && "Blurry".equals(lab.get("reason")), "one labor line, rejected, with the reason");
         String crewBody = PhoneBlock.crew("c0ffee12ab", "2026-11-25", new String[]{"2026-11-25T16:00:00Z", null}, true, "2026-11-25T12:30:00Z", PhoneBlock.names("Ana Ruiz, Ben Cole, Joe Kim"), "Ben and Joe came at 11; after the gate count");
         run++; check((crewBody + "\n").equals(asset(c, "crew-comment-sample.txt")), "crew comment byte for byte: " + crewBody);
-        run++; check("2 workers not seen on site on Nov 25. Show who worked.".equals(PhoneBlock.askText(2, "2026-11-25")) && "1 worker not seen on site on Nov 25. Show who worked.".equals(PhoneBlock.askText(1, "2026-11-25"))
+        run++; check("2 workers not seen on site on Nov 25.".equals(PhoneBlock.askText(2, "2026-11-25")) && "1 worker not seen on site on Nov 25.".equals(PhoneBlock.askText(1, "2026-11-25"))
                 && "$640 is withheld.".equals(PhoneBlock.withheldText("640", "USD")), "ask and amount words");
         run++; check(PhoneBlock.markText("2026-11-25T16:00:00Z", "2026-11-25", java.time.ZoneOffset.UTC) == null && "Taken on another day, so it is marked.".equals(PhoneBlock.markText("2026-12-15T10:00:00Z", "2026-11-25", java.time.ZoneOffset.UTC))
                 && "No capture date, so it is marked.".equals(PhoneBlock.markText(null, "2026-11-25", java.time.ZoneOffset.UTC)), "crew photo mark");
@@ -732,7 +732,7 @@ public class SelfCheck extends Instrumentation {
         JSONObject hazard = new JSONObject(ready.toString()).put("hazard", true).put("trade", "electrician").put("seen", "Bare wires hang from an open box").put("question", JSONObject.NULL);
         run++; check("Make it safe first.\nHL-61: Bare wires hang from an open box. Electrician.".equals(Look.card("HL-61", hazard, now)), "hazard card: " + Look.card("HL-61", hazard, now));
         run++; check("HL-61: Reading the photo".equals(Look.card("HL-61", null, now)) && "HL-61: Reading the photo".equals(Look.card("HL-61", new JSONObject().put("status", "pending").put("seen", "").put("at", "2026-12-15T10:01:50Z"), now)), "no property or pending: Reading the photo");
-        run++; check("HL-61: The photo could not be read. It is saved; QA will check it.".equals(Look.card("HL-61", new JSONObject().put("status", "error").put("seen", ""), now)), "error before any reading");
+        run++; check("HL-61: The photo could not be read. It is saved, and QA will check it.".equals(Look.card("HL-61", new JSONObject().put("status", "error").put("seen", ""), now)), "error before any reading");
         JSONObject r2 = new JSONObject(ready.toString()).put("round", 2).put("status", "pending").put("at", "2026-12-15T10:01:50Z");
         boolean reading = Look.card("HL-61", r2, now).endsWith("\nReading your answer");
         boolean failed2 = Look.card("HL-61", new JSONObject(r2.toString()).put("status", "error"), now).endsWith("\nYour answer could not be read just now.");

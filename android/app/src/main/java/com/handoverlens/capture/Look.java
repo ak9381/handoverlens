@@ -105,7 +105,7 @@ final class Look {
         String seen = look == null ? "" : look.optString("seen").trim();
         int round = look == null ? 1 : look.optInt("round", 1);
         boolean hazard = look != null && look.optBoolean("hazard");
-        if (seen.isEmpty()) return "pending".equals(st) ? key + ": Reading the photo" : key + ": The photo could not be read. It is saved; QA will check it.";
+        if (seen.isEmpty()) return "pending".equals(st) ? key + ": Reading the photo" : key + ": The photo could not be read. It is saved, and QA will check it.";
         String reading = (hazard ? "Make it safe first.\n" : "") + line(key, look);
         if ("pending".equals(st) && round > 1) return reading + "\nReading your answer";
         if ("error".equals(st) && round > 1) return reading + "\nYour answer could not be read just now.";

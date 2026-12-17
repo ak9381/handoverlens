@@ -117,7 +117,7 @@ final class PhoneBlock {
 
     /** The ask on a labor line: "2 workers not seen on site on Nov 25. Show who worked." */
     static String askText(int notSeen, String day) {
-        return notSeen + (notSeen == 1 ? " worker" : " workers") + " not seen on site on " + shortDay(day) + ". Show who worked.";
+        return notSeen + (notSeen == 1 ? " worker" : " workers") + " not seen on site on " + shortDay(day) + ".";
     }
 
     /** "$640 withheld." in the line's currency (money in src/core/bill.ts: cents only when there are any); null without an amount. */

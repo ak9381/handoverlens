@@ -337,11 +337,11 @@ public class MainActivity extends Activity {
         frame.addView(scroll);
         frame.requestApplyInsets();
         title(text(root, "Sign in to your Atlassian site once.", 24, Ui.INK));
-        text(root, "SmartSnagFix Capture keeps you signed in. Your API token is encrypted on this phone and only sent to your site. Make one at id.atlassian.com, Security, API tokens.", 15, Ui.SUBTLE);
+        text(root, "SmartSnagFix Capture keeps you signed in. Your API token is encrypted on this phone and only sent to your site. Make one at id.atlassian.com, Security, API tokens.", Ui.BODY, Ui.SUBTLE);
         EditText site = field(root, "Site", "your-site.atlassian.net", InputType.TYPE_TEXT_VARIATION_URI, secrets.site());
         EditText email = field(root, "Atlassian email", "you@example.com", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, secrets.email());
         EditText token = field(root, "API token", "Paste your API token", InputType.TYPE_TEXT_VARIATION_PASSWORD, "");
-        if (error != null) text(root, error, 15, Ui.OPEN_TEXT);
+        if (error != null) Ui.withMark(text(root, error, Ui.BODY, Ui.INK), Ui.OPEN);
         if (error != null && error.startsWith(PORTAL_ONLY)) {
             // The honest fallback: a portal-only account has no API token, but the portal works in the browser.
             final String site0 = site.getText().toString().trim();
@@ -450,7 +450,7 @@ public class MainActivity extends Activity {
         if (catalog == null) { setStatus("Still loading units."); return; }
         String[] labels = new String[catalog.units.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = catalog.units.get(i).label;
-        new AlertDialog.Builder(this).setTitle("Which unit?")
+        new AlertDialog.Builder(this).setTitle("Which unit is it?")
                 .setItems(labels, (d, i) -> pickRoom(catalog.units.get(i)))
                 .setNegativeButton("Cancel", null).show();
     }
@@ -517,7 +517,7 @@ public class MainActivity extends Activity {
             lightBars(true);
             LinearLayout col = column(dp(24));
             col.setGravity(Gravity.BOTTOM);
-            text(col, "SmartSnagFix needs the camera to photograph defects. Turn on Camera for this app in Settings.", 20, Ui.INK);
+            text(col, "SmartSnagFix needs the camera to photograph punch items. Turn on Camera for this app in Settings.", Ui.TITLE, Ui.INK);
             button(col, "Open settings", true, 72).setOnClickListener(v ->
                     startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
             over.addView(col, new FrameLayout.LayoutParams(-1, -1));
@@ -834,7 +834,7 @@ public class MainActivity extends Activity {
         if (shutter != null) {
             shutter.setEnabled(true);
             shutter.setBackground(shutterFace(true));
-            shutter.setContentDescription("Recording. Tap to stop.");
+            shutter.setContentDescription("Recording, tap to stop.");
         }
         setStatus("Recording. Point at the problem and say what is wrong.");
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && SpeechRecognizer.isRecognitionAvailable(this)) startListening();
@@ -1053,7 +1053,7 @@ public class MainActivity extends Activity {
         row.addView(again, new LinearLayout.LayoutParams(0, dp(64), 1));
         Button send = button(null, sending ? "Sending" : "Send the item", true, 64);
         send.setEnabled(!sending);
-        send.setContentDescription("Send to SmartSnagFix");
+        send.setContentDescription("Send the item to SmartSnagFix");
         send.setOnClickListener(v -> send(send));
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, dp(64), 2);
         sp.leftMargin = dp(10);
@@ -1263,7 +1263,7 @@ public class MainActivity extends Activity {
         }
         listening = true;
         if (!recording) setStatus("");
-        if (talk != null) { talk.setText("Listening. Let go when done."); flat(talk, true); }
+        if (talk != null) { talk.setText("Listening, let go when done."); flat(talk, true); }
         rec.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, recording)
@@ -1427,7 +1427,7 @@ public class MainActivity extends Activity {
         final String url = sentUrl;
         ask.setOnClickListener(v -> openInBrowser(url));
         Button next = button(col, "Next punch item", true, 72);
-        next.setContentDescription("Next defect, same unit and room");
+        next.setContentDescription("Next punch item, in the same unit and room");
         next.setOnClickListener(v -> nextDefect());
     }
 
@@ -1586,7 +1586,7 @@ public class MainActivity extends Activity {
         head.setGravity(Gravity.CENTER_VERTICAL);
         outer.addView(head, new LinearLayout.LayoutParams(-1, -2));
         Button back = button(null, "Camera", false, 56);
-        back.setContentDescription("Back to the camera, still in the walk");
+        back.setContentDescription("Camera, back to it, still in the walk");
         back.setPadding(0, 0, dp(Ui.GUTTER), 0);
         back.setOnClickListener(v -> show(Screen.CAMERA));
         head.addView(back, new LinearLayout.LayoutParams(-2, dp(56)));
@@ -1684,7 +1684,7 @@ public class MainActivity extends Activity {
         for (String[] lv : levels) {
             boolean on = lv[0].equals(chosen), locked = hazard && !Walk.URGENT.equals(lv[0]);
             Button b = button(null, lv[1], false, 56);
-            b.setTextSize(Ui.SMALL + 1);
+            b.setTextSize(Ui.SMALL);
             b.setPadding(0, 0, 0, 0);
             b.setSingleLine(true);
             Ui.choice(b, on);
@@ -1697,7 +1697,7 @@ public class MainActivity extends Activity {
             sev.addView(b, bl);
         }
         Button del = button(null, "Delete", false, 56);
-        del.setTextSize(Ui.SMALL + 1);
+        del.setTextSize(Ui.SMALL);
         del.setPadding(dp(10), 0, dp(4), 0);
         del.setContentDescription("Delete item " + n);
         del.setOnClickListener(v -> new AlertDialog.Builder(this).setMessage("Delete item " + n + "?")
@@ -1716,7 +1716,7 @@ public class MainActivity extends Activity {
         typed.setText(current);
         typed.setSelection(typed.getText().length());
         typed.setHint("For example: cracked tile by the sink");
-        typed.setMinHeight(dp(56));
+        Ui.field(typed);
         new AlertDialog.Builder(this).setTitle("What's wrong in item " + n).setView(typed)
                 .setPositiveButton("Save", (d, w) -> {
                     try { walk.edit(id, typed.getText().toString()); } catch (Exception ignored) { }
@@ -1818,7 +1818,7 @@ public class MainActivity extends Activity {
         EditText typed = new EditText(this);
         typed.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         typed.setHint("Type your answer");
-        typed.setMinHeight(dp(56));
+        Ui.field(typed);
         new AlertDialog.Builder(this).setTitle(l.optString("question")).setView(typed)
                 .setPositiveButton("Send", (d, w) -> { String a = typed.getText().toString().trim(); if (!a.isEmpty()) sendLookAnswer(a); })
                 .setNegativeButton("Cancel", null).show();
@@ -1930,7 +1930,7 @@ public class MainActivity extends Activity {
         head.setGravity(Gravity.CENTER_VERTICAL);
         outer.addView(head, new LinearLayout.LayoutParams(-1, -2));
         Button back = button(null, "Camera", false, 56);
-        back.setContentDescription("Back to the camera");
+        back.setContentDescription("Camera, back to the camera");
         back.setPadding(0, 0, dp(Ui.GUTTER), 0);
         back.setOnClickListener(v -> show(Screen.CAMERA));
         head.addView(back, new LinearLayout.LayoutParams(-2, dp(56)));
@@ -1998,7 +1998,7 @@ public class MainActivity extends Activity {
         LinearLayout line = new LinearLayout(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
         mid.addView(line);
-        Ui.marked(this, line, r.word, Ui.stateOf(r.word), Ui.SMALL + 1).setPadding(0, 0, dp(10), 0);
+        Ui.marked(this, line, r.word, Ui.stateOf(r.word), Ui.SMALL).setPadding(0, 0, dp(10), 0);
         TextView where = Ui.mono(text(line, r.key, Ui.CAPTION, Ui.SUBTLE));
         where.setPadding(0, 0, 0, 0);
         where.setMaxLines(2);
@@ -2128,7 +2128,7 @@ public class MainActivity extends Activity {
         LinearLayout line = new LinearLayout(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
         mid.addView(line);
-        TextView w = Ui.marked(this, line, word, Ui.stateOf(word), Ui.SMALL + 1);
+        TextView w = Ui.marked(this, line, word, Ui.stateOf(word), Ui.SMALL);
         w.setPadding(0, 0, 0, 0);
         if (!age.isEmpty()) Ui.mono(text(line, "  " + age, Ui.CAPTION, Ui.SUBTLE)).setPadding(0, 0, 0, 0);
         org.json.JSONObject look = looks.get(r.key);
@@ -2141,7 +2141,7 @@ public class MainActivity extends Activity {
         if (r.recheckable()) {
             Button again = button(null, "Re-check", false, 56);
             Ui.outline(again);
-            again.setTextSize(Ui.SMALL + 1);
+            again.setTextSize(Ui.SMALL);
             again.setPadding(dp(16), 0, dp(16), 0);
             again.setContentDescription("Re-check " + r.key + ", " + r.place);
             again.setOnClickListener(v -> startRecheck(r));
@@ -2228,7 +2228,7 @@ public class MainActivity extends Activity {
         LinearLayout col = page();
         title(text(col, Public.ZIP_TITLE, 24, Ui.INK));
         text(col, Public.ZIP_LEAD, Ui.BODY, Ui.SUBTLE);
-        EditText z = field(col, "ZIP code", "78701", 0, zip);
+        EditText z = field(col, "ZIP code", "5 digits", 0, zip);
         z.setInputType(InputType.TYPE_CLASS_NUMBER);
         z.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(5)});
         z.setAutofillHints(View.AUTOFILL_HINT_POSTAL_CODE);
@@ -2323,11 +2323,14 @@ public class MainActivity extends Activity {
         if (read == null) { show(Screen.P_WORDS); return; }
         LinearLayout col = page();
         if (!read.safety.isEmpty()) {
-            TextView s = Ui.marked(this, col, read.safety, Ui.OPEN, Ui.TITLE);
+            TextView s = Ui.withMark(Ui.display(text(col, read.safety, Ui.DISPLAY, Ui.OPEN_TEXT)), Ui.OPEN);
             s.setTextColor(Ui.OPEN_TEXT);
-            s.setTypeface(Ui.HEAVY);
             s.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         }
+        if (read.safety.isEmpty()) { // the screen's one sentence: who fixes it
+            String who = Public.an(read.tradeLabel);
+            title(text(col, Character.toUpperCase(who.charAt(0)) + who.substring(1) + " fixes this.", Ui.DISPLAY, Ui.INK));
+        } else text(col, "Who fixes it: " + read.tradeLabel + ".", Ui.BODY, Ui.INK);
         if (bmp != null) {
             PinImageView photo = new PinImageView(this);
             photo.pinnable = false;
@@ -2341,14 +2344,14 @@ public class MainActivity extends Activity {
             col.addView(photo, pl);
         }
         // The disclaimer leads the sentence it qualifies, never as a label over it.
-        TextView seen = text(col, Public.LABEL + ": " + read.seen, Ui.TITLE_S + 1, Ui.INK);
+        TextView seen = text(col, Public.LABEL + ": " + read.seen, Ui.TITLE_S, Ui.INK);
         seen.setPadding(0, dp(Ui.GUTTER), 0, dp(4));
         seen.setAccessibilityHeading(true);
-        text(col, "Who fixes it: " + read.tradeLabel + ".", Ui.BODY, Ui.SUBTLE);
+
 
         boolean ask = !read.question.isEmpty() && answers.size() < Public.MAX_ROUNDS - 1;
         if (ask) {
-            TextView q = text(col, read.question, Ui.TITLE_S + 1, Ui.INK);
+            TextView q = text(col, read.question, Ui.TITLE_S, Ui.INK);
             q.setTypeface(Ui.BOLD);
             q.setPadding(0, dp(16), 0, dp(4));
             // One full-width button per answer: big targets, and long answers never wrap into a clipped box.
