@@ -7,6 +7,7 @@ import { CanvasWait, preload3D } from './TowerBoard';
 import { turnToShow } from './tone';
 import type { MoneyLens } from './Tower3D';
 import type { Summary } from './VpView';
+import { reworkItem, reworkLens } from './vpMath';
 
 const Tower3D = lazy(preload3D);
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -23,22 +24,10 @@ export default function ReworkTower({ s, units, can3d, onKey }: { s: Summary; un
   // The corner that shows every lit unit's outside wall where one does (a corner hides only the unit across from it).
   const rotation = useRef({ target: turnToShow(s.rework.units, worst) ?? -0.55, idleSince: performance.now() });
   const flatOf = useMemo(() => new Map(units.map((u) => [u.unitId, u.flat])), [units]);
-  const lens = useMemo<MoneyLens>(() => {
-    const paid = new Map(s.rework.byUnit.map((u) => [u.unitId, u]));
-    return {
-      max: Math.max(1, ...s.rework.byUnit.map((u) => u.n)),
-      // A unit that came back with nothing billed yet is lit with a short block and says so.
-      units: Object.fromEntries(s.rework.units.map((id) => {
-        const u = paid.get(id);
-        const flat = flatOf.get(id) ?? id.split('-').pop() ?? id;
-        return [id, { tag: u?.text ?? '', line: u ? `Unit ${flat}: ${u.text} rework.` : `Unit ${flat}: a repair came back, nothing billed yet.`, parts: [{ amount: u?.n || 1, kind: 'back' as const }] }];
-      })),
-    };
-  }, [s.rework, flatOf]);
+  const lens = useMemo<MoneyLens>(() => reworkLens(s, (id) => flatOf.get(id) ?? id.split('-').pop() ?? id), [s.rework, flatOf]);
   if (!s.rework.units.length || !units.length) return null;
-  // The item to open for a unit: the one its dollars sit on, else the comeback raised there.
   const open = (unitId: string) => {
-    const key = s.rework.byUnit.find((u) => u.unitId === unitId)?.sources.at(-1) ?? units.find((u) => u.unitId === unitId)?.snags.find((x) => s.numbers.comebacks.sources.includes(x.issueKey) || s.rework.reopened.sources.includes(x.issueKey))?.issueKey;
+    const key = reworkItem(s, unitId, (id) => units.find((u) => u.unitId === id)?.snags ?? []);
     if (key) onKey(key);
   };
   const flat = slow || !can3d || reduced();

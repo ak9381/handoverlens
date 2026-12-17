@@ -30,9 +30,6 @@
 .hl-money i.held, .hl-money i.back, .hl-money .held > i, .hl-money .back > i { background: repeating-linear-gradient(135deg, var(--m) 0 3px, var(--m-soft) 3px 6px); }
 
 /* The dollar tag on a unit of the 3D tower. */
-.hl-mtag { display: inline-flex; align-items: baseline; gap: var(--hl-s-075); padding: 2px var(--hl-s-100); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-xs); background: var(--hl-raised); color: var(--hl-text); font: inherit; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
-.hl-mtag b { font-size: var(--hl-fs-small); font-weight: 700; }
-.hl-mtag.on:not(:focus-visible), .hl-mtag:hover:not(:focus-visible) { border-color: var(--hl-text); outline: 1px solid var(--hl-text); outline-offset: -1px; }
 
 /* The flat tower: floors as rows. A unit with money is a button with its number, its dollars and a band in its colors. */
 .hl-mgrid { position: absolute; inset: var(--hl-s-150) var(--hl-s-150) 48px; display: grid; gap: 2px; align-items: stretch; }
@@ -126,10 +123,6 @@
 /* The VP's rework tower: a stack's tags in a column beside its blocks. */
 
 /* The money tags over the 3D tower: placed in px by MoneyRig, each with a leader line to its unit. */
-.hl-mtag-layer { position: absolute; inset: 0; pointer-events: none; }
-.hl-mtag-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.hl-mtag-layer line { stroke: var(--hl-text); stroke-width: 1; }
-.hl-mtag-layer .hl-mtag { position: absolute; top: 0; left: 0; pointer-events: auto; will-change: transform; }
 
 /* 17 Dec, retainage by floor (src/core/retention.ts): a band on the floor's slab, green when it can be released,
    hatched ochre while an item holds it. The release is a plain button: Certify stays the one primary button. */

@@ -3,12 +3,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Persona, Result, Role } from '@app/core/types';
 import { call } from './api';
-import Building, { BUILDING_EVENT, PROPERTY_EVENT } from './Building';
+import Building, { BUILDING_EVENT, PROPERTY_EVENT, TAB_EVENT } from './Building';
 import ContractorQueue from './ContractorQueue';
 import TenantHome from './TenantHome';
 import { ErrorMsg, Spinner } from './ui';
 import { DemoPill, ROLE_LABEL, actAs, useDemoRole, useRoleNote } from './DemoPill';
-import { TAB_EVENT } from './Dashboard';
 
 export type Who = { role: string | null; demoMode: boolean; ownProperty?: boolean; persona?: Persona; company?: string; unitId?: string };
 

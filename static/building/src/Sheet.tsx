@@ -1,0 +1,484 @@
+// The tower page as a drawing sheet (docs/DESIGN_SPEC.md 4 to 7). The building is the drawing on the stage, the title
+// block on the right says the one thing that matters now, and the sheet fills around the stage when a floor or a unit
+// is picked. One canvas the whole time: a lens, a filter, a floor or a unit changes only colors, opacities and the
+// camera. Ghosting is one rule used three ways (a unit, a floor, a filter); precedence is unit, then floor, then filter.
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Role } from '@app/core/types';
+import type { Dashboard as Data, PlanUnit } from '@app/service/service';
+import type { FlagView } from '@app/core/legalTypes';
+import { TONE_LABEL, type UnitTone } from '@app/core/unitTone';
+import { TRADE_NAMES } from '@app/core/scope';
+import { SEVERITY_WORDS } from '@app/core/severity';
+import { TOWER } from '@app/core/layout';
+import { call, useAfterWrite } from './api';
+import { StatusGlyph } from './ui';
+import { Icon } from './icons';
+import TowerBoard, { ToneLegend } from './TowerBoard';
+import { toneOf, turnToFace, turnToShow } from './tone';
+import { lensSentence } from './legalMath';
+import { reworkItem, reworkLens } from './vpMath';
+import type { MoneyLens, RuleTone } from './Tower3D';
+import type { HomeLegal } from './Dashboard';
+import type { Summary } from './VpView';
+import type { Timeline } from './Replay';
+import { FILTER_WORD, crewLens, filterSentence, filterUnits, floorSentence, floorSums, ownersLens, scheduleLens, tradesOf, type CrewRow, type FilterId } from './sheetMath';
+
+const VpView = lazy(() => import('./VpView'));
+const RulesBlock = lazy(() => import('./RulesBlock'));
+const UnitView = lazy(() => import('./UnitView'));
+const ProofStrip = lazy(() => import('./ProofStrip'));
+
+/** The lenses drawn on the sheet's own tower. Money (the pay app) is the list page's for now. */
+export type SheetLens = 'items' | 'vp' | 'rules' | 'schedule' | 'crew' | 'owners';
+type Approval = Data['approvals'][number];
+const unitNo = (unitId: string) => unitId.split('-')[2] ?? unitId;
+const stepWords = (what: string) => what.replace(/\bstage\b/g, 'step');
+const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const narrowNow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 1099px)').matches;
+const SHAPE = { open: 'open', fixing: 'fixing', verified: 'verified' } as const;
+const WORD = { open: 'Open', fixing: 'Check', verified: 'Proven' } as const;
+/** The camera's ease to a picked unit, then the stage moves inside it (spec 7). */
+const EASE_MS = 500;
+
+/** The units a Rules flag colors: a work order's flag shades the floors it covers; other flags show in the sentence. */
+export function rulesTones(legal: HomeLegal, units: PlanUnit[]): Record<string, RuleTone> {
+  const live = legal.flags.filter((f) => !f.closed);
+  const tone = (f: FlagView): RuleTone => (f.ack ? 'acknowledged' : 'open');
+  const floors = live.flatMap((f) => (f.scope.kind === 'wo' && legal.woFloors[f.scope.woId] ? [{ ...legal.woFloors[f.scope.woId], tone: tone(f) }] : []));
+  const out: Record<string, RuleTone> = {};
+  for (const u of units) {
+    const b = floors.find((x) => x.tone === 'open' && u.floor >= x.from && u.floor <= x.to) ?? floors.find((x) => u.floor >= x.from && u.floor <= x.to);
+    if (b) out[u.unitId] = b.tone;
+  }
+  return out;
+}
+
+/** The lens row: plain words along the stage's lower edge, the current one in weight 800 with an ink rule over it. */
+export function LensRow({ lens, money, roles, tower = true, onLens, onMoney }: { lens: SheetLens | 'money' | null; money: boolean; roles: { rework: boolean; rules: boolean; schedule: boolean; crew: boolean }; tower?: boolean; onLens: (l: SheetLens) => void; onMoney: () => void }) {
+  const b = (id: SheetLens | 'money', word: string, testid: string, extra: { id?: string } = {}) => (
+    <button key={id} type="button" className="hl-lens" aria-pressed={lens === id} data-testid={testid} {...extra} onClick={() => (id === 'money' ? onMoney() : onLens(id))}>{word}</button>
+  );
+  return (
+    <div className="hl-lensrow" role="group" aria-label="Show the building by" data-testid="lenses" data-scroll-x>
+      {tower && b('items', 'Items', 'lens-items')}
+      {money && b('money', 'Money', 'dash-tab-bills', { id: 'dash-tab-bills' })}
+      {roles.rework && b('vp', 'Rework', 'dash-tab-vp', { id: 'dash-tab-vp' })}
+      {roles.rules && b('rules', 'Rules', 'lens-rules')}
+      {roles.schedule && b('schedule', 'Schedule', 'lens-schedule')}
+      {roles.crew && b('crew', 'Crew', 'lens-crew')}
+      {tower && b('owners', 'Owners', 'lens-owners')}
+    </div>
+  );
+}
+
+/** Find a unit: a number or its first digits. The matches list in the tower's words; a match opens that unit. */
+export function FindUnit({ units, onOpen, quiet }: { units: PlanUnit[]; onOpen: (u: PlanUnit) => void; quiet?: boolean }) {
+  const [find, setFind] = useState('');
+  const q = find.trim().toLowerCase();
+  const rows = !q ? [] : units.filter((u) => u.flat.toLowerCase().includes(q) || u.unitId.toLowerCase().includes(q)).sort((a, b) => b.floor - a.floor || a.flat.localeCompare(b.flat));
+  return (
+    <div className="hl-findunit">
+      <label htmlFor="hl-find" className={quiet ? 'hl-sr' : undefined} data-sr={quiet || undefined}>Find a unit</label>
+      <input id="hl-find" type="search" className="hl-select hl-find" data-testid="find-unit" value={find} onChange={(e) => setFind(e.target.value)} />
+      {q && (
+        <ul className="hl-unitresults" data-testid="unit-results" aria-label="Units that match">
+          {rows.map((u) => (
+            <li key={u.unitId} data-testid={`unit-row-${u.unitId}`}>
+              <button type="button" className="hl-unit" onClick={() => onOpen(u)}>{u.flat}</button>
+              <span className="hl-unit-tone" data-testid={`unit-tone-${u.unitId}`} data-tone={toneOf(u).tone}><i className={`hl-sq tone-${toneOf(u).tone}`} aria-hidden="true" />{TONE_LABEL[toneOf(u).tone]}</span>
+            </li>
+          ))}
+          {!rows.length && <li className="note" data-testid="empty">No units match.</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The tower docked as a small 2D elevation: the picked unit filled, the others in outline. A tap goes back. */
+function Elevation({ units, unitId, floor, onBack, onFloor }: { units: PlanUnit[]; unitId: string | null; floor: number | null; onBack: () => void; onFloor: (f: number) => void }) {
+  const floors = Array.from({ length: TOWER.floors }, (_, i) => TOWER.floors - i);
+  return (
+    <div className="hl-elev">
+      <div className="hl-elev-draw" aria-hidden="true">
+        {floors.map((f) => (
+          <span key={f} className={`hl-elev-floor${f === floor ? ' on' : ''}`} onClick={() => onFloor(f)}>
+            {units.filter((u) => u.floor === f).sort((a, b) => a.flat.localeCompare(b.flat)).map((u) => <i key={u.unitId} className={u.unitId === unitId ? `at tone-${toneOf(u).tone}` : undefined} />)}
+          </span>
+        ))}
+      </div>
+      <button type="button" className="hl-link" data-testid="sheet-tower" onClick={onBack}>Tower</button>
+    </div>
+  );
+}
+
+export type SheetProps = {
+  units: PlanUnit[];
+  role: Role | null;
+  flat: boolean;
+  homes: boolean;
+  isDemo: boolean;
+  legal?: HomeLegal;
+  onLegal: () => void;
+  projectName: string;
+  refreshKey: number;
+  lens: SheetLens;
+  onLens: (l: SheetLens) => void;
+  onMoney: () => void;
+  onList: () => void;
+  floor: number | null;
+  onFloor: (f: number | null) => void;
+  unitId: string | null;
+  unitFocus?: string;
+  onOpenUnit: (id: string, issueKey?: string) => void;
+  onCloseUnit: () => void;
+  onOpenItem: (issueKey: string, unitId: string) => void;
+  /** A punch item in the drawer on its own (no unit to come back to). */
+  onOpenSnag: (issueKey: string, unitId: string) => void;
+  onFlatPlan: (unitId: string) => void;
+  hover: string | null;
+  onHover: (id: string | null) => void;
+  onSlow: () => void;
+  dragState: { current: { moved: boolean } };
+  rotation: { current: { target: number; idleSince: number } };
+  /** A punch item drawer is open over the sheet: the canvas stops drawing under it. */
+  paused: boolean;
+  tools: ReactNode;
+  tip?: ReactNode;
+  foot?: ReactNode;
+  raising: boolean;
+};
+
+export default function Sheet(p: SheetProps) {
+  const { units, role, lens, floor, unitId } = p;
+  const [d, setD] = useState<Data | null>(null);
+  const load = useCallback(async () => {
+    const r = await call<Data>('getDashboard');
+    if (r.ok) setD(r.data);
+  }, []);
+  useEffect(() => void load(), [load, p.refreshKey]);
+  useAfterWrite(load);
+
+  // The three first-open reads (spec 5): the bill's crew rows (Crew, and Money held), the rework summary (Rework).
+  const [crewRows, setCrewRows] = useState<CrewRow[] | null>(null);
+  const crewAsked = useRef(false);
+  const readCrew = useCallback(() => {
+    if (crewAsked.current) return;
+    crewAsked.current = true;
+    void call<{ statements: { rows: CrewRow[] }[] }>('billStatement', {}).then((r) => setCrewRows(r.ok ? r.data.statements.flatMap((s) => s.rows) : []));
+  }, []);
+  const [vp, setVp] = useState<Summary | null>(null);
+
+  const [filter, setFilter] = useState<FilterId>('all');
+  const [trade, setTrade] = useState<string | null>(null);
+  const [toneOnly, setToneOnly] = useState<UnitTone | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [inside, setInside] = useState(false);
+  const [pick, setPick] = useState<string | undefined>(p.unitFocus);
+  useEffect(() => setPick(p.unitFocus), [p.unitFocus, unitId]);
+  const [timeline, setTimeline] = useState<Timeline | null>(null);
+  useEffect(() => setTimeline(null), [unitId]);
+
+  const drawn = useMemo(() => units.filter((u) => u.typeId !== 'common' && u.floor >= 1), [units]);
+  const byId = useMemo(() => new Map(units.map((u) => [u.unitId, u])), [units]);
+  const flatOf = useCallback((id: string) => byId.get(id)?.flat ?? unitNo(id), [byId]);
+  const late = d?.overdue ?? [];
+  const rules = useMemo(() => (p.legal ? rulesTones(p.legal, drawn) : {}), [p.legal, drawn]);
+  const legalUnits = useMemo(() => new Set(Object.keys(rules)), [rules]);
+  const crew = useMemo(() => (crewRows ? crewLens(crewRows, flatOf) : null), [crewRows, flatOf]);
+  const staff = role !== 'witness';
+  const roles = { rework: staff, rules: !!p.legal && p.legal.flags.some((f) => !f.closed), schedule: staff, crew: role === 'qa' || role === 'approver' };
+
+  // A lens that needs its read asks for it the first time it opens.
+  useEffect(() => {
+    if (lens === 'crew') readCrew();
+  }, [lens, readCrew]);
+  useEffect(() => {
+    if (filter === 'money') readCrew();
+  }, [filter, readCrew]);
+  // Rework and the money lens turn the tower to the corner that shows the most lit units; a unit turns to face you.
+  useEffect(() => {
+    if (lens === 'vp' && vp && !p.dragState.current.moved) {
+      const t = turnToShow(vp.rework.units, vp.rework.byUnit[0]?.unitId);
+      if (t !== undefined) p.rotation.current.target = t;
+    }
+  }, [lens, vp]);
+  useEffect(() => {
+    if (!unitId) return setInside(false);
+    const t = turnToFace(unitId);
+    if (t !== undefined) p.rotation.current.target = t;
+    setInside(false);
+    // After the ease the stage moves inside the unit when it has an item; reduced motion gets there at once.
+    const has = (byId.get(unitId)?.snags.length ?? 0) > 0;
+    if (!has) return;
+    const k = window.setTimeout(() => setInside(true), reduced() ? 0 : EASE_MS);
+    return () => clearTimeout(k);
+  }, [unitId]);
+
+  // Escape steps back one level: the unit to the tower (or its floor), the floor to the tower at rest.
+  useEffect(() => {
+    if (!unitId && !floor) return;
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.('dialog, .hl-drawer, .hl-scrim, .hl-demo-pill')) return;
+      e.preventDefault();
+      if (unitId) p.onCloseUnit();
+      else p.onFloor(null);
+    };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [unitId, floor]);
+
+  // Ghosting: a unit beats a floor beats a filter.
+  const filtered = useMemo(() => {
+    if (toneOnly) return new Set(drawn.filter((u) => toneOf(u).tone === toneOnly).map((u) => u.unitId));
+    return filterUnits(drawn, filter, { late, legalUnits, heldUnits: crew?.held, trade });
+  }, [drawn, filter, trade, toneOnly, late, legalUnits, crew]);
+  const solid = useMemo(() => (unitId ? new Set([unitId]) : floor ? new Set(drawn.filter((u) => u.floor === floor).map((u) => u.unitId)) : filtered), [unitId, floor, drawn, filtered]);
+
+  // The lens's colors and its one sentence (a baseline in every one).
+  const schedule = useMemo(() => scheduleLens(late), [late]);
+  const owners = useMemo(() => ownersLens(drawn), [drawn]);
+  const rework = useMemo<MoneyLens | undefined>(() => (lens === 'vp' && vp && !p.flat ? reworkLens(vp, flatOf) : undefined), [lens, vp, p.flat, flatOf]);
+  const paint = lens === 'schedule' ? schedule.paint : lens === 'owners' ? owners.paint : lens === 'crew' && crew ? crew.paint : undefined;
+  const paintLine = (flat: string, id: string) => `Unit ${flat}: ${lens === 'schedule' ? (paint?.[id] ? `${late.filter((l) => l.unitId === id).length} late.` : 'nothing late.') : lens === 'owners' ? (paint?.[id] ? 'an owner report is open.' : 'no owner report open.') : paint?.[id] === 'many' ? 'a crew claim is over its allowance.' : paint?.[id] === 'some' ? 'crew evidence waits on review.' : 'no crew claim over.'}`;
+
+  const mine = useMemo(() => (d?.approvals ?? []).filter((a) => !role || a.role === role), [d, role]);
+  // The sentence leads with a decision a person makes, one with its photo first; asking the agent for a plan is not one.
+  const decision = (a: Approval) => !/fix plan$/i.test(a.what) || /^Approve/i.test(a.what);
+  const top: Approval | undefined = mine.find((a) => decision(a) && a.photo) ?? mine.find(decision) ?? mine[0];
+  const open = drawn.reduce((n, u) => n + u.snags.filter((s) => s.triage !== 'rejected' && s.bucket === 'open').length, 0);
+  const left = drawn.reduce((n, u) => n + u.openSnags + u.fixingSnags, 0);
+  const narrow = narrowNow();
+
+  // The sentence for each lens, then its supporting line and its one filled button.
+  let sentence = '';
+  let support: ReactNode = null;
+  let action: { word: string; go: () => void } | null = null;
+  if (lens === 'items') {
+    sentence = top ? `${stepWords(top.what).replace(/\.$/, '')} in Unit ${unitNo(top.unitId)}.` : 'Nothing waits on you today.';
+    support = <>{mine.length} punch {mine.length === 1 ? 'item waits' : 'items wait'} on you, of <b data-testid="tower-open">{open}</b> open.</>;
+    if (top) action = { word: `Open Unit ${unitNo(top.unitId)}`, go: () => p.onOpenUnit(top.unitId, top.issueKey) };
+  } else if (lens === 'schedule') {
+    sentence = d ? schedule.sentence : ' ';
+    const oldest = [...late].sort((a, b) => b.daysLate - a.daysLate)[0];
+    support = d ? <>{late.length} of {left} open items are past their due day.</> : null;
+    if (oldest) action = { word: `Open Unit ${unitNo(oldest.unitId)}`, go: () => p.onOpenUnit(oldest.unitId, oldest.issueKey) };
+  } else if (lens === 'owners') {
+    sentence = owners.sentence;
+    const ids = Object.keys(owners.paint);
+    support = <>{ids.length} of {drawn.length} units have an owner report open.</>;
+    if (ids[0]) action = { word: `Open Unit ${flatOf(ids[0])}`, go: () => p.onOpenUnit(ids[0]) };
+  } else if (lens === 'crew') {
+    sentence = crew ? crew.sentence : 'Reading the crew claims on the bill.';
+    const over = crew ? Object.values(crew.paint).filter((t) => t === 'many').length : 0;
+    support = crew ? <>{over} of {new Set(crewRows!.map((r) => r.unitId)).size} units on the bill have a claim over what the step allows.</> : null;
+    const first = crew && Object.entries(crew.paint).find(([, t]) => t === 'many')?.[0];
+    if (first) action = { word: `Open Unit ${flatOf(first)}`, go: () => p.onOpenUnit(first) };
+  } else if (lens === 'rules') {
+    sentence = p.legal ? lensSentence(p.legal.flags, p.legal.woFloors) : '';
+  }
+  // A filter narrows what is solid inside the lens; its count joins the sentence.
+  const narrowed = filtered ? filterSentence(toneOnly ? 'all' : filter, filtered.size, trade) : null;
+
+  // In the Rework lens a lit unit opens the item that came back there, on its thread; anywhere else, the unit.
+  const pickOnTower = (id: string) => {
+    const key = lens === 'vp' && vp ? reworkItem(vp, id, (u) => byId.get(u)?.snags ?? []) : undefined;
+    if (!key) return p.onOpenUnit(id);
+    void import('./Trail').then((m) => {
+      m.requestThread(key);
+      p.onOpenSnag(key, id);
+    });
+  };
+  const pickFilter = (f: FilterId) => {
+    setToneOnly(null);
+    setFilter(filter === f && f !== 'all' ? 'all' : f);
+    if (f === 'all') setTrade(null);
+  };
+  const atRest = !unitId && !floor;
+  const stageTest = lens === 'vp' && !p.flat ? 'vp-tower' : lens === 'rules' ? 'rules-lens' : undefined;
+  const unitSnags = unitId ? (byId.get(unitId)?.snags ?? []).filter((s) => s.triage !== 'rejected') : [];
+  const picked = pick ? unitSnags.find((s) => s.issueKey === pick) : undefined;
+  const sums = floor ? floorSums(drawn, floor, late, legalUnits) : null;
+  const floorHeld = floor && crewRows ? crewRows.filter((r) => Number(r.unitId.split('-')[1]) === floor).reduce((n, r) => n + (r.withheldAmount ?? 0), 0) : 0;
+  const filterCount = (f: FilterId) => filterUnits(drawn, f, { late, legalUnits, heldUnits: crew?.held, trade: null })?.size;
+  const trades = tradesOf(drawn);
+
+  const filterRow = (
+    <div className="hl-filterrow" role="group" aria-label="Show units" data-testid="severity-filter" data-scroll-x>
+      {(['all', 'urgent', 'standard', 'cosmetic', 'overdue', 'legal', 'money', 'rework', 'owner'] as FilterId[]).filter((f) => (f !== 'overdue' || roles.schedule) && (f !== 'legal' || roles.rules) && (f !== 'money' || roles.crew)).map((f) => {
+        const n = f === 'all' ? null : f === 'money' && !crew ? null : filterCount(f);
+        const word = f === 'urgent' ? 'Critical' : f === 'standard' || f === 'cosmetic' ? SEVERITY_WORDS[f] : FILTER_WORD[f];
+        return (
+          <button key={f} type="button" className="hl-filter" aria-pressed={!toneOnly && filter === f} data-testid={`sevf-${f}`} onClick={() => pickFilter(f)}>
+            {word}{n !== null && n !== undefined && <span className="n"> {n}</span>}
+          </button>
+        );
+      })}
+      {trades.length > 1 && (
+        <label className="hl-filter-trade">
+          <span>Trade</span>
+          <select className="hl-select" value={trade ?? ''} data-testid="filter-trade" onChange={(e) => { setToneOnly(null); setTrade(e.target.value || null); }}>
+            <option value="">Every trade</option>
+            {trades.map((t) => <option key={t} value={t}>{TRADE_NAMES[t] ?? t}</option>)}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+
+  return (
+    <div className={`hl-sheet${unitId ? ' is-unit' : floor ? ' is-floor' : ''}${inside ? ' inside' : ''}`} data-testid="dashboard" data-view="tower" data-tab={lens === 'items' ? 'site' : lens} data-lens={lens}>
+      <div className="hl-sheet-body" data-testid={unitId ? 'unit-view' : undefined} role={unitId ? 'region' : undefined} aria-label={unitId ? `Unit ${flatOf(unitId)}` : undefined}>
+        {/* Left: the unit's or the floor's context (spec 7). */}
+        {(unitId || floor) && (
+          <nav className="hl-sheet-context" aria-label={unitId ? 'The unit in the tower' : 'The floor in the tower'}>
+            {!narrow && <Elevation units={drawn} unitId={unitId} floor={floor ?? (unitId ? byId.get(unitId)?.floor ?? null : null)} onBack={() => (unitId ? p.onCloseUnit() : p.onFloor(null))} onFloor={(f) => p.onFloor(f)} />}
+            {narrow && <button type="button" className="hl-link" data-testid="sheet-tower" onClick={() => (unitId ? p.onCloseUnit() : p.onFloor(null))}>Tower</button>}
+            {unitId ? (
+              <>
+                <h2 className="hl-ctx-name">Unit {flatOf(unitId)}<span>, floor {byId.get(unitId)?.floor}</span></h2>
+                <ul className="hl-ctx-items" aria-label="Punch items here">
+                  {unitSnags.map((s) => (
+                    <li key={s.issueKey}><button type="button" className="hl-link" aria-pressed={pick === s.issueKey} onClick={() => setPick(s.issueKey)}><StatusGlyph shape={SHAPE[s.bucket]} />{s.issueKey} {WORD[s.bucket]}</button></li>
+                  ))}
+                  {!unitSnags.length && <li>No punch items here.</li>}
+                </ul>
+                <button type="button" className="hl-link" data-testid="unit-flat-plan" onClick={() => p.onFlatPlan(unitId)}>Unit plan</button>
+              </>
+            ) : (
+              <h2 className="hl-ctx-name">Floor {floor}</h2>
+            )}
+          </nav>
+        )}
+
+        {/* The stage: one canvas for every lens, filter, floor and unit. */}
+        <div className="hl-sheet-stage" data-testid={stageTest} data-units={lens === 'vp' && vp ? vp.rework.units.length : undefined} data-view={stageTest ? (p.flat ? 'grid' : '3d') : undefined}>
+          {unitId && (
+            <div className="hl-stage-views" role="group" aria-label="Show">
+              <button type="button" className="hl-link" aria-pressed={!inside} onClick={() => setInside(false)}>Building</button>
+              <button type="button" className="hl-link" aria-pressed={inside} onClick={() => setInside(true)}>Inside the unit</button>
+            </div>
+          )}
+          {lens === 'rules' && p.flat && p.legal ? (
+            <Suspense fallback={null}><RulesBlock legal={p.legal} units={drawn} grid onChanged={p.onLegal} /></Suspense>
+          ) : (
+            <TowerBoard units={units} role={role} flat={p.flat} homes={p.homes} floor={floor} onFloor={(f) => p.onFloor(f)} hover={p.hover} onHover={p.onHover} onOpenUnit={pickOnTower} onSlow={p.onSlow} dragState={p.dragState} rotation={p.rotation}
+              paused={p.paused || (!!unitId && inside)} legend={false} solid={solid} focusUnit={unitId} selectedUnit={unitId} paint={paint} paintLine={paintLine} money={rework} rules={lens === 'rules' ? rules : undefined} />
+          )}
+          {/* Inside the unit: the unit model over the stage, loading while the camera eases. */}
+          {unitId && (
+            <div className="hl-stage-inside" aria-hidden={!inside || undefined}>
+              <Suspense fallback={null}>
+                <UnitView unitId={unitId} focusIssueKey={p.unitFocus} role={role ?? undefined} onClose={p.onCloseUnit} onItem={setPick} onTimeline={setTimeline} />
+              </Suspense>
+            </div>
+          )}
+          {atRest && !p.raising && (
+            <div className="hl-stage-foot">
+              {narrow ? (
+                <>
+                  <button type="button" className="hl-link hl-filter-open" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><Icon name="sliders" size={16} />Filter</button>
+                  {filtersOpen && filterRow}
+                </>
+              ) : filterRow}
+              <LensRow lens={lens} money={staff} roles={roles} onLens={p.onLens} onMoney={p.onMoney} />
+            </div>
+          )}
+        </div>
+
+        {/* Right: the title block. */}
+        <aside className="hl-titleblock" aria-label={unitId ? `Unit ${flatOf(unitId)}` : floor ? `Floor ${floor}` : 'What matters now'}>
+          {atRest && p.tools}
+          {unitId ? (
+            <>
+              {picked ? (
+                <div className="hl-unit-card" data-testid={`unit-card-${picked.issueKey}`} data-state={picked.bucket}>
+                  <h1 className={`hl-sentence${picked.rawText.length > 48 ? ' long' : ''}`}>{picked.room}: {picked.rawText}</h1>
+                  <p className="hl-support"><StatusGlyph shape={SHAPE[picked.bucket]} />{picked.issueKey} {WORD[picked.bucket]}. {picked.stateLabel}.</p>
+                  <button type="button" className="hl-btn primary" data-variant="primary" data-testid="unit-card-open" onClick={() => p.onOpenItem(picked.issueKey, unitId)}>Open punch item</button>
+                </div>
+              ) : (
+                <>
+                  <h1 className="hl-sentence">Unit {flatOf(unitId)} has {unitSnags.length ? `${unitSnags.filter((s) => s.bucket !== 'verified').length} open of ${unitSnags.length} punch ${unitSnags.length === 1 ? 'item' : 'items'}` : 'no punch items'}.</h1>
+                  <p className="hl-support">{unitSnags.length ? 'Tap a marker or a photo to see its proof.' : 'Raise one from the unit plan.'}</p>
+                  {unitSnags[0] && <button type="button" className="hl-btn primary" data-variant="primary" onClick={() => setPick(unitSnags[0].issueKey)}>Show {unitSnags[0].issueKey}</button>}
+                </>
+              )}
+            </>
+          ) : floor && sums ? (
+            <>
+              <h1 className="hl-sentence" data-testid="floor-sentence">{floorSentence(floor, sums, floorHeld ? `$${floorHeld.toLocaleString('en-US')}` : undefined)}</h1>
+              <ul className="hl-floorsums" data-testid="floor-sums">
+                {sums.open > 0 && <li><StatusGlyph shape="open" />{sums.open} open</li>}
+                {sums.fixing > 0 && <li><StatusGlyph shape="fixing" />{sums.fixing} being fixed</li>}
+                {sums.proven > 0 && <li><StatusGlyph shape="verified" />{sums.proven} proven</li>}
+                {floorHeld > 0 && <li>${floorHeld.toLocaleString('en-US')} held on the bill</li>}
+                {sums.legal > 0 && <li>{sums.legal} {sums.legal === 1 ? 'unit is' : 'units are'} under a legal flag</li>}
+                {sums.back > 0 && <li>{sums.back} {sums.back === 1 ? 'item' : 'items'} came back</li>}
+                {sums.late > 0 && <li>{sums.late} {sums.late === 1 ? 'item is' : 'items are'} late</li>}
+              </ul>
+              <ul className="hl-floorunits" aria-label={`Units on floor ${floor}`}>
+                {sums.units.sort((a, b) => a.flat.localeCompare(b.flat)).map((u) => (
+                  <li key={u.unitId}><button type="button" className="hl-link" data-testid={`floor-unit-${u.unitId}`} onClick={() => p.onOpenUnit(u.unitId)}><i className={`hl-sq tone-${toneOf(u).tone}`} aria-hidden="true" />{u.flat} {TONE_LABEL[toneOf(u).tone]}</button></li>
+                ))}
+              </ul>
+            </>
+          ) : lens === 'vp' ? (
+            <Suspense fallback={<p className="hl-support" role="status">Reading what came back.</p>}>
+              <VpView refreshKey={p.refreshKey} role={role} units={p.flat ? units : []} can3d={false} onSummary={setVp}
+                onOpenSnag={(k, u) => p.onOpenSnag(k, u)} />
+            </Suspense>
+          ) : lens === 'rules' && p.legal ? (
+            p.flat ? null : <Suspense fallback={<h1 className="hl-sentence">{sentence}</h1>}>
+              <RulesBlock legal={p.legal} units={drawn} onChanged={p.onLegal} />
+            </Suspense>
+          ) : !d ? (
+            // Nothing that the opening call will move: the sentence and its lines come in together.
+            p.tip
+          ) : (
+            <>
+              {p.tip}
+              <h1 className="hl-sentence" data-testid="sheet-sentence">{sentence || ' '}</h1>
+              {narrowed && <p className="hl-support" data-testid="filter-sentence">{narrowed}</p>}
+              {support && <p className="hl-support">{support}</p>}
+              {lens === 'items' && <ToneLegend units={drawn} picked={toneOnly} onPick={(t) => { setToneOnly(toneOnly === t ? null : t); setFilter('all'); }} />}
+              {action && <button type="button" className="hl-btn primary" data-variant="primary" data-testid="sheet-open" onClick={action.go}>{action.word}</button>}
+              <button type="button" className="hl-link hl-seeall" data-testid="view-list" aria-pressed="false" onClick={p.onList}>{mine.length ? `See all ${mine.length} that wait on you` : 'See the lists'}</button>
+            </>
+          )}
+          {lens === 'vp' && rework && atRest && <p className="hl-sr">Units where a repair came back are red, with the rework dollars billed there.</p>}
+          {d && !unitId && lens !== 'vp' && <FindUnit units={units} onOpen={(u) => p.onOpenUnit(u.unitId)} />}
+          {d && (lens === 'items' || !narrow) && p.foot}
+        </aside>
+
+        {/* Bottom: the proof strip of the unit, and the slot the timeline takes in slice 3. */}
+        {unitId && (
+          <div className="hl-sheet-band">
+            <Suspense fallback={null}>
+              <ProofStrip unitId={unitId} items={unitSnags} pick={pick} onPick={setPick} photos={d?.approvals ?? []} timeline={timeline} />
+            </Suspense>
+            <div className="hl-band-time" aria-hidden="true" />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The sheet while the opening call runs: the building in outline and one sentence (spec 3). */
+export function SheetLoading() {
+  return (
+    <div className="hl-sheet loading" aria-busy="true">
+      <div className="hl-sheet-body">
+        <div className="hl-sheet-stage">
+          <div className="hl-outline" aria-hidden="true">
+            {Array.from({ length: TOWER.floors }, (_, i) => <span key={i}><i /><i /><i /><i /></span>)}
+          </div>
+        </div>
+        <aside className="hl-titleblock">
+          <p className="hl-sentence" role="status">Drawing the building.</p>
+        </aside>
+      </div>
+    </div>
+  );
+}

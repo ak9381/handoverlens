@@ -273,9 +273,10 @@ function Loading() {
   );
 }
 
-export default function VpView({ refreshKey, role, units = [], can3d = false, onOpenSnag, rules }: { refreshKey: number; role?: Role | null; /** The building's units, for the rework tower. */ units?: PlanUnit[]; can3d?: boolean; onOpenSnag: (issueKey: string, unitId: string) => void; /** The Rules lens sentence, read only (the lens beside Rework has the cards). */ rules?: string }) {
+export default function VpView({ refreshKey, role, units = [], can3d = false, onOpenSnag, rules, onSummary }: { refreshKey: number; role?: Role | null; /** The building's units, for the rework tower. */ units?: PlanUnit[]; can3d?: boolean; onOpenSnag: (issueKey: string, unitId: string) => void; /** The Rules lens sentence, read only (the lens beside Rework has the cards). */ rules?: string; /** The sheet draws the rework on its own tower: the one read is handed up. */ onSummary?: (s: Summary) => void }) {
   const [project, setProject] = useState<string | undefined>();
   const { s, err, load } = useVpSummary(project, refreshKey);
+  useEffect(() => void (s && onSummary?.(s)), [s]);
   const [report, setReport] = useState<{ url: string; title: string } | string | null>(null);
   const selectId = useId();
   const listId = useId();

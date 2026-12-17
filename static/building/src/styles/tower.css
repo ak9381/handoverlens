@@ -14,11 +14,8 @@
 /* ---------- the dashboard as the tower ---------- */
 .hl-dash.tower { display: flex; flex-direction: column; gap: var(--hl-s-150); padding: var(--hl-s-200); overflow: hidden; }
 .hl-dash.tower.witness { overflow: auto; }
-.hl-dash-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--hl-s-150); flex: none; min-height: 36px; }
 .hl-dash.tower .hl-dash-title { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
 @media (min-width: 761px) {
-  /* Beside the sidebar the project name is on screen already: the bar keeps only the List switch. */
-  .hl-app.overview .hl-dash-bar { justify-content: flex-end; }
   /* The list view's head (rules line, List) sits at the end of the tab row, over its sticky background. */
   .hl-app.overview .hl-dash-head { z-index: 5; }
 }
@@ -27,20 +24,14 @@
 .hl-viewtoggle:hover { background: var(--hl-hover); }
 /* Items, Money, Rework and List as one row: joined buttons, one pressed. */
 .hl-dash-tabs.lens { min-height: 44px; align-items: center; }
-.hl-lenses { display: inline-flex; flex: none; pointer-events: auto; }
-.hl-lenses .hl-viewtoggle { border-radius: 0; }
-.hl-lenses .hl-viewtoggle + .hl-viewtoggle { margin-left: -1px; }
-.hl-lenses .hl-viewtoggle:first-child { border-radius: var(--hl-r-sm) 0 0 var(--hl-r-sm); }
-.hl-lenses .hl-viewtoggle:last-child { border-radius: 0 var(--hl-r-sm) var(--hl-r-sm) 0; }
-.hl-lenses .hl-viewtoggle[aria-pressed='true'] { position: relative; z-index: 1; }
 /* On a phone the pressed lens button is right above: its name is not said twice. */
-@media (max-width: 760px) { .hl-dash-tabs.lens { display: none; } .hl-lenses .hl-viewtoggle { min-height: 44px; } .hl-dash.tower .hl-dash-bar { flex-wrap: wrap; } }
+@media (max-width: 760px) { .hl-dash-tabs.lens { display: none; } }
 .hl-viewtoggle[aria-pressed='true'] { background: var(--hl-text); border-color: var(--hl-text); color: var(--hl-on-ink); }
 
 .hl-board { --hl-frame: 0px; --hl-float-edge: var(--hl-border-bold); position: relative; flex: 1 1 auto; min-height: 360px; border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); overflow: hidden; background: var(--hl-bg); }
 .hl-dash.tower.witness .hl-board { flex: none; height: 72vh; }
 .hl-board .hl-canvas { inset: 0; }
-.hl-board .hl-pill { right: var(--hl-s-150); }
+.hl-board .hl-floorrail { right: var(--hl-s-150); }
 .hl-board .hl-grid { inset: var(--hl-s-150) var(--hl-s-150) 64px; }
 .hl-board .hl-canvas-wait { inset: var(--hl-s-600) 64px 64px var(--hl-s-200); }
 /* The flat tower shown while the 3D code loads: a floor a row, each unit a block in its tone. */
@@ -76,32 +67,17 @@
 
 /* Under a contractor's queue: the building for where the work is, after the decisions. */
 .hl-cq-tower .hl-board { height: 60vh; min-height: 380px; margin-top: var(--hl-s-150); }
-
-/* A unit opened from the tower: the whole unit model over the dashboard, flat, one 1 px edge. */
-.hl-unitview { width: min(980px, 100%); max-height: 100%; overflow: auto; background: var(--hl-bg); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-md); }
-.hl-unitview .hl-replay { margin: 0; border: 0; }
-/* The stage leaves room for the caption, the item and the Play row: the whole view fits a 900 px screen. */
-.hl-unitview .hl-replay-stage { height: max(320px, min(600px, calc(100vh - 470px))); }
-.hl-unitview .hl-canvas-wait { position: static; height: 420px; }
-
-/* The unit model as the unit view: Flat plan beside Close, the picked item's card under the caption. */
-.hl-unitview .hl-replay-head { gap: var(--hl-s-100); }
-.hl-unitview .hl-replay-head h3 { margin-right: auto; }
-.hl-unitview .hl-replay-head .hl-btn { flex: none; white-space: nowrap; }
-.hl-unit-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--hl-s-050) var(--hl-s-150); margin: 0 0 var(--hl-s-150); padding: var(--hl-s-100) var(--hl-s-150); border: 1px solid var(--hl-border); border-radius: var(--hl-r-sm); cursor: default; }
-.hl-unit-card > * { grid-column: 1; }
-.hl-unit-card > .hl-btn { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
-.hl-scrim.hl-unitview-scrim.with-drawer { padding-right: calc(560px + var(--hl-s-300)); }
 /* The side list's status: the unit's dot and words by the tower's rule. */
 .hl-unit-tone { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .hl-plan-3d { margin-left: auto; align-self: center; }
 @media (max-width: 640px) {
-  /* Full screen over the app's own bar; under the punch item drawer once one is opened from the card. */
-  .hl-scrim.hl-unitview-scrim, .hl-scrim.hl-unitview-scrim.with-drawer { position: fixed; padding: 0; z-index: 50; }
-  .hl-scrim.hl-unitview-scrim.with-drawer { z-index: 7; }
-  .hl-unitview { width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; }
-  .hl-unitview .hl-replay { min-height: 100%; }
-  .hl-unitview .hl-replay-stage { height: max(260px, calc(100dvh - 420px)); }
-  .hl-unit-card { grid-template-columns: minmax(0, 1fr); }
-  .hl-unit-card > .hl-btn { grid-column: 1; grid-row: auto; justify-self: start; min-height: 44px; }
-}
+    }
+
+/* The money and rework tags beside the tower (Tower3D draws them over any canvas that has a money lens). */
+.hl-mtag { display: inline-flex; align-items: baseline; gap: var(--hl-s-075); padding: 2px var(--hl-s-100); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-xs); background: var(--hl-raised); color: var(--hl-text); font: inherit; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.hl-mtag b { font-size: var(--hl-fs-small); font-weight: 700; }
+.hl-mtag.on:not(:focus-visible), .hl-mtag:hover:not(:focus-visible) { border-color: var(--hl-text); outline: 1px solid var(--hl-text); outline-offset: -1px; }
+.hl-mtag-layer { position: absolute; inset: 0; pointer-events: none; }
+.hl-mtag-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.hl-mtag-layer line { stroke: var(--hl-text); stroke-width: 1; }
+.hl-mtag-layer .hl-mtag { position: absolute; top: 0; left: 0; pointer-events: auto; will-change: transform; }

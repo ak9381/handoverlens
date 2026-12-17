@@ -48,7 +48,7 @@ export default function StartHere({ story, wow, opened, onOpen }: { story?: stri
       <span><b>Try to close {first}</b> and watch Jira refuse it.</span>
       <button type="button" className="hl-start-x" aria-label="Hide this tip" data-testid="start-hide" onClick={hide}><Icon name="x" size={14} /></button>
       <div className="hl-start-actions">
-        <button type="button" className="hl-btn primary" data-testid="start-open" onClick={() => { hide(); onOpen(first); }}>Open {first}</button>
+        <button type="button" className="hl-btn" data-testid="start-open" onClick={() => { hide(); onOpen(first); }}>Open {first}</button>
         {then && <button type="button" className="hl-btn subtle" data-testid="start-open-then" onClick={() => { hide(); onOpen(then); }}>Then {then}</button>}
       </div>
     </div>

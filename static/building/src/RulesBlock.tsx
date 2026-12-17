@@ -1,0 +1,35 @@
+// The Rules lens's title block (and its floor grid when there is no 3D): the lens sentence with the scale icon, and
+// the one flag card a tap opens. The building itself is the sheet's tower in the flags' tones (Sheet.tsx rulesTones).
+import { useState } from 'react';
+import type { FlagView } from '@app/core/legalTypes';
+import type { PlanUnit } from '@app/service/service';
+import LegalLens from './LegalLens';
+import { lensSentence } from './legalMath';
+import { AckFlag } from './Rates';
+import { Icon } from './icons';
+import type { HomeLegal } from './Dashboard';
+import type { RuleTone } from './Tower3D';
+
+export default function RulesBlock({ legal, units, grid, onChanged }: { legal: HomeLegal; units: PlanUnit[]; grid?: boolean; onChanged?: () => void }) {
+  const live = legal.flags.filter((f) => !f.closed);
+  // A flag with no floors (a procedure step, the Local rules page) opens by itself: the sentence names it.
+  const floorless = live.find((f) => !f.ack && !(f.scope.kind === 'wo' && legal.woFloors[f.scope.woId]));
+  const [picked, setPicked] = useState<string | null>(floorless?.id ?? null);
+  const sentence = lensSentence(legal.flags, legal.woFloors);
+  const tone = (f: FlagView): RuleTone => (f.ack ? 'acknowledged' : 'open');
+  const card = live.find((f) => f.id === picked);
+  // No 3D: the floor grid holds the sentence and the card, on the stage.
+  if (grid) {
+    const floors = live.flatMap((f) => (f.scope.kind === 'wo' && legal.woFloors[f.scope.woId] ? [{ ...legal.woFloors[f.scope.woId], tone: tone(f), flagId: f.id }] : []));
+    return <><LegalLens plan={units} units={{}} floors={floors} sentence={sentence} onPick={setPicked} />{card && <AckFlag key={card.id} flag={card} onDone={() => onChanged?.()} />}</>;
+  }
+  const first = (live.find((f) => !f.ack) ?? live[0])?.id;
+  return (
+    <>
+      {first
+        ? <button type="button" className="hl-legal-sentence hl-sentence" data-testid="legal-sentence" onClick={() => setPicked(first)}><Icon name="scale" size={20} /><span>{sentence}</span></button>
+        : <p className="hl-legal-sentence hl-sentence" data-testid="legal-sentence"><Icon name="scale" size={20} /><span>{sentence}</span></p>}
+      {card && <AckFlag key={card.id} flag={card} onDone={() => onChanged?.()} />}
+    </>
+  );
+}

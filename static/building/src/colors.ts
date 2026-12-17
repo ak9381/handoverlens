@@ -21,9 +21,11 @@ export type Palette = {
   pin: string; pinRing: string;
   /** The contact shadow and the baked dark edge where a wall meets the floor. */
   shade: string;
+  /** A unit that does not match the selection, the floor or the filter: its face and its edge line (tokens.css). */
+  ghost: number; ghostEdge: number; solid: number;
 };
 
-type ColorKey = Exclude<keyof Palette, 'hemi' | 'sun' | 'fill'>;
+type ColorKey = Exclude<keyof Palette, 'hemi' | 'sun' | 'fill' | 'ghost' | 'ghostEdge' | 'solid'>;
 /** The token each scene color reads. Site dressing with no token of its own takes the nearest scene tone. */
 const TOKEN: Record<ColorKey, string> = {
   sky: '--scene-sky', ground: '--scene-ground', plaza: '--scene-ground', road: '--scene-tile', roadLine: '--scene-sky',
@@ -44,7 +46,8 @@ export function palette(mode: SceneMode = sceneMode()): Palette {
   if (cached?.mode === mode) return cached.p;
   const css = typeof document === 'undefined' ? null : getComputedStyle(document.documentElement);
   const colors = Object.fromEntries(Object.entries(TOKEN).map(([k, t]) => [k, css?.getPropertyValue(t).trim() ?? ''])) as Record<ColorKey, string>;
-  const p = { ...colors, ...LIGHTS[mode] };
+  const num = (t: string, d: number) => { const n = parseFloat(css?.getPropertyValue(t) ?? ''); return Number.isFinite(n) ? n : d; };
+  const p = { ...colors, ...LIGHTS[mode], ghost: num('--scene-ghost-opacity', 0.08), ghostEdge: num('--scene-ghost-edge-opacity', 0.8), solid: num('--scene-solid-opacity', 0.92) };
   // An empty read means the tokens are not on the page yet; do not keep it.
   if (colors.sky) cached = { mode, p };
   return p;

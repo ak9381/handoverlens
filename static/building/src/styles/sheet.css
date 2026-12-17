@@ -1,0 +1,156 @@
+/* The tower page as a drawing sheet (docs/DESIGN_SPEC.md 4 to 7). Wide (1100 px and up): the stage on the left, the
+   title block on the right behind an ink rule. A picked floor or unit adds the context column over the stage's left
+   edge and the proof band over its foot: overlays, so the canvas keeps its box and nothing shifts. Narrow: the stage on
+   top, the title block under it; a picked unit is the whole screen. Tokens only. */
+.hl-shell .hl-app.hl-sheetapp { display: block; position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.hl-sheet { position: relative; height: 100%; }
+.hl-sheet-body { display: grid; grid-template-columns: minmax(0, 1fr) var(--hl-titleblock); grid-template-rows: minmax(0, 1fr); height: 100%; background: var(--hl-bg); }
+
+/* ---------- the stage ---------- */
+.hl-sheet-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.hl-sheet-stage > .hl-board { position: absolute; inset: 0; min-height: 0; border: 0; border-radius: 0; background: none; }
+.hl-sheet-stage .hl-canvas { inset: 0; }
+/* The floor numbers on the stage's right edge. */
+.hl-floorrail { top: 50%; right: var(--hl-s-200); transform: translateY(-50%); }
+.hl-board .hl-floorrail { right: var(--hl-s-200); }
+.hl-stage-foot { position: absolute; left: var(--hl-s-300); right: 84px; bottom: var(--hl-s-200); z-index: 2; display: grid; gap: var(--hl-s-100); justify-items: start; pointer-events: none; }
+.hl-stage-foot > * { pointer-events: auto; max-width: 100%; }
+.hl-lensrow, .hl-filterrow { display: flex; align-items: center; gap: var(--hl-s-050) var(--hl-s-200); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; background: var(--hl-bg); }
+.hl-lens, .hl-filter { flex: none; min-height: 36px; padding: var(--hl-s-050) 0; border: 0; border-top: 2px solid transparent; background: none; color: var(--hl-subtle); font: inherit; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: var(--hl-fw-regular); cursor: pointer; white-space: nowrap; }
+.hl-lens:hover, .hl-filter:hover { color: var(--hl-text); }
+.hl-lens[aria-pressed='true'] { border-top-color: var(--hl-border-bold); color: var(--hl-text); font-weight: var(--hl-fw-display); }
+.hl-filter { min-height: 32px; border-top: 0; border-bottom: 2px solid transparent; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-filter[aria-pressed='true'] { border-bottom-color: var(--hl-border-bold); color: var(--hl-text); font-weight: var(--hl-fw-strong); }
+.hl-filter .n { font-family: var(--hl-mono); font-variant-numeric: tabular-nums; }
+.hl-filter-trade { display: inline-flex; align-items: center; gap: var(--hl-s-100); flex: none; font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+.hl-filter-trade .hl-select { min-height: 32px; width: auto; }
+.hl-filter-open { display: inline-flex; align-items: center; gap: var(--hl-s-050); min-height: 44px; background: var(--hl-bg); }
+
+/* Building, or inside the unit: two text buttons at the stage's top left. */
+.hl-stage-views { position: absolute; top: var(--hl-s-200); left: calc(var(--hl-context) + var(--hl-s-300)); z-index: 4; display: flex; gap: var(--hl-s-200); padding: 0 var(--hl-s-100); background: var(--hl-bg); }
+.hl-stage-views .hl-link { min-height: 36px; color: var(--hl-subtle); font-weight: var(--hl-fw-regular); }
+.hl-stage-views .hl-link[aria-pressed='true'] { color: var(--hl-text); font-weight: var(--hl-fw-display); text-decoration: underline; text-underline-offset: 4px; }
+/* Inside the unit: the unit model over the stage. It loads while the camera eases, then shows. */
+.hl-stage-inside { position: absolute; top: 0; right: 0; bottom: var(--hl-strip); left: var(--hl-context); z-index: 3; display: flex; flex-direction: column; padding-top: 56px; background: var(--hl-bg); opacity: 0; pointer-events: none; transition: opacity var(--hl-dur-2) var(--hl-ease); }
+.hl-sheet.inside .hl-stage-inside { opacity: 1; pointer-events: auto; }
+.hl-stage-inside .hl-replay { flex: 1; display: flex; flex-direction: column; min-height: 0; margin: 0; padding: 0 var(--hl-s-300); border: 0; background: none; }
+.hl-stage-inside .hl-replay-stage { flex: 1; min-height: 240px; height: auto; }
+.hl-stage-inside .hl-replay-head h3 { margin-right: auto; }
+
+/* ---------- the title block ---------- */
+.hl-titleblock { display: flex; flex-direction: column; gap: var(--hl-s-200); min-width: 0; min-height: 0; padding: var(--hl-s-300); overflow-y: auto; border-left: var(--hl-rule-ink); background: var(--hl-bg); }
+.hl-tools { display: flex; flex-wrap: wrap; gap: var(--hl-s-050) var(--hl-s-200); margin: calc(var(--hl-s-100) * -1) 0 0; }
+.hl-tools .hl-tool { display: inline-flex; align-items: center; gap: var(--hl-s-050); min-height: 36px; padding: 0; border: 0; background: none; color: var(--hl-subtle); font: inherit; font-size: var(--hl-fs-small); cursor: pointer; }
+.hl-tools .hl-tool:hover { color: var(--hl-text); text-decoration: underline; text-underline-offset: 2px; }
+.hl-sentence { margin: 0; font-size: var(--hl-fs-display); line-height: var(--hl-lh-display); font-weight: var(--hl-fw-display); color: var(--hl-text); text-wrap: balance; overflow-wrap: anywhere; }
+.hl-support { margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-text); text-wrap: pretty; }
+.hl-support b, .hl-titleblock .hl-tone-legend b { font-family: var(--hl-mono); font-weight: var(--hl-fw-strong); font-variant-numeric: tabular-nums; }
+.hl-titleblock > .hl-btn.primary { align-self: flex-start; min-height: 44px; padding: var(--hl-s-100) var(--hl-s-200); font-weight: var(--hl-fw-strong); }
+.hl-seeall { align-self: flex-start; min-height: 36px; text-decoration: underline; text-underline-offset: 3px; color: var(--hl-text); }
+/* The four counts in the supporting line: a square mark, the words, the number. Each shows only those units. */
+.hl-titleblock .hl-tone-legend { position: static; transform: none; display: flex; flex-wrap: wrap; gap: var(--hl-s-050) var(--hl-s-200); min-height: 0; padding: 0; border: 0; background: none; color: var(--hl-text); font-size: var(--hl-fs-body); white-space: normal; }
+.hl-tone-count { display: inline-flex; align-items: center; gap: var(--hl-s-050); min-height: 36px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--hl-text); font: inherit; cursor: pointer; }
+.hl-tone-count[aria-pressed='true'] { border-bottom-color: var(--hl-border-bold); font-weight: var(--hl-fw-strong); }
+.hl-sq[class*='tone-'] { width: var(--hl-mark); height: var(--hl-mark); background: var(--tone); }
+.hl-sq.tone-clear { outline: 1px solid var(--hl-tone-clear-edge); outline-offset: -1px; }
+.hl-titleblock .hl-legal-sentence { display: flex; align-items: flex-start; gap: var(--hl-s-150); text-align: left; border: 0; background: none; padding: 0; cursor: pointer; }
+.hl-titleblock .hl-legal-sentence .hl-ic { flex: none; margin-top: 12px; }
+.hl-findunit { display: grid; gap: var(--hl-s-050); margin-top: auto; padding-top: var(--hl-s-200); border-top: var(--hl-rule); font-size: var(--hl-fs-small); }
+.hl-findunit label { color: var(--hl-subtle); }
+.hl-findunit .hl-find { width: 100%; font-size: var(--hl-fs-input); }
+.hl-unitresults { list-style: none; margin: 0; padding: 0; display: grid; }
+.hl-unitresults li { display: flex; align-items: center; justify-content: space-between; gap: var(--hl-s-150); min-height: 36px; border-bottom: var(--hl-rule); }
+.hl-unitresults .hl-unit { width: auto; height: 36px; font-family: var(--hl-mono); }
+.hl-unitresults .note { color: var(--hl-subtle); }
+.hl-sheet-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--hl-s-150); padding-top: var(--hl-s-150); border-top: var(--hl-rule); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
+.hl-sheet-foot b { color: var(--hl-text); }
+.hl-sheet-foot .hl-link { min-height: 32px; font-weight: var(--hl-fw-regular); color: var(--hl-subtle); text-decoration: underline; }
+/* The start tip inside the title block: a ruled note, not a card. */
+.hl-titleblock .hl-start { display: grid; grid-template-columns: 16px minmax(0, 1fr) 24px; gap: var(--hl-s-100); margin: 0; padding: 0 0 var(--hl-s-150); border: 0; border-bottom: var(--hl-rule); background: none; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); animation: none; }
+.hl-titleblock .hl-start .hl-start-x { position: relative; top: auto; right: auto; width: 24px; height: 24px; padding: 0; }
+
+/* A floor added up: one line each, then its units as square marks, each a button to that unit. */
+.hl-floorsums, .hl-floorunits, .hl-ctx-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hl-s-050); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
+.hl-floorsums li { display: flex; align-items: center; gap: var(--hl-s-100); }
+.hl-floorunits { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: var(--hl-s-150); border-top: var(--hl-rule); }
+.hl-floorunits .hl-link, .hl-ctx-items .hl-link { display: inline-flex; align-items: center; gap: var(--hl-s-100); min-height: 36px; font-weight: var(--hl-fw-regular); color: var(--hl-text); }
+.hl-ctx-items .hl-link[aria-pressed='true'] { font-weight: var(--hl-fw-display); text-decoration: underline; }
+
+/* ---------- a floor or a unit picked: context on the left, proof along the bottom ---------- */
+.hl-sheet-context { position: absolute; top: 0; bottom: 0; left: 0; z-index: 5; display: flex; flex-direction: column; gap: var(--hl-s-150); width: var(--hl-context); padding: var(--hl-s-200); overflow-y: auto; border-right: var(--hl-rule-ink); background: var(--hl-bg); }
+.hl-ctx-name { margin: 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: var(--hl-fw-display); }
+.hl-ctx-name span { font-size: var(--hl-fs-body); font-weight: var(--hl-fw-regular); color: var(--hl-subtle); }
+.hl-sheet-context > .hl-link { align-self: flex-start; min-height: 36px; }
+.hl-elev { display: grid; gap: var(--hl-s-100); justify-items: start; }
+.hl-elev-draw { display: grid; gap: 2px; width: 96px; padding: 4px; border: var(--hl-rule-ink); }
+.hl-elev-floor { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; height: 8px; cursor: pointer; }
+.hl-elev-floor.on { outline: 1px solid var(--hl-border-bold); outline-offset: 1px; }
+.hl-elev-floor i { border: 1px solid var(--hl-border-bold); }
+.hl-elev-floor i.at { background: var(--tone); }
+.hl-sheet-band { position: absolute; left: var(--hl-context); right: var(--hl-titleblock); bottom: 0; z-index: 4; display: grid; grid-template-rows: 112px 56px; height: var(--hl-strip); border-top: var(--hl-rule-ink); background: var(--hl-bg); }
+.hl-band-time { border-top: var(--hl-rule); }
+.hl-photostrip { list-style: none; display: flex; gap: var(--hl-s-150); margin: 0; padding: var(--hl-s-100) var(--hl-s-200) 0; overflow-x: auto; scrollbar-width: thin; }
+.hl-photostrip > li { flex: none; }
+.hl-proof { display: grid; grid-template-rows: 72px auto; gap: var(--hl-s-050); height: 100%; padding: 0; border: 0; background: none; color: var(--hl-text); font: inherit; cursor: pointer; text-align: left; }
+.hl-proof img { height: 72px; width: auto; border: 1px solid var(--hl-photo-edge); }
+.hl-proof.on img, .hl-proof.on .hl-rowthumb, .hl-proof.on .hl-proof-empty { outline: 2px solid var(--hl-border-bold); outline-offset: 1px; }
+.hl-proof-empty { display: grid; place-items: center; width: 72px; height: 72px; border: 1px solid var(--hl-border-bold); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
+.hl-proof-word { display: inline-flex; align-items: center; gap: var(--hl-s-050); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); white-space: nowrap; }
+.hl-proof-note { align-self: center; color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+.hl-unit-card { display: grid; gap: var(--hl-s-150); margin: 0; padding: 0; border: 0; }
+.hl-unit-card > .hl-btn { justify-self: start; min-height: 44px; }
+
+/* ---------- loading: the building in outline and one sentence ---------- */
+.hl-outline { position: absolute; top: 48px; bottom: 48px; left: 50%; transform: translateX(-50%); display: grid; grid-auto-rows: 1fr; gap: 3px; width: min(220px, 40%); padding: 6px; border: var(--hl-rule-ink); }
+.hl-outline span { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+.hl-outline i { border: 1px solid var(--hl-border); }
+
+/* The lists page keeps the lens row over its tabs. */
+.hl-listbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-300); }
+.hl-dash-head .hl-findunit { margin: 0; padding: 0; border: 0; max-width: 320px; }
+
+/* ---------- narrow: the stage on top, the title block under it ---------- */
+@media (max-width: 1099px) {
+  .hl-shell .hl-app.hl-sheetapp { overflow: visible; }
+  .hl-sheet-body { display: flex; flex-direction: column; height: auto; }
+  .hl-sheet-stage { flex: none; height: 52vh; min-height: 300px; }
+  .hl-titleblock { padding: var(--hl-s-200); border-left: 0; border-top: var(--hl-rule-ink); overflow: visible; }
+  .hl-sentence { font-size: var(--hl-fs-display-s); line-height: var(--hl-lh-display-s); }
+  .hl-stage-foot { left: var(--hl-s-200); right: 64px; bottom: var(--hl-s-100); }
+  .hl-floorrail { right: var(--hl-s-100); }
+  /* A picked unit or floor is the whole screen: a line above the stage, the stage, the detail, the proof. */
+  .hl-sheet.is-unit .hl-sheet-body { position: fixed; inset: 0; z-index: 50; overflow-y: auto; }
+  .hl-sheet.is-unit .hl-sheet-stage { height: 44vh; }
+  .hl-sheet-context { position: static; flex-direction: row; flex-wrap: wrap; align-items: center; width: auto; padding: var(--hl-s-100) var(--hl-s-200); border-right: 0; border-bottom: var(--hl-rule-ink); }
+  .hl-sheet-context .hl-ctx-items { display: flex; flex-wrap: wrap; gap: 0 var(--hl-s-150); }
+  .hl-ctx-name { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); }
+  .hl-stage-views { left: var(--hl-s-200); top: var(--hl-s-100); }
+  .hl-stage-inside { left: 0; bottom: 0; padding-top: 48px; }
+  .hl-stage-inside .hl-replay { padding: 0 var(--hl-s-150); }
+  .hl-sheet-band { position: static; order: 5; height: auto; grid-template-rows: auto; }
+  .hl-band-time { display: none; }
+  /* The sentence and its one filled button stay together on the first screen. */
+  .hl-titleblock > * { order: 3; }
+  .hl-titleblock > .hl-tools, .hl-titleblock > .hl-start { order: 1; }
+  .hl-titleblock > .hl-sentence { order: 2; }
+  .hl-titleblock > .hl-btn.primary { order: 2; }
+  /* The Rework lens's sentence and its cause are long: the stage gives a little room so Rework list stays on the first screen. */
+  .hl-sheet[data-lens='vp'] .hl-sheet-stage { height: 40vh; }
+  .hl-sheet:not([data-lens='items']) .hl-titleblock > .hl-tools { display: none; }
+  /* Inside the unit the model takes the room it needs; the tower waits, paused, behind it. */
+  .hl-sheet.is-unit.inside .hl-sheet-stage { height: auto; min-height: 44vh; }
+  .hl-sheet.inside .hl-stage-inside { position: relative; inset: auto; padding-top: 48px; }
+  .hl-stage-inside .hl-replay-stage { min-height: 260px; }
+}
+@media (max-width: 480px) {
+  .hl-floorunits { grid-template-columns: minmax(0, 1fr); }
+  .hl-lens, .hl-filter { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .hl-stage-inside { transition: none; } }
+/* A punch item's own words can run long: the title step keeps them on the first screen. */
+.hl-sentence.long { font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); }
+/* The money and rework lenses label their units beside the tower: the floor numbers step aside. */
+.hl-sheet[data-lens='vp'] .hl-floorrail { display: none; }
+/* The property line stays at the title block's foot on a wide sheet, whatever the lens above it holds. */
+.hl-titleblock > .hl-findunit + .hl-sheet-foot { margin-top: 0; }
+.hl-titleblock > .hl-sheet-foot { margin-top: auto; }

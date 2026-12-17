@@ -6,6 +6,7 @@ import { FLAT_SLOTS, FLAT_TYPES, PLATE, TOWER, unitIdFor } from '@app/core/layou
 import type { PlanUnit } from '@app/service/service';
 import type { Role } from '@app/core/types';
 import { bucketColor, toneColor, useScene, type Bucket, type Palette } from './colors';
+import type { UnitTone } from '@app/core/unitTone';
 import { lineOf, toneOf } from './tone';
 import { unitCount } from './words';
 import { fitView } from './unitGeometry';
@@ -31,6 +32,13 @@ export type TowerProps = {
   money?: MoneyLens;
   /** The Rules lens: a unit with an open legal flag is red, an acknowledged one yellow, the rest white. */
   rules?: Record<string, RuleTone>;
+  /** Ghosting: only these units are solid, every other is glass that cannot be picked (a selection, a floor, a filter). */
+  solid?: ReadonlySet<string> | null;
+  /** The camera eases to this unit (the unit stage); the others stay where they are. */
+  focusUnit?: string | null;
+  /** A lens's own colors (Schedule, Crew, Owners): a unit in a tone, its hover line beside it. */
+  paint?: Record<string, UnitTone>;
+  paintLine?: (flat: string, unitId: string) => string;
 };
 
 export type RuleTone = 'open' | 'acknowledged';
@@ -67,14 +75,27 @@ function flatWorld(slot: (typeof FLAT_SLOTS)[number]) {
   return { x: slot.x - PLATE.w / 2, z: slot.z - PLATE.d / 2, w: t.w, d: t.d };
 }
 
-function CameraRig({ selectedFloor }: { selectedFloor: number | null }) {
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** A unit's centre in the tower's frame, turned as the tower will stand. */
+function unitAt(unitId: string, turn: number): THREE.Vector3 | null {
+  const slot = FLAT_SLOTS.find((s) => unitId.endsWith(s.suffix));
+  const floor = Number(unitId.split('-')[1]);
+  if (!slot || !Number.isFinite(floor)) return null;
+  const f = flatWorld(slot);
+  return new THREE.Vector3(f.x + f.w / 2, floorBase(floor) + TOWER.floorHeight / 2, f.z + f.d / 2).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
+}
+
+function CameraRig({ selectedFloor, focusUnit, rotation }: { selectedFloor: number | null; focusUnit?: string | null; rotation: TowerProps['rotation'] }) {
   const { camera, size } = useThree();
   const look = useRef(new THREE.Vector3(0, TOP * 0.48, 0));
   useFrame((_, dt) => {
     const narrow = size.width < 700 ? 1.25 : 1;
-    const targetPos = selectedFloor ? new THREE.Vector3(30 * narrow, floorBase(selectedFloor) + 40 * narrow, 36 * narrow) : new THREE.Vector3(98 * narrow, TOP * 0.78, 98 * narrow);
-    const targetLook = selectedFloor ? new THREE.Vector3(0, floorBase(selectedFloor) + 1, 0) : new THREE.Vector3(0, TOP * 0.44, 0);
-    const k = 1 - Math.pow(0.0015, dt);
+    const at = focusUnit ? unitAt(focusUnit, rotation.current.target) : null;
+    // A picked unit: the camera comes in along the same diagonal, close enough that the unit reads among its ghosts.
+    const targetPos = at ? at.clone().add(new THREE.Vector3(46 * narrow, 26 * narrow, 46 * narrow)) : selectedFloor ? new THREE.Vector3(30 * narrow, floorBase(selectedFloor) + 40 * narrow, 36 * narrow) : new THREE.Vector3(98 * narrow, TOP * 0.78, 98 * narrow);
+    const targetLook = at ?? (selectedFloor ? new THREE.Vector3(0, floorBase(selectedFloor) + 1, 0) : new THREE.Vector3(0, TOP * 0.44, 0));
+    // Reduced motion gets the end state at once.
+    const k = reducedMotion() ? 1 : 1 - Math.pow(0.0015, dt);
     camera.position.lerp(targetPos, k);
     look.current.lerp(targetLook, k);
     camera.lookAt(look.current);
@@ -98,7 +119,12 @@ function Settle({ kick, deps }: { kick: { current: () => void }; deps: unknown[]
     invalidate();
   };
   useEffect(() => kick.current(), [...deps, size.width, size.height]);
-  useFrame(() => void (performance.now() < until.current && invalidate()));
+  useFrame(() => {
+    // Frames drawn, for the e2e checks: opening a drawer or a list never draws the scene again.
+    const w = window as unknown as { __hlRenders?: number };
+    w.__hlRenders = (w.__hlRenders ?? 0) + 1;
+    if (performance.now() < until.current) invalidate();
+  });
   return null;
 }
 
@@ -122,29 +148,33 @@ function FpsWatch({ onSlow }: { onSlow: () => void }) {
   return null;
 }
 
-type FlatMeshProps = { unit?: PlanUnit; paint?: string; unitId: string; floor: number; slot: (typeof FLAT_SLOTS)[number]; mode: 'tower' | 'sliced' | 'lifted' | 'below'; hovered: boolean; selected: boolean; tapped: { current: string | null } } & Pick<TowerProps, 'onHover' | 'onPickUnit' | 'onOpenPlan' | 'dragState'>;
+type FlatMeshProps = { unit?: PlanUnit; paint?: string; unitId: string; floor: number; slot: (typeof FLAT_SLOTS)[number]; mode: 'tower' | 'sliced' | 'lifted' | 'below'; hovered: boolean; selected: boolean; ghost: boolean; tapped: { current: string | null } } & Pick<TowerProps, 'onHover' | 'onPickUnit' | 'onOpenPlan' | 'dragState'>;
 
 const isTouch = (e: { nativeEvent: Event }) => (e.nativeEvent as PointerEvent).pointerType === 'touch';
 
-function FlatMesh({ unit, paint, unitId, floor, slot, mode, hovered, selected, tapped, onHover, onPickUnit, onOpenPlan, dragState }: FlatMeshProps) {
+function FlatMesh({ unit, paint, unitId, floor, slot, mode, hovered, selected, ghost, tapped, onHover, onPickUnit, onOpenPlan, dragState }: FlatMeshProps) {
   const S = useScene();
   const f = flatWorld(slot);
   const tone = toneOf(unit).tone;
   const mat = useRef<THREE.MeshStandardMaterial>(null);
   const mesh = useRef<THREE.Mesh>(null);
+  const edge = useRef<{ material: { opacity: number } }>(null);
   const h = TOWER.floorHeight - 0.42;
   const color = useMemo(() => new THREE.Color(paint ?? toneColor(tone, S)), [paint, tone, S]);
   useFrame((_, dt) => {
     if (!mat.current || !mesh.current) return;
     const k = 1 - Math.pow(0.002, dt);
-    // The tower's own glass: every unit, white included, at the opacity the colored units always had.
-    const targetOpacity = mode === 'lifted' ? 0.06 : mode === 'sliced' ? 0.0 : 0.88;
-    mat.current.opacity += (targetOpacity - mat.current.opacity) * k;
+    // Solid units at the solid opacity; a unit outside the selection, floor or filter goes to glass, its edge kept.
+    const targetOpacity = mode === 'lifted' ? 0.06 : mode === 'sliced' ? 0.0 : ghost ? S.ghost : S.solid;
+    const step = reducedMotion() ? 1 : k;
+    mat.current.opacity += (targetOpacity - mat.current.opacity) * step;
+    if (edge.current) edge.current.material.opacity += ((ghost ? S.ghostEdge : 1) - edge.current.material.opacity) * step;
     mesh.current.visible = mat.current.opacity > 0.02;
     const targetScale = mode === 'sliced' ? 0.05 : 1;
     mesh.current.scale.y += (targetScale - mesh.current.scale.y) * k;
   });
-  const interactive = mode === 'tower' || mode === 'below';
+  // A ghosted unit is glass to the pointer; the keyboard still reaches it through the unit keys.
+  const interactive = (mode === 'tower' || mode === 'below') && !ghost;
   return (
     <mesh
       ref={mesh}
@@ -176,9 +206,9 @@ function FlatMesh({ unit, paint, unitId, floor, slot, mode, hovered, selected, t
       }}
     >
       <boxGeometry args={[f.w - 0.12, h, f.d - 0.12]} />
-      <meshStandardMaterial ref={mat} color={color} transparent opacity={0.88} roughness={0.18} metalness={0.15} />
+      <meshStandardMaterial ref={mat} color={color} transparent opacity={S.solid} roughness={0.18} metalness={0.15} depthWrite={!ghost} />
       {/* A thin edge keeps a white unit apart from the gray ground; hover and focus turn it to ink. */}
-      <Edges color={hovered || selected ? S.select : S.unitEdge} threshold={20} />
+      <Edges ref={edge as never} color={hovered || selected ? S.select : S.unitEdge} threshold={20} transparent />
     </mesh>
   );
 }
@@ -478,8 +508,8 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan, tags = true }: { 
                 );
               })}
             {connected && tags && <Html position={[fw.x + fw.w / 2, y + 6.5, fw.z + fw.d / 2]} center zIndexRange={[20, 10]}>
-              <div className={`hl-mini${selectedUnit === unitId ? ' selected' : ''}`} data-flat={unitId} onClick={() => onOpenPlan(unitId)} style={selectedUnit === unitId ? { outline: '2px solid var(--hl-text)' } : undefined}>
-                <span className={`hl-dot tone-${tone}`} />
+              <div className={`hl-mini${selectedUnit === unitId ? ' selected' : ''}`} data-flat={unitId} data-testid={`unit-tag-${unitId}`} onClick={() => onOpenPlan(unitId)} style={selectedUnit === unitId ? { outline: '2px solid var(--hl-text)' } : undefined}>
+                <span className={`hl-dot tone-${tone}`} data-testid="tone-dot" data-tone={tone} />
                 <b>{unit?.flat ?? unitId.slice(-4)}</b>
                 <span>{unit && unit.openSnags + unit.fixingSnags > 0 ? unitCount(unit.openSnags, unit.fixingSnags)?.text : toneOf(unit).proven ? 'All fixed' : 'No issues'}</span>
               </div>
@@ -575,7 +605,7 @@ function Slab({ floor, selectedFloor }: { floor: number; selectedFloor: number |
   );
 }
 
-function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickUnit, onOpenPlan, dragState, rotation, role, money, rules, tagDom }: Omit<TowerProps, 'onSlow'> & { tagDom: TagDom }) {
+function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickUnit, onOpenPlan, dragState, rotation, role, money, rules, solid, paint, paintLine, tagDom }: Omit<TowerProps, 'onSlow'> & { tagDom: TagDom }) {
   const S = useScene();
   const group = useRef<THREE.Group>(null);
   const tapped = useRef<string | null>(null);
@@ -634,7 +664,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
               const paid = money?.units[unitId];
               return (<group key={unitId}>
                 {paid && <MoneyBlocks floor={floor} slot={slot} paint={paid} max={money!.max} onPick={() => onPickUnit(unitId, floor)} anchor={anchorFor(unitId)} />}
-                <FlatMesh key={unitId} paint={money ? (paid ? moneyColor(moneyKind(paid), S) : S.clear) : rules ? ruleColor(rules[unitId], S) : undefined} unit={byId.get(unitId)} unitId={unitId} floor={floor} slot={slot} mode={mode(floor)} hovered={hoverUnit === unitId} selected={selectedUnit === unitId} tapped={tapped} onHover={onHover} onPickUnit={onPickUnit} onOpenPlan={onOpenPlan} dragState={dragState} />
+                <FlatMesh key={unitId} paint={money ? (paid ? moneyColor(moneyKind(paid), S) : S.clear) : rules ? ruleColor(rules[unitId], S) : paint ? toneColor(paint[unitId] ?? 'clear', S) : undefined} unit={byId.get(unitId)} unitId={unitId} floor={floor} slot={slot} mode={mode(floor)} hovered={hoverUnit === unitId} selected={selectedUnit === unitId} ghost={!!solid && !solid.has(unitId)} tapped={tapped} onHover={onHover} onPickUnit={onPickUnit} onOpenPlan={onOpenPlan} dragState={dragState} />
               </group>);
             })}
             {money?.floors?.[floor] && selectedFloor === null && <RetainBand floor={floor} kind={money.floors[floor]} />}
@@ -654,8 +684,8 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
       {hovered && hoverPos && (
         <Html position={hoverPos} zIndexRange={[30, 20]} style={{ pointerEvents: 'none', transform: narrow ? 'translate(-50%, calc(-100% - 10px))' : 'translate(14px, -50%)' }}>
           <div className="hl-card line" data-testid="hover-card">
-            <i className={`hl-dot tone-${money ? (money.units[hovered.unitId] ? MONEY_TONE[moneyKind(money.units[hovered.unitId])] : 'clear') : rules ? (rules[hovered.unitId] ? RULE_TONE[rules[hovered.unitId]] : 'clear') : toneOf(hovered).tone}`} />
-            {money ? money.units[hovered.unitId]?.line ?? `Unit ${hovered.flat}: nothing billed on this pay app.` : rules ? ruleLine(hovered.flat, rules[hovered.unitId]) : lineOf(hovered, role)}
+            <i className={`hl-dot tone-${money ? (money.units[hovered.unitId] ? MONEY_TONE[moneyKind(money.units[hovered.unitId])] : 'clear') : rules ? (rules[hovered.unitId] ? RULE_TONE[rules[hovered.unitId]] : 'clear') : paint ? paint[hovered.unitId] ?? 'clear' : toneOf(hovered).tone}`} />
+            {money ? money.units[hovered.unitId]?.line ?? `Unit ${hovered.flat}: nothing billed on this pay app.` : rules ? ruleLine(hovered.flat, rules[hovered.unitId]) : paint && paintLine ? paintLine(hovered.flat, hovered.unitId) : lineOf(hovered, role)}
           </div>
         </Html>
       )}
@@ -686,7 +716,9 @@ export default function Tower3D(props: TowerProps) {
   const money = props.money;
   const flatOf = useMemo(() => new Map(props.units.map((u) => [u.unitId, u.flat])), [props.units]);
   // The color each unit block is drawn in, for the e2e checks: WebGL pixels can't be read by unit.
-  const drawn = useMemo(() => JSON.stringify(Object.fromEntries(props.units.map((u) => [u.unitId, props.money ? (props.money.units[u.unitId] ? moneyColor(moneyKind(props.money.units[u.unitId]), S) : S.clear) : props.rules ? ruleColor(props.rules[u.unitId], S) : toneColor(toneOf(u).tone, S)]))), [props.units, props.money, props.rules, S]);
+  const drawn = useMemo(() => JSON.stringify(Object.fromEntries(props.units.map((u) => [u.unitId, props.money ? (props.money.units[u.unitId] ? moneyColor(moneyKind(props.money.units[u.unitId]), S) : S.clear) : props.rules ? ruleColor(props.rules[u.unitId], S) : props.paint ? toneColor(props.paint[u.unitId] ?? 'clear', S) : toneColor(toneOf(u).tone, S)]))), [props.units, props.money, props.rules, props.paint, S]);
+  // The units drawn solid, for the e2e checks (every unit when nothing is ghosted).
+  const solidIds = props.solid ? [...props.solid].sort().join(' ') : undefined;
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
@@ -729,14 +761,14 @@ export default function Tower3D(props: TowerProps) {
     };
   }, [props.dragState, props.rotation]);
   return (
-    <div ref={wrap} className="hl-canvas" data-testid="tower-canvas" data-colors={drawn} data-retain={money?.floors ? JSON.stringify(money.floors) : undefined}>
-      <Canvas shadows frameloop={props.paused || hidden ? 'never' : 'demand'} dpr={dprCap()} camera={{ fov: 34, near: 1, far: 900, position: [98, 54, 98] }} gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }} onCreated={({ scene }) => void ((window as unknown as { __hlTower3d?: THREE.Scene }).__hlTower3d = scene)} onPointerMissed={() => props.onHover(null)}>
+    <div ref={wrap} className="hl-canvas" data-testid="tower-canvas" data-colors={drawn} data-solid={solidIds} data-retain={money?.floors ? JSON.stringify(money.floors) : undefined}>
+      <Canvas shadows frameloop={props.paused || hidden ? 'never' : 'demand'} dpr={dprCap()} camera={{ fov: 34, near: 1, far: 900, position: [98, 54, 98] }} gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }} onCreated={({ scene }) => { const w = window as unknown as { __hlTower3d?: THREE.Scene; __hlCanvases?: number }; w.__hlTower3d = scene; w.__hlCanvases = (w.__hlCanvases ?? 0) + 1; }} onPointerMissed={() => props.onHover(null)}>
         <fog attach="fog" args={[S.sky, 160, 420]} />
         <hemisphereLight args={[S.hemiSky, S.hemiGround, S.hemi]} />
         <directionalLight position={[60, 110, 40]} intensity={S.sun} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-80} shadow-camera-right={80} shadow-camera-top={90} shadow-camera-bottom={-40} shadow-bias={-0.0004} />
         <directionalLight position={[-50, 40, -30]} intensity={S.fill} />
-        {!money && <CameraRig selectedFloor={props.selectedFloor} />}
-        <Settle kick={kick} deps={[props.selectedFloor, props.selectedUnit, props.hoverUnit, props.money, props.rules, props.units, props.paused, hidden, S]} />
+        {!money && <CameraRig selectedFloor={props.selectedFloor} focusUnit={props.focusUnit} rotation={props.rotation} />}
+        <Settle kick={kick} deps={[props.selectedFloor, props.selectedUnit, props.hoverUnit, props.money, props.rules, props.units, props.paused, hidden, S, solidIds, props.focusUnit, props.paint]} />
         <FpsWatch onSlow={props.onSlow} />
         {/* The tower alone on a plain gray backdrop: no site, no neighbours (its contact shadow turns with it). */}
         <color attach="background" args={[S.sky]} />
