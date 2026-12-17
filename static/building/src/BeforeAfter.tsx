@@ -58,10 +58,10 @@ function Layer({ side, to, which, read, ring }: { side: Side; to?: Spot; which: 
 /** A label's edge to the handle's middle: the frame inset (8 px), half the handle (22 px) and a little air. */
 const TAG_CLEAR = 34;
 
-/** start: where the handle opens (0..100); the owner's card opens at the middle so both photos show. */
-export function CompareSlider({ before, after, read, testid = 'ba-slider', start }: { before: Side; after: Side; read?: PhotoReader; testid?: string; start?: number }) {
+/** middle: open near the middle so both photos show (the owner's card); only as far right as the ringed defect needs. */
+export function CompareSlider({ before, after, read, testid = 'ba-slider', middle }: { before: Side; after: Side; read?: PhotoReader; testid?: string; middle?: boolean }) {
   // A ringed spot on the before photo alone opens the slider on it, so the defect shows first.
-  const [split, setSplit] = useState(() => start ?? (before.spot && !after.spot ? clamp(Math.round(before.spot.x * 100) + 15, 50, 85) : 50));
+  const [split, setSplit] = useState(() => (before.spot && !after.spot ? clamp(Math.round(before.spot.x * 100) + (middle ? 10 : 15), 50, middle ? 70 : 85) : 50));
   const sample = [before, after].some((x) => !x.src && isSeedPhoto(x.photoKey));
   const frame = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);

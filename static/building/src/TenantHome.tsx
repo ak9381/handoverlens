@@ -206,7 +206,7 @@ function TenantSnagCard({ s, rules, ask, onAnswered }: { s: TenantSnag; rules?: 
     <article id={`tsnag-${s.ref}`} className={`hl-tcard snag ${s.status.tone}`} data-testid={`tsnag-${s.ref}`}>
       {/* The proof first: what was reported against the latest repair photo. Drag across. */}
       {s.beforeAfter ? (
-        <div className="hl-tproof" data-testid={`tproof-${s.ref}`}><CompareSlider before={s.beforeAfter.before} after={s.beforeAfter.after} testid={`tfixed-slider-${s.ref}`} start={50} /></div>
+        <div className="hl-tproof" data-testid={`tproof-${s.ref}`}><CompareSlider before={s.beforeAfter.before} after={s.beforeAfter.after} testid={`tfixed-slider-${s.ref}`} middle /></div>
       ) : s.photo ? (
         <div className="hl-tproof" data-testid={`tproof-${s.ref}`}><OnePhoto photo={s.photo} /></div>
       ) : null}
