@@ -122,12 +122,13 @@ export const until = (page, fn, arg, timeout = 10000) => page.waitForFunction(fn
 // The app's own api.ts, found by the URL it loaded: after a hot reload that URL carries ?t=, and a bare '/src/api.ts'
 // would be a second copy whose mock, seeing ?reset, wipes the store.
 /** Calls the service the way the UI does (mock mode), as whoever the page is acting as. */
+// The mock-mode hook (window.__hlTest, mock.ts) first, so a production preview works too; the dev server's own module after.
 export const call = (page, name, payload = {}) =>
-  page.evaluate(async ([n, p]) => (await import(performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/src\/api\.ts(\?|$)/.test(u)) ?? '/src/api.ts')).call(n, p), [name, payload]);
+  page.evaluate(async ([n, p]) => (window.__hlTest ?? (await import(performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/src\/api\.ts(\?|$)/.test(u)) ?? '/src/api.ts'))).call(n, p), [name, payload]);
 /** Calls the service as one demo role, taking the labelled demo override when the same person played an earlier role (as e2e/shots.mjs does). */
 export const asRole = (page, issueKey, role, name, payload = {}) =>
   page.evaluate(async ([k, r, n, p]) => {
-    const api = await import(performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/src\/api\.ts(\?|$)/.test(u)) ?? '/src/api.ts');
+    const api = window.__hlTest ?? (await import(performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/src\/api\.ts(\?|$)/.test(u)) ?? '/src/api.ts'));
     await api.call('setActingRole', { role: r, issueKey: k });
     let out = await api.call(n, { issueKey: k, ...p });
     if (!out.ok && out.error.code === 'SOD_VIOLATION') out = await api.call(n, { issueKey: k, ...p, demoOverride: true });
@@ -203,7 +204,7 @@ export const chainOf = async (page, key) => {
 };
 export const dataUrl = (p) => `data:image/jpeg;base64,${p.buffer}`;
 /** The preview's own clock (it can run ahead of this machine's), for a photo's capture time. */
-export const previewNow = (page) => page.evaluate(async () => (await import(performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/src\/previewClock\.ts(\?|$)/.test(u)) ?? '/src/previewClock.ts')).previewNow());
+export const previewNow = (page) => page.evaluate(async () => (window.__hlTest ?? await import(performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/src\/previewClock\.ts(\?|$)/.test(u)) ?? '/src/previewClock.ts')).previewNow());
 /**
  * The end of every screen in a persona journey: no dash or middle dot in the words, no console errors, no sideways
  * scroll, and (main screens, shift: true) layout shift under Google's 0.1.
@@ -225,6 +226,7 @@ export const callsMade = (page) => page.evaluate(() => window.__hlCalls ?? []);
 /** The server's own surface rule (src/service/surfaces.ts), loaded in the page: may this call run from this context? */
 export const surfaceRule = (page, name, ctx) =>
   page.evaluate(async ([n, c]) => {
+    if (window.__hlTest) return { may: window.__hlTest.mayCall(n, c), portalCalls: window.__hlTest.portalCalls };
     const root = performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/@fs\/.*\/src\//.test(u));
     if (!root) return { may: undefined, portalCalls: [] };
     const m = await import(root.replace(/\/src\/.*$/, '/src/service/surfaces.ts'));

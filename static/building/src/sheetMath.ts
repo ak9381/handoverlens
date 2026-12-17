@@ -12,9 +12,9 @@ export type Late = { issueKey: string; unitId: string; daysLate: number };
 export type CrewRow = { unitId: string; crewClaimed?: number; crewAllowed?: number; crewOver?: number; status: string; withheldAmount?: number };
 
 export type FilterId = 'all' | 'urgent' | 'standard' | 'cosmetic' | 'overdue' | 'legal' | 'money' | 'rework' | 'owner';
-export const FILTER_WORD: Record<FilterId, string> = { all: 'All', urgent: 'Critical', standard: 'Standard', cosmetic: 'Cosmetic', overdue: 'Overdue', legal: 'Legal flag', money: 'Money held', rework: 'Rework', owner: 'Owner reports' };
+export const FILTER_WORD: Record<FilterId, string> = { all: 'All', urgent: 'Critical', standard: 'Standard', cosmetic: 'Cosmetic', overdue: 'Late', legal: 'Legal flag', money: 'Money held', rework: 'Came back', owner: 'Owner reports' };
 /** Sentence words for a filter's count ("3 units have a critical item."). */
-const FILTER_SAYS: Record<Exclude<FilterId, 'all'>, string> = { urgent: 'a critical item', standard: 'a standard item', cosmetic: 'a cosmetic item', overdue: 'an overdue item', legal: 'a legal flag', money: 'money held', rework: 'an item that came back', owner: 'an owner report' };
+const FILTER_SAYS: Record<Exclude<FilterId, 'all'>, string> = { urgent: 'a critical item', standard: 'a standard item', cosmetic: 'a cosmetic item', overdue: 'a late item', legal: 'a legal flag', money: 'money held', rework: 'an item that came back', owner: 'an owner report' };
 
 const live = (s: Snag) => s.triage !== 'rejected';
 const open = (s: Snag) => live(s) && !DONE_STATES.includes(s.state);

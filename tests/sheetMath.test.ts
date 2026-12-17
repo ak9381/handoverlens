@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crewLens, filterSentence, filterUnits, floorSentence, floorSums, ownersLens, scheduleLens, tradesOf } from '../static/building/src/sheetMath';
+import { FILTER_WORD, crewLens, filterSentence, filterUnits, floorSentence, floorSums, ownersLens, scheduleLens, tradesOf } from '../static/building/src/sheetMath';
 
 const s = (issueKey: string, extra: Record<string, unknown> = {}) => ({ issueKey, state: 'raised' as const, bucket: 'open' as const, discipline: 'plumbing', source: 'qa', ...extra });
 const units = [
@@ -26,6 +26,10 @@ describe('the sheet filters: matching units solid, the rest ghosted', () => {
     expect([...filterUnits(units, 'all', { ...ctx, trade: 'electrical' })!]).toEqual(['A-14-1401']);
     expect([...filterUnits(units, 'overdue', { ...ctx, trade: 'electrical' })!]).toEqual([]);
     expect(tradesOf(units)).toEqual(['electrical', 'plumbing']);
+  });
+  it('names the filters in site words (spec 6)', () => {
+    expect([FILTER_WORD.overdue, FILTER_WORD.rework]).toEqual(['Late', 'Came back']);
+    expect(filterSentence('overdue', 2)).toBe('2 units have a late item.');
   });
   it('says the count in a sentence', () => {
     expect(filterSentence('urgent', 1)).toBe('1 unit has a critical item.');

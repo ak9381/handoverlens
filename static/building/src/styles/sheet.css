@@ -8,7 +8,7 @@
 
 /* ---------- the stage ---------- */
 .hl-sheet-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
-.hl-sheet-stage > .hl-board { position: absolute; inset: 0; height: auto; min-height: 0; border: 0; border-radius: 0; background: none; }
+.hl-stage-tower > .hl-board { position: absolute; inset: 0; height: auto; min-height: 0; border: 0; border-radius: 0; background: none; }
 .hl-sheet-stage .hl-canvas { inset: 0; }
 /* The floor numbers on the stage's right edge. */
 .hl-floorrail { top: 50%; right: var(--hl-s-200); transform: translateY(-50%); }
@@ -91,9 +91,9 @@
 .hl-band-time { border-top: var(--hl-rule); }
 .hl-photostrip { list-style: none; display: flex; gap: var(--hl-s-150); margin: 0; padding: var(--hl-s-100) var(--hl-s-200) 0; overflow-x: auto; scrollbar-width: thin; }
 .hl-photostrip > li { flex: none; }
-.hl-proof { display: grid; grid-template-rows: 72px auto; gap: var(--hl-s-050); height: 100%; padding: 0; border: 0; background: none; color: var(--hl-text); font: inherit; cursor: pointer; text-align: left; }
-.hl-proof img { height: 72px; width: auto; border: 1px solid var(--hl-photo-edge); }
-.hl-proof.on img, .hl-proof.on .hl-rowthumb, .hl-proof.on .hl-shot-empty { outline: 2px solid var(--hl-border-bold); outline-offset: 1px; }
+.hl-shot { display: grid; grid-template-rows: 72px auto; gap: var(--hl-s-050); height: 100%; padding: 0; border: 0; background: none; color: var(--hl-text); font: inherit; cursor: pointer; text-align: left; }
+.hl-shot img { height: 72px; width: auto; border: 1px solid var(--hl-photo-edge); }
+.hl-shot.on img, .hl-shot.on .hl-rowthumb, .hl-shot.on .hl-shot-empty { outline: 2px solid var(--hl-border-bold); outline-offset: 1px; }
 .hl-shot-empty { display: grid; place-items: center; width: 72px; height: 72px; border: 1px solid var(--hl-border-bold); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
 .hl-shot-word { display: inline-flex; align-items: center; gap: var(--hl-s-050); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); white-space: nowrap; }
 .hl-shot-note { align-self: center; color: var(--hl-subtle); font-size: var(--hl-fs-small); }
@@ -164,8 +164,7 @@
 .hl-bottomsheet .hl-filterrow { flex-wrap: wrap; overflow: visible; }
 @media (max-width: 1099px) {
   /* The filter and the lens row stand under the drawing, never over it. */
-  .hl-sheet-body > .hl-sheet-stage > .hl-board { bottom: 96px; height: auto; min-height: 0; }
-  .hl-sheet.is-unit .hl-sheet-stage > .hl-board { bottom: 0; }
+  .hl-stage-tower > .hl-board { height: auto; min-height: 0; }
 }
 /* The Rules lens's sentence is the title block's one sentence: display size, with the scale icon beside it. */
 .hl-titleblock .hl-legal-sentence.hl-sentence { font-size: var(--hl-fs-display); line-height: var(--hl-lh-display); font-weight: var(--hl-fw-display); color: var(--hl-text); }
@@ -195,3 +194,25 @@
   .hl-sheet-context .hl-ctx-items { flex-wrap: nowrap; }
 }
 @media (max-width: 1099px) { .hl-sheet-context > * { flex: none; } }
+/* The legend is in the title block's flow: no stacking level of its own (a filter sheet lies over it). */
+.hl-titleblock .hl-tone-legend { z-index: auto; }
+.hl-sheet-done { min-height: 44px; min-width: 44px; }
+.hl-bottomsheet { z-index: 60; }
+/* The view that is not shown takes no pointer and no Tab: hidden and inert. */
+.hl-stage-tower { position: absolute; inset: 0; }
+.hl-sheet:not(.inside) .hl-stage-inside { visibility: hidden; }
+.hl-sheet.is-unit.inside .hl-stage-tower { visibility: hidden; }
+.hl-replay-controls[hidden] { display: none; }
+@media (max-width: 1099px) {
+  .hl-sheet-body > .hl-sheet-stage > .hl-stage-tower { bottom: 96px; }
+  .hl-sheet.is-unit .hl-sheet-stage > .hl-stage-tower { bottom: 0; }
+}
+@media (max-width: 1099px) {
+  .hl-stage-foot { right: var(--hl-s-200); }
+  /* The pinned bar stands on the bottom edge even when the unit's content is short. */
+  .hl-actionbar { margin-top: auto; }
+  .hl-sheet.is-unit .hl-sheet-body { padding-bottom: 0; }
+  /* One caption line under the model on a phone. */
+  .hl-stage-inside .hl-replay-caption { flex-wrap: nowrap; }
+  .hl-stage-inside .hl-replay-caption .text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+}

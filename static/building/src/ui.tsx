@@ -1,7 +1,8 @@
 import type { Role, SnagState } from '@app/core/types';
 import type { SnagChain } from '@app/service/service';
 import { statusBucket, statusWord } from '@app/core/state';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './icons';
 
 /** The 10 px square status mark (DESIGN_SPEC 3) that goes before each status word; the word carries the meaning. */
@@ -134,12 +135,27 @@ export function Drawer({ label, close, onClose, children }: { label: string; clo
   );
 }
 
-/** A sheet along the bottom edge of a phone screen (the narrow Filter): its name, its one group, and Done. */
+/**
+ * A sheet along the bottom edge of a phone screen (the narrow Filter): its name, its one group, and Done. It sits on the
+ * page itself (a portal), over everything; focus moves into it and Escape closes it from anywhere.
+ */
 export function BottomSheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
-  return (
-    <div className="hl-bottomsheet" role="region" aria-label={label} data-testid="bottom-sheet" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } }}>
-      <div className="hl-spread"><b>{label}</b><button type="button" className="hl-link" onClick={onClose}>Done</button></div>
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelector<HTMLElement>('button, select')?.focus();
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      onClose();
+    };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, []);
+  return createPortal(
+    <div ref={box} className="hl-bottomsheet" role="region" aria-label={label} data-testid="bottom-sheet">
+      <div className="hl-spread"><b>{label}</b><button type="button" className="hl-link hl-sheet-done" onClick={onClose}>Done</button></div>
       {children}
-    </div>
+    </div>,
+    document.body,
   );
 }

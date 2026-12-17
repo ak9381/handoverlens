@@ -185,7 +185,8 @@ export default function Replay({ onClose, actions, card, onItem, onTimeline, ...
       if (!live) return;
       if (x.ok) {
         setD(x.data);
-        setI(0);
+        // A closed item opens at its latest event (signed); an open one at its start, ready to play.
+        setI(x.data.focus && x.data.events.at(-1)?.kind === 'signed' ? x.data.events.length - 1 : 0);
         setPlaying(false);
       } else setErr(x.error.message);
     });

@@ -180,8 +180,14 @@ export default function Sheet(p: SheetProps) {
   const [trade, setTrade] = useState<string | null>(null);
   const [toneOnly, setToneOnly] = useState<UnitTone | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterBtn = useRef<HTMLButtonElement>(null);
   const [inside, setInside] = useState(false);
   const [pick, setPick] = useState<string | undefined>(p.unitFocus);
+  // A pick from the title block, the unit line or the strip drives the unit view as a marker tap does.
+  const choose = (k: string) => {
+    setPick(k);
+    setInside(true);
+  };
   useEffect(() => setPick(p.unitFocus), [p.unitFocus, unitId]);
   const [timeline, setTimeline] = useState<Timeline | null>(null);
   // On a phone the proof band is one row until tapped (spec 8).
@@ -218,6 +224,14 @@ export default function Sheet(p: SheetProps) {
     if (!has) return;
     const k = window.setTimeout(() => setInside(true), reduced() ? 0 : EASE_MS);
     return () => clearTimeout(k);
+  }, [unitId]);
+
+  // On a phone the unit view covers the app bar: the role menu under it leaves the tab order until the unit closes.
+  useEffect(() => {
+    const bar = document.querySelector<HTMLElement>('.hl-personabar');
+    if (!bar || !unitId || !narrowNow()) return;
+    bar.inert = true;
+    return () => void (bar.inert = false);
   }, [unitId]);
 
   // Escape steps back one level: the unit to the tower (or its floor), the floor to the tower at rest.
@@ -316,17 +330,29 @@ export default function Sheet(p: SheetProps) {
     const cell = sh.querySelector<HTMLElement>('.hl-elev-draw i.at');
     if (cell) {
       // From the unit on the elevation, along the top of the stage, to the sentence.
+      // From the drawing's right edge at the unit's floor, so the line never crosses the other units.
       const c = cell.getBoundingClientRect();
-      const x = c.right - sr.left;
+      const draw = cell.closest('.hl-elev-draw')?.getBoundingClientRect() ?? c;
+      const x = draw.right - sr.left;
       const y = c.top + c.height / 2 - sr.top;
-      const top = Math.min(ay, 30);
+      // Above the Building / Inside the unit switch (it starts 16 px down the stage).
+      const top = 8;
       pts = [[x, y], [x + 12, y], [x + 12, top], [ax - 24, top], [ax - 24, ay], [ax, ay]];
     } else {
       const c = sh.querySelector('.hl-sheet-stage canvas')?.getBoundingClientRect();
       if (!pt || !c) return hide();
-      pts = [[c.left - sr.left + pt.x, c.top - sr.top + pt.y], [ax - 32, ay], [ax, ay]];
+      const ux = c.left - sr.left + pt.x;
+      const uy = c.top - sr.top + pt.y;
+      const rail = sh.querySelector('.hl-floorrail')?.getBoundingClientRect();
+      // Around the floor numbers, never through them: out to the left of the rail, over its top, then to the sentence.
+      if (rail && rail.width) {
+        const rx = rail.left - sr.left - 12;
+        const ry = rail.top - sr.top - 12;
+        pts = [[ux, uy], [rx, uy], [rx, ry], [ax - 24, ry], [ax - 24, ay], [ax, ay]];
+      } else pts = [[ux, uy], [ax - 32, ay], [ax, ay]];
     }
-    line.setAttribute('points', pts.map((q) => q.map(Math.round).join(',')).join(' '));
+    // Half pixels: a 1 px line drawn on the pixel grid, not smeared over two.
+    line.setAttribute('points', pts.map((q) => q.map((v) => Math.round(v) + 0.5).join(',')).join(' '));
     line.setAttribute('visibility', 'visible');
   }, []);
   // The unit stage draws from the elevation, which needs no frame: redraw on its own changes and on a resize.
@@ -368,7 +394,7 @@ export default function Sheet(p: SheetProps) {
   // The unit's one filled button: in the title block on a wide sheet, in a bar pinned to the bottom edge on a phone.
   const unitAction = !unitId ? null : picked
     ? <button type="button" className="hl-btn primary" data-variant="primary" data-testid="unit-card-open" onClick={() => p.onOpenItem(picked.issueKey, unitId)}>Open punch item</button>
-    : unitSnags[0] ? <button type="button" className="hl-btn primary" data-variant="primary" data-testid="unit-show" onClick={() => setPick(unitSnags[0].issueKey)}>Show {unitSnags[0].issueKey}</button> : null;
+    : unitSnags[0] ? <button type="button" className="hl-btn primary" data-variant="primary" data-testid="unit-show" onClick={() => choose(unitSnags[0].issueKey)}>Show {unitSnags[0].issueKey}</button> : null;
 
   const filterRow = (
     <div className="hl-filterrow" role="group" aria-label="Show units" data-testid="severity-filter" data-scroll-x>
@@ -406,14 +432,21 @@ export default function Sheet(p: SheetProps) {
                 <h2 className="hl-ctx-name">Unit {flatOf(unitId)}<span>, floor {byId.get(unitId)?.floor}</span></h2>
                 <ul className="hl-ctx-items" aria-label="Punch items here">
                   {unitSnags.map((s) => (
-                    <li key={s.issueKey}><button type="button" className="hl-link" aria-pressed={pick === s.issueKey} onClick={() => setPick(s.issueKey)}><StatusGlyph shape={SHAPE[s.bucket]} />{s.issueKey} {WORD[s.bucket]}</button></li>
+                    <li key={s.issueKey}><button type="button" className="hl-link" aria-pressed={pick === s.issueKey} onClick={() => choose(s.issueKey)}><StatusGlyph shape={SHAPE[s.bucket]} />{s.issueKey} {WORD[s.bucket]}</button></li>
                   ))}
                   {!unitSnags.length && <li>No punch items here.</li>}
                 </ul>
                 <button type="button" className="hl-link" data-testid="unit-flat-plan" onClick={() => p.onFlatPlan(unitId)}>Unit plan</button>
               </>
             ) : (
-              <h2 className="hl-ctx-name">Floor {floor}</h2>
+              <>
+                <h2 className="hl-ctx-name">Floor {floor}</h2>
+                {narrow && !p.flat && (
+                  <select className="hl-select hl-floorselect" aria-label="Floor" data-testid="floor-select" value={floor ?? ''} onChange={(e) => p.onFloor(Number(e.target.value))}>
+                    {Array.from({ length: TOWER.floors }, (_, i) => TOWER.floors - i).map((f) => <option key={f} value={f}>Floor {f}</option>)}
+                  </select>
+                )}
+              </>
             )}
           </nav>
         )}
@@ -429,15 +462,17 @@ export default function Sheet(p: SheetProps) {
           {lens === 'rules' && p.flat && p.legal ? (
             <Suspense fallback={null}><RulesBlock legal={p.legal} units={drawn} grid onChanged={p.onLegal} /></Suspense>
           ) : (
+            <div className="hl-stage-tower" inert={(!!unitId && inside) || undefined}>
             <TowerBoard units={units} role={role} flat={p.flat} homes={p.homes} floor={floor} onFloor={(f) => p.onFloor(f)} hover={p.hover} onHover={p.onHover} onOpenUnit={pickOnTower} onSlow={p.onSlow} dragState={p.dragState} rotation={p.rotation}
               paused={p.paused || (!!unitId && inside)} legend={false} solid={solid} focusUnit={unitId} selectedUnit={unitId} paint={paint} paintLine={paintLine} money={rework} rules={lens === 'rules' ? rules : undefined}
               callout={unitId ? null : calloutUnit} onCallout={unitId ? undefined : drawLeader} />
+            </div>
           )}
           {/* Inside the unit: the unit model over the stage, loading while the camera eases. */}
           {unitId && (
-            <div className="hl-stage-inside" aria-hidden={!inside || undefined}>
+            <div className="hl-stage-inside" inert={!inside || undefined}>
               <Suspense fallback={null}>
-                <UnitView unitId={unitId} focusIssueKey={p.unitFocus} role={role ?? undefined} onClose={p.onCloseUnit} onItem={setPick} onTimeline={setTimeline} />
+                <UnitView unitId={unitId} focusIssueKey={pick} role={role ?? undefined} onClose={p.onCloseUnit} onItem={setPick} onTimeline={setTimeline} />
               </Suspense>
             </div>
           )}
@@ -451,8 +486,8 @@ export default function Sheet(p: SheetProps) {
                       {Array.from({ length: TOWER.floors }, (_, i) => TOWER.floors - i).map((f) => <option key={f} value={f}>Floor {f}</option>)}
                     </select>
                   )}
-                  {!p.raising && <button type="button" className="hl-link hl-filter-open" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><Icon name="sliders" size={16} />Filter</button>}
-                  {filtersOpen && <BottomSheet label="Show units" onClose={() => setFiltersOpen(false)}>{filterRow}</BottomSheet>}
+                  {!p.raising && <button ref={filterBtn} type="button" className="hl-link hl-filter-open" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><Icon name="sliders" size={16} />Filter</button>}
+                  {filtersOpen && <BottomSheet label="Show units" onClose={() => { setFiltersOpen(false); filterBtn.current?.focus(); }}>{filterRow}</BottomSheet>}
                 </>
               ) : !p.raising && filterRow}
               {!p.raising && <LensRow lens={lens} money={staff} roles={roles} onLens={p.onLens} onMoney={p.onMoney} />}
@@ -532,7 +567,7 @@ export default function Sheet(p: SheetProps) {
             {narrow && <button type="button" className="hl-link hl-band-toggle" aria-expanded={bandOpen} data-testid="band-toggle" onClick={() => setBandOpen(!bandOpen)}>{bandOpen ? 'Hide the proof photos' : 'Show the proof photos'}</button>}
             {(!narrow || bandOpen) && (
               <Suspense fallback={null}>
-                <ProofStrip unitId={unitId} items={unitSnags} pick={pick} onPick={setPick} photos={d?.approvals ?? []} timeline={timeline} />
+                <ProofStrip unitId={unitId} items={unitSnags} pick={pick} onPick={choose} photos={d?.approvals ?? []} timeline={timeline} />
               </Suspense>
             )}
             {!narrow && <div className="hl-band-time" aria-hidden="true" />}

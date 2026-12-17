@@ -73,7 +73,8 @@ export default function Building() {
   });
   const [dashView, setDashView] = useState<DashView>(() => (LIST_TABS.includes(linked() as DashTab) ? 'list' : 'tower'));
   // The unit on the stage: the sheet fills around it (context, detail, proof).
-  const [unitView, setUnitView] = useState<string | null>(null);
+  // A link to a unit (?flat=, without &plan) opens on the unit from the first paint, so nothing moves into place.
+  const [unitView, setUnitView] = useState<string | null>(() => { const q = new URLSearchParams(location.search); return q.get('plan') ? null : q.get('flat'); });
   // Back from a punch item opened on the stage: the stage opens on that item again.
   const [unitFocus, setUnitFocus] = useState<string | undefined>();
   const unitViewFrom = useRef<HTMLElement | null>(null);
@@ -180,15 +181,11 @@ export default function Building() {
   }, [units.length]);
 
   const has3D = (id: string) => isDemo && !!typeFor(id);
-  // A link to a unit (?flat=A-12-1204, without &plan) opens that unit on the sheet, once the building is read.
-  const linkedUnit = useRef(new URLSearchParams(location.search).get('plan') ? null : new URLSearchParams(location.search).get('flat'));
+  // A linked unit the building does not have (or has no model of) closes again once the building is read.
   useEffect(() => {
-    const id = linkedUnit.current;
-    if (!id || !view || !byId.has(id)) return;
-    linkedUnit.current = null;
-    openUnit(id);
+    if (view && unitView && (!byId.has(unitView) || !has3D(unitView))) setUnitView(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, byId]);
+  }, [view]);
   /** The unit plan: tap a room or a spot to raise a punch item. */
   function openFlat(id: string) {
     const u = byId.get(id);

@@ -16,6 +16,7 @@ import type { CompareCall, LookCall, PhotoLooker, RoomScanner, ScanPoll } from '
 import { PhotoLookDesk } from '@app/service/photoLook';
 import { ANSWER_PREFIX, LOOK_PROPERTY, type PhotoLook } from '@app/core/look';
 import { previewAhead, previewNow, setPreviewAhead } from './previewClock';
+import { PORTAL_CALLS, mayCall } from '@app/service/surfaces';
 import { PROCEDURES } from '@app/seed/demodev';
 import { samplePhotoUrl } from '@app/seed/illustrations';
 import { activityEntry, activityKey, lookActivity, recordActivity } from '@app/core/activity';
@@ -174,7 +175,19 @@ async function clear(): Promise<void> {
 }
 
 
+/** Mock mode only: what the e2e helpers read from the page, so they run on a production preview as on the dev server. */
+function testHook() {
+  if (typeof window === 'undefined') return;
+  (window as unknown as { __hlTest?: unknown }).__hlTest = {
+    call: async (name: string, payload?: unknown) => (await import('./api')).call(name, payload),
+    previewNow,
+    mayCall,
+    portalCalls: [...PORTAL_CALLS],
+  };
+}
+
 export async function createMock() {
+  testHook();
   const store = new MemoryStore();
   // As on Forge, a snag field the manifest's snag entity does not declare is refused (live 16 Dec: severity was not saved).
   const manifest = (await import('../../../manifest.yml?raw')).default;
