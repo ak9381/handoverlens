@@ -1317,7 +1317,7 @@ export class HandoverService {
    * The raise path. `imp` is the CSV import's hold on one row: `issueKey` when an earlier try already made the Jira
    * issue (it is reused, never made again), `onIssue` to note a new issue's key before anything else can fail.
    */
-  private async raise(caller: Caller, p: RaiseInput, imp?: { issueKey?: string; onIssue?: (issueKey: string) => Promise<void>; extra?: Pick<Snag, 'causedBy' | 'lane'>; labels?: string[] }): Promise<Result<Raised>> {
+  private async raise(caller: Caller, p: RaiseInput, imp?: { issueKey?: string; onIssue?: (issueKey: string) => Promise<void>; extra?: Pick<Snag, 'causedBy' | 'lane'>; labels?: string[]; /** Right before Jira's create: an issue an earlier run of this send already made. */ findIssue?: () => Promise<string | undefined> }): Promise<Result<Raised>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
@@ -1350,7 +1350,7 @@ export class HandoverService {
         // Their own work order for this trade if they have one; otherwise it waits in "Needs a contractor" with the pick.
         wo = findWorkOrder(theirs, unit, p.discipline) ?? theirs[0];
       }
-      const issueKey = imp?.issueKey ?? (await this.deps.jira.createIssues(settings.projectKey, settings.issueTypeName || 'Task', [
+      const issueKey = imp?.issueKey ?? (await imp?.findIssue?.()) ?? (await this.deps.jira.createIssues(settings.projectKey, settings.issueTypeName || 'Task', [
         { summary: snagSummary(unitWords(unit, unit.unitId, settings.property), p.room, raw), description: snagDescription(unitWords(unit, unit.unitId, settings.property), p.room, p.discipline, wo, raw), ...(imp?.labels ? { labels: imp.labels } : {}) },
       ]))[0];
       if (!imp?.issueKey) await imp?.onIssue?.(issueKey);
@@ -1712,9 +1712,11 @@ export class HandoverService {
       if (was && !was.stopped && !old(was.at)) return busy;
       const again = `${key}:again:${was?.at ?? 'gone'}`;
       if (!(await this.store.claimMeta(again, { at }, SEND_TTL_DAYS))) {
-        // A taker that died before it wrote the row: its claim is taken over once it is as old.
+        // A taker that died before it wrote the row: once its claim is as old, it is deleted and claimed again, so of two
+        // senders only the one whose claim lands takes over.
         if (!old((await this.store.getMeta<{ at?: string }>(again))?.at)) return busy;
-        await this.store.putMeta(again, { at }, SEND_TTL_DAYS);
+        await this.store.deleteMeta(again);
+        if (!(await this.store.claimMeta(again, { at }, SEND_TTL_DAYS))) return busy;
       }
       if (was?.issueKey) row.issueKey = was.issueKey;
       try {
@@ -1728,8 +1730,9 @@ export class HandoverService {
       row.issueKey = k;
       await this.store.putMeta(key, row, SEND_TTL_DAYS);
     };
-    // A Jira issue already made stays on the row; with none, the id is free again.
-    const stop = () => (row.issueKey ? this.store.putMeta(key, { ...row, stopped: true }, SEND_TTL_DAYS) : this.store.deleteMeta(key));
+    // Only the server's own refusal frees the id. A failure (a throw, INTERNAL, UNAVAILABLE) may have made something
+    // (Jira's create can succeed with the answer lost), so the row stays, stopped, and the next send takes it over.
+    const stop = (r?: Result<T>) => (!row.issueKey && r && !r.ok && r.error.code !== 'INTERNAL' && r.error.code !== 'UNAVAILABLE' ? this.store.deleteMeta(key) : this.store.putMeta(key, { ...row, stopped: true }, SEND_TTL_DAYS));
     let r: Result<T>;
     try {
       r = await run({ ...(row.issueKey ? { issueKey: row.issueKey } : {}), takeover, onIssue });
@@ -1738,7 +1741,7 @@ export class HandoverService {
       throw e;
     }
     if (r.ok) await this.store.putMeta(key, { ...row, result: r }, SEND_TTL_DAYS);
-    else await stop();
+    else await stop(r);
     return r;
   }
 
@@ -1754,21 +1757,48 @@ export class HandoverService {
       const crop = p?.cropDataUrl ? cropBytes(p.cropDataUrl) : undefined;
       if (p?.cropDataUrl && !crop) return fail('VALIDATION', 'The crop must be a JPEG up to 170 KB.');
       const photo = p?.dataUrl ? photoBytes(p.dataUrl) : undefined;
+      // Only this person's own punch item is ever answered or reused for their send, whatever a row or a label says.
+      const mine = (sn: Snag) => personOf(sn.raisedBy) === caller.accountId;
+      const answer = (sn: Snag) => ok({ issueKey: sn.issueKey, woId: sn.woId, lane: sn.lane ?? 'proven', due: '', look: false });
       // A punch item a dead run already saved: its answer, without a second raise.
       const found = async (was: SendRow<Raised & { look: boolean }>): Promise<Result<Raised & { look: boolean }> | undefined> => {
         const sn = was.issueKey ? await this.store.getSnag(was.issueKey) : undefined;
-        return sn ? ok({ issueKey: sn.issueKey, woId: sn.woId, lane: sn.lane ?? 'proven', due: '', look: false }) : undefined;
+        return sn && mine(sn) ? answer(sn) : undefined;
       };
-      // The send id rides on the Jira issue as a label, so a run that died between Jira's create and the row's write
-      // is found by JQL on the takeover, never made twice.
-      const label = sendLabel(String(p?.clientId ?? ''));
+      // The send rides on its Jira issue as a label bound to this person (a hash of the account and the send id), so a
+      // run that died between Jira's create and the row's write is found by JQL on the takeover. The label comes off
+      // once the row holds the issue key, so labels never pile up in Jira.
+      const label = send ? await sendLabel(caller.accountId, String(p.clientId)) : '';
       return this.once(send, async (h): Promise<Result<Raised & { look: boolean }>> => {
-        const project = h.takeover && !h.issueKey ? (await this.store.getSettings()).projectKey : undefined;
-        const lost = project ? await this.deps.jira.findIssueByLabel(project, label) : undefined;
-        if (lost) await h.onIssue(lost);
-        const reuse = h.issueKey ?? lost;
-        const labels = [...(photo ? ['handoverlens-capture'] : []), ...(send ? [label] : [])];
-        const r = await this.raise(caller, p, { ...(reuse ? { issueKey: reuse } : {}), onIssue: h.onIssue, ...(labels.length ? { labels } : {}) });
+        const project = h.takeover ? (await this.store.getSettings()).projectKey : undefined;
+        // shortcut: Jira's search index can lag a few seconds behind a create, so an issue made a moment before a crash
+        // can be missed and made again; an indexed issue property (a manifest change) would close that window.
+        const search = async () => (project && label ? this.deps.jira.findIssueByLabel(project, label) : undefined);
+        const onIssue = async (k: string) => {
+          await h.onIssue(k);
+          if (label) await this.deps.jira.removeLabel(k, label).catch(() => undefined);
+        };
+        let reuse = h.issueKey;
+        if (!reuse) {
+          const lost = await search();
+          const sn = lost ? await this.store.getSnag(lost) : undefined;
+          if (sn && mine(sn)) return answer(sn);
+          if (lost && !sn) {
+            reuse = lost;
+            await onIssue(lost);
+          }
+        } else {
+          const sn = await this.store.getSnag(reuse);
+          // Never another person's item: a fresh raise instead.
+          if (sn) reuse = undefined;
+        }
+        const labels = [...(photo ? ['handoverlens-capture'] : []), ...(label ? [label] : [])];
+        // On a takeover the label is searched once more right before Jira's create (another run may have made it since).
+        const findIssue = project && !reuse ? async () => {
+          const k = await search();
+          return k && !(await this.store.getSnag(k)) ? k : undefined;
+        } : undefined;
+        const r = await this.raise(caller, p, { ...(reuse ? { issueKey: reuse } : {}), onIssue, ...(labels.length ? { labels } : {}), ...(findIssue ? { findIssue } : {}) });
         if (!r.ok || !photo) return r.ok ? ok({ ...r.data, look: false }) : r;
         const key = r.data.issueKey;
         const at = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.5);
@@ -2936,7 +2966,11 @@ export class HandoverService {
         const c = await this.loadChain(pc.key);
         const st = c ? stageStatuses(c).find((x) => x.seq === Number(p.seq)) : undefined;
         const rec = st?.record;
-        return rec && rec.recordedBy === pc.v.actorId && rec.recordedAt >= was.at && st.status !== 'open' ? ok({ status: st.status as RecordStatus }) : undefined;
+        // The record's photo is this send's own (its hash names the photo): the send's mark on the record. stage_record is
+        // a manifest entity, so the send id itself cannot be stored there without a manifest change.
+        const sha = p.dataUrl ? await photoSha(String(p.dataUrl)) : undefined;
+        const same = !sha || rec?.photoKey === `${pc.key}/${sha.slice(0, 16)}`;
+        return rec && same && rec.recordedBy === pc.v.actorId && Date.parse(rec.recordedAt) >= Date.parse(was.at) && st.status !== 'open' ? ok({ status: st.status as RecordStatus }) : undefined;
       };
       return this.once(send, async () => this.portalRecordResult(await this.portalRecordFor(pc, p)), found);
     });
@@ -5765,7 +5799,7 @@ type SendRow<T> = { at: string; issueKey?: string; stopped?: boolean; result?: R
 /** A run older than this with no answer died (Forge stops a resolver at 25 s): the next send may finish it. */
 const SEND_STALE_MS = 30_000;
 /** The Jira label that carries a send id (Jira labels take letters, digits and dashes). */
-const sendLabel = (id: string) => `ssf-send-${id}`;
+export const sendLabel = async (accountId: string, id: string) => `ssf-send-${(await sha256Hex(new TextEncoder().encode(`${accountId}:${id}`) as Uint8Array<ArrayBuffer>)).slice(0, 16)}`;
 /** crop.jpg from the browser: a JPEG of at most 170 KB, as the phone sends (docs/photo-look-contract.md). */
 const cropBytes = (dataUrl: string) => {
   const b = String(dataUrl).startsWith('data:image/jpeg;') ? photoBytes(dataUrl) : undefined;

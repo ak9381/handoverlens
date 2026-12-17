@@ -26,3 +26,4 @@ export const mayCall = (name: string, ctx: CallContext | undefined): boolean => 
 /** A send from the outbox taken on another portal request than the one open: it waits for its own page. */
 export const otherRequest = (opened: unknown, sent: unknown): boolean => !!opened && !!sent && String(opened).toUpperCase() !== String(sent).toUpperCase();
 export const OTHER_REQUEST = 'This step was taken on another request. It is sent from that request.';
+export const NO_REQUEST = 'This step does not say which request it was taken on. Take it again on that request.';

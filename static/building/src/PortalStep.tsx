@@ -42,7 +42,7 @@ export default function PortalStep() {
   const [fixer, setFixer] = useState<FixerPortalView | null | undefined>(undefined);
   const [list, setList] = useState<CrewList | null>(null);
   useEffect(() => {
-    portalRequestKey().then((k) => { openRequest = k; }).then(() => call<OwnerView>('ownerView', { requestKey: requestParam() })).then(async (r) => {
+    portalRequestKey().catch(() => undefined).then((k) => { openRequest = k; }).then(() => call<OwnerView>('ownerView', { requestKey: requestParam() })).then(async (r) => {
       // Not an owner's report: maybe a fixer's own request (joining, or a job to price), or a contractor's list.
       if (!r.ok) {
         const [f, l] = await Promise.all([call<FixerPortalView>('fixerPortalView', { requestKey: requestParam() }), call<CrewList>('portalListView', { requestKey: requestParam() })]);
@@ -352,10 +352,9 @@ function ContractorStep() {
   const queued = !!waitingStep;
   // The step's photo while it waits, also after a reload (it is in the outbox).
   const shown = photo ?? (typeof waitingStep?.payload.dataUrl === 'string' && waitingStep.payload.dataUrl ? waitingStep.payload.dataUrl : null);
-  const why = !step
+  // A kept step: Record waits, and the outbox line in the save sheet is the one thing said about it.
+  const why = !step || queued
     ? undefined
-    : queued
-      ? `Step ${step.seq} is saved on this phone and sends by itself`
     : !photo && !numbersOnly
       ? 'Take a photo first'
       : needDoor
@@ -518,7 +517,7 @@ function ContractorStep() {
         {step && v.planApproved && !recorded && (
           <>
             <span id="p-why" className="hl-psave-why"><WhyDisabled why={busy ? undefined : why} /></span>
-            <button className={`hl-btn big ${photo || numbersOnly ? 'primary' : ''}`} data-testid="portal-save" disabled={busy || !!why} aria-describedby="p-why" onClick={save}>{busy ? 'Saving...' : failed ? 'Try again' : `Record step ${step.seq}`}</button>
+            <button className={`hl-btn big ${photo || numbersOnly ? 'primary' : ''}`} data-testid="portal-save" disabled={busy || !!why || queued} aria-describedby="p-why" onClick={save}>{busy ? 'Saving...' : failed ? 'Try again' : `Record step ${step.seq}`}</button>
           </>
         )}
         <ContractorActions

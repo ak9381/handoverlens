@@ -51,6 +51,17 @@ describe('1. the portal module reaches only the portal calls', () => {
     expect(((await svc.whoami({ accountId: CREW })) as R).data).toMatchObject({ role: 'qa' });
   });
 
+  it('a kept step that names another request than the one open is CONFLICT; one that names none is refused', async () => {
+    const site = await freshSite();
+    site.jira.links.set('DCP-1', 'HL-3');
+    const step = { seq: 3, dataUrl: 'data:image/jpeg;base64,/9j/AA==', clientId: 'step0003z' };
+    const other = await invoke('portalRecordStep', { ...step, requestKey: 'DCP-2' }, CREW, portal);
+    expect(other.ok === false && other.error?.code).toBe('CONFLICT');
+    const none = await invoke('portalRecordStep', step, CREW, portal);
+    expect(none.ok === false && none.error?.code).toBe('VALIDATION');
+    expect((await site.store.listRecords('HL-3')).filter((r) => r.seq === 3).length).toBe(0);
+  });
+
   it('every call the portal UI makes is on the allow-list, and nothing else is', () => {
     const src = ['PortalStep.tsx', 'FixerPortal.tsx'].map((f) => readFileSync(`static/building/src/${f}`, 'utf8')).join('\n');
     const used = new Set([...src.matchAll(/\bcall(?:<[^>]*>)?\('([a-zA-Z]+)'/g)].map((m) => m[1]));

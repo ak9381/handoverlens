@@ -24,7 +24,7 @@ import type { Result } from './core/types';
 import { activityEntry, activityKey, lookActivity, recordActivity } from './core/activity';
 import { fail } from './core/types';
 import { contextStatus } from './core/status';
-import { isPortalCaller, mayCall, OTHER_REQUEST, otherRequest } from './service/surfaces';
+import { isPortalCaller, mayCall, NO_REQUEST, OTHER_REQUEST, otherRequest } from './service/surfaces';
 
 // Resolvers and Rovo actions run as the user; the workflow validator has no user, so it runs as the app.
 /** The app's project page on this site: /jira/software/projects/{key}/apps/{appId}/{environmentId}. */
@@ -177,6 +177,8 @@ resolver.define('ownerConfirm', async (req: Req) => service('app').ownerConfirm(
 resolver.define('portalRecordStep', async (req: Req) => {
   const opened = (req.context as { extension?: { request?: { key?: string } } }).extension?.request?.key;
   if (otherRequest(opened, req.payload?.requestKey)) return fail('CONFLICT', OTHER_REQUEST);
+  // An outbox send always names its request: one without (an older page's) is refused, never recorded on a guess.
+  if (req.payload?.clientId && !req.payload?.requestKey) return fail('VALIDATION', NO_REQUEST);
   return service('app').portalRecordStep(caller(req), { ...req.payload, requestKey: portalRequestKey(req) });
 });
 // The resident's tap on their own report's photo, then the photo read on its punch item (checked as ownerView is).

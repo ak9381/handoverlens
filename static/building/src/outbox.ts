@@ -104,6 +104,9 @@ export async function sendOrKeep<T>(scope: string, name: string, payload: Record
 }
 
 if (typeof window !== 'undefined') {
+  // Steps an older page kept under the bare "portal:" scope (it could not tell the request in Jira's portal) cannot be
+  // matched to their page any more: they are dropped quietly, and the server refuses such a send too (no request).
+  void browserBox.all().then((all) => Promise.all(all.filter((p) => p.scope === 'portal:').map((p) => browserBox.del(p.id)))).catch(() => undefined);
   window.addEventListener('online', () => void flushNow(true));
   // The line says signal or retry as the device goes on and off line.
   window.addEventListener('offline', changed);

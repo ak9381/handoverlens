@@ -22,14 +22,14 @@ export default function OutboxLine({ scope, onSent, testid }: { scope: string; o
     <>
       {going.length > 0 && <p className="hl-outbox-line" role="status" data-testid={testid}>{waitingLine(going.length, online())}</p>}
       {stopped.length > 0 && (
-        <p className="hl-outbox-line" role="status" data-testid={`${testid}-stopped`}>
-          {stoppedLine(stopped.length)}{' '}
+        <p className="hl-outbox-line hl-outbox-act" role="status" data-testid={`${testid}-stopped`}>
+          <span>{stoppedLine(stopped.length)}</span>
           <button type="button" className="hl-btn" data-testid={`${testid}-stopped-again`} onClick={() => void flushNow(true)}>Try again</button>
         </p>
       )}
       {refused.map(({ p, why }) => (
-        <div key={p.id} className="hl-msg error" role="alert" data-testid={`${testid}-failed`}>
-          <span>{p.label} was not saved: {why}</span>{' '}
+        <div key={p.id} className="hl-msg error hl-outbox-act" role="alert" data-testid={`${testid}-failed`}>
+          <span>{p.label} was not saved: {why}</span>
           <button type="button" className="hl-btn" data-testid={`${testid}-again`} onClick={() => again(p)}>Try again</button>
         </div>
       ))}

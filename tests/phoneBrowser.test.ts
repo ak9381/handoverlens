@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { PhotoLookDesk } from '../src/service/photoLook';
 import { PropertySetup } from '../src/service/propertySetup';
 import { otherRequest } from '../src/service/surfaces';
+import { sendLabel } from '../src/service/service';
 import { LOOK_PROPERTY, type LookReply, type PhotoLook } from '../src/core/look';
 import type { LookCall } from '../src/service/ports';
 import { jpeg, makeService } from './helpers';
@@ -127,12 +128,65 @@ describe('one send id never makes a second Jira issue', () => {
 
   it('a crash between Jira\'s create and the row\'s write: the takeover finds the issue by its send label', async () => {
     const w = await qaSite();
-    const [key] = await w.jira.createIssues('HL', 'Task', [{ summary: 'made, then the run died', description: '', labels: ['handoverlens-capture', 'ssf-send-walk0100'] }]);
+    const label = await sendLabel(QA.accountId, 'walk0100');
+    const [key] = await w.jira.createIssues('HL', 'Task', [{ summary: 'made, then the run died', description: '', labels: ['handoverlens-capture', label] }]);
     await w.store.putMeta(row, { at: OLD });
     const r = await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0100' });
     expect(r.ok && r.data.issueKey).toBe(key);
     expect(issues(w)).toBe(1);
-    expect(w.jira.issues.get(key)?.labels).toContain('ssf-send-walk0100');
+    // Once the row holds the key, the label comes off: labels never pile up in Jira.
+    expect(w.jira.issues.get(key)?.labels).not.toContain(label);
+  });
+
+  it('a send leaves no send label on its issue', async () => {
+    const w = await qaSite();
+    const r = await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0101' });
+    const labels = w.jira.issues.get(r.ok ? r.data.issueKey : '')?.labels ?? [];
+    expect(labels.filter((l) => l.startsWith('ssf-send-'))).toEqual([]);
+    expect(labels).toContain('handoverlens-capture');
+  });
+
+  it("Jira made the issue but the answer was lost: the row stays stopped and the next send finds it, one issue", async () => {
+    const w = await qaSite();
+    const create = w.jira.createIssues.bind(w.jira);
+    let lose = true;
+    w.jira.createIssues = async (...a) => { const keys = await create(...a); if (lose) { lose = false; throw new Error('socket hang up'); } return keys; };
+    const first = await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0100' });
+    expect(!first.ok && first.error.code).toBe('INTERNAL');
+    expect(await w.store.getMeta(row)).toMatchObject({ stopped: true });
+    const second = await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0100' });
+    expect(second.ok).toBe(true);
+    expect(issues(w)).toBe(1);
+  });
+
+  it("another person's send never reaches this person's issue: the label is bound to the account", async () => {
+    const w = await qaSite();
+    const OTHER = { accountId: 'sam' };
+    await w.svc.setActingRole(OTHER, { role: 'qa' });
+    // QA's issue from a run that died before its item, with QA's label; the other person sends the same id.
+    const [key] = await w.jira.createIssues('HL', 'Task', [{ summary: 'QA made this', description: '', labels: ['handoverlens-capture', await sendLabel(QA.accountId, 'walk0100')] }]);
+    await w.store.putMeta('send:raiseCapture:sam:walk0100', { at: OLD });
+    const r = await w.svc.raiseCapture(OTHER, { ...raise, clientId: 'walk0100' });
+    expect(r.ok && r.data.issueKey).not.toBe(key);
+  });
+
+  it("a row or a label that points at another person's item: a fresh raise, never theirs", async () => {
+    const w = await qaSite();
+    const OTHER = { accountId: 'sam' };
+    await w.svc.setActingRole(OTHER, { role: 'qa' });
+    const theirs = await w.svc.raiseCapture(QA, { ...raise, clientId: 'walk0200' });
+    const key = theirs.ok ? theirs.data.issueKey : '';
+    const before = JSON.stringify(await w.store.getSnag(key));
+    // The row says the other person's send made QA's issue.
+    await w.store.putMeta('send:raiseCapture:sam:walk0300', { at: OLD, issueKey: key, stopped: true });
+    const a = await w.svc.raiseCapture(OTHER, { ...raise, rawText: 'Sam saw this one', clientId: 'walk0300' });
+    expect(a.ok && a.data.issueKey).not.toBe(key);
+    // The other person's own label put on QA's issue.
+    w.jira.issues.get(key)!.labels = [...(w.jira.issues.get(key)!.labels ?? []), await sendLabel('sam', 'walk0400')];
+    await w.store.putMeta('send:raiseCapture:sam:walk0400', { at: OLD });
+    const b = await w.svc.raiseCapture(OTHER, { ...raise, rawText: 'Sam saw another', clientId: 'walk0400' });
+    expect(b.ok && b.data.issueKey).not.toBe(key);
+    expect(JSON.stringify(await w.store.getSnag(key))).toBe(before);
   });
 
   it('one taker per stale row: a fresh takeover claim answers CONFLICT, a stale one is taken over', async () => {
@@ -221,6 +275,34 @@ describe('the crew step from the outbox', () => {
   });
 });
 
+describe('a crew rerun answers only its own saved step', () => {
+  async function crewSite() {
+    const m = makeService();
+    await m.svc.seedDemo(QA, {});
+    m.jira.links.set('DCP-1', 'HL-3');
+    return m;
+  }
+  const photo3 = jpeg('portal-3w');
+
+  it('not a step another person recorded with the same photo (who)', async () => {
+    const m = await crewSite();
+    await m.svc.portalRecordStep({ accountId: 'crew-a' }, { requestKey: 'DCP-1', seq: 3, dataUrl: photo3 });
+    await m.store.putMeta('send:portalRecordStep:crew-b:step0003w', { at: '2020-01-01T00:00:00.000Z' });
+    const r = await m.svc.portalRecordStep({ accountId: 'crew-b' }, { requestKey: 'DCP-1', seq: 3, dataUrl: photo3, clientId: 'step0003w' });
+    expect(r.ok).toBe(false);
+  });
+
+  it('not a step recorded before this send began (when)', async () => {
+    const m = await crewSite();
+    const sub = { accountId: 'crew-a' };
+    await m.svc.portalRecordStep(sub, { requestKey: 'DCP-1', seq: 3, dataUrl: photo3 });
+    // A send that began after that record (and is not stale): nothing of its own was saved.
+    await m.store.putMeta('send:portalRecordStep:crew-a:step0003x', { at: new Date(8.64e15).toISOString() });
+    const r = await m.svc.portalRecordStep(sub, { requestKey: 'DCP-1', seq: 3, dataUrl: photo3, clientId: 'step0003x' });
+    expect(!r.ok && r.error.code).toBe('CONFLICT');
+  });
+});
+
 describe('the resident taps their own photo in the portal', () => {
   async function ownerSite() {
     const l = looker();
@@ -253,6 +335,8 @@ describe('the resident taps their own photo in the portal', () => {
     expect(after.ok && after.data.pinPhoto).toBeUndefined();
     expect(after.ok && after.data.look?.seen).toBe('A brown stain on the ceiling.');
     expect((await w.svc.ownerPinLook(owner, { requestKey: 'DCP-9', pointX: 0.4, pointY: 0.5 })).ok).toBe(false);
+    // The read's claim expires on its own, as the send rows do.
+    expect(w.store.metaTtl.get(`look:${w.key}:start:new`)).toBe(30);
     const a = await w.svc.ownerLookAnswer(owner, { requestKey: 'DCP-9', answer: 'Yes it is wet' });
     expect(a.ok && a.data.look.round).toBe(2);
   });

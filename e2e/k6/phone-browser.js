@@ -145,6 +145,7 @@ async function crew() {
     await chk(page, said.length === 1, `crew offline: the screen says it waits for signal once (${said.join(' | ')})`);
     await chk(page, (await text(page, '[data-testid="portal-waiting"]')) === 'Waiting for signal, 1 to send', `crew offline: the quiet line ("${await text(page, '[data-testid="portal-waiting"]')}")`);
     await chk(page, await page.getByTestId('portal-save').isDisabled(), 'crew offline: Record waits while the step is kept');
+    await chk(page, (await text(page, '#p-why')).trim() === '', `crew offline: no helper line beside the outbox line ("${await text(page, '#p-why')}")`);
     await chk(page, !(await chainOf(page, 'HL-3')).stages.find((s) => s.seq === 3).record, 'crew offline: nothing reached the server yet');
     // Back online: it sends itself, once.
     await timed('crew-sent', () => context.setOffline(false), async () => { await page.waitForFunction(() => !document.querySelector('[data-testid="portal-waiting"]'), { timeout: 10000 }); });

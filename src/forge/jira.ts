@@ -46,6 +46,15 @@ export class ForgeJira implements Jira {
     return keys;
   }
 
+  async removeLabel(issueKey: string, label: string) {
+    const r = await this.call(route`/rest/api/3/issue/${issueKey}`, {
+      method: 'PUT',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ update: { labels: [{ remove: label }] } }),
+    });
+    if (!r.ok) throw new Error(`Jira label change failed (${r.status})`);
+  }
+
   async findIssueByLabel(projectKey: string, label: string) {
     if (!/^[a-z0-9-]{1,64}$/.test(label)) return undefined;
     const res = await this.call(route`/rest/api/3/search/jql`, {
