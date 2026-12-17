@@ -22,7 +22,10 @@ import { MaterialsDesk } from './materialsDesk';
 import { BillingDesk, reviewerRole } from './billing';
 import { LegalDesk } from './legalDesk';
 import { LegalSurfaces } from './legalSurfaces';
-import type { Finding, SettingKey } from '../core/legalTypes';
+import type { Finding, LegalFlag, LegalRule, PinnedRules, SettingKey } from '../core/legalTypes';
+import { checkSetting, legalRules } from '../core/legal';
+import { LEGAL_LABEL_TAG, parseSiteRulesPage, renderSiteRulesPage } from '../core/legalPage';
+import { DEMO_HOA, DEMO_HOA_TITLE, DEMO_SUBCONTRACT, DEMO_SUBCONTRACT_TITLE } from '../seed/legalPages';
 import { LoopDesk } from './loop';
 import { RecheckDesk } from './recheck';
 import { WalkDesk } from './qaWalk';
@@ -46,7 +49,7 @@ import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
 import { ACTIVITY_MAX, ACTIVITY_KEY, ACTIVITY_PREFIX, LOOK_ACTION, activityEntry, activityKey, activityTotals, groupRepeats, listActivity, lookActivity, type ActivityEntry, type ActivityTotals } from '../core/activity';
-import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SAMPLE_CLIP, SAMPLE_CLIP_URL, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
+import { DEMO_DIRECTORY, DEMO_HOME_ZIP, DEMO_LEGAL_FLAG, PROCEDURES, SAMPLE_CLIP, SAMPLE_CLIP_URL, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { seedOwnerPhotoKey, seedPhotoKey, seedRaiseSpot } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
 import { FIXER_TRADES, fixerName, publicSearch, validZip, type PublicSearch } from '../core/fixer';
@@ -4770,7 +4773,8 @@ export class HandoverService {
         // The bills and the demo's property book side by side: the book only writes Confluence and its own settings field.
         // (A site with no Confluence space has no book to write.)
         // Agent activity's sample calls read single items only, so they run beside the bills too.
-        await Promise.all([this.seedBilling(keys).then(() => this.seedComebackSteps(keys)), new PropertyBook(this.deps).writeDemoBook(caller), this.seedActivity(caller, keys.filter((k) => !gone.has(k)))]);
+        // The DemoDev site rules pages, pinned, with the one acknowledged flag on WO-121, beside them.
+        await Promise.all([this.seedBilling(keys).then(() => this.seedComebackSteps(keys)), new PropertyBook(this.deps).writeDemoBook(caller), this.seedActivity(caller, keys.filter((k) => !gone.has(k))), this.seedDemoLegal(s)]);
         // Every punch item ends in Teamwork Graph: one whose record went missing (or whose push never landed) goes up now.
         await this.graph.syncMissing(keys.filter((k) => !gone.has(k))).catch(() => undefined);
       }
@@ -5231,6 +5235,45 @@ export class HandoverService {
       await this.graphFlush();
       return ok({ units: units.length, workorders: wos.length, procedures: procCount, snags: keys.length, wowIssueKey, alreadySeeded: false });
     });
+  }
+
+  /**
+   * The demo's site rules (fictional DemoDev pages, Task 8 of the legal agent plan): both pages written back to their
+   * seeded text next to the procedure pages (kept local with no space or no Confluence), pinned by the seeded approver
+   * as they read now, and the one acknowledged flag on WO-121. Flags and pins people made since are replaced. Public
+   * for the preview (mock.ts seeds with seedDemo alone, which leaves nothing pinned, as the tests expect).
+   */
+  async seedDemoLegal(s: Settings): Promise<void> {
+    const at = this.now();
+    const pins = await Promise.all(([[DEMO_HOA_TITLE, DEMO_HOA], [DEMO_SUBCONTRACT_TITLE, DEMO_SUBCONTRACT]] as const).map(async ([title, draft]): Promise<PinnedRules> => {
+      const body = renderSiteRulesPage(draft, 'Pinned', 'Sample rules for the fictional DemoDev demo. Every clause is made up; not legal advice.');
+      let page = { pageId: `local-${draft.kind}`, url: '', version: 1 };
+      if (s.spaceKey) {
+        try {
+          const found = await this.deps.confluence.findPageByTitle(s.spaceKey, title);
+          const full = found ? await this.deps.confluence.getPage(found.pageId) : undefined;
+          // A demo page edited since goes back to its seeded text, so the pin reads the page as it is.
+          if (found && full && full.body !== body) await this.deps.confluence.updatePage(found.pageId, title, body);
+          const made = found ?? (await this.deps.confluence.createPage(s.spaceKey, title, body, LEGAL_LABEL_TAG));
+          if (!('conflict' in made)) page = { pageId: made.pageId, url: made.url, version: full ? full.version + (full.body !== body ? 1 : 0) : 1 };
+        } catch {
+          /* Confluence is not reachable: the demo pins a local copy, like the procedures */
+        }
+      }
+      const parsed = parseSiteRulesPage(body);
+      const rows = parsed.ok ? parsed.rules : [];
+      const rules = rows.map((r): LegalRule => {
+        const clause = r.id.replace(/^site-/, '');
+        return { ...r, id: `site-${page.pageId}-${clause}`, page: { pageId: page.pageId, title, version: page.version, clause, url: page.url } };
+      });
+      return { ...page, title, kind: draft.kind, rules, by: SEED_ACTORS.approver, at, seeded: true };
+    }));
+    const d = DEMO_LEGAL_FLAG;
+    const f = checkSetting('retainagePct', d.to, legalRules(this.rulesOf(s), pins), {}).find((x) => x.status === 'deviates' && x.rule.page?.clause === d.clause);
+    const flags: LegalFlag[] = f
+      ? [{ id: 'LF-demo-wo121', ruleId: f.rule.id, cite: f.cite, ...(f.rule.page?.url ? { url: f.rule.page.url } : {}), scope: { kind: 'wo', woId: d.woId }, key: `wo:${d.woId}:retainagePct:${f.rule.id}`, from: d.from, to: d.to, line: f.line, gate: f.gate, reason: d.reason, by: d.by, at, ack: { by: d.ackBy, at, reason: d.ackReason } }]
+      : [];
+    await this.store.putLegal({ pins, flags });
   }
 }
 

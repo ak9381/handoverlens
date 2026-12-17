@@ -116,6 +116,12 @@ export class PropertySetup {
       await this.store.deleteWorkOrders(oldWos.filter((w) => !s.property || (w.tower !== '*' && !bIds.has(w.tower))).map((w) => w.woId));
       // Plan images belong to the unit types they were added for; a new property starts without them. A drawing's
       // draft is spent once a person has used it.
+      // The demo's pinned site rules pages and their flags go with it, as the demo Materials policy does.
+      const legal = await this.store.getLegal();
+      if (legal.pins.some((x) => x.seeded)) {
+        const demoRules = new Set(legal.pins.filter((x) => x.seeded).flatMap((x) => x.rules.map((r) => r.id)));
+        await this.store.putLegal({ ...legal, pins: legal.pins.filter((x) => !x.seeded), flags: legal.flags.filter((f) => !demoRules.has(f.ruleId)) });
+      }
       await this.store.putSettings({ ...s, ...((await this.store.getMaterialsPolicy())?.seeded ? { materialsPolicy: undefined } : {}), ...(s.book?.demo ? { book: undefined } : {}), property: built.property, plans: undefined, doorCodes: undefined, ...(p.usedDraft ? { layoutDraft: undefined } : {}), seededAt: undefined, wowIssueKey: undefined, seedKeys: undefined, parkedDemo: s.seedKeys ? { seedKeys: s.seedKeys, wowIssueKey: s.wowIssueKey, spaceKey: s.spaceKey } : s.parkedDemo });
       await this.store.deleteUnits(oldUnits.filter((u) => !ids.has(u.unitId)).map((u) => u.unitId));
       await this.store.putUnits(units);
