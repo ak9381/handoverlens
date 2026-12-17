@@ -813,6 +813,7 @@ public class SelfCheck extends Instrumentation {
                 @Override public void putCapture(String key, JSONObject capture) { }
                 @Override public void editWords(String key, String where, String text, String footer) { }
                 @Override public void withdraw(String key, JSONObject capture) { }
+                @Override public void markSent(String key) { }
                 @Override public JSONObject look(String key) { return looks.get(key); }
             };
             w.work(fake);
