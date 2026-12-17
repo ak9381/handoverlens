@@ -37,7 +37,7 @@ export function Ringed({ spot, children, className = '' }: { spot?: Spot; childr
     <span className={`hl-ringed ${className}`} ref={box} data-testid="ringed">
       {children}
       {at && <i className="hl-ring" data-testid="spot-ring" title="Pointed here" style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }} />}
-      <span className="hl-sr">The ring marks where the person pointed.</span>
+      <span className="hl-sr" data-sr>The ring marks where the person pointed.</span>
     </span>
   );
 }

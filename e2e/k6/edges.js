@@ -25,7 +25,10 @@ const OWNER = '?mock&reset&persona=tenant&unit=A-12-1204';
 const until = (page, fn, arg, timeout = 10000) => page.waitForFunction(fn, { timeout }, arg).then(() => true, () => false);
 // The app's own api.ts, by the URL it loaded: after a hot reload that URL carries ?t=, and a bare '/src/api.ts' would be
 // a second copy whose mock, seeing ?reset, wipes the store.
-const call = (page, name, payload) => page.evaluate(async ([n, p]) => (await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/src\/api\.ts(\?|$)/.test(n)) ?? '/src/api.ts')).call(n, p), [name, payload]);
+const call = async (page, name, payload) => {
+  await page.waitForFunction(() => !!window.__hlTest, { timeout: 20000 });
+  return page.evaluate(([n, p]) => window.__hlTest.call(n, p), [name, payload]);
+};
 const errs = (page) => page.evaluate(() => window.__errs);
 
 /** The owner's report form, open, room picked. */
@@ -270,7 +273,7 @@ async function widths() {
         const vw = document.documentElement.clientWidth;
         const wide = [...document.querySelectorAll('body *')].filter((e) => {
           const b = e.getBoundingClientRect();
-          return b.width > 0 && b.right > vw + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('[style*="overflow"], .hl-tablewrap, table, canvas');
+          return b.width > 0 && b.right > vw + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('[style*="overflow"], [data-scroll-x], table, canvas');
         }).slice(0, 3).map((e) => `${e.getAttribute('data-testid') || e.className || e.tagName} right ${Math.round(e.getBoundingClientRect().right)}`);
         const main = document.querySelector('main, .hl-app, #root > *');
         return { scroll: document.scrollingElement.scrollWidth - vw, wide, mainWidth: main ? Math.round(main.getBoundingClientRect().width) : 0 };

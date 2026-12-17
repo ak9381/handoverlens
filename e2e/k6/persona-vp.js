@@ -30,7 +30,7 @@ async function day() {
   try {
     // 1. The landing: the VP opens on the Rework lens, and the role switch says VP. Items is the tower, one tap away.
     await page.waitForTimeout(800);
-    await chk(page, (await lensRow(page)) === 'Items Money Rework* List' && /acting as VP/.test(await text(page, '[data-testid="demo-pill"]')), `vp land: the VP lands on the Rework lens, acting as VP (${await lensRow(page)}; "${(await text(page, '[data-testid="demo-pill"]')).replace(/\s+/g, ' ').trim()}")`);
+    await chk(page, (await lensRow(page)) === 'Items Money Rework* Rules Schedule Owners' && /acting as VP/.test(await text(page, '[data-testid="demo-pill"]')), `vp land: the VP lands on the Rework lens, acting as VP (${await lensRow(page)}; "${(await text(page, '[data-testid="demo-pill"]')).replace(/\s+/g, ' ').trim()}")`);
     await page.getByTestId('lens-items').click();
     await page.locator('[data-testid="dashboard"][data-view="tower"]').waitFor();
     await chk(page, (await count(page, '[data-testid="tower-canvas"] canvas, [data-testid="flat-grid"]')) >= 1, 'vp land: the building is on screen');
@@ -43,7 +43,7 @@ async function day() {
     // Compete review 17 Dec (beats the Buildots and Procore dashboards): the cause is one line under the sentence, and
     // Ask Rovo now carries the question (in the preview, shown to copy).
     const cause = (await text(page, '[data-testid="vp-cause"]')).replace(/\s+/g, ' ').trim();
-    await chk(page, /^Most comebacks fail at step 8 of MS-WP-03, .+ \(3 of 5\)\. Its only proof is a photo of the finished area\. Ask Rovo now: why does step 8 come back\?$/.test(cause), `vp rework: the cause line names step 8 of MS-WP-03, 3 of 5, and its weak proof ("${cause}")`);
+    await chk(page, /^Most comebacks fail at step 8, .+ \(3 of 5\)\. Its only proof is a photo of the finished area\. Ask Rovo now: why does step 8 come back\?$/.test(cause), `vp rework: the cause line names step 8 by its own words, 3 of 5, and its weak proof ("${cause}")`);
     await page.getByTestId('vp-cause-ask').click();
     await chk(page, await until(page, () => /^Why did MS-WP-03 step 8 come back on HL-19, HL-23 and HL-24/.test(document.querySelector('[data-testid="vp-cause-prompt"]')?.textContent?.replace(/^\W+/, '') ?? '')), 'vp rework: Ask Rovo now shows the question, ready to copy');
     await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });

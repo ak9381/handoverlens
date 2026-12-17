@@ -119,20 +119,28 @@ export function seedPhoto(openFn, kind) {
 
 /** waitForFunction as a yes or no, so a check can say what it saw instead of throwing. */
 export const until = (page, fn, arg, timeout = 10000) => page.waitForFunction(fn, { timeout }, arg).then(() => true, () => false);
-// The app's own api.ts, found by the URL it loaded: after a hot reload that URL carries ?t=, and a bare '/src/api.ts'
-// would be a second copy whose mock, seeing ?reset, wipes the store.
+/**
+ * The page's mock-mode hook (window.__hlTest, static/building/src/mock.ts): the service as the UI calls it, on the dev
+ * server and on a production preview alike. Waits for the hook (the mock starts with the page's first call); no
+ * import from /src, which a preview does not serve.
+ */
+export const testHook = (page) => page.waitForFunction(() => !!window.__hlTest, { timeout: 20000 });
 /** Calls the service the way the UI does (mock mode), as whoever the page is acting as. */
-export const call = (page, name, payload = {}) =>
-  page.evaluate(async ([n, p]) => (await import(performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/src\/api\.ts(\?|$)/.test(u)) ?? '/src/api.ts')).call(n, p), [name, payload]);
+export const call = async (page, name, payload = {}) => {
+  await testHook(page);
+  return page.evaluate(([n, p]) => window.__hlTest.call(n, p), [name, payload]);
+};
 /** Calls the service as one demo role, taking the labelled demo override when the same person played an earlier role (as e2e/shots.mjs does). */
-export const asRole = (page, issueKey, role, name, payload = {}) =>
-  page.evaluate(async ([k, r, n, p]) => {
-    const api = await import(performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/src\/api\.ts(\?|$)/.test(u)) ?? '/src/api.ts');
+export const asRole = async (page, issueKey, role, name, payload = {}) => {
+  await testHook(page);
+  return page.evaluate(async ([k, r, n, p]) => {
+    const api = window.__hlTest;
     await api.call('setActingRole', { role: r, issueKey: k });
     let out = await api.call(n, { issueKey: k, ...p });
     if (!out.ok && out.error.code === 'SOD_VIOLATION') out = await api.call(n, { issueKey: k, ...p, demoOverride: true });
     return out;
   }, [issueKey, role, name, payload]);
+};
 /** Mock preview only: moves the preview's clock on by ms, as if a hold or cure time had run. */
 export const previewWait = (page, ms) => call(page, 'previewWait', { ms });
 /** Layout shift so far on this page, with its larger entries named, from the observer openPage installs. */
@@ -146,7 +154,7 @@ export const sideways = (page) =>
     const vw = document.documentElement.clientWidth;
     const wide = [...document.querySelectorAll('body *')].filter((e) => {
       const b = e.getBoundingClientRect();
-      return b.width > 0 && b.right > vw + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('[style*="overflow"], .hl-tablewrap, table, canvas');
+      return b.width > 0 && b.right > vw + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('[style*="overflow"], [data-scroll-x], table, canvas');
     }).slice(0, 3).map((e) => `${e.getAttribute('data-testid') || e.className || e.tagName} right ${Math.round(e.getBoundingClientRect().right)}`);
     return { scroll: document.scrollingElement.scrollWidth - vw, wide };
   });
@@ -203,7 +211,10 @@ export const chainOf = async (page, key) => {
 };
 export const dataUrl = (p) => `data:image/jpeg;base64,${p.buffer}`;
 /** The preview's own clock (it can run ahead of this machine's), for a photo's capture time. */
-export const previewNow = (page) => page.evaluate(async () => (await import(performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/src\/previewClock\.ts(\?|$)/.test(u)) ?? '/src/previewClock.ts')).previewNow());
+export const previewNow = async (page) => {
+  await testHook(page);
+  return page.evaluate(() => window.__hlTest.previewNow());
+};
 /**
  * The end of every screen in a persona journey: no dash or middle dot in the words, no console errors, no sideways
  * scroll, and (main screens, shift: true) layout shift under Google's 0.1.
@@ -223,13 +234,10 @@ export async function screenOk(page, errors, who, { shift = false } = {}) {
 /** Every resolver call this page made so far, by name (the mock keeps window.__hlCalls). */
 export const callsMade = (page) => page.evaluate(() => window.__hlCalls ?? []);
 /** The server's own surface rule (src/service/surfaces.ts), loaded in the page: may this call run from this context? */
-export const surfaceRule = (page, name, ctx) =>
-  page.evaluate(async ([n, c]) => {
-    const root = performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/@fs\/.*\/src\//.test(u));
-    if (!root) return { may: undefined, portalCalls: [] };
-    const m = await import(root.replace(/\/src\/.*$/, '/src/service/surfaces.ts'));
-    return { may: m.mayCall(n, c), portalCalls: [...m.PORTAL_CALLS] };
-  }, [name, ctx]);
+export const surfaceRule = async (page, name, ctx) => {
+  await testHook(page);
+  return page.evaluate(([n, c]) => ({ may: window.__hlTest.mayCall(n, c), portalCalls: window.__hlTest.portalCalls }), [name, ctx]);
+};
 /** Runs a journey group and turns a throw into one failed check that names it, so the next group still runs. */
 export async function runGroups(groups) {
   for (const [name, fn] of Object.entries(groups)) {

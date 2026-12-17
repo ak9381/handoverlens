@@ -4,23 +4,8 @@
 .hl-dash-head { gap: var(--hl-s-050) var(--hl-s-150); }
 .hl-dash-title { font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); letter-spacing: -0.01em; text-wrap: balance; }
 .hl-dash-sub { font-variant-numeric: tabular-nums; }
-/* Beside the sidebar the project name is already on screen, so the dashboard keeps its own only for screen readers
-   and the facts line moves up to the end of the tab row. On a phone the sidebar title is hidden and this one shows. */
-@media (min-width: 761px) {
-  .hl-app.overview .hl-dash-inner { position: relative; }
-  .hl-app.overview .hl-dash-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .hl-app.overview .hl-dash-head { position: absolute; top: var(--hl-s-300); right: 28px; z-index: 3; height: 44px; align-items: center; pointer-events: none; }
-  .hl-app.overview .hl-dash-tabs { margin-top: 0; }
-  /* Too narrow for the tabs and the head on one row (a narrow window, or the punch panel open beside the dashboard):
-     the head goes above the tabs instead of over them. */
-  .hl-main:has(> .hl-drawer) .hl-dash-head { position: static; height: auto; justify-content: flex-end; margin-top: var(--hl-s-150); }
-}
-@media (min-width: 761px) and (max-width: 1239px) {
-  .hl-app.overview .hl-dash-head { position: static; height: auto; justify-content: flex-end; margin-top: var(--hl-s-150); }
-}
 .hl-dash-count { font-variant-numeric: tabular-nums; }
 /* Claims to check on the Bills tab: a count, so ink like the Site count, not an amber fill. */
-.hl-dash-count.claim { background: var(--hl-neutral-soft); }
 .hl-dash-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-150); margin: 0; }
 .hl-dash-error .hl-err-inline { display: inline-flex; align-items: center; gap: var(--hl-s-050); margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
 .hl-dash-skel { display: grid; gap: var(--hl-s-200); margin-top: var(--hl-s-400); }
@@ -36,7 +21,7 @@
 #dash-panel > .hl-raise, #dash-panel > .hl-raise-bare { margin-top: 0; }
 #dash-panel > .hl-raise-bare:first-child + .hl-dcard { margin-top: var(--hl-s-200); }
 #dash-panel .hl-dcard h2 { margin: 0 0 var(--hl-s-100); line-height: var(--hl-lh-title-s); }
-#dash-panel .hl-dcard h2 > span { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--hl-subtle); }
+#dash-panel .hl-dcard h2 > span { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--hl-subtle); }
 #dash-panel .hl-dcard h2 > span.late { color: var(--hl-open-text); }
 
 /* ---------- Site: waiting on your team, overdue ---------- */
@@ -52,10 +37,8 @@
 }
 .hl-dlist.hl-wait button:hover { background: var(--hl-hover); }
 .hl-dlist.hl-wait button:focus-visible { outline-offset: -2px; }
-.hl-dlist.hl-wait .hl-rolechip, .hl-dlist.hl-wait .hl-due { grid-area: chip; align-self: center; justify-self: start; }
-.hl-rolechip { padding: 2px 6px; border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; }
-.hl-dlist.hl-wait .hl-due { border-radius: var(--hl-r-xs); padding: 2px 6px; line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; }
-.hl-dlist.hl-wait .what { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 600; white-space: normal; text-wrap: pretty; }
+ .hl-dlist.hl-wait .hl-due { grid-area: chip; align-self: center; justify-self: start; }
+.hl-dlist.hl-wait .what { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 700; white-space: normal; text-wrap: pretty; }
 .hl-dlist.hl-wait .tag { grid-area: tag; display: inline-flex; align-items: center; }
 .hl-dlist.hl-wait .where { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; white-space: normal; text-wrap: pretty; }
 .hl-dlist.hl-wait .rail { grid-area: rail; display: inline-flex; align-items: center; justify-self: start; }
@@ -79,17 +62,13 @@
   .hl-dlist.hl-wait.late .when { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 }
 /* The same job on several punch items: one row with the count, opening to one row per item. */
-.hl-dlist.hl-wait .group .tag.n { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hl-dlist.hl-wait .group .where { display: inline-flex; align-items: center; gap: var(--hl-s-050); color: var(--hl-link); font-weight: 600; }
+.hl-dlist.hl-wait .group .tag.n { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hl-dlist.hl-wait .group .where { display: inline-flex; align-items: center; gap: var(--hl-s-050); color: var(--hl-link); font-weight: 700; }
 .hl-dlist.hl-wait .group .chev { flex: none; transition: transform var(--hl-dur-1) var(--hl-ease); }
 .hl-dlist.hl-wait .group[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .hl-wait-sub { list-style: none; margin: 0; padding: 0; }
 .hl-wait-sub:not([hidden]) { border-top: 1px solid var(--hl-border); }
-.hl-dlist.hl-wait .sub .what { font-weight: 500; font-variant-numeric: tabular-nums; }
-/* The punch panel opens over the right of the page: the dashboard gives it that room, so no row runs under it. */
-@media (min-width: 1200px) {
-  .hl-main:has(> .hl-drawer) > .hl-dash { right: min(560px, 100%); }
-}
+.hl-dlist.hl-wait .sub .what { font-weight: 400; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
   .hl-dlist.hl-wait .group .chev, .hl-bar-pick .chev { transition: none; }
 }
@@ -113,8 +92,8 @@
 .hl-legend-dots span { display: inline-flex; align-items: center; gap: 6px; }
 .hl-legend-dots .late { color: var(--hl-open-text); }
 .hl-swatch { display: block; width: 16px; height: 10px; }
-.hl-swatch.open, .hl-bar-row .bar i.open { background: none; box-shadow: inset 0 0 0 1.5px var(--hl-text); }
-.hl-swatch.fixing, .hl-bar-row .bar i.fixing { box-shadow: inset 0 0 0 1.5px var(--hl-text); background: repeating-linear-gradient(135deg, var(--hl-text) 0 1.5px, transparent 1.5px 4px); }
+.hl-swatch.open:not(:focus-visible), .hl-bar-row .bar i.open:not(:focus-visible) { background: none; outline: 1.5px solid var(--hl-text); outline-offset: -1.5px; }
+.hl-swatch.fixing:not(:focus-visible), .hl-bar-row .bar i.fixing:not(:focus-visible) { outline: 1.5px solid var(--hl-text); outline-offset: -1.5px; background: repeating-linear-gradient(135deg, var(--hl-text) 0 1.5px, transparent 1.5px 4px); }
 .hl-swatch.verified, .hl-bar-row .bar i.verified { background: var(--hl-text); }
 .hl-bars { gap: var(--hl-s-100); }
 .hl-bar-row { grid-template-columns: minmax(88px, 148px) minmax(0, 1fr) 24px 36px; gap: var(--hl-s-150); min-height: 20px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
@@ -123,11 +102,11 @@
 .hl-bar-row .bar { display: block; height: 12px; border-radius: 0; background: none; overflow: visible; }
 .hl-bar-row .bar .fill { display: flex; gap: 2px; height: 100%; min-width: 4px; }
 .hl-bar-row .bar i { flex: 1 0 0; min-width: 4px; }
-.hl-bar-row .nums { font-weight: 600; color: var(--hl-text); text-align: right; font-variant-numeric: tabular-nums; }
-.hl-bar-row .late { font-variant-numeric: tabular-nums; color: var(--hl-open-text); font-weight: 600; }
+.hl-bar-row .nums { font-weight: 700; color: var(--hl-text); text-align: right; font-variant-numeric: tabular-nums; }
+.hl-bar-row .late { font-variant-numeric: tabular-nums; color: var(--hl-open-text); font-weight: 700; }
 
 .hl-score-more { display: grid; gap: var(--hl-s-050); padding: 0 0 var(--hl-s-150) 22px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
-.hl-score-how summary { display: inline-block; padding: var(--hl-s-025) 0; color: var(--hl-link); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; cursor: pointer; }
+.hl-score-how summary { display: inline-block; padding: var(--hl-s-025) 0; color: var(--hl-link); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 700; cursor: pointer; }
 .hl-score-how summary:hover { text-decoration: underline; }
 .hl-score-note { max-width: 75ch; margin: var(--hl-s-050) 0 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); text-wrap: pretty; }
 
@@ -146,10 +125,10 @@
 .hl-ack.done { color: var(--hl-text); }
 .hl-ack.done .hl-ic { color: var(--hl-verified-text); }
 .hl-flatlist li + li { border-top: 1px solid var(--hl-border); }
-.hl-flatlist .u { font-weight: 600; font-variant-numeric: tabular-nums; }
+.hl-flatlist .u { font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* ---------- the panel's assign card (Chain.tsx): who can fix this, then the work order list ---------- */
-.hl-assign > b { display: block; margin-bottom: var(--hl-s-150); font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; }
+.hl-assign > b { display: block; margin-bottom: var(--hl-s-150); font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; }
 .hl-assign-act { display: grid; gap: var(--hl-s-100); margin-top: var(--hl-s-150); }
 .hl-assign-act .hl-field { margin: 0; }
 .hl-assign-act .hl-nearby-pick { margin: 0; }
@@ -160,9 +139,8 @@
 .hl-assign-why[data-testid='assign-other-trades'] { margin: var(--hl-s-150) 0 0; }
 .hl-assign-row .hl-select { flex: 1; min-width: 0; width: auto; }
 .hl-assign-other { margin-top: var(--hl-s-150); padding-top: var(--hl-s-100); border-top: 1px solid var(--hl-border); }
-.hl-assign-other > summary { display: inline-block; padding: var(--hl-s-050) 0; color: var(--hl-link); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 600; cursor: pointer; }
+.hl-assign-other > summary { display: inline-block; padding: var(--hl-s-050) 0; color: var(--hl-link); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 700; cursor: pointer; }
 .hl-assign-other > summary:hover { text-decoration: underline; }
-
 
 @media (max-width: 760px) {
   .hl-dlist.hl-wait button { min-height: 56px; }
@@ -192,7 +170,7 @@
 
 /* The sticky tab bar is a solid layer: content scrolls under it, never through it. A hard rule on its lower edge
    says so, and its z-index sits above anything in a card that makes its own layer (chips, the Certify bar). */
-.hl-dash-tabs { z-index: 4; background: var(--hl-bg); box-shadow: none; border-bottom: 1px solid var(--hl-border); isolation: isolate; }
+.hl-dash-tabs { z-index: 4; background: var(--hl-bg);  border-bottom: 1px solid var(--hl-border); isolation: isolate; }
 
 /* ---------- Agent activity: one ruled row per agent call or photo read ---------- */
 /* One line: the item, what the agent did and what came of it, the time and the cost. Who asked, the page it cited and
@@ -206,7 +184,7 @@
 .hl-activity-more > summary::-webkit-details-marker { display: none; }
 .hl-activity-more > summary:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
 .hl-activity-more > summary:hover .did { text-decoration: underline; text-underline-offset: 2px; }
-.hl-activity-list .key { font-family: var(--hl-mono); font-size: var(--hl-fs-small); font-weight: 600; white-space: nowrap; }
+.hl-activity-list .key { font-family: var(--hl-mono); font-size: var(--hl-fs-small); font-weight: 700; white-space: nowrap; }
 .hl-activity-list .line { min-width: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
 .hl-activity-list .out.open { color: var(--hl-open-text); }
 .hl-activity-list .meter, .hl-activity-list .who { color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -223,19 +201,18 @@
   .hl-activity-list .meter { grid-column: 2; }
   .hl-activity-body { padding-left: calc(4.5em + var(--hl-s-150)); }
 }
-}
 
 /* ---------- Distill (15 Dec): the work first, one chart ---------- */
 /* Overdue: one red line at the foot of the waiting card; Show opens the same rows under it. */
 .hl-overdue { margin-top: var(--hl-s-100); border-top: 1px solid var(--hl-border); }
-.hl-overdue-line { margin: 0; padding: var(--hl-s-100) 0; color: var(--hl-open-text); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-variant-numeric: tabular-nums; }
-.hl-overdue-line b { font-weight: 600; }
+.hl-overdue-line { margin: 0; padding: var(--hl-s-100) 0; color: var(--hl-text); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-variant-numeric: tabular-nums; }
+.hl-overdue-line b { font-weight: 700; }
 .hl-overdue-line .hl-link { min-height: 24px; }
 .hl-overdue > .hl-dlist.hl-wait { border-top: 0; }
 .hl-overdue > .hl-dlist.hl-wait[hidden] { display: none; }
 /* Daily headcount folded to its heading line: the date, how far the count got, Count. */
 .hl-crew > h2 { display: block; font-variant-numeric: tabular-nums; }
-.hl-crew > h2 .hl-ic, .hl-overdue-line .hl-ic { vertical-align: -2px; margin-right: var(--hl-s-050); }
+.hl-crew > h2 .hl-ic { vertical-align: -2px; margin-right: var(--hl-s-050); }
 .hl-crew:not(.open) > h2 { margin-bottom: 0; }
 .hl-crew > h2 .hl-crew-state { font-size: inherit; font-weight: 400; color: var(--hl-subtle); }
 .hl-crew > h2 .hl-link { min-height: 24px; font-size: var(--hl-fs-body); }
@@ -254,7 +231,7 @@
 .hl-bar-pick > button[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .hl-bars:has(.hl-bar-pick) > .hl-bar-row { padding-left: calc(14px + var(--hl-s-100)); }
 .hl-bar-pick .hl-score-more { padding: var(--hl-s-050) 0 var(--hl-s-150) 22px; }
-.hl-bar-pick .hl-score-more b { color: var(--hl-text); font-weight: 600; }
+.hl-bar-pick .hl-score-more b { color: var(--hl-text); font-weight: 700; }
 .hl-breakdown .hl-score-how { margin-top: var(--hl-s-150); }
 @media (max-width: 760px) {
   .hl-bar-pick > button { min-height: 48px; }
@@ -270,10 +247,10 @@
 .hl-rowthumb { --hl-rowthumb: 56px; position: relative; display: inline-grid; place-items: center; flex: none; width: var(--hl-rowthumb); height: var(--hl-rowthumb); background: var(--hl-sunken); color: var(--hl-subtle); }
 .hl-rowthumb .hl-thumb { display: block; width: 100%; height: 100%; }
 .hl-rowthumb.wait { outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; }
-.hl-rowthumb.none { align-content: center; gap: 2px; background: none; border: 1px dashed var(--hl-border-bold); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; text-align: center; }
+.hl-rowthumb.none { align-content: center; gap: 2px; background: none; border: 1px dashed var(--hl-border-bold); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 700; text-align: center; }
 .hl-rowthumb.count { background: var(--hl-neutral-soft); color: var(--hl-text); font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-variant-numeric: tabular-nums; }
 /* An AI sample photo says so on the photo itself, as the stamp does on the panel. */
-.hl-rowthumb-tag { position: absolute; left: 0; right: 0; bottom: 1px; color: var(--hl-on-stamp); text-shadow: 0 0 2px rgb(0 0 0 / 0.9), 0 1px 3px rgb(0 0 0 / 0.8); font-size: 9px; line-height: 13px; font-weight: 600; text-align: center; }
+.hl-rowthumb-tag { position: absolute; left: 0; right: 0; bottom: 1px; color: var(--hl-on-stamp); background: var(--hl-stamp); font-size: var(--hl-fs-micro); line-height: 13px; font-weight: 700; text-align: center; }
 @media (max-width: 760px) { .hl-rowthumb { --hl-rowthumb: 64px; } }
 
 /* Waiting on your team: the count per decision as one ruled strip; each cell jumps to its group. */
@@ -287,7 +264,7 @@
 /* A group: its decision word and count, then its rows. */
 .hl-wait-grp + .hl-wait-grp { margin-top: var(--hl-s-200); }
 .hl-wait-grp > h3 { display: flex; align-items: baseline; gap: var(--hl-s-075); margin: 0 0 var(--hl-s-050); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 700; scroll-margin-top: 64px; }
-.hl-wait-grp > h3 span { color: var(--hl-subtle); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hl-wait-grp > h3 span { color: var(--hl-subtle); font-weight: 700; font-variant-numeric: tabular-nums; }
 .hl-wait-grp > h3:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
 
 /* The photo row: photo first, then what, hold tag, place, rail, age. Narrow: the photo spans three short lines. */
@@ -356,6 +333,6 @@
 .hl-cq-group .hl-lab-asks { margin: 0 0 var(--hl-s-150); }
 
 /* The overview's counts as one sentence (live 17 Dec): no stat boxes. The tower shows the same counts on the units. */
-.hl-overview-line { margin: 0 0 var(--hl-s-200); max-width: 68ch; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s, 24px); font-variant-numeric: tabular-nums; text-wrap: pretty; }
+.hl-overview-line { margin: 0 0 var(--hl-s-200); max-width: 68ch; font-size: var(--hl-fs-display-s); line-height: var(--hl-lh-display-s); font-weight: 800; font-variant-numeric: tabular-nums; text-wrap: pretty; }
 .hl-overview-line .late { color: var(--hl-open-text); }
 .hl-overview-line .hl-link { min-height: 24px; white-space: nowrap; }

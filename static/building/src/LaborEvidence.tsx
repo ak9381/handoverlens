@@ -148,7 +148,7 @@ function Form({ a, send, timeZone, onClose, onSent }: { a: Ask; send: Sender; ti
         <div className="hl-lab-form">
           <h2 id={`${id}-t`} role="status" data-testid="labor-sent"><Icon name="check" size={20} /> {sent.text}</h2>
           {sent.marked > 0 && <p className="hl-lab-mark" data-testid="labor-mark">{sent.marked === 1 ? '1 photo was not dated that day, so it is marked.' : `${sent.marked} photos were not dated that day, so they are marked.`}</p>}
-          <button type="button" className="hl-btn primary big" autoFocus onClick={() => box.current?.close()}>Done</button>
+          <button type="button" className="hl-btn primary big" data-variant="primary" autoFocus onClick={() => box.current?.close()}>Done</button>
         </div>
       ) : (
         <div className="hl-lab-form" data-testid="labor-form">
@@ -173,7 +173,7 @@ function Form({ a, send, timeZone, onClose, onSent }: { a: Ask; send: Sender; ti
             <input ref={gallery} type="file" accept="image/*" multiple hidden aria-label="Choose crew photos from the gallery" data-testid="labor-photo-file" onChange={async (e) => { await addPhotos(e.target.files); e.target.value = ''; }} />
             {!full && (
               <div className="hl-lab-pick">
-                <button type="button" className={`hl-btn big${photos.length ? '' : ' primary'}`} onClick={() => camera.current?.click()}><Icon name="camera" size={20} /> Take photo</button>
+                <button type="button" className={`hl-btn big${photos.length ? '' : ' primary'}`} data-variant={(photos.length) ? undefined : 'primary'} onClick={() => camera.current?.click()}><Icon name="camera" size={20} /> Take photo</button>
                 <button type="button" className="hl-btn big" onClick={() => gallery.current?.click()}>Choose from gallery</button>
               </div>
             )}
@@ -204,7 +204,7 @@ function Form({ a, send, timeZone, onClose, onSent }: { a: Ask; send: Sender; ti
           </div>
           {err && <div className="hl-msg error" role="alert" data-testid="labor-error">{err}</div>}
           <div className="hl-lab-acts">
-            <button type="button" className="hl-btn primary big" data-testid="labor-send" disabled={busy} onClick={submit}>{busy ? 'Sending...' : 'Send'}</button>
+            <button type="button" className="hl-btn primary big" data-variant="primary" data-testid="labor-send" disabled={busy} onClick={submit}>{busy ? 'Sending...' : 'Send'}</button>
             <button type="button" className="hl-btn big" disabled={busy} onClick={() => box.current?.close()}>Back</button>
           </div>
         </div>
@@ -317,7 +317,7 @@ function ReviewRow({ d, timeZone, onDone }: { d: LaborDayView; timeZone?: string
           </div>
           {err && <div className="hl-msg error" role="alert" data-testid="labor-review-error">{err}</div>}
           <div className="hl-lab-acts">
-            <button type="button" className="hl-btn primary" data-testid="labor-accept" disabled={busy} onClick={() => decide('accept')}>Accept</button>
+            <button type="button" className="hl-btn primary" data-variant="primary" data-testid="labor-accept" disabled={busy} onClick={() => decide('accept')}>Accept</button>
             <button type="button" className="hl-btn" data-testid="labor-reject" disabled={busy} onClick={() => decide('reject')}>Reject</button>
           </div>
         </div>

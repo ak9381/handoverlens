@@ -3,18 +3,18 @@
 .hl-ringed.fill { display: block; width: 100%; }
 .hl-rowthumb .hl-ringed { height: 100%; }
 .hl-ring { position: absolute; width: clamp(16px, 34%, 44px); aspect-ratio: 1; transform: translate(-50%, -50%); border: 2px solid var(--hl-open); border-radius: 50%; box-sizing: border-box; outline: 2px solid rgb(255 255 255 / 0.85); pointer-events: none; }
-.hl-clipplay { display: inline-flex; align-items: center; gap: var(--hl-s-075); min-height: 36px; padding: 0 var(--hl-s-150); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-sm); background: var(--hl-raised); color: var(--hl-text); font: inherit; font-weight: 600; cursor: pointer; }
+.hl-clipplay { display: inline-flex; align-items: center; gap: var(--hl-s-075); min-height: 36px; padding: 0 var(--hl-s-150); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-sm); background: var(--hl-raised); color: var(--hl-text); font: inherit; font-weight: 700; cursor: pointer; }
 .hl-clipplay:hover { border-color: var(--hl-text); }
 .hl-clipplay:focus-visible { outline: 3px solid var(--hl-focus); outline-offset: 1px; }
 .hl-clipplay:disabled { opacity: 0.6; cursor: progress; }
 .hl-clip { display: grid; gap: var(--hl-s-050); justify-items: start; margin: var(--hl-s-050) 0; }
-.hl-clip video { display: block; width: 100%; max-width: 400px; max-height: 300px; background: #000; border-radius: var(--hl-r-sm); }
+.hl-clip video { display: block; width: 100%; max-width: 400px; max-height: 300px; background: var(--hl-sunken); border-radius: var(--hl-r-sm); }
 .hl-clip-none { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
 /* On a list row: the row keeps its own tap; Play sits at its right end, and the clip opens under the row. */
 .hl-cliprow { position: relative; }
 .hl-cliprow > button:first-child { padding-right: 56px; }
-/* The list's own rule styles every button in it as a row: Play is named more exactly so it stays a round button. */
-.hl-cliprow > button.hl-clipplay.row, .hl-dlist.hl-wait .hl-cliprow > button.hl-clipplay.row { position: absolute; top: 6px; right: 0; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--hl-border-bold); border-radius: 50%; background: var(--hl-raised); }
+/* The list's own rule styles every button in it as a row: Play is named more exactly so it keeps its own box. */
+.hl-cliprow > button.hl-clipplay.row, .hl-dlist.hl-wait .hl-cliprow > button.hl-clipplay.row { position: absolute; top: 6px; right: 0; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-sm); background: var(--hl-raised); }
 .hl-dlist.hl-wait .hl-cliprow > button.hl-clipplay.row:hover { background: var(--hl-raised); border-color: var(--hl-text); }
 .hl-dlist.hl-wait .hl-clip button { display: inline; width: auto; min-height: 0; margin: 0; padding: 0; color: var(--hl-link); }
 .hl-clip.row, .hl-cliplink.row, .hl-clip-none.row { margin: 0 var(--hl-s-150) var(--hl-s-100); }

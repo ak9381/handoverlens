@@ -25,8 +25,12 @@ const READY = '[data-testid="dashboard"][data-view="tower"]';
 const UV = '[data-testid="unit-view"] [data-testid="replay"]';
 const CANVAS = '[data-testid="tower-canvas"] canvas';
 const errs = (page) => page.evaluate(() => window.__errs);
-// The scene palette's four unit colors (static/building/src/colors.ts, light).
-const COLOR = { many: '#B3261E', some: '#C98A0B', fixed: '#2F6B45', clear: '#FAFAFA' };
+// The scene's four unit colors, read from the page's --scene tokens (styles/tokens.css) at run time: no hex pinned here.
+const sceneColors = (page) => page.evaluate(() => {
+  const css = getComputedStyle(document.documentElement);
+  const v = (n) => css.getPropertyValue(`--scene-${n}`).trim().toUpperCase();
+  return { many: v('open'), some: v('fixing'), fixed: v('verified'), clear: v('clear') };
+});
 // The seeded demo, by the rule: one red (an open hazard), three green, 18 yellow, the rest white.
 const SEEDED = { many: ['A-02-0201'], fixed: ['A-03-0302', 'A-05-0504', 'A-20-2004'], some: ['A-12-1204', 'A-15-1503', 'A-13-1302', 'A-07-0701'], clear: ['A-01-0101', 'A-12-1203'] };
 const SEEDED_COUNTS = { many: 1, some: 18, fixed: 3, clear: 58 };
@@ -55,22 +59,25 @@ async function opensOnTower() {
   const { context, page } = await openPage(browser, HOME, READY, { name: 'site' });
   try {
     ok(await towerUp(page), 'the dashboard opens on the 3D tower');
-    ok((await count(page, '[data-testid="approvals"], [data-testid="dash-panel"], table.hl-flats')) === 0, 'no ticket list or unit table on the tower dashboard');
-    ok((await text(page, '[data-testid="view-list"]')).trim() === 'List', 'a small List switch sits above the tower');
+    ok((await count(page, '[data-testid="approvals"], [data-testid="dash-panel"], [data-testid="unit-results"]')) === 0, 'no ticket list or unit table on the tower dashboard');
+    // The lists sit behind one text button in the title block that says how many wait on you (DESIGN_SPEC 4).
+    const seeAll = (await text(page, '[data-testid="view-list"]')).trim();
+    ok(/^See all \d+ that wait on you$/.test(seeAll), `one text button opens the lists ("${seeAll}")`);
     // The tower opens turned to the unit with the most left to do (wave 2B), so the one red unit never faces away.
     const red = await page.evaluate(() => document.querySelector('[data-testid^="key-"][data-tone="many"]')?.dataset.key ?? null);
     await page.waitForTimeout(1500);
     const turned = await page.evaluate(async (id) => {
-      const { turnToFace } = await import('/src/tone.ts');
+      const { turnToFace } = window.__hlTone;
       let y = null;
       window.__hlTower3d.traverse((o) => { if (y === null && o.type === 'Group' && Math.abs(o.rotation.y) > 0.001) y = o.rotation.y; });
       const want = turnToFace(id);
       return { y, want, off: y === null || want === undefined ? 9 : Math.abs(Math.atan2(Math.sin(y - want), Math.cos(y - want))) };
     }, red);
     ok(!!red && turned.off < 0.5, `the tower opens with the red unit (${red}) turned to the camera (turn ${Number(turned.y).toFixed(2)}, wanted ${Number(turned.want).toFixed(2)})`);
-    ok((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && (await count(page, '[data-testid="lenses"] button')) === 4, 'one row of lenses over the tower: Items pressed, Money, Rework, List');
+    const lensRow = await page.evaluate(() => [...document.querySelectorAll('[data-testid="lenses"] button')].map((b) => b.textContent.trim()).join(' '));
+    ok((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && lensRow === 'Items Money Rework Rules Schedule Crew Owners', `one row of lenses along the stage, Items pressed (${lensRow})`);
     const legend = (await text(page, '[data-testid="tone-legend"]')).replace(/\s+/g, ' ');
-    ok(/Many open \d+ Some open \d+ All fixed \d+ No issues \d+/.test(legend), `the legend names the four colors with counts ("${legend}")`);
+    ok(/Many open \d+ Some open \d+ All fixed \d+ No punch items \d+/.test(legend), `the legend names the four colors with counts ("${legend}")`);
     const e = await errs(page);
     ok(e.length === 0, `tower dashboard: no page errors (${e.join(' | ')})`);
   } finally {
@@ -83,6 +90,7 @@ async function colorsMatchRule() {
   const { context, page } = await openPage(browser, HOME, READY, { name: 'site' });
   try {
     await towerUp(page);
+    const COLOR = await sceneColors(page);
     const drawn = JSON.parse((await page.locator('[data-testid="tower-canvas"]').getAttribute('data-colors')) || '{}');
     const plan = await call(page, 'getPlanView', {});
     const units = plan.data.units.filter((u) => u.typeId !== 'common' && u.floor >= 1);
@@ -118,7 +126,8 @@ async function hoverAndOpen() {
       }
     }
     ok(/^Unit \d{4}: (\d+ (open|being fixed|proven|waiting on you)(, )?)+$|^Unit \d{4}: no punch items$/.test(line), `mouse hover shows one line for the unit ("${line}")`);
-    await timed('tower-open-unit', () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2), visible(page, UV));
+    // A unit with no item stays on Building (spec 7): the unit stage opens, the model only for a unit with items.
+    await timed('tower-open-unit', () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2), visible(page, '[data-testid="unit-view"]'));
     ok(true, 'a click on a unit opens the whole unit view');
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
@@ -165,17 +174,20 @@ async function listToggle() {
   }
 }
 
-/** 6. A witness sees "Waiting on you" first, the tower under it; the contractor's queue comes before its tower; owners never see it. */
+/** 6. A witness's sheet speaks of the witness's own decisions first; the contractor's queue comes before its tower; owners never see it. */
 async function rolesFirst() {
   const w = await openPage(browser, '?mock&reset&as=aaron-witness&role=witness', READY, { name: 'witness' });
   try {
-    await w.page.locator('[data-testid="approvals-mine"]').waitFor({ timeout: 10000 });
-    const order = await w.page.evaluate(() => {
-      const a = document.querySelector('[data-testid="approvals-mine"]');
-      const b = document.querySelector('[data-testid="tower-board"]');
-      return !!a && !!b && !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) && a.getBoundingClientRect().top < b.getBoundingClientRect().top;
-    });
-    ok(order, 'witness: "Waiting on you" comes first, the tower under it');
+    await w.page.locator('[data-testid="sheet-sentence"]').waitFor({ timeout: 10000 });
+    const dash = await call(w.page, 'getDashboard', {});
+    const mine = dash.data.approvals.filter((a) => a.role === 'witness');
+    const said = (await text(w.page, '[data-testid="sheet-sentence"]')).trim();
+    const units = mine.map((a) => `Unit ${a.unitId.split('-')[2]}`);
+    const seeAll = (await text(w.page, '[data-testid="view-list"]')).trim();
+    const own = mine.length ? units.some((u) => said.includes(u)) && seeAll === `See all ${mine.length} that wait on you` : said === 'Nothing waits on you today.' && seeAll === 'See the lists';
+    ok(own, `witness: the sentence is about the witness's own decisions ("${said}"; ${seeAll}; ${mine.length} waiting), the tower beside it`);
+    await w.page.getByTestId('view-list').click();
+    ok(await w.page.locator('[data-testid="approvals-mine"]').waitFor({ timeout: 10000 }).then(() => true, () => false), 'witness: the lists open on "Waiting on you"');
   } finally {
     await w.context.close();
   }
@@ -217,6 +229,7 @@ async function reducedMotionGrid() {
     await page.locator('[data-testid="flat-grid"]').waitFor({ timeout: 15000 });
     ok((await count(page, '[data-testid="tower-canvas"]')) === 0, 'reduced motion: no 3D canvas, the grid instead');
     const cells = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="cell-"]')].map((c) => ({ id: c.dataset.testid.slice(5), tone: c.dataset.tone, bg: getComputedStyle(c).backgroundColor, text: c.textContent.trim() })));
+    const COLOR = await sceneColors(page);
     const hex = (rgb) => '#' + rgb.match(/\d+/g).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('').toUpperCase();
     const wrong = cells.filter((c) => hex(c.bg) !== COLOR[c.tone]);
     ok(cells.length >= 80 && wrong.length === 0, `grid: each of ${cells.length} cells is filled with its color (${wrong.slice(0, 3).map((c) => `${c.id} ${c.bg}`).join(', ') || 'all match'})`);
@@ -272,7 +285,7 @@ async function keyboard() {
     ok(line.startsWith('Unit 1902:'), `the focused unit shows its line ("${line}")`);
     const label = await page.evaluate(() => document.activeElement.getAttribute('aria-label'));
     ok(label === line, `a screen reader hears the same line ("${label}")`);
-    await timed('tower-key-open', () => page.keyboard.press('Enter'), visible(page, UV));
+    await timed('tower-key-open', () => page.keyboard.press('Enter'), visible(page, '[data-testid="unit-view"]'));
   } finally {
     await context.close();
   }
@@ -312,7 +325,8 @@ async function openBudget() {
   }
 }
 
-const SLICE = '?mock&reset&floor=12&flat=A-12-1204';
+// The floor slice (a link with &flat= opens the unit itself, checked in sliceOpensUnit3D).
+const SLICE = '?mock&reset&floor=12';
 const ROOM = '[data-testid="unit-view"] [data-testid="replay-room"]';
 /** The items the unit's model should pin: every punch item but a turned-down owner report. */
 async function itemsOf(page, unitId) {
@@ -332,7 +346,7 @@ async function landingIsTower() {
     const again = await context.newPage();
     await again.goto(BASE + '?mock', { waitUntil: 'load' });
     ok(await again.locator(READY).waitFor({ timeout: 15000 }).then(() => true, () => false), 'landing: a new visit opens on the tower, not on the lists picked before');
-    ok((await count(again, '[data-testid="approvals"], table.hl-flats')) === 0, 'landing: no ticket list or unit table on the landing tower');
+    ok((await count(again, '[data-testid="approvals"], [data-testid="unit-results"]')) === 0, 'landing: no ticket list or unit table on the landing tower');
     ok((await again.locator('[data-testid="lens-items"]').getAttribute('aria-pressed')) === 'true' && (await count(again, '[data-testid="mode-tower"]')) === 0, 'landing: one tower, on its Items lens, with no second Tower tab');
   } finally {
     await context.close();
@@ -357,6 +371,9 @@ async function sliceOpensUnit3D() {
     ok((await page.locator('[data-testid="plan-raise"]').isVisible()) && (await count(page, '[data-testid="unit-view"]')) === 0, 'slice: Flat plan shows the 2D plan with Raise a punch item');
     await page.locator('[data-testid="plan-3d"]').click();
     ok(await page.locator(ROOM).waitFor({ timeout: 10000 }).then(() => true, () => false), 'slice: 3D view on the flat plan goes back to the unit model');
+    // A link to the unit (?flat=, without &plan) opens the unit on the sheet, not only its floor.
+    await page.goto(BASE + '?mock&floor=12&flat=A-12-1204', { waitUntil: 'load' });
+    ok(await until(page, () => /1204/.test(document.querySelector('[data-testid="unit-view"]')?.getAttribute('aria-label') ?? ''), null, 15000), 'link: &flat=A-12-1204 opens unit 1204');
     const e = await errs(page);
     ok(e.length === 0, `slice to unit: no page errors (${e.join(' | ')})`);
   } finally {
@@ -413,22 +430,22 @@ async function unitPhone() {
 async function dotRule() {
   const { context, page } = await openPage(browser, SLICE, '[data-flat="A-12-1204"]', { name: 'dots' });
   try {
-    await until(page, () => document.querySelectorAll('.hl-mini[data-flat]').length === 4, null, 10000);
+    await until(page, () => document.querySelectorAll('[data-testid^="unit-tag-"]').length === 4, null, 10000);
     const plan = await call(page, 'getPlanView', {});
     const want = Object.fromEntries(plan.data.units.filter((u) => u.floor === 12).map((u) => [u.unitId, rule(u.snags)]));
     // The unit finder lists on demand (wave 2B): floor 12's units by their first digits.
-    ok((await count(page, 'table.hl-flats')) === 0, 'floor slice: no unit list beside the tower until a search');
+    ok((await count(page, '[data-testid="unit-results"]')) === 0, 'floor slice: no unit list beside the tower until a search');
     await page.locator('[data-testid="find-unit"]').fill('12');
     await page.waitForTimeout(300);
     const seen = await page.evaluate(() => ({
-      tags: Object.fromEntries([...document.querySelectorAll('.hl-mini[data-flat]')].map((m) => [m.dataset.flat, (m.querySelector('.hl-dot').className.match(/tone-(\w+)/) || [])[1]])),
-      rows: Object.fromEntries([...document.querySelectorAll('table.hl-flats tbody tr')].filter((r) => r.querySelector('.hl-unit-tone')).map((r) => [r.querySelector('.hl-unit').textContent.trim(), r.querySelector('.hl-unit-tone').dataset.tone])),
-      words: [...document.querySelectorAll('table.hl-flats tbody .hl-unit-tone')].map((t) => t.textContent.trim()),
+      tags: Object.fromEntries([...document.querySelectorAll('[data-testid^="unit-tag-"]')].map((m) => [m.dataset.flat, m.querySelector('[data-testid="tone-dot"]').dataset.tone])),
+      rows: Object.fromEntries([...document.querySelectorAll('[data-testid^="unit-row-"]')].map((r) => [r.querySelector('button').textContent.trim(), r.querySelector('[data-testid^="unit-tone-"]').dataset.tone])),
+      words: [...document.querySelectorAll('[data-testid^="unit-tone-"]')].map((t) => t.textContent.trim()),
     }));
     const bad = Object.entries(want).filter(([id, t]) => seen.tags[id] !== t || seen.rows[id.slice(-4)] !== t).map(([id, t]) => `${id} rule ${t}, tag ${seen.tags[id]}, list ${seen.rows[id.slice(-4)]}`);
     ok(Object.keys(want).length === 4 && bad.length === 0, `floor 12: the list and the unit tags follow the legend rule (${bad.join('; ') || 'all agree'})`);
     ok(want['A-12-1201'] === 'some' && seen.rows['1201'] === 'some', `1201 has one open item: Some open (yellow) in the list and on its tag (${seen.rows['1201']})`);
-    ok(seen.words.every((w) => /^(Many open|Some open|All fixed|No issues)$/.test(w)), `the list says the legend's words (${[...new Set(seen.words)].join(', ')})`);
+    ok(seen.words.every((w) => /^(Many open|Some open|All fixed|No punch items)$/.test(w)), `the list says the legend's words (${[...new Set(seen.words)].join(', ')})`);
     ok((await count(page, '.hl-roomlabel')) === 0, 'floor slice: no room name labels');
   } finally {
     await context.close();

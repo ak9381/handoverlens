@@ -79,10 +79,10 @@ async function oneOpenCount() {
     await page.getByTestId('vp-list').click();
     await page.locator('[data-testid="vp-num-open"]').waitFor();
     const vp = await num(page, '[data-testid="vp-num-open"] b');
-    // The working tower (a floor or a unit picked, or ?tower) keeps the three status counts.
-    await page.goto(BASE + '?mock&role=qa&tower', { waitUntil: 'load' });
-    await page.locator('.hl-stat.open b').waitFor();
-    const tower = await num(page, '.hl-stat.open b');
+    // The tower's own sentence carries the open count as its baseline ("13 punch items wait on you, of N open").
+    await page.goto(BASE + '?mock&role=qa', { waitUntil: 'load' });
+    await page.locator('[data-testid="tower-open"]').waitFor();
+    const tower = await num(page, '[data-testid="tower-open"]');
     ok(overview === vp && vp === tower && overview > 0, `counts: one "open" count (Overview ${overview}, VP ${vp}, tower ${tower})`);
   } finally {
     await context.close();
@@ -100,29 +100,29 @@ async function calmSidebar() {
     await a.page.waitForTimeout(800);
     const first = await count(a.page, '[data-testid="start-here"]');
     // No ticket list beside the building: the tower says which units have work.
-    ok((await count(a.page, '[data-testid="find-unit"]')) === 1 && (await count(a.page, 'table.hl-flats')) === 0, `sidebar: beside the tower a search box and no unit list (${await count(a.page, 'table.hl-flats tbody tr')} rows)`);
+    ok((await count(a.page, '[data-testid="find-unit"]')) === 1 && (await count(a.page, '[data-testid="unit-results"]')) === 0, `sidebar: beside the tower a search box and no unit list (${await count(a.page, '[data-testid^="unit-row-"]')} rows)`);
     ok((await count(a.page, '[data-testid="mode-tower"]')) === 0 && (await count(a.page, '[data-testid="mode-overview"]')) === 0, 'sidebar: no Dashboard and Tower switch beside the one tower');
     await a.page.evaluate(() => document.querySelector('[data-testid="find-unit"]')?.focus());
     await a.page.keyboard.type('19');
     await a.page.waitForTimeout(300);
-    const found = await a.page.evaluate(() => [...document.querySelectorAll('table.hl-flats tbody .hl-unit')].map((b) => b.textContent));
+    const found = await a.page.evaluate(() => [...document.querySelectorAll('[data-testid^="unit-row-"] button')].map((b) => b.textContent));
     ok(found.length === 4 && found.every((f) => /^19/.test(f)) && found.includes('1902'), `sidebar: typing 19 in Find a unit lists floor 19's units, the quiet ones too (${found.join(', ')})`);
-    const states = await a.page.evaluate(() => [...document.querySelectorAll('table.hl-flats tbody tr:not(.note) .hl-unit-tone')].map((t) => t.textContent.trim()));
-    ok(states.length === 4 && states.every((t) => /^(Many open|Some open|All fixed|No issues)$/.test(t)), `sidebar: each result says its state in the tower's words (${states.join(', ')})`);
+    const states = await a.page.evaluate(() => [...document.querySelectorAll('[data-testid^="unit-tone-"]')].map((t) => t.textContent.trim()));
+    ok(states.length === 4 && states.every((t) => /^(Many open|Some open|All fixed|No punch items)$/.test(t)), `sidebar: each result says its state in the tower's words (${states.join(', ')})`);
     await a.page.keyboard.type('9');
     await a.page.waitForTimeout(300);
-    ok(/No units match/.test(await text(a.page, 'table.hl-flats')), 'sidebar: a search with no match says so');
+    ok(/No units match/.test(await text(a.page, '[data-testid="unit-results"]')), 'sidebar: a search with no match says so');
     for (let i = 0; i < 3; i++) await a.page.keyboard.press('Backspace');
     await a.page.waitForTimeout(300);
-    ok((await count(a.page, 'table.hl-flats')) === 0, 'sidebar: clearing the search takes the list away again');
-    // A result opens the tower on that unit (keyboard: the result is a button), and Dashboard goes back.
+    ok((await count(a.page, '[data-testid="unit-results"]')) === 0, 'sidebar: clearing the search takes the list away again');
+    // A result opens that unit on the sheet (keyboard: the result is a button), and Escape goes back to the tower.
     await a.page.keyboard.type('1901');
     await a.page.waitForTimeout(300);
-    await a.page.evaluate(() => document.querySelector('table.hl-flats tbody .hl-unit')?.focus());
+    await a.page.evaluate(() => document.querySelector('[data-testid^="unit-row-"] button')?.focus());
     await a.page.keyboard.press('Enter');
-    ok(await until(a.page, () => !!document.querySelector('[data-testid="open-unit"]') && /1901/.test(document.querySelector('[data-testid="open-unit"]').textContent), null, 8000), 'sidebar: a result opens the tower on that unit, ready to open it');
-    await a.page.getByTestId('mode-overview').click();
-    ok(await until(a.page, () => !!document.querySelector('[data-testid="dashboard"][data-view="tower"]'), null, 5000), 'sidebar: Dashboard goes back to the tower dashboard');
+    ok(await until(a.page, () => /1901/.test(document.querySelector('[data-testid="unit-view"]')?.getAttribute('aria-label') ?? ''), null, 8000), 'sidebar: a result opens that unit on the sheet');
+    await a.page.keyboard.press('Escape');
+    ok(await until(a.page, () => !document.querySelector('[data-testid="unit-view"]') && !!document.querySelector('[data-testid="dashboard"][data-view="tower"]'), null, 5000), 'sidebar: Escape goes back to the tower at rest');
     await a.page.goto(BASE + '?mock&role=qa', { waitUntil: 'load' });
     await a.page.locator('[data-testid="dashboard"]').waitFor();
     await a.page.waitForTimeout(800);
@@ -135,7 +135,7 @@ async function calmSidebar() {
     ok(first === 1 && again === 1 && (await count(a.page, '[data-testid="start-here"]')) === 0, `sidebar: the tip shows on each visit until an item is opened (${first}, ${again}), then not again`);
     await a.page.getByTestId('dash-tab-vp').click();
     await a.page.locator('[data-testid="vp-headline"]').waitFor();
-    ok((await count(a.page, '[data-testid="find-unit"]')) === 0 && (await count(a.page, 'table.hl-flats')) === 0, 'sidebar: Rework has no unit finder beside it');
+    ok((await count(a.page, '[data-testid="find-unit"]')) === 0 && (await count(a.page, '[data-testid="unit-results"]')) === 0, 'sidebar: Rework has no unit finder beside it');
   } finally {
     await a.context.close();
   }
@@ -155,8 +155,8 @@ async function calmSidebar() {
 }
 
 /**
- * The lenses (wave 2B): one row, Items, Money, Rework and List, one pressed. Money and Rework keep the ids of the tabs
- * they replaced and ?tab= still links to them; List holds three lists, not five; the keyboard reaches each.
+ * The lenses (slice 1): one row along the stage, Items to Owners, one pressed. Money and Rework keep the ids of the tabs
+ * they replaced and ?tab= still links to them; "See all" holds three lists, not five; the keyboard reaches each.
  */
 async function lenses() {
   for (const w of WIDTHS) {
@@ -164,18 +164,18 @@ async function lenses() {
     try {
       await page.waitForTimeout(800);
       const row = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="lenses"] button')].map((b) => `${b.textContent.trim().replace(/\d.*$/, '')}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`).join(' '));
-      ok((await row()) === 'Items* Money Rework List', `${w}px lenses: the tower opens on Items (${await row()})`);
-      ok((await count(page, '.hl-dash-tabs [role="tab"]')) === 0, `${w}px lenses: no tab row over the tower`);
+      ok((await row()) === 'Items* Money Rework Rules Schedule Crew Owners', `${w}px lenses: the tower opens on Items (${await row()})`);
+      ok((await count(page, '[data-testid="list-tabs"] [role="tab"]')) === 0, `${w}px lenses: no tab row over the tower`);
       await page.evaluate(() => document.querySelector('[data-testid="dash-tab-bills"]')?.focus());
       await page.keyboard.press('Enter');
       ok(await until(page, () => !!document.querySelector('[data-testid="money-tower"]'), null, 10000) && /Money\*/.test(await row()), `${w}px lenses: Money (keyboard) puts the pay app on the tower (${await row()})`);
-      ok((await count(page, '.hl-dash-tabs [role="tab"]')) === 0, `${w}px lenses: Money has no tab row`);
+      ok((await count(page, '[data-testid="list-tabs"] [role="tab"]')) === 0, `${w}px lenses: Money has no tab row`);
       await page.getByTestId('dash-tab-vp').click();
       ok(await until(page, () => !!document.querySelector('[data-testid="vp-headline"]'), null, 10000) && /Rework\*/.test(await row()), `${w}px lenses: Rework shows the VP headline (${await row()})`);
       await page.getByTestId('view-list').click();
       await page.locator('[data-testid="approvals"]').waitFor();
-      const tabs = await page.evaluate(() => [...document.querySelectorAll('.hl-dash-tabs [role="tab"]')].map((t) => t.textContent.trim().replace(/\s*\d+$/, '')));
-      ok(tabs.join(', ') === 'Site, Overview, Agent activity' && /List\*/.test(await row()), `${w}px lenses: List holds three lists, Site first (${tabs.join(', ')})`);
+      const tabs = await page.evaluate(() => [...document.querySelectorAll('[data-testid="list-tabs"] [role="tab"]')].map((t) => t.textContent.trim().replace(/\s*\d+$/, '')));
+      ok(tabs.join(', ') === 'Site, Overview, Agent activity' && (await page.getByTestId('view-list').getAttribute('aria-pressed')) === 'true', `${w}px lenses: the lists hold three, Site first (${tabs.join(', ')})`);
       await page.getByTestId('dash-tab-overview').click();
       await page.locator('[data-testid="kpi-open"]').waitFor();
       await page.getByTestId('dash-tab-bills').click();
@@ -186,8 +186,10 @@ async function lenses() {
       ok(await until(page, () => !!document.querySelector('[data-testid="dashboard"][data-view="tower"]'), null, 5000), `${w}px lenses: a second tap on List goes back to the tower`);
       await page.getByTestId('view-list').click();
       await page.locator('#dash-panel').waitFor();
-      await page.getByTestId('lens-items').click();
-      ok(await until(page, () => !!document.querySelector('[data-testid="dashboard"][data-view="tower"]'), null, 5000), `${w}px lenses: Items goes back to the tower`);
+      // Over the lists the one way back to the building is "Back to the tower"; Items waits on the tower's own row.
+      ok((await text(page, '[data-testid="view-list"]')).trim() === 'Back to the tower' && (await count(page, '[data-testid="lens-items"]')) === 0, `${w}px lenses: the lists name their way back to the tower`);
+      await page.getByTestId('view-list').click();
+      ok(await until(page, () => !!document.querySelector('[data-testid="dashboard"][data-view="tower"]') && document.querySelector('[data-testid="lens-items"]')?.getAttribute('aria-pressed') === 'true', null, 5000), `${w}px lenses: Back to the tower lands on Items`);
       const side = await page.evaluate(() => document.scrollingElement.scrollWidth - document.documentElement.clientWidth);
       ok(side <= 1, `${w}px lenses: no sideways scroll (${side})`);
       const e = await errors();
@@ -243,10 +245,12 @@ async function raiseFromTower() {
       const tower = await until(page, () => !!document.querySelector('[data-testid="tower-canvas"], [data-testid="flat-grid"]'), null, 15000);
       ok(tower, `${w}px raise: Raise opens the building`);
       if (await count(page, '[data-testid="tower-canvas"]')) {
-        await page.locator('.hl-pill button[aria-label^="Floor 19:"]').click();
-        await page.locator('.hl-mini[data-flat="A-19-1901"]').waitFor({ state: 'attached' });
+        // Floor numbers on the stage's edge on a wide sheet; a floor menu under the drawing on a phone.
+        if (w < 1100) await page.selectOption('[data-testid="floor-select"]', '19');
+        else await page.getByTestId('floor-19').click();
+        await page.locator('[data-testid="unit-tag-A-19-1901"]').waitFor({ state: 'attached' });
         await page.waitForTimeout(1200);
-        await page.locator('.hl-mini[data-flat="A-19-1901"]').click({ force: true });
+        await page.locator('[data-testid="unit-tag-A-19-1901"]').click({ force: true });
       } else {
         await page.getByTestId('cell-A-19-1901').click();
       }

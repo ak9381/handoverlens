@@ -180,7 +180,7 @@ export default function WhoCanFix({ trade, homeZip, items, value, onPick, readFr
                   >
                     <input
                       type="radio"
-                      className="hl-sr"
+                      className="hl-sr" data-sr
                       name={group}
                       checked={value === it.name}
                       onChange={() => onPick(it.name)}
@@ -188,7 +188,7 @@ export default function WhoCanFix({ trade, homeZip, items, value, onPick, readFr
                       onBlur={() => setHot(null)}
                     />
                     <span className="rank" aria-hidden="true">{rankOf(i) ?? <Icon name="repeat" size={12} />}</span>
-                    {!rankOf(i) && <span className="hl-sr">Handed this punch item back: </span>}
+                    {!rankOf(i) && <span className="hl-sr" data-sr>Handed this punch item back: </span>}
                     <span className="who">
                       <span className="name">{it.name}</span>
                       {it.onWorkOrder && <span className="hl-nearby-chip"><Icon name="doc" size={12} />On your work order</span>}

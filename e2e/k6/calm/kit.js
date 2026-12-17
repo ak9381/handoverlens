@@ -75,9 +75,9 @@ export async function noShift(page, label) {
   ok(sh.total < 0.001, `${label}: layout shift ${sh.total.toFixed(4)}${sh.big ? ` (${sh.big})` : ''}`);
 }
 
-/** The one primary action: at most one drawn .hl-btn.primary on the screen. */
+/** The one primary action: at most one drawn filled button (data-variant="primary") on the screen. */
 export async function onePrimary(page, label, root = 'body') {
-  const n = await page.evaluate((r) => [...(document.querySelector(r) ?? document.body).querySelectorAll('.hl-btn.primary')].filter((e) => {
+  const n = await page.evaluate((r) => [...(document.querySelector(r) ?? document.body).querySelectorAll('[data-variant="primary"]')].filter((e) => {
     for (let d = e.parentElement && e.parentElement.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) {
       const sum = d.querySelector(':scope > summary');
       if (!d.open && !(sum && sum.contains(e))) return false;

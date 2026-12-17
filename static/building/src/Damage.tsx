@@ -68,7 +68,7 @@ export function DamageCard({ data, role, busy, act, open: startOpen = false, onC
             {(rooms ?? [snag.room]).map((r) => <button key={r} type="button" aria-pressed={room === r} onClick={() => setRoom(r)}>{r}</button>)}
           </div>
           <div className="hl-recheck-actions">
-            <button type="button" className="hl-btn primary" disabled={!room} onClick={() => setScreen('what')} data-testid="damage-room-next">Next</button>
+            <button type="button" className="hl-btn primary" data-variant="primary" disabled={!room} onClick={() => setScreen('what')} data-testid="damage-room-next">Next</button>
             <button type="button" className="hl-link" onClick={reset}>Cancel</button>
           </div>
         </>
@@ -87,7 +87,7 @@ export function DamageCard({ data, role, busy, act, open: startOpen = false, onC
             }
           }} />
           {shot && <img className="hl-walkfail-shot" src={shot} alt="Photo of the damage" />}
-          <button type="button" className={`hl-btn${shot ? '' : ' primary'}`} style={{ justifySelf: 'start' }} onClick={() => fileIn.current?.click()} data-testid="damage-photo"><Icon name="camera" size={14} />{shot ? 'Take it again' : 'Take photo'}</button>
+          <button type="button" className={`hl-btn${shot ? '' : ' primary'}`} data-variant={(shot) ? undefined : 'primary'} style={{ justifySelf: 'start' }} onClick={() => fileIn.current?.click()} data-testid="damage-photo"><Icon name="camera" size={14} />{shot ? 'Take it again' : 'Take photo'}</button>
           <label className="hl-label" htmlFor="dm-w">Say what got damaged.</label>
           <textarea id="dm-w" className="hl-input" rows={2} maxLength={1000} value={words} onChange={(e) => { setWords(e.target.value); if (!trade && e.target.value.length > 4) setTrade(guessDiscipline(e.target.value)); }} placeholder="For example: cracked the floor tile next to the new outlet" data-testid="damage-words" />
           <div className="hl-trades" role="group" aria-label="Trade that repairs it">
@@ -95,7 +95,7 @@ export function DamageCard({ data, role, busy, act, open: startOpen = false, onC
           </div>
           <p className="hl-recheck-hint">The draft charges the repair to {snag.woId}. A person confirms the cause.</p>
           <div className="hl-recheck-actions">
-            <button type="button" className="hl-btn primary" disabled={busy || !!missing} aria-describedby={missing ? 'dm-why' : undefined} data-testid="damage-send" onClick={async () => {
+            <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy || !!missing} aria-describedby={missing ? 'dm-why' : undefined} data-testid="damage-send" onClick={async () => {
               const out = await act('raiseDamage', { room, discipline: trade, words, dataUrl: shot }, (d: { issueKey: string; chargedTo: string }) => ({ kind: 'success', text: `${d.issueKey} raised and linked to ${snag.issueKey}. The cause draft charges ${d.chargedTo}.` }));
               if (out) reset();
             }}>Raise a linked item</button>

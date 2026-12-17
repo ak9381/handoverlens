@@ -1,0 +1,181 @@
+/* SmartSnagFix tokens, locked 17 Dec 2026 (docs/DESIGN_SPEC.md). The drawing sheet: ink on cool neutral paper.
+   The accent is ink. The only hue anywhere is a state: held (ochre), refused or open (brick), proven (field green).
+   Every color in the UI and in the 3D scene is one of these. No other file holds a hex value.
+   Names keep the --hl- prefix so existing rules resolve; values and the type scale are new. */
+:root {
+  /* paper, three tones, and ink, three tones */
+  --hl-bg: #E9EDEF;
+  --hl-surface: #E9EDEF;
+  --hl-raised: #F3F5F6;
+  --hl-overlay: var(--hl-raised);
+  --hl-sunken: #DEE3E6;
+  --hl-text: #13171A;
+  --hl-subtle: #3E474D;
+  --hl-subtlest: #566067;
+  --hl-disabled: rgba(19, 23, 26, 0.4);
+  --hl-on-ink: #F3F5F6;
+  /* the accent is ink: the one filled button, links (underlined), focus, selection */
+  --hl-accent: #13171A;
+  --hl-on-primary: #F3F5F6;
+  --hl-accent-hover: #2B3135;
+  --hl-selected: rgba(19, 23, 26, 0.07);
+  --hl-border: #B9C1C6;
+  --hl-border-bold: #13171A;
+  --hl-neutral-soft: rgba(19, 23, 26, 0.06);
+  --hl-hover: rgba(19, 23, 26, 0.06);
+  --hl-blanket: rgba(19, 23, 26, 0.45);
+  --hl-photo-edge: rgba(19, 23, 26, 0.16);
+  --hl-stamp: rgba(19, 23, 26, 0.78);
+  --hl-on-stamp: #F3F5F6;
+  /* state: solid for marks, bars and the scene; edge for lines; text for words; soft for a quiet fill */
+  --hl-fixing: #C98A0B;
+  --hl-fixing-edge: #8F6207;
+  --hl-fixing-text: #7A4F00;
+  --hl-fixing-soft: #F1E6C8;
+  --hl-on-fixing: #13171A;
+  --hl-open: #B3261E;
+  --hl-open-text: #8E1F18;
+  --hl-open-soft: #F1D9D5;
+  --hl-verified: #2F6B45;
+  --hl-verified-text: #24553A;
+  --hl-verified-soft: #D6E6DA;
+  /* the 3D scene (colors.ts reads these at mount and on a theme change) */
+  --scene-sky: #E9EDEF;
+  --scene-ground: #DEE3E6;
+  --scene-slab: #F4F6F7;
+  --scene-podium: #2B3135;
+  --scene-core: #C9D0D4;
+  --scene-mullion: #FFFFFF;
+  --scene-glass: #B9C1C6;
+  --scene-clear: #F8FAFB;
+  --scene-unitEdge: #5E676D;
+  --scene-select: #13171A;
+  --scene-hover: #F8FAFB;
+  --scene-wall: #2B3135;
+  --scene-roomFloor: #DEE3E6;
+  --scene-tile: #CDD4D8;
+  --scene-hemiSky: #FFFFFF;
+  --scene-hemiGround: #C9D0D4;
+  --scene-open: #B3261E;
+  --scene-fixing: #C98A0B;
+  --scene-verified: #2F6B45;
+  --scene-pin: #B3261E;
+  --scene-pinRing: #F3F5F6;
+  /* the contact shadow under a model and the baked wall foot: dark in both themes */
+  --scene-shade: #13171A;
+  /* a unit that does not match the selection, the floor or the filter: still there, nearly gone */
+  --scene-ghost-opacity: 0.08;
+  /* a ghosted unit's edge line stays visible while its face fades */
+  --scene-ghost-edge-opacity: 0.8;
+  --scene-solid-opacity: 0.92;
+  color-scheme: light;
+}
+/* Dark: the negative of the sheet. Neutral, never warm. */
+html[data-color-mode='dark'] {
+  --hl-bg: #111416;
+  --hl-surface: #111416;
+  --hl-raised: #191D20;
+  --hl-sunken: #0B0D0F;
+  --hl-text: #DDE2E5;
+  --hl-subtle: #A9B2B8;
+  --hl-subtlest: #939DA3;
+  --hl-disabled: rgba(221, 226, 229, 0.38);
+  --hl-on-ink: #111416;
+  --hl-accent: #DDE2E5;
+  --hl-on-primary: #111416;
+  --hl-accent-hover: #F3F5F6;
+  --hl-selected: rgba(221, 226, 229, 0.1);
+  --hl-border: #384046;
+  --hl-border-bold: #DDE2E5;
+  --hl-neutral-soft: rgba(221, 226, 229, 0.08);
+  --hl-hover: rgba(221, 226, 229, 0.08);
+  --hl-blanket: rgba(8, 10, 11, 0.72);
+  --hl-photo-edge: rgba(255, 255, 255, 0.14);
+  --hl-stamp: rgba(8, 10, 11, 0.78);
+  --hl-on-stamp: #DDE2E5;
+  --hl-fixing: #E0B04A;
+  --hl-fixing-edge: #E0B04A;
+  --hl-fixing-text: #F0CB7A;
+  --hl-fixing-soft: #33291A;
+  --hl-on-fixing: #111416;
+  --hl-open: #E5776D;
+  --hl-open-text: #F2A79F;
+  --hl-open-soft: #381F1D;
+  --hl-verified: #7CC096;
+  --hl-verified-text: #A9D8B9;
+  --hl-verified-soft: #1B2D23;
+  --scene-sky: #111416;
+  --scene-ground: #0B0D0F;
+  --scene-slab: #A3ACB1;
+  --scene-podium: #9DA6AC;
+  --scene-core: #252A2E;
+  --scene-mullion: #5A646B;
+  --scene-glass: #4C555B;
+  --scene-clear: #262C30;
+  --scene-unitEdge: #9DA6AC;
+  --scene-select: #DDE2E5;
+  --scene-hover: #3A4248;
+  --scene-wall: #C6CDD1;
+  --scene-roomFloor: #2E353A;
+  --scene-tile: #3A4248;
+  --scene-hemiSky: #DDE2E5;
+  --scene-hemiGround: #8A949A;
+  --scene-open: #E5776D;
+  --scene-fixing: #E0B04A;
+  --scene-verified: #7CC096;
+  --scene-pin: #E5776D;
+  --scene-pinRing: #111416;
+  --scene-shade: #050607;
+  /* dark glass: a ghost on a dark sheet reads as glass at a higher face opacity, in the clear tone */
+  --scene-ghost-opacity: 0.35;
+  color-scheme: dark;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('../fonts/atkinson-hyperlegible-next-latin-wght.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Mono';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('../fonts/atkinson-hyperlegible-mono-latin-wght.woff2') format('woff2');
+}
+:root {
+  --hl-font: 'Atkinson Hyperlegible Next', ui-sans-serif, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --hl-mono: 'Atkinson Hyperlegible Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* type: Atkinson Hyperlegible Next, and its Mono for money, keys, stamps and dimensions.
+     Six steps with a jump between them. Weights 400 and 800 only (700 where 800 is too heavy at small sizes). */
+  --hl-fs-display: 40px; --hl-lh-display: 44px;   /* the one sentence, 1440 wide */
+  --hl-fs-display-s: 28px; --hl-lh-display-s: 32px; /* the one sentence at 390 and in Jira's right column */
+  --hl-fs-title-l: 28px; --hl-lh-title-l: 32px;
+  --hl-fs-title: 22px; --hl-lh-title: 28px;
+  --hl-fs-title-s: 17px; --hl-lh-title-s: 24px;
+  --hl-fs-body: 15px; --hl-lh-body: 22px;
+  --hl-fs-small: 14px; --hl-lh-small: 20px;
+  --hl-fs-caption: 13px; --hl-lh-caption: 18px;   /* Mono annotations and photo stamps only */
+  --hl-fs-micro: 12px; --hl-lh-micro: 16px;
+  --hl-fs-input: 16px;                            /* a form field on a phone: under 16 px iOS zooms the page on focus */
+  --hl-fs-num: 32px; --hl-lh-num: 36px;           /* Mono, tabular */
+  --hl-fw-regular: 400;
+  --hl-fw-strong: 700;
+  --hl-fw-display: 800;
+  /* corners by role: layout and photos square, controls 2 px, round marks only where the thing is a point */
+  --hl-r-xs: 2px;
+  --hl-r-sm: 2px;
+  --hl-r-md: 0;
+  --hl-r-lg: 0;
+  --hl-r-pill: 0;
+  --hl-r-sheet: 0;
+  /* rules: a hairline for structure, a full ink line for the sheet's frame and the leader */
+  --hl-rule: 1px solid var(--hl-border);
+  --hl-rule-ink: 1px solid var(--hl-border-bold);
+  /* the sheet's geometry */
+  --hl-titleblock: 30%;      /* right column at 1100 px and wider */
+  --hl-strip: 168px;         /* bottom proof strip and timeline band when a unit is selected */
+  --hl-context: 220px;       /* left context column when a unit or floor is selected */
+  --hl-mark: 10px;           /* the square status mark */
+}

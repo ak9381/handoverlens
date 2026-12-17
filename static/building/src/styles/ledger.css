@@ -2,7 +2,7 @@
 .hl-ledger { margin: var(--hl-s-100, 8px) 0 0; }
 .hl-ledger-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 0 0 6px; padding: 0; list-style: none; }
 .hl-ledger-steps li { padding-top: 6px; border-top: 4px solid var(--hl-border); font-size: var(--hl-fs-small); color: var(--hl-subtle); overflow-wrap: anywhere; }
-.hl-ledger-steps li[data-done='true'] { border-top-color: var(--hl-text); color: var(--hl-text); font-weight: 600; }
+.hl-ledger-steps li[data-done='true'] { border-top-color: var(--hl-text); color: var(--hl-text); font-weight: 700; }
 .hl-ledger-line { margin: 0 0 6px; }
 .hl-ledger-how { font-size: var(--hl-fs-small); color: var(--hl-subtle); }
 .hl-ledger-how summary { cursor: pointer; min-height: 28px; }

@@ -57,7 +57,7 @@ export default function SiteRules({ pins, onDraft, onPin }: { pins: PinView[]; o
         <div className="hl-field"><label htmlFor="sr-kind">Draft a rules page for</label>
           <select id="sr-kind" className="hl-select" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>{KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select>
         </div>
-        <button type="button" className="hl-btn primary" disabled={busy !== null} onClick={() => void run('draft', () => onDraft(kind), 'The page is drafted in Confluence. Fill in its table.')}>{busy === 'draft' ? 'Drafting' : 'Draft the page'}</button>
+        <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy !== null} onClick={() => void run('draft', () => onDraft(kind), 'The page is drafted in Confluence. Fill in its table.')}>{busy === 'draft' ? 'Drafting' : 'Draft the page'}</button>
       </div>
       <p className="hl-field-help">{LEGAL_LABEL}</p>
       <Notice msg={msg} />

@@ -18,11 +18,6 @@ export type LegalLensProps = {
   onPick: (flagId: string) => void;
 };
 
-/** The Rules lens button, beside Items, Money and Rework (the joined .hl-lenses row). */
-export function RulesLensButton({ pressed, onClick }: { pressed: boolean; onClick: () => void }) {
-  return <button type="button" className="hl-viewtoggle" data-testid="lens-rules" aria-pressed={pressed} onClick={onClick}><Icon name="scale" size={16} />Rules</button>;
-}
-
 /**
  * The Rules lens drawn flat: a floor a row, each unit a block in its tone, white where every checked rule is met; one
  * sentence under it. A tap on a colored unit or on the sentence opens the one flag card. No list. Also the reduced

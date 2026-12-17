@@ -12,12 +12,12 @@
 
 .hl-home-sect { display: flex; align-items: baseline; justify-content: space-between; gap: var(--hl-s-150); margin: var(--hl-s-300) 0 var(--hl-s-100); }
 .hl-home-sect:first-of-type { margin-top: var(--hl-s-100); }
-.hl-tenant-h { margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; color: var(--hl-text); }
+.hl-tenant-h { margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; color: var(--hl-text); }
 .hl-home-count { color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---------- cards ---------- */
 .hl-tcard { background: var(--hl-raised); border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); padding: var(--hl-s-200); margin: 0 0 var(--hl-s-200); }
-.hl-tcard > h2 { margin: 0 0 var(--hl-s-100); font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; }
+.hl-tcard > h2 { margin: 0 0 var(--hl-s-100); font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; }
 /* the form heading takes focus when the form opens, so a screen reader lands on it; it is not a control */
 .hl-tcard > h2[tabindex='-1']:focus { outline: none; }
 .hl-home-head { scroll-margin-top: var(--hl-s-600); }
@@ -30,7 +30,7 @@
 
 /* a problem */
 .hl-ps-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--hl-s-050) var(--hl-s-150); }
-.hl-tcard.snag .room { margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; }
+.hl-tcard.snag .room { margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; }
 .hl-ps-head .hl-tag { flex: none; }
 .hl-tcard.snag .desc { margin-top: var(--hl-s-100); color: var(--hl-text); max-width: 68ch; }
 .hl-tcard.snag .detail { margin-top: var(--hl-s-100); color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
@@ -56,7 +56,7 @@
 .hl-timeline { list-style: none; padding: 0; margin: var(--hl-s-100) 0 0; border: 0; border-top: 1px solid var(--hl-border); padding-top: var(--hl-s-150); }
 .hl-timeline ul { list-style: none; margin: 0; padding: 0; }
 .hl-timeline > li { position: relative; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: var(--hl-s-100); padding: 0 0 var(--hl-s-200) var(--hl-s-200); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
-.hl-timeline > li::before { content: ''; position: absolute; left: 0; top: 6px; width: 8px; height: 8px; margin: 0; border-radius: 50%; background: var(--hl-raised); border: 1.5px solid var(--hl-border-bold); box-sizing: border-box; }
+.hl-timeline > li::before { content: ''; position: absolute; left: 0; top: 6px; width: 8px; height: 8px; margin: 0; background: var(--hl-raised); border: 1.5px solid var(--hl-border-bold); box-sizing: border-box; }
 .hl-timeline > li::after { content: ''; position: absolute; left: 3.5px; top: 18px; bottom: -2px; width: 1px; background: var(--hl-border); }
 .hl-timeline > li:last-child { padding-bottom: 0; }
 .hl-timeline > li:last-child::before { background: var(--hl-text); border-color: var(--hl-text); }
@@ -98,19 +98,19 @@
 .hl-cover-line .hl-home-more { margin: 0; }
 .hl-cover-line .hl-home-more > summary { display: flex; justify-content: space-between; gap: var(--hl-s-150); width: 100%; min-height: 44px; color: var(--hl-text); font-weight: 400; font-size: var(--hl-fs-body); list-style: none; }
 .hl-cover-line .hl-home-more > summary::-webkit-details-marker { display: none; }
-.hl-cover-line summary b { font-weight: 600; }
-.hl-cover-all { flex: none; color: var(--hl-link); font-weight: 500; text-underline-offset: 3px; }
+.hl-cover-line summary b { font-weight: 700; }
+.hl-cover-all { flex: none; color: var(--hl-link); font-weight: 400; text-underline-offset: 3px; }
 .hl-cover-line summary:hover .hl-cover-all { text-decoration: underline; }
 .hl-cover-line summary:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
 .hl-cover-line .hl-warranty { margin-top: var(--hl-s-050); }
 .hl-cover-line small { display: block; margin-top: var(--hl-s-100); color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
 .hl-home-more { margin-top: var(--hl-s-100); }
-.hl-home-more > summary { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; color: var(--hl-link); font-weight: 500; font-size: var(--hl-fs-small); border-radius: var(--hl-r-xs); }
+.hl-home-more > summary { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; color: var(--hl-link); font-weight: 400; font-size: var(--hl-fs-small); border-radius: var(--hl-r-xs); }
 .hl-home-more p { margin-top: var(--hl-s-100); color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); max-width: 68ch; }
 
 /* ---------- phone: larger type, 48 px controls, the report button in a bar at the bottom ---------- */
 @media (max-width: 760px) {
-  .hl-tenant-col { padding: var(--hl-s-200) var(--hl-s-200) var(--hl-s-400); font-size: 16px; line-height: 24px; }
+  .hl-tenant-col { padding: var(--hl-s-200) var(--hl-s-200) var(--hl-s-400); font-size: var(--hl-fs-body); line-height: 24px; }
   .hl-tenant.has-bar .hl-tenant-col { padding-bottom: calc(48px + var(--hl-s-600) + env(safe-area-inset-bottom, 0px)); }
   /* The report button sits in the phone's bottom sheet: solid paper, a bold rule, the 12 px top corners. */
   .hl-home-bar { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; padding: var(--hl-s-100) var(--hl-s-200) calc(var(--hl-s-100) + env(safe-area-inset-bottom, 0px)); background: var(--hl-surface); border: 1px solid var(--hl-border-bold); border-bottom: 0; border-radius: var(--hl-r-sheet) var(--hl-r-sheet) 0 0; }
@@ -119,15 +119,15 @@
   .hl-tcard small, .hl-home-count { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
   .hl-tcard.snag { padding-bottom: 0; }
   .hl-ps-foot { display: block; margin-top: var(--hl-s-150); }
-  .hl-btn.hl-ps-more { width: 100%; min-height: 48px; margin: var(--hl-s-150) 0 0; padding: 0; justify-content: space-between; border-top: 1px solid var(--hl-border); border-radius: 0; font-size: 16px; }
+  .hl-btn.hl-ps-more { width: 100%; min-height: 48px; margin: var(--hl-s-150) 0 0; padding: 0; justify-content: space-between; border-top: 1px solid var(--hl-border); border-radius: 0; font-size: var(--hl-fs-body); }
   .hl-btn.hl-ps-more:hover:not(:disabled) { background: none; border-top-color: var(--hl-border); }
   .hl-timeline { margin-top: 0; }
   .hl-tcard.snag > div:last-child:not([hidden]) { padding-bottom: var(--hl-s-200); }
   .hl-timeline > li { grid-template-columns: minmax(0, 1fr); gap: var(--hl-s-050); }
-  .hl-timeline time { font-weight: 600; color: var(--hl-text); }
+  .hl-timeline time { font-weight: 700; color: var(--hl-text); }
   .hl-tcard .hl-label { font-size: var(--hl-fs-body); }
-  .hl-tcard .hl-chips button { min-height: 44px; padding: var(--hl-s-100) var(--hl-s-200); font-size: 16px; }
-  .hl-home-file .hl-btn { min-height: 44px; padding: var(--hl-s-100) var(--hl-s-200); font-size: 16px; }
+  .hl-tcard .hl-chips button { min-height: 44px; padding: var(--hl-s-100) var(--hl-s-200); font-size: var(--hl-fs-body); }
+  .hl-home-file .hl-btn { min-height: 44px; padding: var(--hl-s-100) var(--hl-s-200); font-size: var(--hl-fs-body); }
   .hl-home-actions .hl-btn.primary, .hl-home-actions .hl-btn[type='submit'] { flex: 1 1 160px; }
   .hl-home-why { flex-basis: 100%; }
   .hl-home-check { min-height: 44px; }

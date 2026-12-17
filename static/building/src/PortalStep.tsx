@@ -103,7 +103,7 @@ function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) =
       {v.canConfirm && !no && (
         <fieldset className="hl-portal-ask">
           <legend>Is it fixed?</legend>
-          <button className="hl-btn primary big" disabled={busy} data-testid="owner-yes" onClick={() => answer(true)}>Yes, it is fixed</button>
+          <button className="hl-btn primary big" data-variant="primary" disabled={busy} data-testid="owner-yes" onClick={() => answer(true)}>Yes, it is fixed</button>
           <button className="hl-btn big" disabled={busy} data-testid="owner-no" onClick={() => setNo(true)}>No, not fixed</button>
         </fieldset>
       )}
@@ -114,7 +114,7 @@ function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) =
             <textarea id="o-note" className="hl-textarea" rows={3} autoFocus value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
           <div className="hl-portal-ask">
-            <button className="hl-btn primary big" disabled={busy} onClick={() => answer(false)}>{busy ? 'Sending...' : 'Send'}</button>
+            <button className="hl-btn primary big" data-variant="primary" disabled={busy} onClick={() => answer(false)}>{busy ? 'Sending...' : 'Send'}</button>
             <button className="hl-btn big" disabled={busy} onClick={() => setNo(false)}>Back</button>
           </div>
         </div>
@@ -161,7 +161,7 @@ function PortalRail({ v }: { v: PortalView }) {
 function PortalSkeleton() {
   return (
     <div className="hl-portal" aria-busy="true">
-      <span className="hl-sr" role="status" aria-label="Loading" />
+      <span className="hl-sr" data-sr role="status" aria-label="Loading" />
       <Skeleton width="45%" height={20} />
       <Skeleton width="70%" height={28} />
       <Skeleton height={38} />
@@ -352,7 +352,7 @@ function ContractorStep() {
           <h2 id="p-recorded" role="status"><Icon name="check" size={20} /> Step {recorded.seq} recorded {clockTime(recorded.at, zone)}</h2>
           <p data-testid="portal-recorded-who">{recorded.line}</p>
           {step ? (
-            <button type="button" className="hl-btn primary big" data-testid="portal-next" onClick={next}>Next: step {step.seq}</button>
+            <button type="button" className="hl-btn primary big" data-variant="primary" data-testid="portal-next" onClick={next}>Next: step {step.seq}</button>
           ) : (
             <p className="hl-helper">{v.waitingOnWitness.length ? 'Nothing else to record until the witness checks the hold point.' : 'All steps are recorded.'}</p>
           )}
@@ -368,7 +368,7 @@ function ContractorStep() {
       ) : (
         <section className="hl-portal-card" aria-labelledby="p-step">
           {/* The visible count sits on the rail above; the words stay here for a screen reader. A quick fix has no rail. */}
-          <div className={quick ? 'hl-portal-progress' : 'hl-sr'} data-testid="portal-progress">{quick ? 'Quick fix: one after photo' : `Step ${step.seq} of ${v.total}`}</div>
+          <div className={quick ? 'hl-portal-progress' : 'hl-sr'} data-sr={quick ? undefined : true} data-testid="portal-progress">{quick ? 'Quick fix: one after photo' : `Step ${step.seq} of ${v.total}`}</div>
           <h2 id="p-step">{step.retry ? 'Again: ' : ''}{step.name}</h2>
           {step.citation && <small className="hl-cite-tag" title={step.citation}><Icon name="doc" size={12} /><span>{citeShort(step.citation)}</span></small>}
           {/* The rules that bind the crew on this step, in the same call as the step: nothing moves when it paints. */}
@@ -387,7 +387,7 @@ function ContractorStep() {
               {/* The frame is where the photo will appear: empty it holds the one button, then the photo fills it. */}
               <div className={`hl-pframe${photo ? ' has' : ''}`}>
                 {photo && <img src={photo} alt="Your photo for this step" className="hl-portal-thumb" data-testid="portal-thumb" />}
-                <button ref={takeBtn} className={`hl-btn big hl-pframe-btn ${photo ? '' : 'primary'}`} data-testid="portal-photo" onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
+                <button ref={takeBtn} className={`hl-btn big hl-pframe-btn ${photo ? '' : 'primary'}`} data-variant={(photo) ? undefined : 'primary'} data-testid="portal-photo" onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
                 {stamp && <span className="hl-pframe-stamp">Taken {stamp}</span>}
               </div>
               {perr && <ErrorMsg message={perr} />}
@@ -448,7 +448,7 @@ function ContractorStep() {
         {step && v.planApproved && !recorded && (
           <>
             <span id="p-why" className="hl-psave-why"><WhyDisabled why={busy ? undefined : why} /></span>
-            <button className={`hl-btn big ${photo || numbersOnly ? 'primary' : ''}`} data-testid="portal-save" disabled={busy || !!why} aria-describedby="p-why" onClick={save}>{busy ? 'Saving...' : failed ? 'Try again' : `Record step ${step.seq}`}</button>
+            <button className={`hl-btn big ${photo || numbersOnly ? 'primary' : ''}`} data-variant={(photo || numbersOnly) ? 'primary' : undefined} data-testid="portal-save" disabled={busy || !!why} aria-describedby="p-why" onClick={save}>{busy ? 'Saving...' : failed ? 'Try again' : `Record step ${step.seq}`}</button>
           </>
         )}
         <ContractorActions

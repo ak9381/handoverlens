@@ -118,20 +118,20 @@ export default function MaterialsCard({ issueKey, onWaiting }: { issueKey: strin
     <span className="hl-mat-form">
       {builder.length > 1 && (
         <>
-          <label className="hl-sr" htmlFor={`${id}-${what}-m`}>Material to {what}</label>
+          <label className="hl-sr" data-sr htmlFor={`${id}-${what}-m`}>Material to {what}</label>
           <select id={`${id}-${what}-m`} className="hl-select" value={picked ? keyOf(picked) : ''} disabled={busy} onChange={(e) => setPick(e.target.value)}>
             {builder.map((l) => <option key={keyOf(l)} value={keyOf(l)}>{l.name}</option>)}
           </select>
         </>
       )}
-      <label className="hl-sr" htmlFor={`${id}-${what}-q`}>{picked?.name} quantity to {what}, in {picked?.unit}</label>
+      <label className="hl-sr" data-sr htmlFor={`${id}-${what}-q`}>{picked?.name} quantity to {what}, in {picked?.unit}</label>
       <input id={`${id}-${what}-q`} className="hl-input" type="number" inputMode="decimal" min={0} step="any" placeholder="0" value={amount} disabled={busy} onChange={(e) => setAmount(e.target.value)} />
       <span className="hl-mat-unit">{picked?.unit}</span>
     </span>
   );
   const reasonSelect = (what: string) => (
     <>
-      <label className="hl-sr" htmlFor={`${id}-${what}-r`}>Reason</label>
+      <label className="hl-sr" data-sr htmlFor={`${id}-${what}-r`}>Reason</label>
       <select id={`${id}-${what}-r`} className="hl-select" value={reason} disabled={busy} onChange={(e) => setReason(e.target.value)} data-testid={`materials-reason-${what}`}>
         <option value="">Reason</option>
         {view.reasonCodes.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
@@ -184,7 +184,7 @@ export default function MaterialsCard({ issueKey, onWaiting }: { issueKey: strin
               </span>
               {editable && mine ? (
                 <span className="hl-mat-qty">
-                  <label className="hl-sr" htmlFor={inputId}>{l.name} quantity in {l.unit}, up to {l.max}</label>
+                  <label className="hl-sr" data-sr htmlFor={inputId}>{l.name} quantity in {l.unit}, up to {l.max}</label>
                   <input
                     id={inputId}
                     className="hl-input"
@@ -229,8 +229,8 @@ export default function MaterialsCard({ issueKey, onWaiting }: { issueKey: strin
 
       {can.approve && (
         <div className="hl-mat-act" data-testid="materials-approve-row">
-          <button type="button" className="hl-btn primary" data-testid="approve-materials" disabled={busy} onClick={() => act('reviewMaterialRequest', { decision: 'approve' })}>Approve</button>
-          <label className="hl-sr" htmlFor={`${id}-back`}>Why it is sent back</label>
+          <button type="button" className="hl-btn primary" data-variant="primary" data-testid="approve-materials" disabled={busy} onClick={() => act('reviewMaterialRequest', { decision: 'approve' })}>Approve</button>
+          <label className="hl-sr" data-sr htmlFor={`${id}-back`}>Why it is sent back</label>
           <input id={`${id}-back`} className="hl-input" placeholder="Why send it back?" value={backWhy} disabled={busy} onChange={(e) => setBackWhy(e.target.value)} />
           <button type="button" className="hl-btn" data-testid="send-back-materials" disabled={busy || backWhy.trim().length < 3} onClick={() => act('reviewMaterialRequest', { decision: 'send_back', reason: backWhy })}>Send back</button>
         </div>
@@ -245,7 +245,7 @@ export default function MaterialsCard({ issueKey, onWaiting }: { issueKey: strin
       ))}
 
       {view.slips.filter((s) => s.canConfirm).map((s) => (
-        <button key={s.id} type="button" className="hl-btn primary hl-mat-confirm" data-testid="confirm-receipt" disabled={busy} onClick={() => act('confirmMaterialReceipt', { slipId: s.id })}>
+        <button key={s.id} type="button" className="hl-btn primary hl-mat-confirm" data-variant="primary" data-testid="confirm-receipt" disabled={busy} onClick={() => act('confirmMaterialReceipt', { slipId: s.id })}>
           <Icon name="check" /> Received {s.qty} {s.unit} {s.name}
         </button>
       ))}
@@ -253,7 +253,7 @@ export default function MaterialsCard({ issueKey, onWaiting }: { issueKey: strin
       {can.issue && (
         <div className="hl-mat-act" data-testid="materials-issue-row">
           {pickRow('issue')}
-          <button type="button" className="hl-btn primary" data-testid="issue-materials" disabled={busy || !amountOk} onClick={() => act('issueMaterials', item())}>Record issue</button>
+          <button type="button" className="hl-btn primary" data-variant="primary" data-testid="issue-materials" disabled={busy || !amountOk} onClick={() => act('issueMaterials', item())}>Record issue</button>
         </div>
       )}
       {(can.return || can.extra) && (
@@ -278,7 +278,7 @@ export default function MaterialsCard({ issueKey, onWaiting }: { issueKey: strin
           {l.canDecide && (
             <div className="hl-mat-act">
               {reasonSelect('decide')}
-              <button type="button" className="hl-btn primary" data-testid="recover-materials" disabled={busy || !reason} onClick={() => decide(l, 'recover')}>Recover</button>
+              <button type="button" className="hl-btn primary" data-variant="primary" data-testid="recover-materials" disabled={busy || !reason} onClick={() => decide(l, 'recover')}>Recover</button>
               <button type="button" className="hl-btn" data-testid="accept-materials" disabled={busy || !reason} onClick={() => decide(l, 'accept')}>Accept</button>
             </div>
           )}

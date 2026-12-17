@@ -1,6 +1,8 @@
 // A unit's dashboard color and hover line, from the same rule on the 3D tower and the flat grid (src/core/unitTone.ts).
 import { DONE_STATES } from '@app/core/state';
-import { unitLine, unitTone, waitsOn, type ToneCounts, type UnitTone } from '@app/core/unitTone';
+import { TONE_LABEL, unitLine, unitTone, waitsOn, type ToneCounts, type UnitTone } from '@app/core/unitTone';
+/** The four colors in the page's words: a white unit has no punch items (the item's own name, not "issues"). */
+export const TONE_WORD: Record<UnitTone, string> = { ...TONE_LABEL, clear: 'No punch items' };
 import type { PlanUnit } from '@app/service/service';
 import { FLAT_SLOTS, FLAT_TYPES, PLATE } from '@app/core/layout';
 

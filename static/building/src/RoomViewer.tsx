@@ -14,7 +14,8 @@ import { call } from './api';
 import { Spinner } from './ui';
 import Dollhouse from './Dollhouse';
 import { isTap, PinLabel, round3 } from './RoomPin';
-import { useScene } from './colors';
+import { palette, useScene } from './colors';
+import { dprCap } from './webgl';
 
 type Loaded = { root: THREE.Group; radius: number; center: THREE.Vector3 };
 type Mode = 'dollhouse' | 'scan';
@@ -67,8 +68,9 @@ export async function layoutOf(issueKey: string, scan: RoomScan): Promise<RoomLa
   return parsed.layout;
 }
 
-// 0xffffff is the vertex-colour multiplier (leaves scan colours as captured), not a white surface.
-const pointsMaterial = (colours: boolean) => new THREE.PointsMaterial({ size: 1, vertexColors: colours, color: colours ? 0xffffff : 0x8f8a80, sizeAttenuation: true, toneMapped: false });
+// A unit multiplier leaves scan colours as captured; a scan without colours takes the scene's edge grey.
+const ONE = new THREE.Color(1, 1, 1);
+const pointsMaterial = (colours: boolean) => new THREE.PointsMaterial({ size: 1, vertexColors: colours, color: colours ? ONE : palette().unitEdge, sizeAttenuation: true, toneMapped: false });
 
 async function buildRoom(buf: ArrayBuffer, scan: RoomScan): Promise<Loaded> {
   // The same header check the server runs, again here: the loaders must never see counts the bytes can't back.
@@ -115,7 +117,7 @@ async function buildRoom(buf: ArrayBuffer, scan: RoomScan): Promise<Loaded> {
     const colours = !!g.getAttribute('color');
     if (g.index) {
       g.computeVertexNormals();
-      root.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: colours, color: colours ? 0xffffff : 0xb3aea3, side: THREE.DoubleSide })));
+      root.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: colours, color: colours ? ONE : palette().glass, side: THREE.DoubleSide })));
     } else root.add(new THREE.Points(g, pointsMaterial(colours)));
   }
   // VGGT works in OpenCV camera axes (y down, z forward): turn it over so up is up.
@@ -188,7 +190,7 @@ function ScanView({ issueKey, scan, canPin, onPin }: Props) {
       <Canvas
         flat
         data-testid="room3d-canvas"
-        dpr={[1, 1.75]}
+        dpr={dprCap()}
         camera={{ fov: 50 }}
         gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }}
         raycaster={{ params: { Points: { threshold: room.radius / 60 }, Mesh: {}, Line: { threshold: 1 }, LOD: {}, Sprite: {} } }}

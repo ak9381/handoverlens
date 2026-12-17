@@ -54,7 +54,7 @@ export default function MaterialsPolicyCard({ ownProperty }: { ownProperty: bool
       )}
       {waiting && waiting.problems.length > 0 && <Why label="What to fix?"><ul className="hl-adm-fixlist">{waiting.problems.map((p) => <li key={p}>{p}</li>)}</ul></Why>}
       <div className="hl-set-actions">
-        {waiting && <button type="button" className="hl-btn primary" data-testid="approve-materials-policy" disabled={busy || waiting.problems.length > 0} onClick={() => approve()}>Approve</button>}
+        {waiting && <button type="button" className="hl-btn primary" data-variant="primary" data-testid="approve-materials-policy" disabled={busy || waiting.problems.length > 0} onClick={() => approve()}>Approve</button>}
         <button type="button" className="hl-btn" data-testid="draft-materials-policy" disabled={busy || !view.canDraft} onClick={draft}>{approved || waiting ? 'Read the page again' : 'Draft the page'}</button>
       </div>
       <Notice msg={msg}>

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { GateResult, Result, Role, Missing, CauseClass } from '@app/core/types';
 import { CAUSE_CLASSES, DISCIPLINES, ROLES } from '@app/core/types';
 import { lookDiscipline, lookTradeWords } from '@app/core/look';
@@ -35,7 +35,12 @@ import { PlanThumb, pinOnImage } from './PlanImage';
 import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
 import { provenTitle, sampleNote, signedLine, tidyName } from './words';
-import RoomScanCard from './RoomScan';
+// The room scan sits in the fold: its code arrives beside the panel's, not inside it (the panel chunk's size budget).
+// Once the chunk is in, render it directly: lazy() suspends for a tick on every first mount and the fold below it jumps.
+let RoomScanReady: typeof import('./RoomScan').default | null = null;
+const loadRoomScan = () => import('./RoomScan').then((m) => { RoomScanReady = m.default; return m; });
+const RoomScanLazy = lazy(loadRoomScan);
+void loadRoomScan();
 import { TrailBlock, hasThreadRequest, takeThreadRequest } from './Trail';
 import { itemThread } from '@app/core/thread';
 import { isHazard } from '@app/core/hazard';
@@ -302,11 +307,11 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
       {!closed && (quiet ? closeHere : go || signs || role !== 'contractor') && (
         <div className="hl-row hl-gate-actions">
           {/* With the decision card above, the card's button is the one primary; the band's stays as a plain way to the step. */}
-          {go && !quiet && <button className={`hl-btn${carded ? '' : ' primary'}`} data-testid="gate-go" onClick={() => onGo(go.to)}>{go.label}</button>}
+          {go && !quiet && <button className={`hl-btn${carded ? '' : ' primary'}`} data-variant={(carded) ? undefined : 'primary'} data-testid="gate-go" onClick={() => onGo(go.to)}>{go.label}</button>}
           {closeHere && (
             // While held the button stays reachable (aria-disabled, not disabled): pressing it is the refused close.
             <button
-              className={`hl-btn ${gate.allowed && !go && !carded ? 'primary' : ''}`}
+              className={`hl-btn ${gate.allowed && !go && !carded ? 'primary' : ''}`} data-variant={(gate.allowed && !go && !carded) ? 'primary' : undefined}
               disabled={gate.allowed && busy}
               aria-disabled={!gate.allowed || undefined}
               aria-describedby={stepsLeft ? whyId : undefined}
@@ -324,7 +329,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
           {role !== 'contractor' && !quiet && !(!data.plan && snag.lane !== 'quick' && !closed) && <button className="hl-btn" data-testid="gate-ask" onClick={onAsk}>Ask SmartSnagFix</button>}
           {/* The reason a locked close gives sits on its own line under the buttons. Once refused, the rule list above says it. */}
           {/* The locked close's reason is the band's own line above it: it names the steps left. */}
-          {closeHere && stepsLeft && <span className="hl-sr" id={whyId}>Every step needs proof first.</span>}
+          {closeHere && stepsLeft && <span className="hl-sr" data-sr id={whyId}>Every step needs proof first.</span>}
         </div>
       )}
       {children}
@@ -362,6 +367,8 @@ function keepRefused(issueKey: string, n: number) {
 
 export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, inJira }: { issueKey: string; onChanged?: () => void; roles?: Role[]; hideRoles?: boolean; inJira?: boolean }) {
   const [data, setData] = useState<SnagChain | null>(null);
+  // Picked once per mount: switching from the lazy wrapper to the loaded one mid-life would remount the scan.
+  const [RoomScan] = useState(() => RoomScanReady ?? RoomScanLazy);
   // Comes with the chain in the one panel call, so the rule line and a flag card paint with the band.
   const [legal, setLegal] = useState<PanelLegal | undefined>();
   const [err, setErr] = useState<string | null>(null);
@@ -835,7 +842,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
           {data.ledger && <LedgerLine row={data.ledger} role={role} busy={busy} act={act} />}
           <DisputeLine data={data} role={role} busy={busy} act={act} />
           {data.payer?.status === 'draft' && role === 'approver' && !(data.payer.dispute && !data.payer.dispute.decision) && (
-            <button className="hl-btn primary" disabled={busy} onClick={() => act('reviewPayer', { decision: 'confirm' }, 'Who pays confirmed.')}>Confirm who pays</button>
+            <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => act('reviewPayer', { decision: 'confirm' }, 'Who pays confirmed.')}>Confirm who pays</button>
           )}
         </div>
       )}
@@ -872,7 +879,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
         )}
         {materials && !matTop && <section className="hl-more-section" data-testid="more-materials">{materials}</section>}
         <section className="hl-more-section" data-testid="more-room3d">
-          <RoomScanCard key={`${snag.issueKey}-${role ?? 'owner'}`} issueKey={snag.issueKey} />
+          <Suspense fallback={null}><RoomScan key={`${snag.issueKey}-${role ?? 'owner'}`} issueKey={snag.issueKey} /></Suspense>
         </section>
       </details>
     </div>
@@ -1084,7 +1091,7 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
 function ChainSkeleton() {
   return (
     <div className="hl-chain hl-chain-loading" data-testid="chain-loading" aria-busy="true">
-      <span className="hl-sr" role="status">Loading the punch item</span>
+      <span className="hl-sr" data-sr role="status">Loading the punch item</span>
       <div className="hl-skel-card">
         <Skeleton height={120} />
         <div className="hl-skel-rail">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} height="auto" />)}</div>
@@ -1111,7 +1118,7 @@ function HandoverLink({ issueKey }: { issueKey: string }) {
       >
         Handover record
       </button>
-      {m && <span style={{ fontSize: 12, color: 'var(--hl-open-text)' }}>{m}</span>}
+      {m && <span style={{ color: 'var(--hl-open-text)' }}>{m}</span>}
     </>
   );
 }
@@ -1157,7 +1164,7 @@ function ComebackMark({ data, role, busy, act }: TabProps) {
             <input id="cb-why" className="hl-input" maxLength={200} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="What you found" data-testid="comeback-correct-why" />
           </div>
           <div className="hl-row">
-            <button type="button" className="hl-btn primary" data-testid="comeback-correct-save" disabled={busy || !step || why.trim().length < 5} onClick={save}>Save the new step</button>
+            <button type="button" className="hl-btn primary" data-variant="primary" data-testid="comeback-correct-save" disabled={busy || !step || why.trim().length < 5} onClick={save}>Save the new step</button>
             <button type="button" className="hl-btn subtle" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
           </div>
         </div>
@@ -1181,8 +1188,8 @@ function BringIn({ issueKey, onDone }: { issueKey: string; onDone: () => void })
   return (
     <section className="hl-card-box" data-testid="bring-in">
       <b>{issueKey} is not in SmartSnagFix yet</b>
-      <p style={{ fontSize: 13, color: 'var(--hl-subtle)', margin: '6px 0 10px' }}>It can't be closed until it is. SmartSnagFix reads the unit and room from its words, then QA checks the trade and room.</p>
-      <button className="hl-btn primary" disabled={busy} onClick={go} data-testid="bring-in-go">Bring into SmartSnagFix</button>
+      <p style={{ color: 'var(--hl-subtle)', margin: '6px 0 10px' }}>It can't be closed until it is. SmartSnagFix reads the unit and room from its words, then QA checks the trade and room.</p>
+      <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={go} data-testid="bring-in-go">Bring into SmartSnagFix</button>
       {err && <div style={{ marginTop: 8 }}><ErrorMsg message={err} /></div>}
     </section>
   );
@@ -1327,7 +1334,7 @@ function TriageBox({ data, role, busy, act }: TabProps) {
           <SeverityPick snag={snag} busy={busy} act={act} />
           {/* Accept on its own; "Not a defect" sits with the reason it needs, so the reason never reads as Accept's. */}
           <div className="hl-tri-actions">
-            <button className="hl-btn primary" data-testid="triage-accept" disabled={busy || !room || !stepReady} onClick={() => act('triageSnag', { decision: 'accept', discipline, room, ...(suggested ? { urgent } : {}), ...(needStep ? { failedStep, failedReason } : {}) }, 'Accepted as a punch item and sent to the contractor.')}>Accept</button>
+            <button className="hl-btn primary" data-variant="primary" data-testid="triage-accept" disabled={busy || !room || !stepReady} onClick={() => act('triageSnag', { decision: 'accept', discipline, room, ...(suggested ? { urgent } : {}), ...(needStep ? { failedStep, failedReason } : {}) }, 'Accepted as a punch item and sent to the contractor.')}>Accept</button>
             <span className="hl-tri-reject">
               <input className="hl-input" placeholder={snag.source === 'tenant' ? 'Reason (the owner sees it)' : 'Reason'} value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason for rejecting" list="hl-reject-reasons" />
               <datalist id="hl-reject-reasons">
@@ -1383,14 +1390,14 @@ function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean })
         <div className="hl-card-box">
           <div className="hl-spread"><b>Root cause: {rca.causeClass.replace('_', ' ')}</b><span className={`hl-loz ${rca.status === 'confirmed' ? 'success' : 'default'}`}>{rca.status}</span></div>
           <p style={{ margin: '6px 0' }}>{rca.note}</p>
-          <div style={{ fontSize: 12, color: 'var(--hl-subtle)' }}>
+          <div style={{ color: 'var(--hl-subtle)' }}>
             Method: {rca.method}, recorded by {data.names[rca.recordedBy]}{rca.confirmedBy ? `, confirmed by ${data.names[rca.confirmedBy]}` : ''}
           </div>
           {rca.status === 'recorded' && (
             <div className="hl-row" style={{ marginTop: 10 }}>
               {role === 'qa' && (
                 <>
-                  <button className="hl-btn primary" disabled={busy} onClick={() => act('reviewRca', { decision: 'confirm' }, 'The cause is confirmed.')}>Confirm cause</button>
+                  <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => act('reviewRca', { decision: 'confirm' }, 'The cause is confirmed.')}>Confirm cause</button>
                   <input className="hl-input" style={{ maxWidth: 220 }} placeholder="Reason to return" value={reason} onChange={(e) => setReason(e.target.value)} />
                   <button className="hl-btn" disabled={busy} onClick={() => act('reviewRca', { decision: 'return', reason }, 'Returned to the contractor.')}>Return</button>
                 </>
@@ -1398,7 +1405,7 @@ function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean })
               {conf && (
                 <>
                   <button className="hl-btn" disabled onClick={() => act('reviewRca', { decision: 'confirm' })}>Confirm cause</button>
-                  <span style={{ fontSize: 12, color: 'var(--hl-open-text)' }}>You recorded this cause, so someone else has to confirm it.</span>
+                  <span style={{ color: 'var(--hl-open-text)' }}>You recorded this cause, so someone else has to confirm it.</span>
                 </>
               )}
             </div>
@@ -1440,7 +1447,7 @@ function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean })
             {photo && <img className="hl-photo" src={photo.preview} alt="Evidence" />}
             {perr && <ErrorMsg message={perr} />}
           </div>
-          <button className="hl-btn primary" disabled={busy} onClick={() => act('recordRca', { method, causeClass: cause, causedByWo: wo || undefined, note, photoKey: photo?.photoKey, photoSha: photo?.sha }, 'The cause is recorded, and QA confirms it next.')}>Record cause</button>
+          <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => act('recordRca', { method, causeClass: cause, causedByWo: wo || undefined, note, photoKey: photo?.photoKey, photoSha: photo?.sha }, 'The cause is recorded, and QA confirms it next.')}>Record cause</button>
         </div>
       ) : (
         !rca && <div className="hl-empty">{role === 'contractor' ? 'The cause can be recorded while the punch item is raised.' : "The contractor's engineer records the root cause here."}</div>
@@ -1457,7 +1464,7 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
       <div className="hl-empty">
         <p>{plan?.status === 'returned' ? 'The plan was returned. Propose a new one.' : 'No fix plan yet.'}</p>
         <div className="hl-row" style={{ justifyContent: 'center' }}>
-          <button className="hl-btn primary" disabled={busy} onClick={onAgent}>Ask SmartSnagFix to propose</button>
+          <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={onAgent}>Ask SmartSnagFix to propose</button>
           <button className="hl-btn" disabled={busy} onClick={() => act('proposeFromProcedure', {}, 'Plan loaded from the procedure as a proposal.')}>Load steps from the procedure</button>
         </div>
       </div>
@@ -1477,7 +1484,7 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
             <span className={`hl-loz ${plan.status === 'approved' ? 'success' : 'information'}`}>{plan.status === 'approved' ? 'Approved' : 'Proposed'}</span>
           </span>
         </div>
-        <div style={{ fontSize: 12, color: 'var(--hl-subtle)', marginTop: 4 }}>
+        <div style={{ color: 'var(--hl-subtle)', marginTop: 4 }}>
           Page version {plan.pageVersion}, proposed by {data.names[plan.proposedBy]}
           {plan.proposalSource === 'agent' ? ' via SmartSnagFix agent' : ''}
           {plan.approvedBy ? `, approved by ${data.names[plan.approvedBy]}` : ''}
@@ -1517,7 +1524,7 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
         <div className="hl-row" style={{ marginTop: 12 }}>
           {role === 'approver' && !proposedByMe && (
             <>
-              <button className="hl-btn primary" disabled={busy} onClick={() => act('reviewPlan', { decision: 'approve', removals: Object.entries(removals).map(([seq, reason]) => ({ seq: Number(seq), reason })) }, 'The plan is approved, and step 1 is open for the contractor.')}>
+              <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => act('reviewPlan', { decision: 'approve', removals: Object.entries(removals).map(([seq, reason]) => ({ seq: Number(seq), reason })) }, 'The plan is approved, and step 1 is open for the contractor.')}>
                 {Object.keys(removals).length ? `Approve without ${Object.keys(removals).length} step(s)` : 'Approve plan'}
               </button>
               <button className="hl-btn" disabled={busy} onClick={() => act('reviewPlan', { decision: 'return' }, 'The plan went back to the person who proposed it.')}>Return</button>
@@ -1526,10 +1533,10 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
           {proposedByMe && (
             <>
               <button className="hl-btn" disabled>Approve plan</button>
-              <span style={{ fontSize: 12, color: 'var(--hl-open-text)' }}>You proposed this plan, so a different engineer has to approve it.</span>
+              <span style={{ color: 'var(--hl-open-text)' }}>You proposed this plan, so a different engineer has to approve it.</span>
             </>
           )}
-          {data.snag.state !== 'rca_confirmed' && <span style={{ fontSize: 12, color: 'var(--hl-subtle)' }}>Approval needs a confirmed root cause first.</span>}
+          {data.snag.state !== 'rca_confirmed' && <span style={{ color: 'var(--hl-subtle)' }}>Approval needs a confirmed root cause first.</span>}
         </div>
       )}
     </div>
@@ -1626,10 +1633,10 @@ function ClaimCard({ stage, busy: chainBusy, act: chainAct, onCard, why: blocked
               <button key={r} type="button" aria-pressed={reason === r} onClick={() => setReason(r)}>{r}</button>
             ))}
           </div>
-          <label className="hl-sr" htmlFor={reasonId}>Reason</label>
+          <label className="hl-sr" data-sr htmlFor={reasonId}>Reason</label>
           <input id={reasonId} className="hl-input" placeholder="Reason the contractor reads" value={reason} onChange={(e) => setReason(e.target.value)} aria-describedby={short ? `${reasonId}-why` : undefined} autoFocus />
           <div className="hl-claim-actions">
-            <button type="submit" className="hl-btn primary" data-testid={onCard ? 'decide-claim-back-send' : `claim-back-send-${stage.seq}`} disabled={busy || short}>Send back</button>
+            <button type="submit" className="hl-btn primary" data-variant="primary" data-testid={onCard ? 'decide-claim-back-send' : `claim-back-send-${stage.seq}`} disabled={busy || short}>Send back</button>
             <button type="button" className="hl-btn subtle" onClick={() => { setBack(false); setReason(''); }}>Cancel</button>
             {short && <span className="hl-why" id={`${reasonId}-why`}>Pick or type a reason</span>}
           </div>
@@ -1641,14 +1648,14 @@ function ClaimCard({ stage, busy: chainBusy, act: chainAct, onCard, why: blocked
               <div className="hl-chips hl-claim-reasons" role="group" aria-label="Why accept above the allowance">
                 {ACCEPT_REASONS.map((r) => <button key={r} type="button" aria-pressed={why === r} disabled={busy} onClick={() => setWhy(why === r ? '' : r)}>{r}</button>)}
               </div>
-              <label className="hl-sr" htmlFor={`${reasonId}-ok`}>Other reason</label>
+              <label className="hl-sr" data-sr htmlFor={`${reasonId}-ok`}>Other reason</label>
               <input id={`${reasonId}-ok`} className="hl-input" placeholder="Or type a reason" maxLength={300} value={ACCEPT_REASONS.includes(why) ? '' : why} onChange={(e) => setWhy(e.target.value)} />
               {/* Beside the reason box, so the long Accept keeps its own row and the card stays one screen. */}
               {!blockedWhy && needWhy && <span className="hl-why" id={`${reasonId}-okwhy`}>Pick a reason: it is above the allowance</span>}
             </div>
           )}
           <div className="hl-claim-actions">
-            <button className="hl-btn primary" data-testid={onCard ? 'decide-claim' : `claim-accept-${stage.seq}`} disabled={busy || needWhy} aria-describedby={needWhy ? `${reasonId}-okwhy` : undefined} onClick={accept}>{acceptLabel}</button>
+            <button className="hl-btn primary" data-variant="primary" data-testid={onCard ? 'decide-claim' : `claim-accept-${stage.seq}`} disabled={busy || needWhy} aria-describedby={needWhy ? `${reasonId}-okwhy` : undefined} onClick={accept}>{acceptLabel}</button>
             <button className="hl-btn" data-testid={onCard ? 'decide-claim-back' : `claim-back-${stage.seq}`} disabled={busy} onClick={() => setBack(true)}>{labels.sendBack}</button>
             {blockedWhy && <WhyDisabled why={blockedWhy} />}
           </div>
@@ -1797,17 +1804,17 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
                   {s.record?.photoKey ? (
                     <PhotoThumb photoKey={s.record.photoKey} hint={s.step?.name} tile />
                   ) : (
-                    <span className="hl-tile-ph"><Icon name={TILE_ICON[kind]} size={20} /><small className="hl-sr">{kind === 'next' ? (role === 'contractor' ? 'Take photo' : 'Next') : kind === 'wait' ? 'Needs a check' : s.step?.witness ? 'Needs photo and witness' : 'Needs photo'}</small></span>
+                    <span className="hl-tile-ph"><Icon name={TILE_ICON[kind]} size={20} /><small className="hl-sr" data-sr>{kind === 'next' ? (role === 'contractor' ? 'Take photo' : 'Next') : kind === 'wait' ? 'Needs a check' : s.step?.witness ? 'Needs photo and witness' : 'Needs photo'}</small></span>
                   )}
-                  <span className={`hl-tile-badge ${kind}`} aria-hidden="true"><Icon name={TILE_ICON[kind]} size={12} /></span>
+                  <span className={`hl-tile-badge ${kind}`} aria-hidden="true" />
                   {s.step?.witness && <span className="hl-tile-hold" title="Hold point: a witness checks it" aria-hidden="true">W</span>}
-                  {s.addedAfter && <span className="hl-tile-new" title={`Added after ${s.addedAfter} comebacks`} data-testid={`added-after-${s.seq}`}><Icon name="repeat" size={12} /><span className="hl-sr">Added after {s.addedAfter} comebacks</span></span>}
-                  {s.tightened && <span className="hl-tile-new" title={`Tightened from ${s.tightened.from} to ${s.tightened.to} after ${s.tightened.after} comebacks`} data-testid={`tightened-${s.seq}`}><Icon name="sliders" size={12} /><span className="hl-sr">Tightened after {s.tightened.after} comebacks</span></span>}
+                  {s.addedAfter && <span className="hl-tile-new" title={`Added after ${s.addedAfter} comebacks`} data-testid={`added-after-${s.seq}`}><Icon name="repeat" size={12} /><span className="hl-sr" data-sr>Added after {s.addedAfter} comebacks</span></span>}
+                  {s.tightened && <span className="hl-tile-new" title={`Tightened from ${s.tightened.from} to ${s.tightened.to} after ${s.tightened.after} comebacks`} data-testid={`tightened-${s.seq}`}><Icon name="sliders" size={12} /><span className="hl-sr" data-sr>Tightened after {s.tightened.after} comebacks</span></span>}
                 </span>
-                <span className="hl-tile-name"><b>{s.seq}</b> <span className="hl-sr">{name}</span></span>
-                <span className="hl-sr"><StageLozenge status={s.status} /></span>
+                <span className="hl-tile-name"><b>{s.seq}</b> <span className="hl-sr" data-sr>{name}</span></span>
+                <span className="hl-sr" data-sr><StageLozenge status={s.status} /></span>
               </button>
-              {sel !== s.seq && <span className="hl-sr"><ProofMarks stage={s} /></span>}
+              {sel !== s.seq && <span className="hl-sr" data-sr><ProofMarks stage={s} /></span>}
             </li>
           );
         })}
@@ -1935,7 +1942,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
           <div className={`hl-camframe${photo ? ' has' : ''}`}>
             <input ref={file} id="sp" type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
             {photo && <img className="hl-photo big" src={photo.preview} alt="Step photo" />}
-            <button type="button" className={`hl-btn big hl-camera-btn ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
+            <button type="button" className={`hl-btn big hl-camera-btn ${photo ? '' : 'primary'}`} data-variant={(photo) ? undefined : 'primary'} onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
             {photo && <div className="hl-cam-stamp" data-testid="photo-stamp">Taken {shortTime(photo.capturedAt, zoneOf(data.rules))}</div>}
           </div>
           {perr && <ErrorMsg message={perr} />}
@@ -1984,7 +1991,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
       <div className="hl-savebar">
       <span id="record-why" className="hl-savebar-why"><WhyDisabled why={busy ? undefined : why} /></span>
       <button
-        className={`hl-btn big ${photo || redo ? 'primary' : ''}`}
+        className={`hl-btn big ${photo || redo ? 'primary' : ''}`} data-variant={(photo || redo) ? 'primary' : undefined}
         disabled={busy || (!photo && !redo) || needs || needsDoor}
         aria-describedby="record-why"
         onClick={async () => {
@@ -2042,7 +2049,7 @@ function WitnessForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; 
       )}
       {q && measuresQty(s.step) && <MeasureFields seq={s.seq} unit={q.unit} name={q.name} measured={measured} setMeasured={setMeasured} area={area} setArea={setArea} />}
       <div className="hl-row">
-        <button className="hl-btn primary" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'witnessed', ...(seen ? { crewSeen: Number(seen) } : {}), ...(measured.trim() ? { measuredQty: measured, areaTag: area } : {}) }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Step ${s.seq} witnessed. Your crew count differs from the claim, so an engineer checks it.` } : { kind: 'success', text: `Step ${s.seq} witnessed.` }))}>Witness</button>
+        <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'witnessed', ...(seen ? { crewSeen: Number(seen) } : {}), ...(measured.trim() ? { measuredQty: measured, areaTag: area } : {}) }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Step ${s.seq} witnessed. Your crew count differs from the claim, so an engineer checks it.` } : { kind: 'success', text: `Step ${s.seq} witnessed.` }))}>Witness</button>
         <select className="hl-select" style={{ maxWidth: 220 }} aria-label="Reason to reject" value={reason} onChange={(e) => setReason(e.target.value)} data-testid={`reject-reason-${s.seq}`}>
           <option value="">Reason to reject</option>
           {REJECT_REASONS.map((r) => <option key={r}>{r}</option>)}
@@ -2081,7 +2088,7 @@ function MeasureForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; 
     <details className="hl-card-box hl-measure-box" data-testid={`measure-${s.seq}`}>
       <summary>{r.measuredQty !== undefined ? 'Measure again' : 'Measure'} the {q.name.toLowerCase()}</summary>
       <MeasureFields seq={s.seq} unit={q.unit} name={q.name} measured={measured} setMeasured={setMeasured} area={area} setArea={setArea} />
-      <button className="hl-btn primary" disabled={busy || measured.trim() === ''} data-testid={`measure-save-${s.seq}`} onClick={() => act('measureStep', { seq: s.seq, measuredQty: measured, areaTag: area }, `Step ${s.seq} measured.`)}>Save measure</button>
+      <button className="hl-btn primary" data-variant="primary" disabled={busy || measured.trim() === ''} data-testid={`measure-save-${s.seq}`} onClick={() => act('measureStep', { seq: s.seq, measuredQty: measured, areaTag: area }, `Step ${s.seq} measured.`)}>Save measure</button>
     </details>
   );
 }
@@ -2095,9 +2102,9 @@ function CrewForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; act
       <b>Confirm the crew on step {s.seq}</b>
       <p className="hl-field-help" style={{ margin: '4px 0 8px' }}>Over the allowance, or picked at random (1 step in 5): someone who did not record it counts the crew on site.</p>
       <div className="hl-row">
-        <label className="hl-sr" htmlFor={id}>Crew you saw</label>
+        <label className="hl-sr" data-sr htmlFor={id}>Crew you saw</label>
         <input id={id} className="hl-input" style={{ width: 120 }} inputMode="numeric" placeholder="Crew you saw" value={seen} onChange={(e) => setSeen(e.target.value)} />
-        <button className="hl-btn primary" disabled={busy || seen.trim() === ''} onClick={() => act('confirmCrew', { seq: s.seq, crewSeen: Number(seen) }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Crew on step ${s.seq} confirmed. An engineer checks the claim next.` } : { kind: 'success', text: `Crew on step ${s.seq} confirmed.` }))}>Confirm crew</button>
+        <button className="hl-btn primary" data-variant="primary" disabled={busy || seen.trim() === ''} onClick={() => act('confirmCrew', { seq: s.seq, crewSeen: Number(seen) }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Crew on step ${s.seq} confirmed. An engineer checks the claim next.` } : { kind: 'success', text: `Crew on step ${s.seq} confirmed.` }))}>Confirm crew</button>
       </div>
     </div>
   );
@@ -2139,10 +2146,10 @@ function QuickFix({ data, role, busy, act }: TabProps) {
         <>
           {data.doorCodes && <DoorField door={door} demoCode={data.demoDoorCode} idPrefix="quick-" today={data.doorToday} />}
           <input ref={file} type="file" accept="image/*" capture="environment" hidden data-testid="quick-file" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
-          <button type="button" className={`hl-btn big hl-camera-btn ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
+          <button type="button" className={`hl-btn big hl-camera-btn ${photo ? '' : 'primary'}`} data-variant={(photo) ? undefined : 'primary'} onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
           {photo && <img className="hl-photo big" src={photo.preview} alt="After" />}
           {perr && <div className="hl-msg error">{perr}</div>}
-          <button className={`hl-btn big ${photo ? 'primary' : ''}`} data-testid="quick-save" disabled={busy || !photo || needsDoor} onClick={async () => { const d = await act('recordStage', { seq: 1, photoKey: photo!.photoKey, capturedAt: photo!.capturedAt, ...(data.doorCodes ? { doorCode: door.code } : {}) }, 'After photo sent. QA or a witness checks it next.'); if (d) { setPhoto(null); if (data.doorCodes) door.keep(door.code); } }}>Save after photo</button>
+          <button className={`hl-btn big ${photo ? 'primary' : ''}`} data-variant={(photo) ? 'primary' : undefined} data-testid="quick-save" disabled={busy || !photo || needsDoor} onClick={async () => { const d = await act('recordStage', { seq: 1, photoKey: photo!.photoKey, capturedAt: photo!.capturedAt, ...(data.doorCodes ? { doorCode: door.code } : {}) }, 'After photo sent. QA or a witness checks it next.'); if (d) { setPhoto(null); if (data.doorCodes) door.keep(door.code); } }}>Save after photo</button>
           <WhyDisabled why={busy ? undefined : !photo ? 'Take a photo first' : needsDoor ? 'Enter the door code' : undefined} />
         </>
       ) : (
@@ -2211,7 +2218,7 @@ function AssignBox({ data, role, busy, act }: TabProps) {
           {/* The record is said once, under the list, for the one picked. */}
           {list.map((w) => <option key={w.woId} value={w.woId}>{w.contractorName}, {w.trade}</option>)}
         </select>
-        <button className={`hl-btn${listOnly ? ' primary' : ''}`} disabled={busy || !wo} onClick={() => act('assignContractor', { woId: wo }, 'The contractor is assigned.')}>Assign</button>
+        <button className={`hl-btn${listOnly ? ' primary' : ''}`} data-variant={(listOnly) ? 'primary' : undefined} disabled={busy || !wo} onClick={() => act('assignContractor', { woId: wo }, 'The contractor is assigned.')}>Assign</button>
       </div>
       {picked && <p className="hl-assign-record" data-testid="assign-record">{picked.contractor}: {picked.line}, {picked.detail}{picked.withheld !== undefined && scores?.ratesNote ? ` (${scores.ratesNote.toLowerCase()})` : ''}</p>}
     </>
@@ -2248,7 +2255,7 @@ function AssignBox({ data, role, busy, act }: TabProps) {
                   </div>
                 )}
                 <div className="hl-row">
-                  <button className="hl-btn primary" data-testid="nearby-assign" disabled={busy || !pickWo || (needsWhy && why.trim().length < 3)} onClick={() => pickWo && act('assignContractor', { woId: pickWo.woId, ...(needsWhy ? { reason: why.trim() } : {}) }, 'The contractor is assigned.')}>
+                  <button className="hl-btn primary" data-variant="primary" data-testid="nearby-assign" disabled={busy || !pickWo || (needsWhy && why.trim().length < 3)} onClick={() => pickWo && act('assignContractor', { woId: pickWo.woId, ...(needsWhy ? { reason: why.trim() } : {}) }, 'The contractor is assigned.')}>
                     {pick && pickWo ? `Assign ${pick}` : 'Assign'}
                   </button>
                   <WhyDisabled why={whyNot} />

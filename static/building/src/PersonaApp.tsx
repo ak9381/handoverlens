@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Persona, Result, Role } from '@app/core/types';
 import { call } from './api';
-import Building, { BUILDING_EVENT, PROPERTY_EVENT } from './Building';
+import Building, { BUILDING_EVENT, PROPERTY_EVENT, TAB_EVENT } from './Building';
+import { SheetLoading } from './Sheet';
 import ContractorQueue from './ContractorQueue';
 import TenantHome from './TenantHome';
-import { ErrorMsg, Spinner } from './ui';
+import { ErrorMsg } from './ui';
 import { DemoPill, ROLE_LABEL, actAs, useDemoRole, useRoleNote } from './DemoPill';
-import { TAB_EVENT } from './Dashboard';
 
 export type Who = { role: string | null; demoMode: boolean; ownProperty?: boolean; persona?: Persona; company?: string; unitId?: string };
 
@@ -37,18 +37,22 @@ export default function PersonaApp() {
 
   const takeWho = useCallback((r: Result<Who>) => (r.ok ? setWho(r.data) : setErr(r.error.message)), []);
   const load = useCallback(async () => takeWho(await call<Who>('whoami')), [takeWho]);
-  useEffect(() => {
-    // The first paint reads the tower page in one call (KVS reads are billed by size): the building under it takes its
-    // parts from the same answer.
-    call<{ whoami: Result<Who>; plan: Result<Plan> }>('getHome').then((h) => {
+  // The first paint reads the tower page in one call (KVS reads are billed by size): the building under it takes its
+  // parts from the same answer. Try again sends the same call.
+  const open = useCallback(() => {
+    setErr(null);
+    void call<{ whoami: Result<Who>; plan: Result<Plan> }>('getHome').then((h) => {
       if (!h.ok) return setErr(h.error.message);
       takeWho(h.data.whoami);
       takePlan(h.data.plan);
     });
+  }, [takeWho, takePlan]);
+  useEffect(() => {
+    open();
     // A builder's own property was just set up: reload who we are, so the demo pill goes.
     window.addEventListener(PROPERTY_EVENT, load);
     return () => window.removeEventListener(PROPERTY_EVENT, load);
-  }, [load, takeWho, takePlan]);
+  }, [load, open]);
   // The builder's view starts on the first choice (demo or my property) or the setup: no demo pill until a building is up.
   const [buildingShown, setBuildingShown] = useState(false);
   useEffect(() => {
@@ -69,8 +73,9 @@ export default function PersonaApp() {
     setEpoch((e) => e + 1);
   };
 
-  if (err) return <div className="hl-page"><ErrorMsg message={err} /></div>;
-  if (!who) return <Spinner />;
+  if (err) return <div className="hl-page hl-loaderr" data-testid="open-error"><ErrorMsg message={err} /><button type="button" className="hl-btn" onClick={open}>Try again</button></div>;
+  // The building in outline and one sentence while the opening call runs (DESIGN_SPEC 3).
+  if (!who) return <div className="hl-shell"><SheetLoading /></div>;
   const persona: Persona = who.persona ?? 'developer';
   return (
     <div className={`hl-shell persona-${persona}`} data-persona={persona}>

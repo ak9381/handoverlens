@@ -19,7 +19,7 @@ export function ReasonChip({ text, tone = 'hold' }: { text: string; tone?: 'hold
         <Icon name={icon} size={13} />
         {n && <b aria-hidden="true">{n}</b>}
         <span aria-hidden="true">{label}</span>{' '}
-        <span className="hl-sr">({text})</span>
+        <span className="hl-sr" data-sr>({text})</span>
       </button>
       {open && <span className="hl-rchip-pop" aria-hidden="true">{text}</span>}
     </span>
@@ -37,7 +37,7 @@ export type Big = { label: string; value: string; tone?: 'ok' | 'hold' | 'none' 
 export function BigNums({ items, sentence, testid, small }: { items: Big[]; sentence: string; testid?: string; small?: boolean }) {
   return (
     <div className={`hl-bignums${small ? ' small' : ''}`} data-testid={testid}>
-      <span className="hl-sr">{sentence}</span>
+      <span className="hl-sr" data-sr>{sentence}</span>
       {items.map((b) => (
         <div key={b.label} className={`hl-bignum ${b.tone ?? 'plain'}`} aria-hidden="true" data-testid={b.testid}>
           <b>{b.value}</b>
@@ -101,7 +101,7 @@ export function IconCount({ icon, n, what, tone }: { icon: IconName; n: number |
     <span className={`hl-icount ${tone ?? 'plain'}`} title={`${n} ${what}`}>
       <Icon name={icon} size={14} />
       <b>{n}</b>
-      <span className="hl-sr"> {what}</span>
+      <span className="hl-sr" data-sr> {what}</span>
     </span>
   );
 }

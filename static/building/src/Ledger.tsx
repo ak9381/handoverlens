@@ -40,8 +40,8 @@ export function LedgerLine({ row, role, busy, act }: { row: LedgerRow; role?: Ro
       )}
       <p className="hl-ledger-line" data-testid="ledger-line">{sentence(row)}</p>
       {staff && row.status === 'not_noticed' && <button type="button" className="hl-btn" disabled={busy} data-testid="ledger-notice" onClick={() => act('recordCureNotice', {}, 'Notice to cure recorded.')}>Record the notice to cure</button>}
-      {staff && row.status === 'cure_open' && row.amount !== undefined && <button type="button" className="hl-btn primary" disabled={busy} data-testid="ledger-draft" onClick={() => act('draftCharge', {}, 'Charge drafted. The billing engineer issues it.')}>Draft the charge</button>}
-      {role === 'approver' && row.status === 'charge_drafted' && <button type="button" className="hl-btn primary" disabled={busy} data-testid="ledger-issue" onClick={() => act('issueCharge', {}, 'Charge issued.')}>Issue the charge</button>}
+      {staff && row.status === 'cure_open' && row.amount !== undefined && <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy} data-testid="ledger-draft" onClick={() => act('draftCharge', {}, 'Charge drafted. The billing engineer issues it.')}>Draft the charge</button>}
+      {role === 'approver' && row.status === 'charge_drafted' && <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy} data-testid="ledger-issue" onClick={() => act('issueCharge', {}, 'Charge issued.')}>Issue the charge</button>}
       <details className="hl-ledger-how">
         <summary>How it is worked out</summary>
         <p>The amount is the repair's step claims at the work order's rates.{row.amountNote ? ` ${row.amountNote}` : ''} The contractor has {CURE_NOTICE.workingDays} working days after the notice to cure it. {CURE_NOTICE.source} No charge is drafted without a notice on record and a passed cure date; the billing engineer issues it.</p>

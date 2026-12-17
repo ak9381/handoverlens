@@ -23,14 +23,16 @@
 .hl-replay-dialog img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto var(--hl-s-150); }
 .hl-replay-dialog p { margin: 0 0 var(--hl-s-150); font-size: var(--hl-fs-small); color: var(--hl-subtle); }
 
-.hl-replay-note { position: absolute; left: 10px; right: 10px; bottom: 8px; z-index: 1; margin: 0; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; color: var(--hl-subtle); pointer-events: none; }
+.hl-replay-note { position: absolute; left: 10px; right: 10px; bottom: 8px; z-index: 1; margin: 0; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 700; color: var(--hl-subtle); pointer-events: none; }
 /* Two lines are reserved for the caption, so a long sentence never pushes the slider down while it plays. */
 .hl-replay-caption { display: flex; flex-wrap: wrap; gap: var(--hl-s-025) var(--hl-s-150); align-items: baseline; align-content: flex-start; margin: 0; min-height: calc(var(--hl-lh-body) * 2); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; }
 .hl-replay-caption .text { flex: 1 1 18rem; min-width: 0; }
 .hl-replay-state { display: inline-flex; align-items: center; gap: var(--hl-s-050); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 20ch; }
-.hl-replay-state.open { color: var(--hl-open-text); }
-.hl-replay-state.fixing { color: var(--hl-fixing-text); }
-.hl-replay-state.proven { color: var(--hl-verified-text); }
+.hl-replay-state { --mark: var(--hl-open); color: var(--hl-text); }
+.hl-replay-state::before { content: ''; flex: none; width: var(--hl-mark); height: var(--hl-mark); background: var(--mark); }
+.hl-replay-state > .hl-glyph { display: none; }
+.hl-replay-state.fixing { --mark: var(--hl-fixing-edge); }
+.hl-replay-state.proven { --mark: var(--hl-verified); }
 
 .hl-replay-controls { display: flex; align-items: center; gap: var(--hl-s-200); }
 .hl-replay-controls .hl-btn { flex: none; min-width: 7.5rem; }
@@ -88,7 +90,7 @@
 .hl-u3d-pin.fixing i { background: var(--hl-fixing); }
 .hl-u3d-pin.proven i { background: var(--hl-verified); }
 .hl-u3d-pin[aria-pressed='true'] i { border-width: 2.5px; }
-.hl-u3d-pin span { position: absolute; left: calc(100% - 6px); top: 50%; transform: translateY(-50%); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hl-u3d-pin span { position: absolute; left: calc(100% - 6px); top: 50%; transform: translateY(-50%); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; padding: 1px 4px; background: var(--hl-text); color: var(--hl-on-ink); }
 /* The flip is a transform, not left/right, so a key changing sides while the camera moves is never a layout shift. */
 .hl-u3d-pin.flip span { transform: translate(calc(-100% - 20px), -50%); }
 .hl-u3d-pin.quiet span { visibility: hidden; }

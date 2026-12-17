@@ -97,7 +97,7 @@ export default function TenantHome() {
     return (
       <div className="hl-tenant" aria-busy="true">
         <div className="hl-tenant-col">
-          <span className="hl-sr" role="status">Loading your home</span>
+          <span className="hl-sr" data-sr role="status">Loading your home</span>
           <Skeleton width={160} height={28} />
           <div className="hl-tcard hl-home-skel"><Skeleton width={120} height={20} /><Skeleton lines={3} /></div>
           <div className="hl-tcard hl-home-skel"><Skeleton width={150} height={20} /><Skeleton lines={2} /></div>
@@ -119,7 +119,7 @@ export default function TenantHome() {
           {v.drawing && <UnitPins drawing={v.drawing} snags={snags} />}
           {!reporting && (
             <div className="hl-home-bar">
-              <button ref={openBtn} className="hl-btn primary hl-tenant-cta" data-testid="tenant-report-open" onClick={() => { setMsg(null); setTapped(true); setReporting(true); }}><Icon name="plus" size={18} />Report a problem</button>
+              <button ref={openBtn} className="hl-btn primary hl-tenant-cta" data-variant="primary" data-testid="tenant-report-open" onClick={() => { setMsg(null); setTapped(true); setReporting(true); }}><Icon name="plus" size={18} />Report a problem</button>
             </div>
           )}
         </header>
@@ -320,7 +320,7 @@ function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reve
       {photo && <img className="hl-photo big" src={photo.dataUrl} alt="Your photo" />}
       {err && <ErrorMsg message={err} />}
       <div className="hl-home-actions">
-        <button className="hl-btn primary" data-testid="tenant-report-submit" disabled={busy || !room || short} aria-describedby={why ? 't-report-why' : undefined} onClick={async () => {
+        <button className="hl-btn primary" data-variant="primary" data-testid="tenant-report-submit" disabled={busy || !room || short} aria-describedby={why ? 't-report-why' : undefined} onClick={async () => {
           setBusy(true);
           setErr(null);
           const r = await call<{ ref: string }>('tenantRaiseSnag', { room, description: text, ...(danger ? { urgent: true } : {}), ...(photo ? { dataUrl: photo.dataUrl, sha: photo.sha, capturedAt: photo.capturedAt } : {}) });
@@ -370,13 +370,13 @@ function IsItFixed({ s, rules, onAnswered }: { s: TenantSnag; rules?: TenantView
           <label className="hl-label" htmlFor={noteId}>What do you still see?</label>
           <textarea id={noteId} className="hl-input" rows={2} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
           <div className="hl-home-actions">
-            <button className="hl-btn primary" disabled={busy} onClick={() => answer(false)} data-testid={`tfixed-no-send-${s.ref}`}>Reopen it</button>
+            <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => answer(false)} data-testid={`tfixed-no-send-${s.ref}`}>Reopen it</button>
             <button className="hl-btn subtle" disabled={busy} onClick={() => setNo(false)}>Cancel</button>
           </div>
         </>
       ) : (
         <div className="hl-home-actions">
-          <button className="hl-btn primary" disabled={busy} onClick={() => answer(true)} data-testid={`tfixed-yes-${s.ref}`}>Yes, it's fixed</button>
+          <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => answer(true)} data-testid={`tfixed-yes-${s.ref}`}>Yes, it's fixed</button>
           <button className="hl-btn" disabled={busy} onClick={() => setNo(true)} data-testid={`tfixed-no-${s.ref}`}>No, it's not</button>
         </div>
       )}
@@ -422,7 +422,7 @@ function SignOff({ v, onDone }: { v: TenantView; onDone: () => void }) {
           </div>
           {err && <ErrorMsg message={err} />}
           <div className="hl-home-actions">
-            <button type="submit" className={`hl-btn${ready ? ' primary' : ''}`} data-testid="signoff-submit" disabled={!ready || busy} aria-describedby={ready ? undefined : 't-sign-why'}>Sign handover</button>
+            <button type="submit" className={`hl-btn${ready ? ' primary' : ''}`} data-variant={(ready) ? 'primary' : undefined} data-testid="signoff-submit" disabled={!ready || busy} aria-describedby={ready ? undefined : 't-sign-why'}>Sign handover</button>
             {!ready && <small id="t-sign-why" className="hl-home-why">Add your name and tick the box to sign.</small>}
           </div>
         </form>

@@ -34,19 +34,5 @@ export function SeverityPick({ snag, busy, act, recorded }: { snag: Snag; busy: 
 
 export type SeverityFilterValue = 'all' | Severity;
 
-/** Filter for the tower and the unit list: every item, or one severity. */
-export function SeverityFilter({ value, onChange }: { value: SeverityFilterValue; onChange: (v: SeverityFilterValue) => void }) {
-  const opts: SeverityFilterValue[] = ['all', ...SEVERITIES];
-  return (
-    <div className="hl-segctl hl-sev-filter" role="group" aria-label="Show items by severity" data-testid="severity-filter">
-      {opts.map((o) => (
-        <button key={o} type="button" aria-pressed={value === o} data-testid={`sevf-${o}`} onClick={() => onChange(o)}>
-          {o === 'all' ? 'All' : SEVERITY_WORDS[o]}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** Keeps the items of one severity (none set counts as Standard). */
 export const severityKeep = (v: SeverityFilterValue) => (s: { severity?: Severity; urgent?: boolean; rawText?: string }) => v === 'all' || severityOf(s) === v;

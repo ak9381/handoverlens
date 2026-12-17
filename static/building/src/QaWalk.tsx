@@ -108,7 +108,7 @@ export default function QaWalk({ unitId, onClose, onRaised }: Props) {
         )}
         {msgLine}
         <div className="hl-walk-actions">
-          {view.canWalk && <button type="button" className="hl-btn primary" onClick={() => setRoom(next.room)} data-testid="walk-start">{checked ? `Go on in ${next.room}` : `Start in ${next.room}`}</button>}
+          {view.canWalk && <button type="button" className="hl-btn primary" data-variant="primary" onClick={() => setRoom(next.room)} data-testid="walk-start">{checked ? `Go on in ${next.room}` : `Start in ${next.room}`}</button>}
           {view.canWalk && checked > 0 && (
             <button type="button" className="hl-btn" disabled={busy} data-testid="walk-finish" onClick={() => run<WalkView>('finishQaWalk', {}, setView)}>Finish the walk</button>
           )}
@@ -153,11 +153,11 @@ export default function QaWalk({ unitId, onClose, onRaised }: Props) {
                 }} />
                 {/* The frame keeps its 4:3 place before the photo, so the points below do not move when it lands. */}
                 {shot ? <img className="hl-walkfail-shot" src={shot} alt={`Photo of ${pt.name.toLowerCase()}`} /> : <span className="hl-walkfail-shot empty" aria-hidden="true" />}
-                <button type="button" className={`hl-btn${shot ? '' : ' primary'}`} onClick={() => fileIn.current?.click()} data-testid="walk-fail-photo"><Icon name="camera" size={14} />{shot ? 'Take it again' : 'Take photo'}</button>
+                <button type="button" className={`hl-btn${shot ? '' : ' primary'}`} data-variant={(shot) ? undefined : 'primary'} onClick={() => fileIn.current?.click()} data-testid="walk-fail-photo"><Icon name="camera" size={14} />{shot ? 'Take it again' : 'Take photo'}</button>
                 <label className="hl-label" htmlFor={`wf-${pt.id}`}>What is wrong (optional)</label>
                 <input id={`wf-${pt.id}`} className="hl-input" maxLength={500} value={words} onChange={(e) => setWords(e.target.value)} placeholder="For example: door rubs on the frame" data-testid="walk-fail-words" />
                 <div className="hl-walk-actions">
-                  <button type="button" className="hl-btn primary" disabled={!shot || busy} aria-describedby={shot ? undefined : `wf-why-${pt.id}`} onClick={() => raise(pt.id, pt.name)} data-testid="walk-fail-raise">Raise a punch item</button>
+                  <button type="button" className="hl-btn primary" data-variant="primary" disabled={!shot || busy} aria-describedby={shot ? undefined : `wf-why-${pt.id}`} onClick={() => raise(pt.id, pt.name)} data-testid="walk-fail-raise">Raise a punch item</button>
                   <button type="button" className="hl-link" onClick={() => setFailing(null)}>Cancel</button>
                   {!shot && <span id={`wf-why-${pt.id}`} className="hl-helper">A fail needs a photo.</span>}
                 </div>
@@ -169,8 +169,8 @@ export default function QaWalk({ unitId, onClose, onRaised }: Props) {
       {msgLine}
       <div className="hl-walk-actions">
         {after
-          ? <button type="button" className="hl-btn primary" onClick={() => { setRoom(after.room); setFailing(null); setMsg(null); }} data-testid="walk-next">Next room: {after.room}</button>
-          : <button type="button" className="hl-btn primary" onClick={() => { setRoom(null); setFailing(null); }} data-testid="walk-next">Back to the plan to finish</button>}
+          ? <button type="button" className="hl-btn primary" data-variant="primary" onClick={() => { setRoom(after.room); setFailing(null); setMsg(null); }} data-testid="walk-next">Next room: {after.room}</button>
+          : <button type="button" className="hl-btn primary" data-variant="primary" onClick={() => { setRoom(null); setFailing(null); }} data-testid="walk-next">Back to the plan to finish</button>}
         <button type="button" className="hl-link" onClick={() => { setRoom(null); setFailing(null); setMsg(null); }} data-testid="walk-back">Back to the plan</button>
       </div>
     </section>

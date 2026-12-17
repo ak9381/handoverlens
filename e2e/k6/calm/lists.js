@@ -47,10 +47,12 @@ async function calmVp() {
         const r = (s) => document.querySelector(s)?.getBoundingClientRect();
         const [h, t, l] = [r('[data-testid="vp-headline"]'), r('[data-testid="vp-tower"]'), r('[data-testid="vp-list"]')];
         const scroller = [...document.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)).map((e) => e.scrollHeight - e.clientHeight);
-        return { order: !!h && !!t && !!l && h.bottom <= t.top + 1 && t.bottom <= l.top + 1, bottom: Math.round(l?.bottom ?? 9999), vh: innerHeight, extra: Math.max(0, document.scrollingElement.scrollHeight - innerHeight, ...scroller), money: /\$1,100/.test(document.querySelector('[data-testid="vp-tower"]')?.textContent ?? '') };
+        // The sheet (slice 1): the tower on the stage, the sentence and Rework list in the title block beside it (wide) or under it (narrow).
+        // On a phone the stage keeps the other lenses' height (round 4): the sentence is on the first screen, Rework list after See all.
+        return { order: !!h && !!t && !!l && h.bottom <= l.top + 1 && (t.right <= h.left + 1 || t.bottom <= h.top + 1), bottom: Math.round((innerWidth < 1100 ? h : l)?.bottom ?? 9999), vh: innerHeight, extra: Math.max(0, document.scrollingElement.scrollHeight - innerHeight, ...scroller), money: /\$1,100/.test(document.querySelector('[data-testid="vp-tower"]')?.textContent ?? '') };
       });
-      ok(lens.order && lens.money, `${w}px vp: the sentence, then the tower with the rework dollars, then Rework list`);
-      ok(lens.bottom <= lens.vh && lens.extra <= lens.vh * 0.1, `${w}px vp: the lens fits about one screen (ends at ${lens.bottom} of ${lens.vh} px, ${lens.extra} px to scroll)`);
+      ok(lens.order && lens.money, `${w}px vp: the tower with the rework dollars, the sentence beside or under it, then Rework list`);
+      ok(lens.bottom <= lens.vh && (w < 1100 || lens.extra <= lens.vh * 0.1), `${w}px vp: ${w < 1100 ? 'the sentence is on the first screen' : 'the lens fits about one screen'} (ends at ${lens.bottom} of ${lens.vh} px, ${lens.extra} px to scroll)`);
       ok((await page.getByTestId('vp-list').getAttribute('aria-pressed')) === 'false', `${w}px vp: Rework list is a toggle, off at first`);
       await page.getByTestId('vp-list').click();
       await page.getByTestId('vp-strip').waitFor();

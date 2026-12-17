@@ -85,9 +85,9 @@ export function PunchImport({ onDone, open: startOpen = false }: { onDone?: (cre
         {finished && csv ? <span className="hl-import-file">{csv.name}</span> : <button type="button" className="hl-btn" disabled={!!progress} onClick={() => file.current?.click()}>{csv ? csv.name : 'Pick a CSV file'}</button>}
         <input ref={file} type="file" accept=".csv,text/csv" hidden data-testid="punch-csv" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setCsv({ name: f.name, text: await f.text() }); setError(null); setBad(null); setHeld([]); setStoppedAt(undefined); } }} />
         {stoppedAt !== undefined && !progress ? (
-          <button type="button" className="hl-btn primary" data-testid="punch-import-retry" onClick={() => run(stoppedAt, true)}>Try the rest again</button>
+          <button type="button" className="hl-btn primary" data-variant="primary" data-testid="punch-import-retry" onClick={() => run(stoppedAt, true)}>Try the rest again</button>
         ) : (
-          <button type="button" className="hl-btn primary" data-testid="punch-import-go" disabled={!csv || !!progress || finished} onClick={() => run()}>{finished ? 'Added' : 'Import'}</button>
+          <button type="button" className="hl-btn primary" data-variant="primary" data-testid="punch-import-go" disabled={!csv || !!progress || finished} onClick={() => run()}>{finished ? 'Added' : 'Import'}</button>
         )}
       </div>
       {progress && <ul className="hl-runlist" aria-live="polite"><li className="busy"><i aria-hidden="true" /><span>{progress}</span></li></ul>}

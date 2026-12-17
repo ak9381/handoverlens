@@ -130,7 +130,7 @@ export default function Trail({ data, picked, timeZone, onPick, onOpenSnag }: { 
         <span className="keys">
           {data.items.map((it) => (
             <button key={it.issueKey} type="button" className="hl-btn" aria-pressed={picked === it.issueKey} onClick={() => onPick(it.issueKey)} data-testid={`trail-key-${it.issueKey}`}>
-              {it.issueKey}<span className="hl-sr">: show its rows in the thread</span>
+              {it.issueKey}<span className="hl-sr" data-sr>: show its rows in the thread</span>
             </button>
           ))}
           {onOpenSnag && <button type="button" className="hl-link" onClick={() => onOpenSnag(data.focus)}>Open {data.focus}</button>}

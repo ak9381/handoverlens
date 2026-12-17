@@ -49,7 +49,7 @@ export function lensSentence(flags: FlagView[], woFloors: Record<string, { from:
   }
   if (open.length) return `${open.length} rules are off. Tap a floor.`;
   const n = live.length;
-  if (n) return `${n} ${n === 1 ? 'flag is' : 'flags are'} acknowledged. Tap to read the ${n === 1 ? 'reason' : 'reasons'}.`;
+  if (n) return `${n} of ${n} legal ${n === 1 ? 'flag is' : 'flags are'} acknowledged.`;
   return 'Every checked rule is met.';
 }
 

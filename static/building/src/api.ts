@@ -12,6 +12,13 @@ export const isForge = typeof window !== 'undefined' && window.self !== window.t
 if (typeof document !== 'undefined' && !isForge) {
   const theme = new URLSearchParams(location.search).get('theme');
   if (theme === 'dark' || theme === 'light') document.documentElement.dataset.colorMode = theme;
+  // Without ?theme= the system setting picks, through the same attribute, so tokens.css holds one dark block.
+  else if (typeof matchMedia === 'function') {
+    const mq = matchMedia('(prefers-color-scheme: dark)');
+    const follow = () => { document.documentElement.dataset.colorMode = mq.matches ? 'dark' : 'light'; };
+    follow();
+    mq.addEventListener('change', follow);
+  }
 }
 
 type Mock = { call: (name: string, payload: any) => Promise<any> };
@@ -49,7 +56,11 @@ async function sendCall<T>(name: string, payload: any): Promise<Result<T>> {
   // Mock only: every resolver call by name, so the k6 suites can count them (window.__hlCalls).
   if (!isForge && typeof window !== 'undefined') ((window as any).__hlCalls ??= []).push(name);
   try {
-    const r = isForge ? ((await (await import('@forge/bridge')).invoke(name, payload)) as Result<T>) : ((await (await mock()).call(name, payload)) as Result<T>);
+    const st = isForge ? null : previewState(name);
+    if (st === 'loading') return await new Promise<never>(() => {});
+    if (st === 'error') return { ok: false, error: { code: 'INTERNAL', message: 'Something went wrong: this preview was opened with state=error.' } };
+    let r = isForge ? ((await (await import('@forge/bridge')).invoke(name, payload)) as Result<T>) : ((await (await mock()).call(name, payload)) as Result<T>);
+    if (st === 'empty' && r?.ok) r = { ok: true, data: emptied(r.data) as T };
     return r?.ok ? afterCall(name, payload, r) : r;
   } catch (e) {
     return { ok: false, error: { code: 'INTERNAL', message: e instanceof Error ? e.message : String(e) } };
@@ -58,6 +69,22 @@ async function sendCall<T>(name: string, payload: any): Promise<Result<T>> {
     if (!keeps) writes++;
   }
 }
+
+// ---------- ?state= (mock mode only) ----------
+// &state=loading holds the screen's opening call (the page's first call, and any part of it read on its own) for good,
+// &state=error answers it with an error Result, &state=empty with every list emptied. default and success change nothing.
+const STATE = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('state');
+let opening: string | null = null;
+function previewState(name: string): 'loading' | 'error' | 'empty' | null {
+  if (STATE !== 'loading' && STATE !== 'error' && STATE !== 'empty') return null;
+  opening ??= name;
+  return name === opening || ONE_CALL[opening]?.[name] ? STATE : null;
+}
+/** The answer with every list empty; a list of numbers is a point or a size, not a list, and stays. */
+const emptied = (v: unknown): unknown =>
+  Array.isArray(v) ? (v.every((x) => typeof x === 'number') && v.length ? v : [])
+  : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, emptied(x)]))
+  : v;
 
 // ---------- one call per screen ----------
 // Forge bills KVS reads by size, so the tower page and the issue panel each read through one resolver (getHome,

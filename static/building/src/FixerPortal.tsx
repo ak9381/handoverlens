@@ -72,7 +72,7 @@ function JoinForm({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'join' 
           <input type="checkbox" checked={publish} data-testid="fx-publish" onChange={(e) => setPublish(e.target.checked)} /> {CONSENT_LINE}
         </label>
         <p className="hl-fixer-note">Once the builder approves you, people without a builder login who ask SmartSnagFix about a problem near you see your business name, trades, area, license and contact.</p>
-        <button type="button" className="hl-btn primary big" disabled={busy} data-testid="fx-save" onClick={save}>{busy ? 'Sending...' : f ? 'Save changes' : 'Send to the builder'}</button>
+        <button type="button" className="hl-btn primary big" data-variant="primary" disabled={busy} data-testid="fx-save" onClick={save}>{busy ? 'Sending...' : f ? 'Save changes' : 'Send to the builder'}</button>
       </div>
       {err && <ErrorMsg message={err} />}
     </div>
@@ -129,8 +129,8 @@ function FinishJob({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'job' 
       <input ref={file} type="file" accept="image/*" capture="environment" hidden data-testid="job-finished-file" onChange={async (e) => { await pick(e.target.files?.[0]); e.target.value = ''; }} />
       {photo && <img className="hl-photo big" src={photo} alt="Your photo of the finished work" data-testid="job-finished-preview" />}
       <div className="hl-portal-ask">
-        <button type="button" className={`hl-btn big${photo ? '' : ' primary'}`} disabled={busy} data-testid="job-finished-add" onClick={() => file.current?.click()}>{photo ? 'Take another photo' : 'Add a photo of the finished work'}</button>
-        <button type="button" className={`hl-btn big${photo ? ' primary' : ''}`} disabled={busy} data-testid="job-done" onClick={done}>{busy ? 'Sending...' : 'Done'}</button>
+        <button type="button" className={`hl-btn big${photo ? '' : ' primary'}`} data-variant={(photo) ? undefined : 'primary'} disabled={busy} data-testid="job-finished-add" onClick={() => file.current?.click()}>{photo ? 'Take another photo' : 'Add a photo of the finished work'}</button>
+        <button type="button" className={`hl-btn big${photo ? ' primary' : ''}`} data-variant={(photo) ? 'primary' : undefined} disabled={busy} data-testid="job-done" onClick={done}>{busy ? 'Sending...' : 'Done'}</button>
       </div>
       <p className="hl-fixer-note">{v.issueKey ? `QA checks ${v.issueKey} and signs. You do not close it.` : 'The person sees your photo.'}</p>
       {err && <ErrorMsg message={err} />}
@@ -175,7 +175,7 @@ function JobReply({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'job' }
             <div className="hl-field"><label htmlFor="job-date">Earliest start</label><input id="job-date" className="hl-input" type="date" min={today()} ref={date} data-testid="job-date" /></div>
           </div>
           <div className="hl-portal-ask">
-            <button type="button" className="hl-btn primary big" disabled={busy} data-testid="job-send" onClick={() => reply(false)}>{busy ? 'Sending...' : 'Send my price'}</button>
+            <button type="button" className="hl-btn primary big" data-variant="primary" disabled={busy} data-testid="job-send" onClick={() => reply(false)}>{busy ? 'Sending...' : 'Send my price'}</button>
             <button type="button" className="hl-btn big" disabled={busy} data-testid="job-decline" onClick={() => reply(true)}>Decline</button>
           </div>
         </div>

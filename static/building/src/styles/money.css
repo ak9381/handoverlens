@@ -2,15 +2,18 @@
    hatched brick is held because the repair came back. One primary button on the screen: Certify. */
 .hl-money { display: flex; flex-direction: column; min-width: 0; }
 .hl-money .proven { --m: var(--hl-verified); --m-soft: var(--hl-verified-soft); --m-text: var(--hl-verified-text); }
-.hl-money .held { --m: var(--hl-fixing); --m-soft: var(--hl-fixing-soft); --m-text: var(--hl-fixing-text); }
+.hl-money .held { --m: var(--hl-fixing-edge); --m-soft: var(--hl-fixing-soft); --m-text: var(--hl-fixing-text); }
 .hl-money .back { --m: var(--hl-open); --m-soft: var(--hl-open-soft); --m-text: var(--hl-open-text); }
 
 .hl-money-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--hl-s-050) var(--hl-s-300); align-items: start; margin-bottom: var(--hl-s-150); }
-.hl-money-head h2 { margin: 0; min-height: calc(2 * var(--hl-lh-title-l)); max-width: 30em; font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; text-wrap: balance; }
-.hl-money-head h2 b { color: var(--m-text); font-weight: 700; }
+.hl-money-head h2 { margin: 0; min-height: calc(2 * var(--hl-lh-title-l)); max-width: 30em; font-size: var(--hl-fs-display-s); line-height: var(--hl-lh-display-s); font-weight: 800; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; text-wrap: balance; }
+.hl-money-head h2 b { color: var(--hl-text); font-weight: 800; }
+/* The mark stays on the line of the amount it marks. */
+.hl-money-head h2 b > span { white-space: nowrap; }
+.hl-money-head h2 b > span::before { content: ''; display: inline-block; width: var(--hl-mark); height: var(--hl-mark); margin-right: 0.3em; vertical-align: 0.2em; background: var(--m); }
 .hl-money-switch { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--hl-s-100); }
 .hl-money-switch .hl-chips { margin: 0; flex-wrap: nowrap; gap: 0; }
-.hl-money-switch .hl-chips button { display: inline-flex; align-items: center; gap: var(--hl-s-050); min-height: 36px; border-color: var(--hl-border-bold); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hl-money-switch .hl-chips button { display: inline-flex; align-items: center; gap: var(--hl-s-050); min-height: 36px; border-color: var(--hl-border-bold); font-weight: 700; font-variant-numeric: tabular-nums; }
 .hl-money-switch .hl-chips button + button { margin-left: -1px; }
 .hl-money-switch .hl-select { width: auto; min-height: 36px; }
 .hl-money-sub { grid-column: 1 / -1; margin: 0; min-height: var(--hl-lh-small); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
@@ -27,16 +30,13 @@
 .hl-money i.held, .hl-money i.back, .hl-money .held > i, .hl-money .back > i { background: repeating-linear-gradient(135deg, var(--m) 0 3px, var(--m-soft) 3px 6px); }
 
 /* The dollar tag on a unit of the 3D tower. */
-.hl-mtag { display: inline-flex; align-items: baseline; gap: var(--hl-s-075); padding: 2px var(--hl-s-100); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-xs); background: var(--hl-raised); color: var(--hl-text); font: inherit; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
-.hl-mtag b { font-size: var(--hl-fs-small); font-weight: 700; }
-.hl-mtag.on, .hl-mtag:hover { border-color: var(--hl-text); box-shadow: inset 0 0 0 1px var(--hl-text); }
 
 /* The flat tower: floors as rows. A unit with money is a button with its number, its dollars and a band in its colors. */
 .hl-mgrid { position: absolute; inset: var(--hl-s-150) var(--hl-s-150) 48px; display: grid; gap: 2px; align-items: stretch; }
 .hl-mgrid-floor { align-self: center; padding-right: var(--hl-s-050); font-size: var(--hl-fs-micro); line-height: 1; color: var(--hl-subtlest); text-align: right; font-variant-numeric: tabular-nums; }
 .hl-mgrid-cell { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--hl-border); border-radius: 0; background: var(--hl-raised); color: var(--hl-subtlest); font: inherit; font-size: var(--hl-fs-micro); line-height: 1; font-variant-numeric: tabular-nums; }
 .hl-mgrid-cell.paid { gap: var(--hl-s-075); padding: 0 var(--hl-s-050); border-color: var(--hl-text); color: var(--hl-text); cursor: pointer; }
-.hl-mgrid-cell.paid.on, .hl-mgrid-cell.paid:hover { box-shadow: inset 0 0 0 1px var(--hl-text); }
+.hl-mgrid-cell.paid.on:not(:focus-visible), .hl-mgrid-cell.paid:hover:not(:focus-visible) { outline: 1px solid var(--hl-text); outline-offset: -1px; }
 .hl-mgrid-cell.paid b, .hl-mgrid-cell.paid em { position: relative; padding: 1px 3px; background: var(--hl-raised); font-style: normal; font-weight: 700; }
 .hl-mgrid-band { position: absolute; inset: 0; display: flex; }
 .hl-mgrid-band i { flex: 1 1 0; min-width: 3px; }
@@ -48,28 +48,28 @@
 .hl-money-reasons button { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 var(--hl-s-100); width: 100%; min-height: 56px; padding: var(--hl-s-100) var(--hl-s-100) var(--hl-s-100) 0; border: 0; background: none; color: var(--hl-text); font: inherit; text-align: left; cursor: pointer; }
 .hl-money-reasons button:hover, .hl-money-reasons button[aria-pressed='true'] { background: var(--hl-hover); }
 .hl-money-reasons b { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 700; color: var(--m-text); font-variant-numeric: tabular-nums; }
-.hl-money-reasons span { grid-column: 2; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 600; }
+.hl-money-reasons span { grid-column: 2; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 700; }
 .hl-money-reasons i { margin-left: var(--hl-s-050); }
 
 .hl-money-unit h3 { display: flex; align-items: baseline; gap: var(--hl-s-100); margin: 0 0 var(--hl-s-075); font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; font-variant-numeric: tabular-nums; }
 .hl-money-unit h3 small { font-size: var(--hl-fs-caption); font-weight: 400; color: var(--hl-subtle); }
-.hl-money-unit h3 span { margin-left: auto; font-size: var(--hl-fs-small); font-weight: 600; color: var(--hl-subtle); }
+.hl-money-unit h3 span { margin-left: auto; font-size: var(--hl-fs-small); font-weight: 700; color: var(--hl-subtle); }
 .hl-money-bar { display: flex; min-width: 0; }
 .hl-money-seg { flex: 1 1 0; min-width: 92px; display: grid; justify-items: start; gap: 2px; padding: 0 0 var(--hl-s-050); border: 0; background: none; color: var(--hl-text); font: inherit; text-align: left; cursor: pointer; }
 .hl-money-seg > i { width: 100%; height: 36px; margin-bottom: var(--hl-s-050); border: 1px solid var(--hl-text); background: var(--m); }
 .hl-money-seg + .hl-money-seg > i { border-left: 0; }
 .hl-money-seg b { padding-left: 2px; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; color: var(--m-text); font-variant-numeric: tabular-nums; }
-.hl-money-seg span { padding-left: 2px; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; }
-.hl-money-seg:hover > i, .hl-money-seg[aria-pressed='true'] > i { box-shadow: inset 0 0 0 2px var(--hl-text); }
+.hl-money-seg span { padding-left: 2px; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 700; }
+.hl-money-seg:hover > i:not(:focus-visible), .hl-money-seg[aria-pressed='true'] > i:not(:focus-visible) { outline: 2px solid var(--hl-text); outline-offset: -2px; }
 .hl-money-seg[aria-pressed='true'] span { text-decoration: underline; text-underline-offset: 3px; }
 
 /* What a piece is missing: the photo or a dashed empty slot, one or two sentences, then where to go. */
 .hl-money-detail { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--hl-s-150); align-items: start; padding: var(--hl-s-150); border: 1px solid var(--hl-border-bold); background: var(--hl-surface); }
 .hl-money-detail .hl-rowthumb { --hl-rowthumb: 72px; }
-.hl-money-slot { display: grid; place-items: center; width: 72px; height: 72px; padding: var(--hl-s-050); border: 1.5px dashed var(--hl-border-bold); color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; text-align: center; }
+.hl-money-slot { display: grid; place-items: center; width: 72px; height: 72px; padding: var(--hl-s-050); border: 1.5px dashed var(--hl-border-bold); color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 700; text-align: center; }
 .hl-money-detail-body { display: grid; gap: var(--hl-s-050); min-width: 0; }
 .hl-money-detail-body > b { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); color: var(--m-text); font-variant-numeric: tabular-nums; }
-.hl-money-detail-body > b span { color: var(--hl-text); font-size: var(--hl-fs-small); font-weight: 600; }
+.hl-money-detail-body > b span { color: var(--hl-text); font-size: var(--hl-fs-small); font-weight: 700; }
 .hl-money-detail-body p { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); text-wrap: pretty; }
 .hl-money-detail-acts { display: flex; flex-wrap: wrap; gap: var(--hl-s-100); margin-top: var(--hl-s-050); }
 .hl-money-detail-body .hl-money-asked { color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
@@ -81,10 +81,6 @@
 .hl-money-status { display: inline-flex; align-items: center; gap: var(--hl-s-075); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
 .hl-money-foot .hl-msg { margin: 0; }
 .hl-dash:has(.hl-money-foot) { scroll-padding-bottom: 96px; }
-
-/* Beside an open punch item the page is half as wide: the tower goes above the bars. */
-.hl-main:has(> .hl-drawer) .hl-money-body { grid-template-columns: minmax(0, 1fr); }
-.hl-main:has(> .hl-drawer) .hl-money-board { height: 320px; }
 
 @media (max-width: 1100px) {
   .hl-money-body { grid-template-columns: minmax(0, 1fr); }
@@ -119,23 +115,19 @@
   .hl-money-detail-acts .hl-btn { min-height: 44px; }
 }
 /* 17 Dec: the ask past its due day (PROOF_ASK in src/core/rules.ts) reads red, with the clock, so color is not the only signal. */
-.hl-money-detail-body .hl-money-asked.late { color: var(--hl-open-text); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
+.hl-money-detail-body .hl-money-asked.late { color: var(--hl-open-text); font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
 /* The VP's rework tower: a stack's tags in a column beside its blocks. */
 
 /* The money tags over the 3D tower: placed in px by MoneyRig, each with a leader line to its unit. */
-.hl-mtag-layer { position: absolute; inset: 0; pointer-events: none; }
-.hl-mtag-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.hl-mtag-layer line { stroke: var(--hl-text); stroke-width: 1; }
-.hl-mtag-layer .hl-mtag { position: absolute; top: 0; left: 0; pointer-events: auto; will-change: transform; }
 
 /* 17 Dec, retainage by floor (src/core/retention.ts): a band on the floor's slab, green when it can be released,
    hatched ochre while an item holds it. The release is a plain button: Certify stays the one primary button. */
-.hl-money-key i.band { height: 6px; background: linear-gradient(90deg, var(--hl-verified) 0 50%, var(--hl-fixing) 50% 100%); }
-.hl-mgrid-floor.retain { color: var(--hl-text); font-weight: 700; box-shadow: inset 0 -4px 0 var(--hl-verified); }
-.hl-mgrid-floor.retain.held { box-shadow: none; background: linear-gradient(transparent calc(100% - 4px), var(--hl-fixing) 0); }
+.hl-money-key i.band { box-sizing: border-box; height: 6px; background: var(--hl-verified); border-right: 7px solid var(--hl-fixing-edge); }
+.hl-mgrid-floor.retain { color: var(--hl-text); font-weight: 700; border-bottom: 4px solid var(--hl-verified); }
+.hl-mgrid-floor.retain.held { border-bottom-color: var(--hl-fixing-edge); }
 .hl-money-retain, .hl-money-owed { display: grid; gap: var(--hl-s-100); padding-top: var(--hl-s-150); border-top: 1px solid var(--hl-text); }
 .hl-money-retain h3, .hl-money-owed h3 { display: flex; align-items: baseline; gap: var(--hl-s-100); margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; font-variant-numeric: tabular-nums; }
-.hl-money-retain h3 span { margin-left: auto; font-size: var(--hl-fs-small); font-weight: 600; color: var(--hl-subtle); }
+.hl-money-retain h3 span { margin-left: auto; font-size: var(--hl-fs-small); font-weight: 700; color: var(--hl-subtle); }
 .hl-money-retain ul, .hl-money-owed ul { display: grid; gap: var(--hl-s-100); margin: 0; padding: 0; list-style: none; }
 .hl-money-retain li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: var(--hl-s-100); align-items: start; }
 .hl-money-retain li > i { width: 14px; height: 14px; margin-top: 4px; background: var(--m); }
@@ -145,9 +137,9 @@
 .hl-money-retain li b em { font-style: normal; color: var(--m-text); font-variant-numeric: tabular-nums; }
 .hl-money-retain li p, .hl-money-owed li { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-variant-numeric: tabular-nums; }
 .hl-money-retain .hl-retain-btn { border-color: var(--hl-verified); color: var(--hl-verified-text); font-weight: 700; }
-.hl-money-retain .hl-link { min-height: 0; padding: 0; font: inherit; font-weight: 600; }
+.hl-money-retain .hl-link { min-height: 0; padding: 0; font: inherit; font-weight: 700; }
 .hl-money-retain-note { margin: 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
-.hl-money-owed li.late { color: var(--hl-open-text); font-weight: 600; }
+.hl-money-owed li.late { color: var(--hl-open-text); font-weight: 700; }
 @media (max-width: 760px) {
   .hl-money-retain .hl-retain-btn { min-height: 44px; width: 100%; justify-content: center; }
   .hl-money-retain .hl-link { min-height: 44px; }

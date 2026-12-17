@@ -70,7 +70,7 @@ function photoOf(ev: ReplayEvent | undefined): { key: string; src?: string; samp
 type Shown = { src: string; sample: boolean; alt: string };
 
 /** The photo of an event: a stored photo read once per key, or the demo's labelled sample. requestKey: the crew portal's replay, which reads through its own call. */
-function usePhoto(ev: ReplayEvent | undefined, requestKey?: string): Shown | undefined {
+export function usePhoto(ev: ReplayEvent | undefined, requestKey?: string): Shown | undefined {
   const p = photoOf(ev);
   const [stored, setStored] = useState<Record<string, string | null>>({});
   useEffect(() => {
@@ -153,9 +153,10 @@ function BeforeAfterDialog({ events, i, onClose, requestKey }: { events: ReplayE
 }
 
 /** The unit view's extras: buttons beside Close, a card under the caption, and which item is picked. */
-export type ReplayExtras = { actions?: ReactNode; card?: ReactNode; onItem?: (issueKey: string | undefined) => void };
+export type ReplayExtras = { actions?: ReactNode; card?: ReactNode; onItem?: (issueKey: string | undefined) => void; /** The sheet's proof strip: the item's events, the one on screen, and a way to move there. */ onTimeline?: (t: Timeline | null) => void };
+export type Timeline = { events: ReplayEvent[]; i: number; go: (k: number) => void };
 
-export default function Replay({ onClose, actions, card, onItem, ...src }: Source & ReplayExtras & { onClose: () => void }) {
+export default function Replay({ onClose, actions, card, onItem, onTimeline, ...src }: Source & ReplayExtras & { onClose: () => void }) {
   const [d, setD] = useState<ReplayData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [i, setI] = useState(0);
@@ -184,7 +185,8 @@ export default function Replay({ onClose, actions, card, onItem, ...src }: Sourc
       if (!live) return;
       if (x.ok) {
         setD(x.data);
-        setI(0);
+        // A closed item opens at its latest event (signed); an open one at its start, ready to play.
+        setI(x.data.focus && x.data.events.at(-1)?.kind === 'signed' ? x.data.events.length - 1 : 0);
         setPlaying(false);
       } else setErr(x.error.message);
     });
@@ -222,6 +224,7 @@ export default function Replay({ onClose, actions, card, onItem, ...src }: Sourc
     setPlaying(false);
     setI(Math.max(0, Math.min(n - 1, k)));
   };
+  useEffect(() => onTimeline?.(d && d.focus ? { events: d.events, i, go } : null), [d, i]);
   const onKey = (e: React.KeyboardEvent) => {
     const t = e.target as HTMLElement;
     if (e.key === 'Escape' && !t.closest('dialog')) return onClose();
@@ -302,7 +305,7 @@ export default function Replay({ onClose, actions, card, onItem, ...src }: Sourc
             )}
             {three && !plan && <Photo ev={ev} requestKey={src.requestKey} />}
             {plan && modelPhoto && (
-              <button type="button" className="hl-btn hl-replay-photo-key" onClick={() => setBig(true)} data-testid="replay-photo" aria-label={`Open the ${modelPhoto.alt.toLowerCase()}`}>
+              <button type="button" className="hl-btn hl-replay-photo-key" onClick={() => setBig(true)} data-testid="replay-photo" aria-label={`Open the ${modelPhoto.alt.charAt(0).toLowerCase()}${modelPhoto.alt.slice(1)}`}>
                 Open the photo
               </button>
             )}
@@ -326,7 +329,8 @@ export default function Replay({ onClose, actions, card, onItem, ...src }: Sourc
           )}
           {ba && d && <BeforeAfterDialog events={d.events} i={i} onClose={() => setBa(false)} requestKey={src.requestKey} />}
           {card}
-          <div className="hl-replay-controls">
+          {/* The whole unit with nothing picked has nothing to play: the controls come with a picked item. */}
+          <div className="hl-replay-controls" hidden={!!d && !d.focus}>
             <button type="button" className="hl-btn" onClick={toggle} disabled={n < 2} aria-pressed={reduced ? undefined : playing} data-testid="replay-play">{playWord}</button>
             <div className="hl-replay-track">
               <input

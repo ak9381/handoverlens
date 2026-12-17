@@ -42,7 +42,7 @@ function CardBox({ c, currency }: { c: Card; currency: string }) {
         <b>{c.code} <span>{c.description}</span></b>
         <span className={`hl-tag ${c.exception ? 'open' : 'verified'}`}>{c.exception ? 'Withheld' : 'Clear'}</span>
       </div>
-      <span className="hl-sr" data-testid={`boq-line-${c.code}`}>{c.line.replace(`${c.code} ${c.description}, `, '')}</span>
+      <span className="hl-sr" data-sr data-testid={`boq-line-${c.code}`}>{c.line.replace(`${c.code} ${c.description}, `, '')}</span>
       <div className="hl-boqbar" aria-hidden="true" title={`Inspected ${trim(c.done)} ${c.unit}${c.boq ? `, billed ${trim(billed)}` : ''}, contract ${trim(c.contractQty)}${c.rate !== undefined ? `, ${money(c.rate, currency)} per ${c.unit}` : ', no rate'}`}>
         <Icon name="ruler" size={15} />
         <ProgressBar fill={c.done} outline={billed} scale={scale} held={billed > c.done} label="" />
@@ -55,10 +55,10 @@ function CardBox({ c, currency }: { c: Card; currency: string }) {
           <span className="hl-boqbar-n"><b>{trim(lab.certifiable)}</b> of {trim(lab.billed)} person-days certifiable</span>
         </div>
       )}
-      <span className="hl-sr">SOV billed {trim(billed)} {c.unit}, certifiable {trim(c.boq?.certifiable ?? 0)}{lab ? `. Labor billed ${trim(lab.billed)}, certifiable ${trim(lab.certifiable)} person-days` : ''}.</span>
+      <span className="hl-sr" data-sr>SOV billed {trim(billed)} {c.unit}, certifiable {trim(c.boq?.certifiable ?? 0)}{lab ? `. Labor billed ${trim(lab.billed)}, certifiable ${trim(lab.certifiable)} person-days` : ''}.</span>
       <div className="hl-boqcard-foot">
         <span data-testid={`boq-amounts-${c.code}`} className="hl-boq-amts">
-          <span className="hl-sr">{c.amounts}</span>
+          <span className="hl-sr" data-sr>{c.amounts}</span>
           {c.amounts.startsWith('Certify') ? (
             <span aria-hidden="true"><b className="ok">{money(c.certifiableAmount, currency)}</b> <small>certifiable</small> <b className="hold">{money(c.holdAmount, currency)}</b> <small>withheld</small></span>
           ) : (
@@ -186,7 +186,7 @@ export function BoqEditor({ woId, trade, setMsg }: { woId: string; trade?: strin
       ) : (
         <div className="hl-row" style={{ marginTop: 8, gap: 8 }}>
           <button className="hl-btn" data-testid="boq-add" onClick={() => setRows([...rows, blankRow(units[0])])}>Add item</button>
-          <button className="hl-btn primary" data-testid="boq-save" onClick={save}>Save items</button>
+          <button className="hl-btn primary" data-variant="primary" data-testid="boq-save" onClick={save}>Save items</button>
         </div>
       )}
     </div>

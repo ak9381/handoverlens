@@ -143,7 +143,7 @@ describe('row photo slot', () => {
     const p = m.seedPicture({ key: 'seed/HL-3/2', hint: 'Open up' });
     expect(p && /^(AI-generated sample photo|Illustration): Open up$/.test(p.alt)).toBe(true);
     const out = html(React.createElement(m.default, { photo: { key: 'seed/HL-3/raised/resident-vanity', hint: 'Water by the vanity' } }));
-    expect(out).toContain('Sample');
+    expect(out).toContain('AI sample');
     expect(out).toContain('alt="AI-generated sample photo: Water by the vanity"');
     expect(m.seedPicture({ key: 'HL-3/abcdef', hint: 'x' })).toBeNull();
   });

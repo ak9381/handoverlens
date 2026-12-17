@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Edges, Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { FLAT_SLOTS, FLAT_TYPES, PLATE, TOWER, unitIdFor } from '@app/core/layout';
 import type { PlanUnit } from '@app/service/service';
 import type { Role } from '@app/core/types';
-import { bucketColor, toneColor, useScene, type Bucket, type Palette } from './colors';
+import { bucketColor, palette, toneColor, useScene, type Bucket, type Palette } from './colors';
+import type { UnitTone } from '@app/core/unitTone';
 import { lineOf, toneOf } from './tone';
 import { unitCount } from './words';
 import { fitView } from './unitGeometry';
+import { dprCap } from './webgl';
 import { behindTower, placeTags, rowCount, rowTags, type TagAt } from './tagPlace';
 
 export type TowerProps = {
@@ -30,6 +32,16 @@ export type TowerProps = {
   money?: MoneyLens;
   /** The Rules lens: a unit with an open legal flag is red, an acknowledged one yellow, the rest white. */
   rules?: Record<string, RuleTone>;
+  /** Ghosting: only these units are solid, every other is glass that cannot be picked (a selection, a floor, a filter). */
+  solid?: ReadonlySet<string> | null;
+  /** The camera eases to this unit (the unit stage); the others stay where they are. */
+  focusUnit?: string | null;
+  /** A lens's own colors (Schedule, Crew, Owners): a unit in a tone, its hover line beside it. */
+  paint?: Record<string, UnitTone>;
+  paintLine?: (flat: string, unitId: string) => string;
+  /** The unit the title block's sentence is about: its centre in canvas pixels each drawn frame (null when hidden). */
+  callout?: string | null;
+  onCallout?: (p: { x: number; y: number } | null) => void;
 };
 
 export type RuleTone = 'open' | 'acknowledged';
@@ -43,7 +55,9 @@ export type MoneyPaint = { tag: string; line: string; parts: { amount: number; k
 /** max: the largest unit total, the scale every block is drawn to. picked: the unit whose piece is open. */
 /** The camera fits the lit units, and each tag stands in a column beside the drawing with a leader to its unit. */
 /** floors: retainage per floor ("release": every item there proven; "held": an item still holds it), drawn as a band. */
-export type MoneyLens = { units: Record<string, MoneyPaint>; max: number; picked?: string | null; floors?: Record<number, 'release' | 'held'> };
+/** inPlace: the units take the color where they stand and the tags point at them; no blocks, and the camera stays the
+ * Items camera (the sheet's Rework lens). */
+export type MoneyLens = { units: Record<string, MoneyPaint>; max: number; picked?: string | null; floors?: Record<number, 'release' | 'held'>; inPlace?: boolean };
 /** A unit is as bad as its worst dollar: came back, then held, then proven. */
 export const moneyKind = (p: MoneyPaint): MoneyKind => (p.parts.some((x) => x.kind === 'back') ? 'back' : p.parts.some((x) => x.kind === 'held') ? 'held' : 'proven');
 const moneyColor = (k: MoneyKind, S: Palette) => (k === 'back' ? S.open : k === 'held' ? S.fixing : S.verified);
@@ -66,17 +80,56 @@ function flatWorld(slot: (typeof FLAT_SLOTS)[number]) {
   return { x: slot.x - PLATE.w / 2, z: slot.z - PLATE.d / 2, w: t.w, d: t.d };
 }
 
-function CameraRig({ selectedFloor }: { selectedFloor: number | null }) {
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** A unit's centre in the tower's frame, turned as the tower will stand. */
+function unitAt(unitId: string, turn: number): THREE.Vector3 | null {
+  const slot = FLAT_SLOTS.find((s) => unitId.endsWith(s.suffix));
+  const floor = Number(unitId.split('-')[1]);
+  if (!slot || !Number.isFinite(floor)) return null;
+  const f = flatWorld(slot);
+  return new THREE.Vector3(f.x + f.w / 2, floorBase(floor) + TOWER.floorHeight / 2, f.z + f.d / 2).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
+}
+
+function CameraRig({ selectedFloor, focusUnit, rotation }: { selectedFloor: number | null; focusUnit?: string | null; rotation: TowerProps['rotation'] }) {
   const { camera, size } = useThree();
   const look = useRef(new THREE.Vector3(0, TOP * 0.48, 0));
   useFrame((_, dt) => {
-    const narrow = size.width < 700 ? 1.25 : 1;
-    const targetPos = selectedFloor ? new THREE.Vector3(30 * narrow, floorBase(selectedFloor) + 40 * narrow, 36 * narrow) : new THREE.Vector3(98 * narrow, TOP * 0.78, 98 * narrow);
-    const targetLook = selectedFloor ? new THREE.Vector3(0, floorBase(selectedFloor) + 1, 0) : new THREE.Vector3(0, TOP * 0.44, 0);
-    const k = 1 - Math.pow(0.0015, dt);
+    // A frame taller than it is wide (a phone's stage) pulls the camera back so the whole tower stays in it.
+    const narrow = size.width / Math.max(1, size.height) < 0.9 ? 1.25 : 1;
+    const at = focusUnit ? unitAt(focusUnit, rotation.current.target) : null;
+    // A picked unit: the camera comes in along the same diagonal, close enough that the unit reads among its ghosts.
+    const targetPos = at ? at.clone().add(new THREE.Vector3(46 * narrow, 26 * narrow, 46 * narrow)) : selectedFloor ? new THREE.Vector3(30 * narrow, floorBase(selectedFloor) + 40 * narrow, 36 * narrow) : new THREE.Vector3(102 * narrow, TOP * 0.8, 102 * narrow);
+    const targetLook = at ?? (selectedFloor ? new THREE.Vector3(0, floorBase(selectedFloor) + 1, 0) : new THREE.Vector3(0, TOP * 0.44, 0));
+    // Reduced motion gets the end state at once.
+    const k = reducedMotion() ? 1 : 1 - Math.pow(0.0015, dt);
     camera.position.lerp(targetPos, k);
     look.current.lerp(targetLook, k);
     camera.lookAt(look.current);
+  });
+  return null;
+}
+
+/**
+ * The canvas renders on demand: a change of what is drawn, a pointer move, a drag or a turn buys two seconds of frames,
+ * longer than any ease here takes to settle (camera, opacity, lift and turn all reach 99.8 percent inside one second).
+ */
+function Settle({ kick, deps }: { kick: { current: () => void }; deps: unknown[] }) {
+  const invalidate = useThree((t) => t.invalidate);
+  const clock = useThree((t) => t.clock);
+  const size = useThree((t) => t.size);
+  const until = useRef(0);
+  kick.current = () => {
+    // From rest, restart the clock so the first frame's step is one frame, not the whole pause (an ease would jump).
+    if (performance.now() >= until.current) clock.getDelta();
+    until.current = performance.now() + 2000;
+    invalidate();
+  };
+  useEffect(() => kick.current(), [...deps, size.width, size.height]);
+  useFrame(() => {
+    // Frames drawn, for the e2e checks: opening a drawer or a list never draws the scene again.
+    const w = window as unknown as { __hlRenders?: number };
+    w.__hlRenders = (w.__hlRenders ?? 0) + 1;
+    if (performance.now() < until.current) invalidate();
   });
   return null;
 }
@@ -101,29 +154,34 @@ function FpsWatch({ onSlow }: { onSlow: () => void }) {
   return null;
 }
 
-type FlatMeshProps = { unit?: PlanUnit; paint?: string; unitId: string; floor: number; slot: (typeof FLAT_SLOTS)[number]; mode: 'tower' | 'sliced' | 'lifted' | 'below'; hovered: boolean; selected: boolean; tapped: { current: string | null } } & Pick<TowerProps, 'onHover' | 'onPickUnit' | 'onOpenPlan' | 'dragState'>;
+type FlatMeshProps = { unit?: PlanUnit; paint?: string; unitId: string; floor: number; slot: (typeof FLAT_SLOTS)[number]; mode: 'tower' | 'sliced' | 'lifted' | 'below'; hovered: boolean; selected: boolean; ghost: boolean; tapped: { current: string | null } } & Pick<TowerProps, 'onHover' | 'onPickUnit' | 'onOpenPlan' | 'dragState'>;
 
 const isTouch = (e: { nativeEvent: Event }) => (e.nativeEvent as PointerEvent).pointerType === 'touch';
 
-function FlatMesh({ unit, paint, unitId, floor, slot, mode, hovered, selected, tapped, onHover, onPickUnit, onOpenPlan, dragState }: FlatMeshProps) {
+function FlatMesh({ unit, paint, unitId, floor, slot, mode, hovered, selected, ghost, tapped, onHover, onPickUnit, onOpenPlan, dragState }: FlatMeshProps) {
   const S = useScene();
   const f = flatWorld(slot);
   const tone = toneOf(unit).tone;
   const mat = useRef<THREE.MeshStandardMaterial>(null);
   const mesh = useRef<THREE.Mesh>(null);
+  const edge = useRef<{ material: { opacity: number } }>(null);
   const h = TOWER.floorHeight - 0.42;
-  const color = useMemo(() => new THREE.Color(paint ?? toneColor(tone, S)), [paint, tone, S]);
+  // A ghost is glass in the clear tone, never a state color (no ochre or brick cast through the building).
+  const color = useMemo(() => new THREE.Color(ghost ? S.clear : paint ?? toneColor(tone, S)), [ghost, paint, tone, S]);
   useFrame((_, dt) => {
     if (!mat.current || !mesh.current) return;
     const k = 1 - Math.pow(0.002, dt);
-    // The tower's own glass: every unit, white included, at the opacity the colored units always had.
-    const targetOpacity = mode === 'lifted' ? 0.06 : mode === 'sliced' ? 0.0 : 0.88;
-    mat.current.opacity += (targetOpacity - mat.current.opacity) * k;
+    // Solid units at the solid opacity; a unit outside the selection, floor or filter goes to glass, its edge kept.
+    const targetOpacity = mode === 'lifted' || mode === 'sliced' ? 0 : ghost ? S.ghost : S.solid;
+    const step = reducedMotion() ? 1 : k;
+    mat.current.opacity += (targetOpacity - mat.current.opacity) * step;
+    if (edge.current) edge.current.material.opacity += ((ghost ? S.ghostEdge : 1) - edge.current.material.opacity) * step;
     mesh.current.visible = mat.current.opacity > 0.02;
     const targetScale = mode === 'sliced' ? 0.05 : 1;
     mesh.current.scale.y += (targetScale - mesh.current.scale.y) * k;
   });
-  const interactive = mode === 'tower' || mode === 'below';
+  // A ghosted unit is glass to the pointer; the keyboard still reaches it through the unit keys.
+  const interactive = (mode === 'tower' || mode === 'below') && !ghost;
   return (
     <mesh
       ref={mesh}
@@ -155,9 +213,9 @@ function FlatMesh({ unit, paint, unitId, floor, slot, mode, hovered, selected, t
       }}
     >
       <boxGeometry args={[f.w - 0.12, h, f.d - 0.12]} />
-      <meshStandardMaterial ref={mat} color={color} transparent opacity={0.88} roughness={0.18} metalness={0.15} />
+      <meshStandardMaterial ref={mat} color={color} transparent opacity={S.solid} roughness={0.18} metalness={0.15} depthWrite={!ghost} />
       {/* A thin edge keeps a white unit apart from the gray ground; hover and focus turn it to ink. */}
-      <Edges color={hovered || selected ? S.select : S.unitEdge} threshold={20} />
+      <Edges ref={edge as never} color={hovered || selected ? S.select : S.unitEdge} threshold={20} transparent />
     </mesh>
   );
 }
@@ -166,7 +224,7 @@ const hatches = new Map<string, THREE.CanvasTexture>();
 /** Diagonal stripes of a state color on its own pale tint: held money reads as hatched, as on the bars beside the tower. */
 function hatch(color: string): THREE.CanvasTexture {
   const k = color;
-  const ground = `#${new THREE.Color(color).lerp(new THREE.Color('#FFFFFF'), 0.7).getHexString()}`;
+  const ground = `#${new THREE.Color(color).lerp(new THREE.Color(1, 1, 1), 0.7).getHexString()}`;
   let t = hatches.get(k);
   if (!t) {
     const c = document.createElement('canvas');
@@ -201,7 +259,7 @@ const sideOf = (slot: (typeof FLAT_SLOTS)[number]) => { const f = flatWorld(slot
 export type MoneyAnchor = { end: [number, number, number]; box: [number, number, number, number, number, number]; unit: [number, number, number][] };
 
 /** A unit's pay app dollars pushed out of its side face: block length is dollars, on one scale for the tower. */
-function MoneyBlocks({ floor, slot, paint, max, onPick, anchor }: { floor: number; slot: (typeof FLAT_SLOTS)[number]; paint: MoneyPaint; max: number; onPick: () => void; anchor: (o: THREE.Object3D | null, a: MoneyAnchor) => void }) {
+function MoneyBlocks({ floor, slot, paint, max, onPick, anchor, inPlace }: { floor: number; slot: (typeof FLAT_SLOTS)[number]; paint: MoneyPaint; max: number; onPick: () => void; anchor: (o: THREE.Object3D | null, a: MoneyAnchor) => void; inPlace?: boolean }) {
   const S = useScene();
   const f = flatWorld(slot);
   const dir = sideOf(slot);
@@ -226,6 +284,11 @@ function MoneyBlocks({ floor, slot, paint, max, onPick, anchor }: { floor: numbe
   });
   // The leader ends just inside the block's outer end, on the face toward the camera's side of the plate.
   const a: MoneyAnchor = { end: [x - dir * 0.3, y, z], box: [Math.min(f.x, x), Math.max(f.x + f.w, x), y - h / 2 - 0.15, y + h / 2 + 0.15, f.z, f.z + f.d], unit: [[f.x, y, f.z], [f.x + f.w, y, f.z], [f.x, y, f.z + f.d], [f.x + f.w, y, f.z + f.d]] };
+  // In place: no blocks; the leader ends on the unit's own outer face.
+  if (inPlace) {
+    const fx = dir > 0 ? f.x + f.w : f.x;
+    return <group ref={(o) => anchor(o, { end: [fx, y, z], box: [f.x, f.x + f.w, y - h / 2, y + h / 2, f.z, f.z + f.d], unit: a.unit })} />;
+  }
   return <group ref={(o) => anchor(o, a)}>{blocks}</group>;
 }
 
@@ -259,7 +322,7 @@ function MoneyRig({ money, selectedFloor, group, anchors, dom }: { money: MoneyL
   const reach = { [-1]: 0, [1]: 0 } as Record<number, number>;
   for (const id of ids) {
     const slot = FLAT_SLOTS.find((x) => id.endsWith(x.suffix));
-    if (slot) reach[sideOf(slot)] = Math.max(reach[sideOf(slot)], blockLens(money.units[id], money.max).reduce((n, l) => n + l, 0));
+    if (slot && !money.inPlace) reach[sideOf(slot)] = Math.max(reach[sideOf(slot)], blockLens(money.units[id], money.max).reduce((n, l) => n + l, 0));
   }
   const lit = litFloors(money);
   useFrame((_, dt) => {
@@ -307,11 +370,13 @@ function MoneyRig({ money, selectedFloor, group, anchors, dom }: { money: MoneyL
     if (!f) return;
     // The whole view stands where it fits from the first frame (a resize refits at once), so its tags are still and
     // tappable; a picked floor eases in.
-    const k = !selectedFloor || !look.current ? 1 : 1 - Math.pow(0.0015, dt);
-    look.current ??= f.target.clone();
-    camera.position.lerp(f.pos, k);
-    look.current.lerp(f.target, k);
-    camera.lookAt(look.current);
+    if (!money.inPlace) {
+      const k = !selectedFloor || !look.current ? 1 : 1 - Math.pow(0.0015, dt);
+      look.current ??= f.target.clone();
+      camera.position.lerp(f.pos, k);
+      look.current.lerp(f.target, k);
+      camera.lookAt(look.current);
+    }
     camera.updateMatrixWorld();
     const sx = (p: THREE.Vector3) => [((p.x + 1) * W) / 2, ((1 - p.y) * H) / 2] as const;
     // The drawing on screen: the plate and the longest blocks at the fitted floors. Tags stay outside it.
@@ -389,6 +454,16 @@ function RetainBand({ floor, kind }: { floor: number; kind: 'release' | 'held' }
   );
 }
 
+/** A room's floor on the slice, tinted a little toward its unit's color so the four units read apart. */
+const tintCache = new Map<string, string>();
+function tint(base: string, tone: UnitTone): string {
+  const S = palette();
+  const k = `${base}|${tone}|${S.open}`;
+  let c = tintCache.get(k);
+  if (!c) tintCache.set(k, (c = `#${new THREE.Color(base).lerp(new THREE.Color(toneColor(tone, S)), tone === 'clear' ? 0 : 0.18).getHexString()}`));
+  return c;
+}
+
 function SlicedFloor({ floor, units, selectedUnit, onOpenPlan, tags = true }: { floor: number; units: Map<string, PlanUnit>; selectedUnit: string | null; onOpenPlan: (u: string) => void; tags?: boolean }) {
   const S = useScene();
   const y = floorBase(floor) + 0.2;
@@ -418,7 +493,7 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan, tags = true }: { 
                 <group key={r.room}>
                   <mesh position={[w.x + w.w / 2, y + 0.03, w.z + w.d / 2]} receiveShadow onClick={(e) => { e.stopPropagation(); onOpenPlan(unitId); }}>
                     <boxGeometry args={[w.w - 0.04, 0.06, w.d - 0.04]} />
-                    <meshStandardMaterial color={b ? bucketColor(b, S) : r.room === 'Balcony' ? S.plaza : /bath|kitchen/i.test(r.room) ? S.tile : S.roomFloor} transparent opacity={b ? 0.55 : 1} roughness={1} />
+                    <meshStandardMaterial color={b ? bucketColor(b, S) : tint(r.room === 'Balcony' ? S.plaza : /bath|kitchen/i.test(r.room) ? S.tile : S.roomFloor, tone)} transparent opacity={b ? 0.55 : 1} roughness={1} />
                   </mesh>
                   {/* walls along the room outline */}
                   {[
@@ -457,8 +532,8 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan, tags = true }: { 
                 );
               })}
             {connected && tags && <Html position={[fw.x + fw.w / 2, y + 6.5, fw.z + fw.d / 2]} center zIndexRange={[20, 10]}>
-              <div className={`hl-mini${selectedUnit === unitId ? ' selected' : ''}`} data-flat={unitId} onClick={() => onOpenPlan(unitId)} style={selectedUnit === unitId ? { outline: '2px solid var(--hl-text)' } : undefined}>
-                <span className={`hl-dot tone-${tone}`} />
+              <div className={`hl-mini${selectedUnit === unitId ? ' selected' : ''}`} data-flat={unitId} data-testid={`unit-tag-${unitId}`} onClick={() => onOpenPlan(unitId)} style={selectedUnit === unitId ? { outline: '2px solid var(--hl-text)' } : undefined}>
+                <span className={`hl-dot tone-${tone}`} data-testid="tone-dot" data-tone={tone} />
                 <b>{unit?.flat ?? unitId.slice(-4)}</b>
                 <span>{unit && unit.openSnags + unit.fixingSnags > 0 ? unitCount(unit.openSnags, unit.fixingSnags)?.text : toneOf(unit).proven ? 'All fixed' : 'No issues'}</span>
               </div>
@@ -476,7 +551,7 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan, tags = true }: { 
 }
 
 /** White vertical fins around the floor plate: the facade grid that makes the block read as a building. */
-function Fins({ floor, selectedFloor }: { floor: number; selectedFloor: number | null }) {
+function Fins({ floor, selectedFloor, dim }: { floor: number; selectedFloor: number | null; dim?: boolean }) {
   const S = useScene();
   const ref = useRef<THREE.InstancedMesh>(null);
   const mat = useRef<THREE.MeshStandardMaterial>(null);
@@ -499,7 +574,8 @@ function Fins({ floor, selectedFloor }: { floor: number; selectedFloor: number |
   }, [floor, spots]);
   useFrame((_, dt) => {
     if (!mat.current || !ref.current) return;
-    const target = selectedFloor === null ? 1 : floor > selectedFloor ? 0.06 : floor === selectedFloor ? 0 : 1;
+    // Floors lifted above a picked floor leave the picture entirely: no faint roof or slab floats over the slice.
+    const target = (selectedFloor === null ? 1 : floor >= selectedFloor ? 0 : 1) * (dim ? 0.3 : 1);
     mat.current.opacity += (target - mat.current.opacity) * (1 - Math.pow(0.002, dt));
     ref.current.visible = mat.current.opacity > 0.02;
   });
@@ -512,13 +588,14 @@ function Fins({ floor, selectedFloor }: { floor: number; selectedFloor: number |
 }
 
 /** One storey of the lift/stair core. Cut away on the sliced floor so the plan is readable. */
-function CoreSegment({ floor, selectedFloor }: { floor: number; selectedFloor: number | null }) {
+function CoreSegment({ floor, selectedFloor, dim }: { floor: number; selectedFloor: number | null; dim?: boolean }) {
   const S = useScene();
   const mat = useRef<THREE.MeshStandardMaterial>(null);
   useFrame((_, dt) => {
     if (!mat.current) return;
-    const target = selectedFloor !== null && floor > selectedFloor ? 0.1 : 1;
+    const target = (selectedFloor !== null && floor > selectedFloor ? 0 : 1) * (dim ? 0.3 : 1);
     mat.current.opacity += (target - mat.current.opacity) * (1 - Math.pow(0.002, dt));
+    mat.current.visible = mat.current.opacity > 0.02;
   });
   return (
     <mesh position={[0, floorBase(floor) + TOWER.floorHeight / 2, 10 + TOWER.corridor / 2 - PLATE.d / 2]} raycast={() => null}>
@@ -538,13 +615,15 @@ function FloorGroup({ floor, selectedFloor, children }: { floor: number; selecte
   return <group ref={g}>{children}</group>;
 }
 
-function Slab({ floor, selectedFloor }: { floor: number; selectedFloor: number | null }) {
+function Slab({ floor, selectedFloor, dim }: { floor: number; selectedFloor: number | null; dim?: boolean }) {
   const S = useScene();
   const mat = useRef<THREE.MeshStandardMaterial>(null);
   useFrame((_, dt) => {
     if (!mat.current) return;
-    const target = selectedFloor !== null && floor > selectedFloor ? 0.12 : 1;
+    // A picked unit or floor: the structure steps back (in dark the slabs were the brightest thing on the sheet).
+    const target = (selectedFloor !== null && floor > selectedFloor ? 0 : 1) * (dim && floor !== selectedFloor ? 0.3 : 1);
     mat.current.opacity += (target - mat.current.opacity) * (1 - Math.pow(0.002, dt));
+    mat.current.visible = mat.current.opacity > 0.02;
   });
   return (
     <mesh position={[0, floorBase(floor), 0]} castShadow receiveShadow>
@@ -554,8 +633,9 @@ function Slab({ floor, selectedFloor }: { floor: number; selectedFloor: number |
   );
 }
 
-function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickUnit, onOpenPlan, dragState, rotation, role, money, rules, tagDom }: Omit<TowerProps, 'onSlow'> & { tagDom: TagDom }) {
+function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickUnit, onOpenPlan, dragState, rotation, role, money, rules, solid, paint, paintLine, tagDom, callout, onCallout, focusUnit }: Omit<TowerProps, 'onSlow'> & { tagDom: TagDom }) {
   const S = useScene();
+  const dim = !!focusUnit || selectedFloor !== null;
   const group = useRef<THREE.Group>(null);
   const tapped = useRef<string | null>(null);
   const turned = useRef(false);
@@ -565,10 +645,8 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
   useFrame((_, dt) => {
     if (!group.current) return;
     const r = rotation.current;
-    // The money lens keeps the side with the dollars toward you: no idle turn.
-    if (selectedFloor === null && !money && performance.now() - r.idleSince > 5000) r.target += dt * 0.06;
     // The money tower opens already turned, as its camera fits at once (MoneyRig).
-    if (money && !turned.current) {
+    if (money && !money.inPlace && !turned.current) {
       group.current.rotation.y = r.target;
       turned.current = true;
     }
@@ -589,9 +667,10 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
   return (
     <>
     {money && <MoneyRig money={money} selectedFloor={selectedFloor} group={group} anchors={anchors} dom={tagDom} />}
+    {onCallout && <CalloutProbe unitId={callout ?? null} group={group} onPos={onCallout} />}
     <group ref={group}>
       {/* A soft contact shadow so the tower stands: drawn once, it turns with the tower, so it costs no frame after. */}
-      <ContactShadows position={[0, 0.01, 0]} scale={Math.max(PLATE.w, PLATE.d) * 2.2} blur={2.4} far={10} opacity={0.4} resolution={512} frames={1} color="#1E1F21" />
+      <ContactShadows position={[0, 0.01, 0]} scale={Math.max(PLATE.w, PLATE.d) * 2.2} blur={2.4} far={10} opacity={0.4} resolution={512} frames={1} color={S.shade} />
       {/* podium */}
       <mesh position={[0, TOWER.podiumHeight / 2, 0]} castShadow receiveShadow>
         <boxGeometry args={[PLATE.w - 1.2, TOWER.podiumHeight - 0.2, PLATE.d - 1.2]} />
@@ -607,15 +686,15 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
         const mode = (fl: number): FlatMeshProps['mode'] => (selectedFloor === null ? 'tower' : fl > selectedFloor ? 'lifted' : fl === selectedFloor ? 'sliced' : 'below');
         return (
           <FloorGroup key={floor} floor={floor} selectedFloor={selectedFloor}>
-            <Slab floor={floor} selectedFloor={selectedFloor} />
-            <Fins floor={floor} selectedFloor={selectedFloor} />
-            {selectedFloor !== floor && <CoreSegment floor={floor} selectedFloor={selectedFloor} />}
+            <Slab floor={floor} selectedFloor={selectedFloor} dim={dim} />
+            <Fins floor={floor} selectedFloor={selectedFloor} dim={dim} />
+            {selectedFloor !== floor && <CoreSegment floor={floor} selectedFloor={selectedFloor} dim={dim} />}
             {FLAT_SLOTS.map((slot) => {
               const unitId = unitIdFor(floor, slot.suffix);
               const paid = money?.units[unitId];
               return (<group key={unitId}>
-                {paid && <MoneyBlocks floor={floor} slot={slot} paint={paid} max={money!.max} onPick={() => onPickUnit(unitId, floor)} anchor={anchorFor(unitId)} />}
-                <FlatMesh key={unitId} paint={money ? (paid ? moneyColor(moneyKind(paid), S) : S.clear) : rules ? ruleColor(rules[unitId], S) : undefined} unit={byId.get(unitId)} unitId={unitId} floor={floor} slot={slot} mode={mode(floor)} hovered={hoverUnit === unitId} selected={selectedUnit === unitId} tapped={tapped} onHover={onHover} onPickUnit={onPickUnit} onOpenPlan={onOpenPlan} dragState={dragState} />
+                {paid && <MoneyBlocks floor={floor} slot={slot} paint={paid} max={money!.max} onPick={() => onPickUnit(unitId, floor)} anchor={anchorFor(unitId)} inPlace={money!.inPlace} />}
+                <FlatMesh key={unitId} paint={money ? (paid ? moneyColor(moneyKind(paid), S) : S.clear) : rules ? ruleColor(rules[unitId], S) : paint ? toneColor(paint[unitId] ?? 'clear', S) : undefined} unit={byId.get(unitId)} unitId={unitId} floor={floor} slot={slot} mode={mode(floor)} hovered={hoverUnit === unitId} selected={selectedUnit === unitId} ghost={!!solid && !solid.has(unitId)} tapped={tapped} onHover={onHover} onPickUnit={onPickUnit} onOpenPlan={onOpenPlan} dragState={dragState} />
               </group>);
             })}
             {money?.floors?.[floor] && selectedFloor === null && <RetainBand floor={floor} kind={money.floors[floor]} />}
@@ -624,25 +703,50 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
           </FloorGroup>
         );
       })}
-      <FloorGroup floor={TOWER.floors + 1} selectedFloor={selectedFloor}>
-        <Slab floor={TOWER.floors + 1} selectedFloor={selectedFloor} />
-        <mesh position={[0, TOP + 0.9, 0]}>
-          <boxGeometry args={[8, 1.6, 6]} />
-          <meshStandardMaterial color={S.slab} transparent opacity={selectedFloor === null ? 1 : 0.1} />
-        </mesh>
-      </FloorGroup>
+      {/* The roof goes with the floors lifted above a picked floor: nothing floats over the slice. */}
+      {selectedFloor === null && (
+        <FloorGroup floor={TOWER.floors + 1} selectedFloor={selectedFloor}>
+          <Slab floor={TOWER.floors + 1} selectedFloor={selectedFloor} dim={dim} />
+          <mesh position={[0, TOP + 0.9, 0]}>
+            <boxGeometry args={[8, 1.6, 6]} />
+            <meshStandardMaterial color={S.slab} transparent opacity={dim ? 0.3 : 1} />
+          </mesh>
+        </FloorGroup>
+      )}
       {/* The line sits beside the pointer: it must never take the click meant for the unit under it. */}
       {hovered && hoverPos && (
         <Html position={hoverPos} zIndexRange={[30, 20]} style={{ pointerEvents: 'none', transform: narrow ? 'translate(-50%, calc(-100% - 10px))' : 'translate(14px, -50%)' }}>
           <div className="hl-card line" data-testid="hover-card">
-            <i className={`hl-dot tone-${money ? (money.units[hovered.unitId] ? MONEY_TONE[moneyKind(money.units[hovered.unitId])] : 'clear') : rules ? (rules[hovered.unitId] ? RULE_TONE[rules[hovered.unitId]] : 'clear') : toneOf(hovered).tone}`} />
-            {money ? money.units[hovered.unitId]?.line ?? `Unit ${hovered.flat}: nothing billed on this pay app.` : rules ? ruleLine(hovered.flat, rules[hovered.unitId]) : lineOf(hovered, role)}
+            <i className={`hl-dot tone-${money ? (money.units[hovered.unitId] ? MONEY_TONE[moneyKind(money.units[hovered.unitId])] : 'clear') : rules ? (rules[hovered.unitId] ? RULE_TONE[rules[hovered.unitId]] : 'clear') : paint ? paint[hovered.unitId] ?? 'clear' : toneOf(hovered).tone}`} />
+            {money ? money.units[hovered.unitId]?.line ?? `Unit ${hovered.flat}: nothing billed on this pay app.` : rules ? ruleLine(hovered.flat, rules[hovered.unitId]) : paint && paintLine ? paintLine(hovered.flat, hovered.unitId) : lineOf(hovered, role)}
           </div>
         </Html>
       )}
     </group>
     </>
   );
+}
+
+/** Projects the sentence's unit to canvas pixels every drawn frame, for the leader line the sheet draws over the page. */
+function CalloutProbe({ unitId, group, onPos }: { unitId: string | null; group: { current: THREE.Group | null }; onPos: (p: { x: number; y: number } | null) => void }) {
+  const { camera, size } = useThree();
+  const v = useMemo(() => new THREE.Vector3(), []);
+  const local = useMemo(() => {
+    if (!unitId) return null;
+    const slot = FLAT_SLOTS.find((x) => unitId.endsWith(x.suffix));
+    const floor = Number(unitId.split('-')[1]);
+    if (!slot || !Number.isFinite(floor)) return null;
+    const f = flatWorld(slot);
+    return new THREE.Vector3(f.x + f.w / 2, floorBase(floor) + TOWER.floorHeight / 2, f.z + f.d / 2);
+  }, [unitId]);
+  useEffect(() => () => onPos(null), []);
+  useFrame(() => {
+    if (!local || !group.current) return onPos(null);
+    v.copy(local).applyMatrix4(group.current.matrixWorld).project(camera);
+    const p = { x: ((v.x + 1) / 2) * size.width, y: ((1 - v.y) / 2) * size.height };
+    onPos(v.z < 1 && p.x >= 0 && p.x <= size.width && p.y >= 0 && p.y <= size.height ? p : null);
+  });
+  return null;
 }
 
 /** The lowest and highest floor with a lit unit ("A-13-1302" is floor 13) or a retainage band. */
@@ -654,22 +758,35 @@ export function litFloors(m: MoneyLens): { lo: number; hi: number } | undefined 
 export default function Tower3D(props: TowerProps) {
   const S = useScene();
   const wrap = useRef<HTMLDivElement>(null);
+  const kick = useRef<() => void>(() => {});
+  // A hidden page draws nothing.
+  const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
+  useEffect(() => {
+    const seen = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', seen);
+    return () => document.removeEventListener('visibilitychange', seen);
+  }, []);
   const layer = useRef<HTMLDivElement>(null);
   const tagDom = useRef<TagDom>({ tags: new Map(), lines: new Map(), layer }).current;
   const money = props.money;
   const flatOf = useMemo(() => new Map(props.units.map((u) => [u.unitId, u.flat])), [props.units]);
   // The color each unit block is drawn in, for the e2e checks: WebGL pixels can't be read by unit.
-  const drawn = useMemo(() => JSON.stringify(Object.fromEntries(props.units.map((u) => [u.unitId, props.money ? (props.money.units[u.unitId] ? moneyColor(moneyKind(props.money.units[u.unitId]), S) : S.clear) : props.rules ? ruleColor(props.rules[u.unitId], S) : toneColor(toneOf(u).tone, S)]))), [props.units, props.money, props.rules, S]);
+  const drawn = useMemo(() => JSON.stringify(Object.fromEntries(props.units.map((u) => [u.unitId, props.money ? (props.money.units[u.unitId] ? moneyColor(moneyKind(props.money.units[u.unitId]), S) : S.clear) : props.rules ? ruleColor(props.rules[u.unitId], S) : props.paint ? toneColor(props.paint[u.unitId] ?? 'clear', S) : toneColor(toneOf(u).tone, S)]))), [props.units, props.money, props.rules, props.paint, S]);
+  // The units drawn solid, for the e2e checks (every unit when nothing is ghosted).
+  const solidIds = props.solid ? [...props.solid].sort().join(' ') : undefined;
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
     let down: { x: number } | null = null;
     const onDown = (e: PointerEvent) => {
+      kick.current();
       down = { x: e.clientX };
       props.dragState.current.moved = false;
     };
+    const onHoverMove = () => kick.current();
     const onMove = (e: PointerEvent) => {
       if (!down) return;
+      kick.current();
       const dx = e.clientX - down.x;
       if (Math.abs(dx) > 4) props.dragState.current.moved = true;
       props.rotation.current.target += dx * 0.008;
@@ -681,28 +798,32 @@ export default function Tower3D(props: TowerProps) {
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      kick.current();
       props.rotation.current.target += (e.deltaY + e.deltaX) * 0.0025;
       props.rotation.current.idleSince = performance.now();
     };
     el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointermove', onHoverMove);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointermove', onHoverMove);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       el.removeEventListener('wheel', onWheel);
     };
   }, [props.dragState, props.rotation]);
   return (
-    <div ref={wrap} className="hl-canvas" data-testid="tower-canvas" data-colors={drawn} data-retain={money?.floors ? JSON.stringify(money.floors) : undefined}>
-      <Canvas shadows frameloop={props.paused ? 'never' : 'always'} dpr={[1, 1.75]} camera={{ fov: 34, near: 1, far: 900, position: [98, 54, 98] }} gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }} onCreated={({ scene }) => void ((window as unknown as { __hlTower3d?: THREE.Scene }).__hlTower3d = scene)} onPointerMissed={() => props.onHover(null)}>
+    <div ref={wrap} className="hl-canvas" data-testid="tower-canvas" data-colors={drawn} data-solid={solidIds} data-retain={money?.floors ? JSON.stringify(money.floors) : undefined}>
+      <Canvas shadows frameloop={props.paused || hidden ? 'never' : 'demand'} dpr={dprCap()} camera={{ fov: 34, near: 1, far: 900, position: [98, 54, 98] }} gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }} onCreated={({ scene }) => { const w = window as unknown as { __hlTower3d?: THREE.Scene; __hlCanvases?: number }; w.__hlTower3d = scene; w.__hlCanvases = (w.__hlCanvases ?? 0) + 1; }} onPointerMissed={() => props.onHover(null)}>
         <fog attach="fog" args={[S.sky, 160, 420]} />
         <hemisphereLight args={[S.hemiSky, S.hemiGround, S.hemi]} />
         <directionalLight position={[60, 110, 40]} intensity={S.sun} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-80} shadow-camera-right={80} shadow-camera-top={90} shadow-camera-bottom={-40} shadow-bias={-0.0004} />
         <directionalLight position={[-50, 40, -30]} intensity={S.fill} />
-        {!money && <CameraRig selectedFloor={props.selectedFloor} />}
+        {(!money || money.inPlace) && <CameraRig selectedFloor={props.selectedFloor} focusUnit={props.focusUnit} rotation={props.rotation} />}
+        <Settle kick={kick} deps={[props.selectedFloor, props.selectedUnit, props.hoverUnit, props.money, props.rules, props.units, props.paused, hidden, S, solidIds, props.focusUnit, props.paint]} />
         <FpsWatch onSlow={props.onSlow} />
         {/* The tower alone on a plain gray backdrop: no site, no neighbours (its contact shadow turns with it). */}
         <color attach="background" args={[S.sky]} />
