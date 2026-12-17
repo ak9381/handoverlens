@@ -19,7 +19,7 @@ import TowerBoard, { ToneLegend } from './TowerBoard';
 import { toneOf, turnToFace, turnToShow } from './tone';
 import { TONE_WORD } from './tone';
 import { lensSentence } from './legalMath';
-import { reworkItem, reworkLens } from './vpMath';
+import { reworkItem, reworkLens } from './reworkLens';
 import type { MoneyLens, RuleTone } from './Tower3D';
 import type { HomeLegal } from './Dashboard';
 import type { Summary } from './VpView';

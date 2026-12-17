@@ -82,10 +82,6 @@
 .hl-money-foot .hl-msg { margin: 0; }
 .hl-dash:has(.hl-money-foot) { scroll-padding-bottom: 96px; }
 
-/* Beside an open punch item the page is half as wide: the tower goes above the bars. */
-.hl-main:has(> .hl-drawer) .hl-money-body { grid-template-columns: minmax(0, 1fr); }
-.hl-main:has(> .hl-drawer) .hl-money-board { height: 320px; }
-
 @media (max-width: 1100px) {
   .hl-money-body { grid-template-columns: minmax(0, 1fr); }
   .hl-money-board { height: 320px; }

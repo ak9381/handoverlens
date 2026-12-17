@@ -95,13 +95,13 @@ table.hl-flats tr { cursor: pointer; }
 .hl-card .wait { color: var(--hl-subtle); margin-top: 4px; }
 /* Status: a 10 px square mark in the state color, then the word in ink. No fill, no border, no corner (DESIGN_SPEC 3).
    Marks on paper use a state's edge value; --mark picks it per state. A neutral mark is hollow. */
-.hl-tag, .hl-loz, .hl-due, .hl-rolechip, .hl-rchip > button, .hl-holdtag, .hl-chip-over { --mark: var(--hl-subtle); display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--hl-text); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 400; white-space: nowrap; }
-.hl-tag::before, .hl-loz::before, .hl-due::before, .hl-rolechip::before, .hl-rchip > button::before, .hl-holdtag::before, .hl-chip-over::before { content: ''; flex: none; width: var(--hl-mark); height: var(--hl-mark); background: var(--mark); }
+.hl-tag, .hl-loz, .hl-due, .hl-rchip > button, .hl-holdtag { --mark: var(--hl-subtle); display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--hl-text); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 400; white-space: nowrap; }
+.hl-tag::before, .hl-loz::before, .hl-due::before, .hl-rchip > button::before, .hl-holdtag::before { content: ''; flex: none; width: var(--hl-mark); height: var(--hl-mark); background: var(--mark); }
 .hl-tag > .hl-glyph, .hl-tag > .hl-ic, .hl-rchip > button > .hl-ic, .hl-holdtag > .hl-ic { display: none; }
 .hl-tag.open, .hl-loz.danger, .hl-due.late, .hl-rchip > button, .hl-holdtag.refused { --mark: var(--hl-open); }
-.hl-tag.fixing, .hl-loz.warning, .hl-due.soon, .hl-rchip.wait > button, .hl-holdtag.held, .hl-chip-over, .hl-rolechip.approver { --mark: var(--hl-fixing-edge); }
-.hl-tag.verified, .hl-loz.success, .hl-rchip.ok > button, .hl-holdtag.proven, .hl-rolechip.witness { --mark: var(--hl-verified); }
-.hl-tag.none::before, .hl-loz.default::before, .hl-loz.information::before, .hl-loz.inprogress::before, .hl-loz.discovery::before, .hl-due:not(.late):not(.soon)::before, .hl-rchip.none > button::before, .hl-rolechip:not(.approver):not(.witness)::before { background: none; outline: 1px solid var(--hl-border-bold); outline-offset: -1px; }
+.hl-tag.fixing, .hl-loz.warning, .hl-due.soon, .hl-rchip.wait > button, .hl-holdtag.held { --mark: var(--hl-fixing-edge); }
+.hl-tag.verified, .hl-loz.success, .hl-rchip.ok > button, .hl-holdtag.proven { --mark: var(--hl-verified); }
+.hl-tag.none::before, .hl-loz.default::before, .hl-loz.information::before, .hl-loz.inprogress::before, .hl-loz.discovery::before, .hl-due:not(.late):not(.soon)::before, .hl-rchip.none > button::before { background: none; outline: 1px solid var(--hl-border-bold); outline-offset: -1px; }
 .hl-glyph { flex: none; display: inline-block; vertical-align: -1px; }
 /* A refused or late word in a sentence: the square mark in the state color, the word in ink. */
 .hl-danger-mark { display: inline-flex; align-items: center; gap: 6px; color: var(--hl-text); font-weight: 700; font-size: var(--hl-fs-small); }
@@ -266,18 +266,15 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-dlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 300px; overflow: auto; }
 .hl-dlist button { width: 100%; display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: 'chip what when' 'chip where where'; gap: 2px 10px; align-items: center; text-align: left; border: 1px solid var(--hl-border); background: var(--hl-raised); border-radius: var(--hl-r-md); padding: 8px 10px; cursor: pointer; color: var(--hl-text); }
 .hl-dlist button:hover { border-color: var(--hl-border-bold); }
-.hl-dlist .hl-rolechip, .hl-dlist .hl-due { grid-area: chip; align-self: start; }
+ .hl-dlist .hl-due { grid-area: chip; align-self: start; }
 .hl-dlist .what { grid-area: what; font-weight: 700; font-size: var(--hl-fs-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-dlist .where { grid-area: where; font-size: var(--hl-fs-caption); color: var(--hl-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-bill-sub small { font-weight: 400; color: var(--hl-subtle); }
 .hl-bill-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-weight: 700; }
 .hl-bill-note { color: var(--hl-subtle); margin: 8px 0 0; }
-.hl-bill-totals { font-size: var(--hl-fs-small); color: var(--hl-subtle); }
-.hl-bill-totals b { color: var(--hl-text); font-size: var(--hl-fs-body); }
 .hl-bill-norate { color: var(--hl-subtlest); }
 .hl-bill-record { font-weight: 400; color: var(--hl-subtle); }
 .hl-bill > .hl-btn.subtle { margin-top: 6px; }
-.hl-score .where { white-space: normal; }
 .hl-dlist .hl-score-more .hl-link { display: inline; width: auto; border: 0; background: none; padding: 0; border-radius: 0; color: var(--hl-link); }
 .hl-assign-record { font-size: var(--hl-fs-caption); color: var(--hl-subtle); margin: 6px 0 0; }
 .hl-rates { margin-top: 18px; }
@@ -390,7 +387,6 @@ ul.hl-steps { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap
 .hl-settings .hl-tabs { margin-bottom: 14px; }
 .hl-grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; width: min(900px, 100%); align-content: start; }
 .hl-grid-cards .hl-grid-cell { min-height: 64px; font-size: var(--hl-fs-small); }
-.hl-lane { color: var(--hl-subtle); }
 .hl-notice { margin: 10px 0; padding: 8px 12px; border: 1px dashed var(--hl-border); border-radius: var(--hl-r-md); font-size: var(--hl-fs-small); }
 .hl-room[aria-pressed='true'] { outline-offset: -2px; }
 .hl-startover { margin-top: var(--hl-s-300); border-top: 1px solid var(--hl-border); padding-top: var(--hl-s-200); }
@@ -406,7 +402,6 @@ ul.hl-steps { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap
 .hl-proofbar-cells i.wait { background: var(--hl-fixing-edge); }
 .hl-proofbar-cells i.rejected { background: var(--hl-open); }
 .hl-proofbar-cells i.next:not(:focus-visible) { background: transparent; outline: 1.5px solid var(--hl-text); outline-offset: -1.5px; }
-.hl-csv { display: block; font-size: var(--hl-fs-small); margin: -6px 0 14px; }
 .hl-urgent { display: flex; gap: 6px; align-items: center; font-size: var(--hl-fs-small); margin-top: 10px; color: var(--hl-open-text); }
 .hl-beforeafter { display: flex; gap: 10px; margin: 8px 0; }
 .hl-beforeafter figure { margin: 0; text-align: center; font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
@@ -441,13 +436,6 @@ details.hl-card-box summary { cursor: pointer; }
 
 /* Claim check: claimed against allowed, in two big numbers. */
 .hl-claim { margin-top: 10px; display: grid; gap: 8px; }
-.hl-claim-title { font-size: var(--hl-fs-small); font-weight: 700; color: var(--hl-subtle); }
-.hl-claim-nums { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; }
-.hl-claim-nums > div { display: grid; gap: 2px; }
-.hl-claim-nums span { font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
-.hl-claim-nums b { font-size: var(--hl-fs-num); line-height: 1.1; font-weight: 700; }
-.hl-chip-over { justify-self: end; align-self: center; }
-.hl-claim-cite { font-size: var(--hl-fs-small); font-weight: 700; }
 .hl-claim-reasons { margin: 4px 0 0; }
 .hl-claim-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hl-claim-actions .hl-btn { min-height: 42px; font-size: var(--hl-fs-body); }
@@ -602,12 +590,9 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-roster-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .hl-roster-add .hl-input { flex: 1 1 140px; margin-top: 0; min-width: 0; }
 .hl-roster-add .hl-btn { min-height: 44px; }
-.hl-bill-recalc { display: flex; gap: 8px; font-size: var(--hl-fs-small); }
-.hl-bill-recalc small { color: var(--hl-subtle); }
 .hl-measure-box summary { font-size: var(--hl-fs-small); cursor: pointer; }
 .hl-measure-box[open] summary { margin-bottom: 8px; }
 .hl-measure { flex-wrap: wrap; }
-.hl-bill-recalc .hl-link { color: var(--hl-subtle); font-weight: 400; text-decoration: underline; }
 
 /* ---------- visual-first pieces (viz.tsx, icons.tsx): numbers big, labels small, reasons as chips ---------- */
 .hl-ic { flex: none; display: inline-block; vertical-align: -2px; }
@@ -694,12 +679,6 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-boq-amts small, .hl-ra-amts small { color: var(--hl-subtle); font-size: var(--hl-fs-caption); }
 /* Running bill sheet. */
 .hl-ra-head .hl-bignum b { font-size: var(--hl-fs-num); }
-.hl-stack-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--hl-fs-caption); color: var(--hl-subtle); margin-top: -4px; }
-.hl-stack-key span { display: inline-flex; align-items: center; gap: 5px; }
-.hl-stack-key i { width: 12px; height: 10px; border-radius: var(--hl-r-xs); display: inline-block; }
-.hl-stack-key i.ok { background: var(--hl-verified); }
-.hl-stack-key i.hold { background: repeating-linear-gradient(135deg, var(--hl-open) 0 3px, var(--hl-open-soft) 3px 6px); }
-.hl-stack-key i.none { background: var(--hl-border-bold); }
 .hl-bignum.prev b { color: var(--hl-verified-text); opacity: 0.85; }
 .hl-ra-status { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .hl-ra-status small { color: var(--hl-subtlest); }
@@ -784,10 +763,6 @@ span.hl-ra-note { margin-left: 8px; }
   .hl-tile-name { font-size: var(--hl-fs-micro); }
   .hl-tile > button { min-height: 44px; }
 }
-.hl-claim-title { display: flex; align-items: center; gap: 6px; }
-.hl-claim-seen { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--hl-fs-small); color: var(--hl-subtle); align-items: center; }
-.hl-claim-seen > span { display: inline-flex; align-items: center; gap: 5px; }
-.hl-claim-seen b { color: var(--hl-text); }
 .hl-claim .hl-illus.big, .hl-claim .hl-photo.big { max-width: 300px; }
 
 .hl-roster { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
@@ -800,13 +775,9 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-dcard h2 .hl-legend-dots { margin-left: auto; display: inline-flex; gap: 10px; background: none; padding: 0; font-size: var(--hl-fs-caption); font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--hl-subtle); }
 .hl-dcard h2 .hl-legend-dots span { display: inline-flex; align-items: center; gap: 4px; background: none; padding: 0; font-size: var(--hl-fs-caption); }
 .hl-bar-row .late.on { display: inline-flex; align-items: center; gap: 2px; }
-.hl-score .where { overflow: visible; }
 @media (max-width: 760px) {
   .hl-dcard h2 { flex-wrap: wrap; }
 }
-.hl-dlist.hl-score button { grid-template-columns: 1fr auto; grid-template-areas: 'what where'; }
-.hl-dlist.hl-score .where { white-space: nowrap; }
-@media (max-width: 480px) { .hl-dlist.hl-score button { grid-template-columns: 1fr; grid-template-areas: 'what' 'where'; } }
 /* Phone: a long waiting line wraps under its own column and no longer squeezes the title. */
 @media (max-width: 480px) { .hl-dlist button { grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr); } .hl-dlist .when { white-space: normal; text-align: right; } }
 .hl-whymore { display: inline; }
@@ -911,7 +882,6 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
    Big in heads: filled amber while held, green once proven. Refused: red, while the band is refused. */
 .hl-holdtag { font-family: var(--hl-mono); font-variant-numeric: tabular-nums; vertical-align: middle; }
 .hl-holdtag.big { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; }
-.hl-demo-note-inline { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
 
 /* ---------- place the rooms: a box per room on the plan image ---------- */
 .hl-onboard-card.wide { width: min(920px, 100%); }

@@ -13,7 +13,6 @@
 .hl-bill-strip .hl-stack { height: 8px; margin: 0; border: 1px solid var(--hl-border); border-top: 0; border-radius: 0 0 var(--hl-r-md) var(--hl-r-md); }
 .hl-bill-strip .hl-stack i + i { border-left: 1px solid var(--hl-surface); }
 .hl-bill-strip > .hl-rchip { margin-top: var(--hl-s-100); }
-.hl-bill-totals { margin: var(--hl-s-100) 0; }
 /* Step claims as one line under the pay application: numbers in ink, the held amount in the hold red. */
 .hl-bill-line { margin: var(--hl-s-100) 0 var(--hl-s-150); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; text-wrap: pretty; }
 .hl-bill-line b { color: var(--hl-text); font-weight: 700; }

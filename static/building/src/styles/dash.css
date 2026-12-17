@@ -37,7 +37,7 @@
 }
 .hl-dlist.hl-wait button:hover { background: var(--hl-hover); }
 .hl-dlist.hl-wait button:focus-visible { outline-offset: -2px; }
-.hl-dlist.hl-wait .hl-rolechip, .hl-dlist.hl-wait .hl-due { grid-area: chip; align-self: center; justify-self: start; }
+ .hl-dlist.hl-wait .hl-due { grid-area: chip; align-self: center; justify-self: start; }
 .hl-dlist.hl-wait .what { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 700; white-space: normal; text-wrap: pretty; }
 .hl-dlist.hl-wait .tag { grid-area: tag; display: inline-flex; align-items: center; }
 .hl-dlist.hl-wait .where { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; white-space: normal; text-wrap: pretty; }

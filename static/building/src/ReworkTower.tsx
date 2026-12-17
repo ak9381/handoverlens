@@ -7,7 +7,7 @@ import { CanvasWait, preload3D } from './TowerBoard';
 import { turnToShow } from './tone';
 import type { MoneyLens } from './Tower3D';
 import type { Summary } from './VpView';
-import { reworkItem, reworkLens } from './vpMath';
+import { reworkItem, reworkLens } from './reworkLens';
 
 const Tower3D = lazy(preload3D);
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;

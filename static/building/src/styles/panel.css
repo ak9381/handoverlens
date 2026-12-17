@@ -76,7 +76,6 @@
 .hl-jobcard .hl-gate-actions .hl-btn:not(.primary):not(.subtle):not([aria-disabled='true']) { background: var(--hl-surface); border-color: var(--hl-border-bold); }
 .hl-jobcard .hl-btn[aria-disabled='true'] { background: var(--hl-neutral-soft); background-image: none; border-color: transparent; color: var(--hl-subtle); cursor: default; }
 .hl-jobcard .hl-btn[aria-disabled='true']:active { transform: none; }
-.hl-jobcard .hl-gate-why { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-text); }
 
 /* Refused: one row per unmet rule, and who has to act on it. */
 .hl-jobcard .hl-gate-rules { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
@@ -239,12 +238,6 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 }
 /* Claim check (older layout rules, kept for the reason chips and the decision row). */
 .hl-chain .hl-claim { gap: 12px; }
-.hl-chain .hl-claim-title { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
-.hl-chain .hl-claim-nums { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 32px; }
-.hl-chain .hl-claim-nums span { line-height: var(--hl-lh-caption); }
-.hl-chain .hl-claim-nums b { font-size: var(--hl-fs-num); line-height: var(--hl-lh-num); font-variant-numeric: tabular-nums; }
-.hl-chain .hl-claim-nums .hl-chip-over { align-self: flex-end; margin-bottom: 4px; padding: 2px 8px; border: 0; border-radius: var(--hl-r-xs); background: var(--hl-open-soft); color: var(--hl-open-text) !important; font-size: var(--hl-fs-caption) !important; line-height: var(--hl-lh-caption); font-weight: 700; font-variant-numeric: tabular-nums; }
-.hl-chain .hl-claim-seen { gap: 4px 16px; }
 .hl-chain .hl-claim-reasons { margin: 0; gap: 8px; }
 .hl-chain .hl-claim-reasons button { min-height: 32px; padding: 5px 12px; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); transition: background-color var(--hl-dur-1) var(--hl-ease), transform var(--hl-dur-1) var(--hl-ease); }
 .hl-chain .hl-claim-reasons button:active { transform: scale(0.97); }
@@ -373,7 +366,6 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
   .hl-jobcard { padding: 12px; }
   .hl-jobcard .hl-gate h3 { font-size: var(--hl-fs-title-s); line-height: 24px; }
   .hl-jobcard .hl-gate-actions .hl-btn:not(.subtle) { width: 100%; min-height: 48px; font-size: var(--hl-fs-title-s); }
-  .hl-jobcard .hl-gate-why { flex-basis: 100%; margin-top: -4px; }
   .hl-chain .hl-step-detail .hl-stamped.drawn { max-width: 240px; }
   .hl-jobcard .hl-gate-actions .hl-btn.subtle { min-height: 44px; }
   /* The pill takes its own row above the card, so the head keeps the full width. */
@@ -413,9 +405,6 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-photo.hl-photo-none { flex-direction: column; gap: 4px; padding: 4px; text-align: center; color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); text-wrap: balance; }
 .hl-photo.mini.hl-photo-none > span, .hl-photo.tile.hl-photo-none > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .hl-photo.hl-photo-wait { animation: none; } }
-
-/* The lock's reason takes its own line under the buttons, so Ask SmartSnagFix keeps its place in the row. */
-.hl-jobcard .hl-gate-actions .hl-gate-why { flex-basis: 100%; }
 /* Ready to sign is one colour family, the information blue: the band, the hang tag, the status chip and the facts. */
 .hl-jobcard[data-state='ready'] .hl-proofstrip { color: var(--hl-info-text); }
 

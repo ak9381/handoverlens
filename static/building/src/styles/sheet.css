@@ -88,7 +88,6 @@
 .hl-elev-floor i { border: 1px solid var(--hl-border-bold); }
 .hl-elev-floor i.at { background: var(--tone); }
 .hl-sheet-band { position: absolute; left: var(--hl-context); right: var(--hl-titleblock); bottom: 0; z-index: 4; display: grid; grid-template-rows: 112px 56px; height: var(--hl-strip); border-top: var(--hl-rule-ink); background: var(--hl-bg); }
-.hl-band-time { border-top: var(--hl-rule); }
 .hl-photostrip { list-style: none; display: flex; gap: var(--hl-s-150); margin: 0; padding: var(--hl-s-100) var(--hl-s-200) 0; overflow-x: auto; scrollbar-width: thin; }
 .hl-photostrip > li { flex: none; }
 .hl-shot { display: grid; grid-template-rows: 112px auto; gap: var(--hl-s-050); height: 100%; padding: 0; border: 0; background: none; color: var(--hl-text); font: inherit; cursor: pointer; text-align: left; }
@@ -132,7 +131,6 @@
   .hl-sheet-band { position: static; order: 5; height: auto; grid-template-rows: auto; }
   .hl-sheet-band.folded { display: flex; align-items: center; min-height: 56px; padding: 0 var(--hl-s-200); }
   .hl-band-toggle { min-height: 44px; }
-  .hl-band-time { display: none; }
   /* The sentence and its one filled button stay together on the first screen. */
   /* The sentence and its filled button first; the tools and the demo tip after them. */
   .hl-titleblock > * { order: 3; }
