@@ -23,7 +23,8 @@ export function useCrewMoney(refresh?: unknown): CrewMoney['jobs'] | undefined {
 
 /** One line on the step screen: "This photo releases $1,654 of Pay app #1." or "No money on this step." */
 export function StepMoney({ job, seq, testid = 'step-money' }: { job: JobMoney | null | undefined; seq: number; testid?: string }) {
-  if (job === undefined) return null;
+  // Loading: hold the line's height so the photo and the fold below never jump when the amount arrives.
+  if (job === undefined) return <p className="hl-step-money" aria-hidden="true" style={{ visibility: 'hidden' }}>&nbsp;</p>;
   const line = stepLine(job ?? undefined, seq);
   const none = !job?.pieces.some((p) => p.reason === 'proof_missing' && p.seq === seq);
   return (

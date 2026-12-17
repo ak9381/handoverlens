@@ -80,7 +80,8 @@ async function boxes() {
     });
     ok(r.decideEdge === 0, `panel: the decision has no box (${r.decideEdge})`);
     ok(!r.tagOverHead, 'panel: the decision does not repeat the hold tag over its headline');
-    ok(r.bandFill && r.bandFill !== 'rgba(0, 0, 0, 0)', `panel: the held band keeps its fill (${r.bandFill})`);
+    // 17 Dec (76f3cab): the held band is plain on purpose, like Procore's item page; the amber lives on the tag.
+    ok(r.bandFill === 'rgba(0, 0, 0, 0)', `panel: the held band is plain, no fill (${r.bandFill})`);
   } finally {
     await p.context.close();
   }

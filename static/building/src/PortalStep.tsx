@@ -220,11 +220,12 @@ function ContractorStep() {
   const [job, setJob] = useState<JobMoney | null | undefined>(undefined);
   const load = async () => {
     const requestKey = new URLSearchParams(location.search).get('request') ?? undefined;
-    const r = await call<PortalView>('portalView', { requestKey });
-    if (r.ok) setV(r.data);
-    else setErr(r.error.message);
-    // After the step: the money line never holds the step screen up.
-    if (r.ok) call<{ job?: JobMoney }>('portalMoney', { requestKey }).then((m) => setJob(m.ok ? m.data.job ?? null : undefined));
+    // Side by side: the step paints once with its money line, so the photo and the fold below never jump.
+    const [r, m] = await Promise.all([call<PortalView>('portalView', { requestKey }), call<{ job?: JobMoney }>('portalMoney', { requestKey })]);
+    if (r.ok) {
+      setJob(m.ok ? m.data.job ?? null : undefined);
+      setV(r.data);
+    } else setErr(r.error.message);
   };
   useEffect(() => {
     load();
