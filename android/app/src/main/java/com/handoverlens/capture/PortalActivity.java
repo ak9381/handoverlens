@@ -870,7 +870,7 @@ public class PortalActivity extends Activity {
         boolean report = asking == null;
         LinearLayout bottom = column(0);
         if (report && part == 0) {
-            LinearLayout col = page("Which room is it in?", bottom);
+            LinearLayout col = page("Which room is it in?", null); // a room tap moves on, so no pinned button
             LinearLayout line = null;
             for (int i = 0; i < ROOMS.length; i++) {
                 if (i % 2 == 0) { line = new LinearLayout(this); col.addView(line, new LinearLayout.LayoutParams(-1, -2)); }

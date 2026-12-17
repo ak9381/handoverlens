@@ -2162,7 +2162,8 @@ public class MainActivity extends Activity {
         mid.addView(line);
         TextView w = Ui.marked(this, line, word, Ui.stateOf(word), Ui.SMALL);
         w.setPadding(0, 0, 0, 0);
-        if (!age.isEmpty()) text(line, "  changed " + Waiting.spoken(age) + " ago", Ui.SMALL, Ui.SUBTLE).setPadding(0, 0, 0, 0);
+        // Under the word, so a row with Re-check beside it never breaks the age across lines.
+        if (!age.isEmpty()) text(mid, "Changed " + Waiting.spoken(age) + " ago.", Ui.SMALL, Ui.SUBTLE).setPadding(0, dp(2), 0, 0);
         org.json.JSONObject look = looks.get(r.key);
         if (look != null) {
             TextView lk = text(mid, Look.LABEL + ". " + Look.card(r.key, look, now), Ui.SMALL, look.optBoolean("hazard") ? Ui.INK : Ui.SUBTLE);

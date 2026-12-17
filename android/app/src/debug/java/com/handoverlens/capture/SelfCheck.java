@@ -354,9 +354,9 @@ public class SelfCheck extends Instrumentation {
         long h = 3600_000L, day = 24 * h;
         List<Waiting.Row> rows = new ArrayList<>();
         rows.add(new Waiting.Row("HL-61", "Triage", "Unit 0101, Common bath", now - 3 * h, "s2"));
-        rows.add(new Waiting.Row("HL-29", "Witness", "Unit 1204, Master bath", now - day, "s3"));
+        rows.add(new Waiting.Row("HL-29", "Sign", "Unit 1204, Master bath", now - day, "s3"));
         rows.add(new Waiting.Row("HL-10", "Check", "Unit 1401, Common bath", now - 2 * day, "s4"));
-        rows.add(new Waiting.Row("HL-3", "Sign", "Unit 1204, Master bath", now - 3 * day, "s5"));
+        rows.add(new Waiting.Row("HL-3", "Witness", "Unit 1204, Master bath", now - 3 * day, "s5"));
         return rows;
     }
 

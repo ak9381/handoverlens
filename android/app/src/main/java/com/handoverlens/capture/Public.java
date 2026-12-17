@@ -38,7 +38,7 @@ final class Public {
             LABEL = "What we see (a suggestion)", ASK_SAY = "Or say or type your answer", ANSWER = "Send my answer", FIND = "Find a fixer",
             WARRANTY_TITLE = "Is the home under a builder warranty?", WARRANTY_LEAD = "A new home often is, for the first year or longer.",
             YES = "Yes", NO = "No", NOT_SURE = "Not sure",
-            BUILDER_TITLE = "Report it to your builder first", BUILDER_LEAD = "The builder fixes defects under the warranty at no cost to you. Send them the photo and what you saw.",
+            BUILDER_TITLE = "Report it to your builder first.", BUILDER_LEAD = "The builder fixes defects under the warranty at no cost to you. Send them the photo and what you saw.",
             BUILDER_SHARE = "Send the photo to my builder",
             NOTE = "Results come from fixers who joined SmartSnagFix. We have not checked them.",
             CHECK_LICENSE = "Check the license", CHECK_BOARD = "Check a license with the state board", CALL = "Call", EMAIL = "Email", MAPS = "Search on a map",
