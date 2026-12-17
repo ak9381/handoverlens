@@ -3,7 +3,7 @@
 .hl-ringed.fill { display: block; width: 100%; }
 .hl-rowthumb .hl-ringed { height: 100%; }
 .hl-ring { position: absolute; width: clamp(16px, 34%, 44px); aspect-ratio: 1; transform: translate(-50%, -50%); border: 2px solid var(--hl-open); border-radius: 50%; box-sizing: border-box; outline: 2px solid rgb(255 255 255 / 0.85); pointer-events: none; }
-.hl-clipplay { display: inline-flex; align-items: center; gap: var(--hl-s-075); min-height: 36px; padding: 0 var(--hl-s-150); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-sm); background: var(--hl-raised); color: var(--hl-text); font: inherit; font-weight: 600; cursor: pointer; }
+.hl-clipplay { display: inline-flex; align-items: center; gap: var(--hl-s-075); min-height: 36px; padding: 0 var(--hl-s-150); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-sm); background: var(--hl-raised); color: var(--hl-text); font: inherit; font-weight: 700; cursor: pointer; }
 .hl-clipplay:hover { border-color: var(--hl-text); }
 .hl-clipplay:focus-visible { outline: 3px solid var(--hl-focus); outline-offset: 1px; }
 .hl-clipplay:disabled { opacity: 0.6; cursor: progress; }

@@ -14,11 +14,11 @@
 .hl-recheck textarea, .hl-recheck select, .hl-fieldfix input, .hl-fieldfix select { width: 100%; max-width: 100%; box-sizing: border-box; }
 .hl-recheck-entry, .hl-fieldfix-links { gap: var(--hl-s-200); }
 .hl-recheck-ask { display: grid; gap: var(--hl-s-100); border-color: var(--hl-fixing-edge); }
-.hl-recheck-ask p { display: flex; align-items: center; gap: var(--hl-s-075); margin: 0; font-weight: 600; }
+.hl-recheck-ask p { display: flex; align-items: center; gap: var(--hl-s-075); margin: 0; font-weight: 700; }
 .hl-recheck-ask .hl-btn { justify-self: start; }
 .hl-fieldfix { display: grid; gap: var(--hl-s-100); }
 .hl-cliplink { display: inline-flex; align-items: center; gap: var(--hl-s-050); color: var(--hl-link); font-size: var(--hl-fs-small); margin: var(--hl-s-050) 0; }
-.hl-cameback { display: flex; align-items: center; gap: var(--hl-s-075); margin: var(--hl-s-100) 0 0; font-weight: 600; }
+.hl-cameback { display: flex; align-items: center; gap: var(--hl-s-075); margin: var(--hl-s-100) 0 0; font-weight: 700; }
 /* The trail: a re-check row shows the proof it was compared with and the new photo, side by side, labelled by date. */
 .hl-thread .hl-recheck-pair { grid-template-columns: repeat(2, minmax(0, 160px)); margin-top: var(--hl-s-050); }
 /* Urgent (dangerous now, or the words name a live hazard): a red mark on a queue row. */

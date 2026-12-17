@@ -19,15 +19,15 @@
 .hl-pc-step.approved .hl-pc-no { color: var(--hl-verified-text); }
 .hl-pc-limit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050); font-family: var(--hl-mono); }
 .hl-pc-limit s { color: var(--hl-subtle); }
-.hl-pc-no { display: inline-flex; align-items: center; gap: 4px; flex: none; font-family: var(--hl-mono); font-size: var(--hl-fs-small); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hl-pc-no { display: inline-flex; align-items: center; gap: 4px; flex: none; font-family: var(--hl-mono); font-size: var(--hl-fs-small); font-weight: 700; font-variant-numeric: tabular-nums; }
 .hl-pc-cites { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050); margin: 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
 .hl-pc-cites .hl-flag { margin: 0; font-family: var(--hl-mono); font-variant-numeric: tabular-nums; }
-.hl-pc-cites .hl-link { margin-left: var(--hl-s-100); font-size: var(--hl-fs-small); font-weight: 600; }
+.hl-pc-cites .hl-link { margin-left: var(--hl-s-100); font-size: var(--hl-fs-small); font-weight: 700; }
 .hl-pc .hl-set-actions { margin-top: var(--hl-s-200); }
 .hl-pc .hl-msg { margin: var(--hl-s-150) 0 0; }
 .hl-pc-wait { margin: var(--hl-s-050) 0 0 22px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
 .hl-pc-fold { margin: var(--hl-s-050) 0 0 22px; }
-.hl-pc-fold > summary { display: inline-flex; align-items: center; min-height: 32px; color: var(--hl-link); font-size: var(--hl-fs-small); font-weight: 600; cursor: pointer; }
+.hl-pc-fold > summary { display: inline-flex; align-items: center; min-height: 32px; color: var(--hl-link); font-size: var(--hl-fs-small); font-weight: 700; cursor: pointer; }
 .hl-tile-new { position: absolute; left: 3px; bottom: 3px; display: inline-flex; padding: 1px; background: var(--hl-raised); color: var(--hl-accent); border: 1px solid var(--hl-border-bold); line-height: 0; }
 /* Four photos sit in one row on a phone. */
 @media (max-width: 480px) {

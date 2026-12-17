@@ -3,7 +3,7 @@
 .hl-walk { display: grid; gap: var(--hl-s-150); min-width: 0; }
 .hl-walk-title { margin: 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); outline: none; }
 .hl-walk-sub { margin: 0; color: var(--hl-subtle); }
-.hl-walk-last { display: flex; align-items: center; gap: var(--hl-s-075); margin: 0; color: var(--hl-verified-text); font-weight: 600; }
+.hl-walk-last { display: flex; align-items: center; gap: var(--hl-s-075); margin: 0; color: var(--hl-verified-text); font-weight: 700; }
 .hl-walk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
 
 /* The unit's rooms as tiles: each fills from the bottom as its points are checked. */
@@ -17,7 +17,7 @@ button.hl-walkroom:hover { border-color: var(--hl-border-bold); }
 .hl-walkroom.full .fill { background: var(--hl-verified-soft); border-top: 2px solid var(--hl-verified); }
 .hl-walkroom.at { border: 2px solid var(--hl-ink); }
 .hl-walkroom .name, .hl-walkroom .n { position: relative; }
-.hl-walkroom .name { font-weight: 600; }
+.hl-walkroom .name { font-weight: 700; }
 .hl-walkroom .n { font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
 .hl-walkroom .bad { position: absolute; top: var(--hl-s-050); right: var(--hl-s-050); width: 8px; height: 8px; border-radius: 50%; background: var(--hl-open); }
 
@@ -26,21 +26,21 @@ button.hl-walkroom:hover { border-color: var(--hl-border-bold); }
 .hl-walkpoint { display: grid; gap: var(--hl-s-075); padding: var(--hl-s-100); border: 1px solid var(--hl-border); border-radius: var(--hl-r-sm); background: var(--hl-surface); }
 .hl-walkpoint.pass { border-left: 4px solid var(--hl-verified); }
 .hl-walkpoint.fail { border-left: 4px solid var(--hl-open); }
-.hl-walkpoint .name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-075); font-weight: 600; }
-.hl-walkpoint .key { font-family: var(--hl-mono); font-weight: 600; color: var(--hl-open-text); }
+.hl-walkpoint .name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-075); font-weight: 700; }
+.hl-walkpoint .key { font-family: var(--hl-mono); font-weight: 700; color: var(--hl-open-text); }
 .hl-walkpoint .marks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--hl-s-050); }
 .hl-mark { display: inline-flex; align-items: center; justify-content: center; gap: var(--hl-s-050); min-height: 44px; padding: 0 var(--hl-s-075); font: inherit; font-size: var(--hl-fs-small); color: var(--hl-text); background: var(--hl-surface); border: 1px solid var(--hl-border-input); border-radius: var(--hl-r-sm); cursor: pointer; }
 .hl-mark:disabled { cursor: not-allowed; color: var(--hl-disabled); }
-.hl-mark.pass[aria-pressed='true'] { background: var(--hl-verified-soft); border-color: var(--hl-verified); color: var(--hl-verified-text); font-weight: 600; }
-.hl-mark.fail[aria-pressed='true'] { background: var(--hl-open-soft); border-color: var(--hl-open); color: var(--hl-open-text); font-weight: 600; }
-.hl-mark.none[aria-pressed='true'] { background: var(--hl-sunken); border-color: var(--hl-border-bold); font-weight: 600; }
+.hl-mark.pass[aria-pressed='true'] { background: var(--hl-verified-soft); border-color: var(--hl-verified); color: var(--hl-verified-text); font-weight: 700; }
+.hl-mark.fail[aria-pressed='true'] { background: var(--hl-open-soft); border-color: var(--hl-open); color: var(--hl-open-text); font-weight: 700; }
+.hl-mark.none[aria-pressed='true'] { background: var(--hl-sunken); border-color: var(--hl-border-bold); font-weight: 700; }
 .hl-walkfail { display: grid; gap: var(--hl-s-075); }
 .hl-walkfail .hl-btn { justify-self: start; }
 .hl-walkfail input.hl-input { width: 100%; box-sizing: border-box; }
 .hl-walkfail-shot { width: 100%; max-width: 240px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--hl-r-sm); border: 1px solid var(--hl-photo-edge, var(--hl-border)); }
 
 /* The two items of a damage link, and the dispute's lines. */
-.hl-linked { display: flex; align-items: center; gap: var(--hl-s-075); margin: var(--hl-s-050) 0; font-weight: 600; }
+.hl-linked { display: flex; align-items: center; gap: var(--hl-s-075); margin: var(--hl-s-050) 0; font-weight: 700; }
 .hl-damage { display: grid; gap: var(--hl-s-100); }
 .hl-damage textarea, .hl-damage input.hl-input { width: 100%; max-width: 100%; box-sizing: border-box; }
 .hl-dispute { display: grid; gap: var(--hl-s-075); margin-top: var(--hl-s-100); }

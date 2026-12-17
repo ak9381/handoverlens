@@ -23,7 +23,7 @@
 .hl-replay-dialog img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto var(--hl-s-150); }
 .hl-replay-dialog p { margin: 0 0 var(--hl-s-150); font-size: var(--hl-fs-small); color: var(--hl-subtle); }
 
-.hl-replay-note { position: absolute; left: 10px; right: 10px; bottom: 8px; z-index: 1; margin: 0; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; color: var(--hl-subtle); pointer-events: none; }
+.hl-replay-note { position: absolute; left: 10px; right: 10px; bottom: 8px; z-index: 1; margin: 0; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 700; color: var(--hl-subtle); pointer-events: none; }
 /* Two lines are reserved for the caption, so a long sentence never pushes the slider down while it plays. */
 .hl-replay-caption { display: flex; flex-wrap: wrap; gap: var(--hl-s-025) var(--hl-s-150); align-items: baseline; align-content: flex-start; margin: 0; min-height: calc(var(--hl-lh-body) * 2); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; }
 .hl-replay-caption .text { flex: 1 1 18rem; min-width: 0; }

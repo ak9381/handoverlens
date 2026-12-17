@@ -1,13 +1,13 @@
 /* Severity: a plain segmented control (one bordered row, the picked one filled), its label, and the quick-fix hint. */
 .hl-segctl { display: inline-flex; flex-wrap: nowrap; border: 1px solid var(--hl-border-bold, var(--hl-border)); border-radius: var(--hl-r-sm); overflow: hidden; max-width: 100%; }
-.hl-segctl button { min-height: 32px; padding: 0 var(--hl-s-150, 12px); border: 0; border-left: 1px solid var(--hl-border); background: var(--hl-raised); color: var(--hl-text); font-size: var(--hl-fs-small); font-weight: 600; cursor: pointer; white-space: nowrap; transition: background-color var(--hl-dur-1, 120ms) var(--hl-ease, ease); }
+.hl-segctl button { min-height: 32px; padding: 0 var(--hl-s-150, 12px); border: 0; border-left: 1px solid var(--hl-border); background: var(--hl-raised); color: var(--hl-text); font-size: var(--hl-fs-small); font-weight: 700; cursor: pointer; white-space: nowrap; transition: background-color var(--hl-dur-1, 120ms) var(--hl-ease, ease); }
 .hl-segctl button:first-child { border-left: 0; }
 .hl-segctl button:hover:not(:disabled):not([aria-pressed='true']) { background: var(--hl-hover); }
 .hl-segctl button[aria-pressed='true'] { background: var(--hl-text); color: var(--hl-on-ink); }
 .hl-segctl button:disabled { color: var(--hl-subtle); cursor: not-allowed; }
 .hl-segctl button:focus-visible { outline: 2px solid var(--hl-focus, var(--hl-text)); outline-offset: -2px; }
 .hl-sev { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100, 8px); margin: var(--hl-s-100, 8px) 0; }
-.hl-sev-label { font-size: var(--hl-fs-small); font-weight: 600; color: var(--hl-subtle); }
+.hl-sev-label { font-size: var(--hl-fs-small); font-weight: 700; color: var(--hl-subtle); }
 .hl-sev-hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100, 8px); flex-basis: 100%; margin: 0; font-size: var(--hl-fs-small); }
 .hl-sev-filter { margin: 0 0 var(--hl-s-100, 8px); }
 @media (max-width: 600px) {

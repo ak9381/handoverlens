@@ -131,14 +131,14 @@ html[data-color-mode='dark'] {
 @font-face {
   font-family: 'Atkinson Hyperlegible Next';
   font-style: normal;
-  font-weight: 200 800;
+  font-weight: 400 800;
   font-display: swap;
   src: url('../fonts/atkinson-hyperlegible-next-latin-wght.woff2') format('woff2');
 }
 @font-face {
   font-family: 'Atkinson Hyperlegible Mono';
   font-style: normal;
-  font-weight: 200 800;
+  font-weight: 400 800;
   font-display: swap;
   src: url('../fonts/atkinson-hyperlegible-mono-latin-wght.woff2') format('woff2');
 }
@@ -156,6 +156,7 @@ html[data-color-mode='dark'] {
   --hl-fs-small: 14px; --hl-lh-small: 20px;
   --hl-fs-caption: 13px; --hl-lh-caption: 18px;   /* Mono annotations and photo stamps only */
   --hl-fs-micro: 12px; --hl-lh-micro: 16px;
+  --hl-fs-input: 16px;                            /* a form field on a phone: under 16 px iOS zooms the page on focus */
   --hl-fs-num: 32px; --hl-lh-num: 36px;           /* Mono, tabular */
   --hl-fw-regular: 400;
   --hl-fw-strong: 700;

@@ -2,7 +2,7 @@
    green of "proven first time" in the proof bar. The numbered mark on a row is the same mark as its dot on the map. */
 .hl-nearby { container-type: inline-size; margin: 0; padding: 0; border: 0; min-width: 0; }
 .hl-nearby-head { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px var(--hl-s-150); margin-bottom: var(--hl-s-150); }
-.hl-nearby-head h3 { margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; color: var(--hl-text); }
+.hl-nearby-head h3 { margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; color: var(--hl-text); }
 .hl-nearby-head .meta { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hl-nearby-head p { grid-column: 1 / -1; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--hl-s-100); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
 
@@ -21,18 +21,18 @@
 .hl-proofmap-draw svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .hl-proofmap .ring { fill: none; stroke: var(--hl-border-bold); stroke-width: 1; stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
 .hl-proofmap .north { stroke: var(--hl-subtlest); stroke-width: 1.5; stroke-linecap: round; }
-.hl-proofmap .north-label, .hl-proofmap .ring-label { fill: var(--hl-subtlest); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hl-proofmap .north-label, .hl-proofmap .ring-label { fill: var(--hl-subtlest); font-size: var(--hl-fs-micro); font-weight: 700; font-variant-numeric: tabular-nums; }
 /* The label cuts its own gap in the ring behind it. */
 .hl-proofmap .ring-label { paint-order: stroke; stroke: var(--hl-surface); stroke-width: 6px; stroke-linejoin: round; }
 .hl-proofmap .home { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 18px; height: 18px; margin: -9px 0 0 -9px; color: var(--hl-text); }
 .hl-proofmap figcaption { margin-top: var(--hl-s-050); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtlest); text-align: center; text-wrap: balance; }
 
-.hl-proofmap-dot, .hl-nearby-row .rank { display: grid; place-items: center; box-sizing: border-box; border: 1.5px solid var(--hl-text); border-radius: 50%; background: var(--hl-surface); color: var(--hl-text); font: inherit; font-size: var(--hl-fs-micro); line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease), box-shadow var(--hl-dur-1) var(--hl-ease); }
-.hl-proofmap-dot { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; padding: 0; cursor: pointer; box-shadow: 0 0 0 2px var(--hl-surface); }
+.hl-proofmap-dot, .hl-nearby-row .rank { display: grid; place-items: center; box-sizing: border-box; border: 1.5px solid var(--hl-text); border-radius: 50%; background: var(--hl-surface); color: var(--hl-text); font: inherit; font-size: var(--hl-fs-micro); line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease), outline-color var(--hl-dur-1) var(--hl-ease); }
+.hl-proofmap-dot:not(:focus-visible) { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; padding: 0; cursor: pointer; outline: 2px solid var(--hl-surface); }
 /* A 32 px target around a 20 px dot. */
 .hl-proofmap-dot::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; }
-.hl-proofmap-dot.wo { box-shadow: 0 0 0 2px var(--hl-surface), 0 0 0 3px var(--hl-text); }
-.hl-proofmap-dot.hot, .hl-proofmap-dot:hover { box-shadow: 0 0 0 2px var(--hl-surface), 0 0 0 4px var(--hl-text); z-index: 1; }
+.hl-proofmap-dot.wo:not(:focus-visible) { outline: 1px solid var(--hl-text); outline-offset: 2px; }
+.hl-proofmap-dot.hot:not(:focus-visible), .hl-proofmap-dot:hover:not(:focus-visible) { outline: 2px solid var(--hl-text); outline-offset: 2px; z-index: 1; }
 .hl-proofmap-dot.picked, .hl-nearby-row.picked .rank { background: var(--hl-text); color: var(--hl-on-ink); }
 .hl-proofmap-dot .far { position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin: -3px 0 0 -4px; border: solid transparent; border-width: 3px 0 3px 8px; border-left-color: var(--hl-text); }
 
@@ -45,7 +45,7 @@
 .hl-nearby-row:has(input:focus-visible) { outline: 2px solid var(--hl-focus); outline-offset: -2px; border-radius: var(--hl-r-xs); }
 .hl-nearby-row .rank { width: 24px; height: 24px; font-size: var(--hl-fs-caption); }
 .hl-nearby-row .who { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--hl-s-100); min-width: 0; }
-.hl-nearby-row .name { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 600; overflow-wrap: anywhere; }
+.hl-nearby-row .name { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 700; overflow-wrap: anywhere; }
 .hl-nearby-row .miles { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hl-nearby-row .proof { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--hl-s-100); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
 .hl-nearby-row .licence { grid-column: 2 / -1; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtlest); }
@@ -69,7 +69,7 @@
 .hl-nearby-link { border: 0; padding: 0; background: none; font: inherit; color: var(--hl-link); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .hl-nearby-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hl-s-100); margin: 0; }
 .hl-nearby-pick { margin: var(--hl-s-100) 0 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); text-wrap: pretty; }
-.hl-nearby-pick b { color: var(--hl-text); font-weight: 600; }
+.hl-nearby-pick b { color: var(--hl-text); font-weight: 700; }
 
 /* In the raise form it sits between two fields: a rule above and below sets it apart without a box in a box. */
 .hl-raise-form > .hl-nearby { padding: var(--hl-s-150) 0; border-top: 1px solid var(--hl-border); border-bottom: 1px solid var(--hl-border); }
@@ -79,7 +79,7 @@
 }
 
 /* A contractor who handed the item back: under its own label, after the ranking, with a return mark for a number. */
-.hl-nearby-group { display: flex; align-items: center; gap: 6px; padding: var(--hl-s-150) var(--hl-s-150) var(--hl-s-050); border-bottom: 1px solid var(--hl-border); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; color: var(--hl-subtle); text-transform: none; }
+.hl-nearby-group { display: flex; align-items: center; gap: 6px; padding: var(--hl-s-150) var(--hl-s-150) var(--hl-s-050); border-bottom: 1px solid var(--hl-border); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 700; color: var(--hl-subtle); text-transform: none; }
 .hl-nearby-row.back .rank, .hl-proofmap-dot.back { border-style: dashed; }
 .hl-nearby-row.back:not(.picked) .rank, .hl-proofmap-dot.back:not(.picked) { color: var(--hl-subtle); }
 .hl-nearby-row.back .name { color: var(--hl-subtle); }
@@ -93,7 +93,7 @@
 
 /* The fixer network (Fixers.tsx, FixerPortal.tsx): ruled rows in ink, no cards. The license number and the state's
    lookup sit together because a person checks one against the other. */
-.hl-fixer-h { margin: var(--hl-s-300) 0 var(--hl-s-100); font-size: var(--hl-fs-body); font-weight: 600; color: var(--hl-text); }
+.hl-fixer-h { margin: var(--hl-s-300) 0 var(--hl-s-100); font-size: var(--hl-fs-body); font-weight: 700; color: var(--hl-text); }
 .hl-fixer-note, .hl-fixer-none { margin: 0 0 var(--hl-s-150); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
 .hl-fixers { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hl-border); }
 .hl-fixer { display: grid; gap: var(--hl-s-100); padding: var(--hl-s-150) 0; border-bottom: 1px solid var(--hl-border); min-width: 0; }
@@ -103,11 +103,11 @@
 .hl-fixer-contact { overflow-wrap: anywhere; }
 .hl-fixer-act { display: flex; flex-wrap: wrap; gap: var(--hl-s-100); align-items: center; }
 .hl-fixer-status { margin-right: auto; font-size: var(--hl-fs-small); color: var(--hl-subtle); }
-.hl-fixer.pending .hl-fixer-status { color: var(--hl-text); font-weight: 600; }
+.hl-fixer.pending .hl-fixer-status { color: var(--hl-text); font-weight: 700; }
 @media (min-width: 900px) { .hl-fixer { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; align-items: center; } }
 
 .hl-fixer-trades-pick { display: flex; flex-wrap: wrap; gap: var(--hl-s-100) var(--hl-s-200); margin: 0 0 10px; padding: 0; border: 0; }
-.hl-fixer-trades-pick legend { margin-bottom: 4px; padding: 0; font-size: var(--hl-fs-caption); font-weight: 600; color: var(--hl-subtle); }
+.hl-fixer-trades-pick legend { margin-bottom: 4px; padding: 0; font-size: var(--hl-fs-caption); font-weight: 700; color: var(--hl-subtle); }
 .hl-fixer-trade { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: var(--hl-fs-body); }
 .hl-fixer-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--hl-s-150); }
 .hl-fixer-job { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--hl-s-100) var(--hl-s-200); margin: var(--hl-s-200) 0; font-size: var(--hl-fs-body); }

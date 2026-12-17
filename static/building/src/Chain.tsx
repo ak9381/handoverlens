@@ -1111,7 +1111,7 @@ function HandoverLink({ issueKey }: { issueKey: string }) {
       >
         Handover record
       </button>
-      {m && <span style={{ fontSize: 12, color: 'var(--hl-open-text)' }}>{m}</span>}
+      {m && <span style={{ fontSize: 'var(--hl-fs-small)', color: 'var(--hl-open-text)' }}>{m}</span>}
     </>
   );
 }
@@ -1181,7 +1181,7 @@ function BringIn({ issueKey, onDone }: { issueKey: string; onDone: () => void })
   return (
     <section className="hl-card-box" data-testid="bring-in">
       <b>{issueKey} is not in SmartSnagFix yet</b>
-      <p style={{ fontSize: 13, color: 'var(--hl-subtle)', margin: '6px 0 10px' }}>It can't be closed until it is. SmartSnagFix reads the unit and room from its words, then QA checks the trade and room.</p>
+      <p style={{ fontSize: 'var(--hl-fs-small)', color: 'var(--hl-subtle)', margin: '6px 0 10px' }}>It can't be closed until it is. SmartSnagFix reads the unit and room from its words, then QA checks the trade and room.</p>
       <button className="hl-btn primary" disabled={busy} onClick={go} data-testid="bring-in-go">Bring into SmartSnagFix</button>
       {err && <div style={{ marginTop: 8 }}><ErrorMsg message={err} /></div>}
     </section>
@@ -1383,7 +1383,7 @@ function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean })
         <div className="hl-card-box">
           <div className="hl-spread"><b>Root cause: {rca.causeClass.replace('_', ' ')}</b><span className={`hl-loz ${rca.status === 'confirmed' ? 'success' : 'default'}`}>{rca.status}</span></div>
           <p style={{ margin: '6px 0' }}>{rca.note}</p>
-          <div style={{ fontSize: 12, color: 'var(--hl-subtle)' }}>
+          <div style={{ fontSize: 'var(--hl-fs-small)', color: 'var(--hl-subtle)' }}>
             Method: {rca.method}, recorded by {data.names[rca.recordedBy]}{rca.confirmedBy ? `, confirmed by ${data.names[rca.confirmedBy]}` : ''}
           </div>
           {rca.status === 'recorded' && (
@@ -1398,7 +1398,7 @@ function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean })
               {conf && (
                 <>
                   <button className="hl-btn" disabled onClick={() => act('reviewRca', { decision: 'confirm' })}>Confirm cause</button>
-                  <span style={{ fontSize: 12, color: 'var(--hl-open-text)' }}>You recorded this cause, so someone else has to confirm it.</span>
+                  <span style={{ fontSize: 'var(--hl-fs-small)', color: 'var(--hl-open-text)' }}>You recorded this cause, so someone else has to confirm it.</span>
                 </>
               )}
             </div>
@@ -1477,7 +1477,7 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
             <span className={`hl-loz ${plan.status === 'approved' ? 'success' : 'information'}`}>{plan.status === 'approved' ? 'Approved' : 'Proposed'}</span>
           </span>
         </div>
-        <div style={{ fontSize: 12, color: 'var(--hl-subtle)', marginTop: 4 }}>
+        <div style={{ fontSize: 'var(--hl-fs-small)', color: 'var(--hl-subtle)', marginTop: 4 }}>
           Page version {plan.pageVersion}, proposed by {data.names[plan.proposedBy]}
           {plan.proposalSource === 'agent' ? ' via SmartSnagFix agent' : ''}
           {plan.approvedBy ? `, approved by ${data.names[plan.approvedBy]}` : ''}
@@ -1526,10 +1526,10 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
           {proposedByMe && (
             <>
               <button className="hl-btn" disabled>Approve plan</button>
-              <span style={{ fontSize: 12, color: 'var(--hl-open-text)' }}>You proposed this plan, so a different engineer has to approve it.</span>
+              <span style={{ fontSize: 'var(--hl-fs-small)', color: 'var(--hl-open-text)' }}>You proposed this plan, so a different engineer has to approve it.</span>
             </>
           )}
-          {data.snag.state !== 'rca_confirmed' && <span style={{ fontSize: 12, color: 'var(--hl-subtle)' }}>Approval needs a confirmed root cause first.</span>}
+          {data.snag.state !== 'rca_confirmed' && <span style={{ fontSize: 'var(--hl-fs-small)', color: 'var(--hl-subtle)' }}>Approval needs a confirmed root cause first.</span>}
         </div>
       )}
     </div>

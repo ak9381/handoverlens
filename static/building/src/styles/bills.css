@@ -11,12 +11,12 @@
 .hl-bill-strip .hl-bignum b { font-size: var(--hl-fs-num); line-height: var(--hl-lh-num); letter-spacing: -0.01em; }
 .hl-bill-strip .hl-bignum span { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
 .hl-bill-strip .hl-stack { height: 8px; margin: 0; border: 1px solid var(--hl-border); border-top: 0; border-radius: 0 0 var(--hl-r-md) var(--hl-r-md); }
-.hl-bill-strip .hl-stack i + i { box-shadow: inset 1px 0 0 var(--hl-surface); }
+.hl-bill-strip .hl-stack i + i { border-left: 1px solid var(--hl-surface); }
 .hl-bill-strip > .hl-rchip { margin-top: var(--hl-s-100); }
 .hl-bill-totals { margin: var(--hl-s-100) 0; }
 /* Step claims as one line under the pay application: numbers in ink, the held amount in the hold red. */
 .hl-bill-line { margin: var(--hl-s-100) 0 var(--hl-s-150); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; text-wrap: pretty; }
-.hl-bill-line b { color: var(--hl-text); font-weight: 600; }
+.hl-bill-line b { color: var(--hl-text); font-weight: 700; }
 .hl-bill-line b.ok { color: var(--hl-verified-text); }
 .hl-bill-line b.hold { color: var(--hl-open-text, var(--hl-open)); }
 /* Scrolled to, a block lands under the sticky tab bar, not behind it. */
@@ -35,7 +35,7 @@
 .hl-dlist.hl-bill-wos button:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: -2px; }
 .hl-dlist.hl-bill-wos .what { font-size: var(--hl-fs-body); white-space: normal; }
 .hl-dlist.hl-bill-wos .where { font-size: var(--hl-fs-small); }
-.hl-bill-wos .hl-icount b { font-weight: 600; }
+.hl-bill-wos .hl-icount b { font-weight: 700; }
 
 /* Stays inline text: tests read it as one line ("3 work orders certified in full  Show"). */
 .hl-bill-folded { margin: var(--hl-s-100) 0 0; line-height: 24px; }
@@ -46,7 +46,7 @@
 .hl-bill-head { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); margin-bottom: var(--hl-s-100); text-wrap: balance; }
 .hl-bill-head .hl-bill-record { font-size: var(--hl-fs-small); }
 .hl-bill-head .hl-tag { margin-left: var(--hl-s-100); vertical-align: 2px; }
-.hl-bill-sub { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 600; margin: var(--hl-s-300) 0 var(--hl-s-100); flex-wrap: wrap; }
+.hl-bill-sub { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 700; margin: var(--hl-s-300) 0 var(--hl-s-100); flex-wrap: wrap; }
 .hl-bill-sub small { font-size: var(--hl-fs-small); font-variant-numeric: tabular-nums; }
 
 /* What is held, in one sentence. */
@@ -55,19 +55,19 @@
 /* Days, steps, running bill lines and recovery lines: hairline rows. A held row is marked by its red amount,
    its hatched bar and its reason chips, so the row itself needs no red frame. */
 .hl-days, .hl-bill-steps, .hl-ra-lines, .hl-recovery-lines { gap: 0; border-top: 1px solid var(--hl-border); }
-.hl-day, .hl-bill-steps li, .hl-ra-lines li, .hl-recovery-lines li { border: 0; border-bottom: 1px solid var(--hl-border); border-radius: 0; background: none; box-shadow: none; padding: var(--hl-s-150) 0; }
-.hl-day.over, .hl-bill-steps li.over, .hl-ra-lines li.over { border-color: var(--hl-border); box-shadow: none; }
+.hl-day, .hl-bill-steps li, .hl-ra-lines li, .hl-recovery-lines li { border: 0; border-bottom: 1px solid var(--hl-border); border-radius: 0; background: none;  padding: var(--hl-s-150) 0; }
+.hl-day.over, .hl-bill-steps li.over, .hl-ra-lines li.over { border-color: var(--hl-border);  }
 .hl-day { gap: var(--hl-s-100); }
 .hl-day-head { align-items: center; font-size: var(--hl-fs-body); }
 .hl-day-head small { font-size: var(--hl-fs-small); }
 .hl-hbars { gap: var(--hl-s-050); max-width: 720px; }
 .hl-hb { grid-template-columns: 96px 1fr 40px; line-height: var(--hl-lh-caption); }
 .hl-hb .track { height: 8px; }
-.hl-hb .v { text-align: right; font-weight: 600; }
+.hl-hb .v { text-align: right; font-weight: 700; }
 .hl-hb .track i.seen { background: var(--hl-border-bold); }
 .hl-bill-money b.ok, .hl-ra-amts b.ok, .hl-boq-amts b.ok { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-variant-numeric: tabular-nums; }
-.hl-bill-money b.hold, .hl-ra-amts b.hold, .hl-boq-amts b.hold { font-weight: 600; font-variant-numeric: tabular-nums; }
-.hl-bill-money b small, .hl-ra-amts b small { font-size: var(--hl-fs-small); font-weight: 600; color: inherit; }
+.hl-bill-money b.hold, .hl-ra-amts b.hold, .hl-boq-amts b.hold { font-weight: 700; font-variant-numeric: tabular-nums; }
+.hl-bill-money b small, .hl-ra-amts b small { font-size: var(--hl-fs-small); font-weight: 700; color: inherit; }
 /* A day certified in full: one line, the counts in words, no bars. */
 .hl-day.full { padding: var(--hl-s-100) 0; }
 .hl-day.full .hl-day-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--hl-s-050) var(--hl-s-200); align-items: baseline; }
@@ -98,12 +98,12 @@
 .hl-recovery-top { display: grid; grid-template-columns: minmax(140px, 1.2fr) minmax(120px, 1fr) auto minmax(72px, auto); gap: var(--hl-s-050) var(--hl-s-200); align-items: center; font-size: var(--hl-fs-small); }
 .hl-recovery-top .what b { font-size: var(--hl-fs-body); }
 .hl-recovery-top small { color: var(--hl-subtle); font-size: var(--hl-fs-small); font-variant-numeric: tabular-nums; }
-.hl-recovery-top .hl-link { font-weight: 600; font-variant-numeric: tabular-nums; min-height: 24px; }
+.hl-recovery-top .hl-link { font-weight: 700; font-variant-numeric: tabular-nums; min-height: 24px; }
 .hl-recovery-top .hl-tag { justify-self: start; white-space: nowrap; }
 .hl-recovery-top .amt { justify-self: end; text-align: right; white-space: nowrap; }
 .hl-recovery-top .amt b { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-variant-numeric: tabular-nums; }
 .hl-recovery-lines li.recover .amt b { color: var(--hl-open-text); }
-.hl-recovery-lines li.accepted .amt b { color: var(--hl-subtle); font-weight: 500; }
+.hl-recovery-lines li.accepted .amt b { color: var(--hl-subtle); font-weight: 400; }
 .hl-recovery-bar { display: grid; grid-template-columns: minmax(0, 420px) auto; justify-content: start; gap: var(--hl-s-100); align-items: center; }
 .hl-recovery-lines li.accepted .hl-pbar i.outline.held { background: var(--hl-neutral-soft); border-color: var(--hl-border-bold); }
 .hl-recovery-words { margin: 0; max-width: 75ch; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); text-wrap: pretty; }
@@ -130,7 +130,7 @@
 .hl-boqcard-head b { min-width: 0; }
 .hl-boqcard-head b span { font-weight: 400; }
 .hl-boqbar-n { font-variant-numeric: tabular-nums; }
-.hl-boqbar-n b { font-size: var(--hl-fs-body); font-weight: 600; }
+.hl-boqbar-n b { font-size: var(--hl-fs-body); font-weight: 700; }
 .hl-boq-editor .hl-input, .hl-boq-editor .hl-select { min-width: 72px; }
 
 /* ---------- Running bill ---------- */
@@ -141,7 +141,7 @@
 .hl-ra-import { margin: var(--hl-s-100) 0 var(--hl-s-200); }
 .hl-ra-import .hl-card-box { margin-top: var(--hl-s-100); }
 .hl-ra-map { gap: var(--hl-s-150); }
-.hl-ra-map label { font-weight: 600; color: var(--hl-subtle); }
+.hl-ra-map label { font-weight: 700; color: var(--hl-subtle); }
 .hl-ra-sheet { margin-top: var(--hl-s-200); }
 .hl-ra-status { margin: var(--hl-s-100) 0; }
 .hl-ra-account { margin: var(--hl-s-150) 0 var(--hl-s-100); }
@@ -151,7 +151,7 @@
 .hl-seg { height: 8px; }
 .hl-ra-lines li { gap: var(--hl-s-100); }
 /* The line number is a plain numeral in a fixed slot, not a badge. */
-.hl-ra-no { width: 20px; height: 20px; border-radius: 0; background: none; justify-content: flex-start; color: var(--hl-subtlest); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hl-ra-no { width: 20px; height: 20px; border-radius: 0; background: none; justify-content: flex-start; color: var(--hl-subtlest); font-weight: 700; font-variant-numeric: tabular-nums; }
 .hl-ra-line-top { gap: var(--hl-s-100); align-items: baseline; }
 .hl-ra-line-bar { max-width: 720px; }
 .hl-ra-line-foot .hl-ra-override .hl-input { min-height: 32px; }
@@ -179,7 +179,7 @@
 .hl-muster-who { display: flex; flex-direction: column; gap: 2px; flex: 1 1 180px; min-width: 0; }
 .hl-muster-who b { font-size: var(--hl-fs-body); }
 .hl-muster-who small { font-size: var(--hl-fs-small); color: var(--hl-subtle); }
-.hl-muster-row .hl-muster-saved { color: var(--hl-verified-text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.hl-muster-row .hl-muster-saved { color: var(--hl-verified-text); font-weight: 400; font-variant-numeric: tabular-nums; }
 .hl-muster-row .hl-stepper { grid-template-columns: 44px 56px 44px; }
 .hl-muster-row .hl-stepper .hl-input { font-variant-numeric: tabular-nums; font-weight: 700; }
 .hl-muster-shotbtn { width: 44px; height: 44px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-sm); background: var(--hl-surface); color: var(--hl-subtle); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; overflow: hidden; flex: none; transition: border-color var(--hl-dur-1) var(--hl-ease), background-color var(--hl-dur-1) var(--hl-ease); }
@@ -197,7 +197,7 @@
 .hl-muster-left { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
 /* A ticked name is a selection, so it is ink. Green stays for the saved, stored count. */
 .hl-roster { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
-.hl-roster .hl-avatar { width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; border: 1px solid var(--hl-border); background: var(--hl-raised); color: var(--hl-subtle); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; letter-spacing: 0.02em; font-size: var(--hl-fs-small); font-weight: 600; transition: background-color var(--hl-dur-1) var(--hl-ease), border-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease), transform var(--hl-dur-1) var(--hl-ease); }
+.hl-roster .hl-avatar { width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; border: 1px solid var(--hl-border); background: var(--hl-raised); color: var(--hl-subtle); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; letter-spacing: 0.02em; font-size: var(--hl-fs-small); font-weight: 700; transition: background-color var(--hl-dur-1) var(--hl-ease), border-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease), transform var(--hl-dur-1) var(--hl-ease); }
 .hl-roster .hl-avatar:hover { border-color: var(--hl-border-bold); }
 .hl-roster .hl-avatar[aria-pressed='true'] { background: var(--hl-text); border-color: var(--hl-text); color: var(--hl-on-ink); }
 .hl-roster-note { font-size: var(--hl-fs-small); }
@@ -220,7 +220,7 @@
 .hl-room3d-stage.scan { --stage-ink: var(--hl-subtle); background: var(--hl-sunken); border: 1px solid var(--hl-border); }
 .hl-room3d-stage > .hl-room3d-empty { color: var(--stage-ink); }
 .hl-room3d-size { color: var(--stage-ink); letter-spacing: 0; font-variant-numeric: tabular-nums; }
-.hl-room3d-modes { background: var(--hl-raised); border: 1px solid var(--hl-border-bold); box-shadow: none; }
+.hl-room3d-modes { background: var(--hl-raised); border: 1px solid var(--hl-border-bold);  }
 .hl-room3d-modes button { color: var(--hl-subtle); min-height: 24px; transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease); }
 .hl-room3d-modes button:hover { color: var(--hl-text); }
 .hl-room3d-modes button[aria-pressed='true'] { background: var(--hl-text); color: var(--hl-on-ink); }
@@ -248,7 +248,7 @@
 /* ---------- Distill (15 Dec): one money headline, the rest one line each ---------- */
 /* A folded section: its name, what it withholds, Show. Text on the card, not a card of its own. */
 .hl-bill-fold { margin: 0; min-height: 32px; padding: var(--hl-s-050) 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-variant-numeric: tabular-nums; }
-.hl-bill-fold b { font-weight: 600; }
+.hl-bill-fold b { font-weight: 700; }
 .hl-bill-fold .hl-link { min-height: 24px; }
 .hl-bill-fold-body { margin-top: var(--hl-s-100); }
 .hl-bill-fold-body > .hl-bill-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--hl-s-050) var(--hl-s-200); margin: 0; }
@@ -256,7 +256,7 @@
 /* The work order picker: the open order and the fold line share one ruled box. */
 .hl-dlist.hl-bill-wos .hl-bill-wos-more { padding: var(--hl-s-050) var(--hl-s-200); }
 .hl-dlist.hl-bill-wos .hl-bill-wos-more .hl-bill-folded { margin: 0; }
-.hl-dlist.hl-bill-wos .hl-bill-wos-more button { display: inline; width: auto; vertical-align: top; min-height: 0; height: 24px; line-height: 24px; padding: 0; border-radius: var(--hl-r-xs); background: none; color: var(--hl-link); font-weight: 600; }
+.hl-dlist.hl-bill-wos .hl-bill-wos-more button { display: inline; width: auto; vertical-align: top; min-height: 0; height: 24px; line-height: 24px; padding: 0; border-radius: var(--hl-r-xs); background: none; color: var(--hl-link); font-weight: 700; }
 .hl-dlist.hl-bill-wos .hl-bill-wos-more button:hover { background: none; text-decoration: underline; }
 .hl-dlist.hl-bill-wos .where { display: inline-flex; align-items: center; gap: var(--hl-s-100); }
 .hl-dlist.hl-bill-wos .chev { flex: none; color: var(--hl-subtlest); transition: transform var(--hl-dur-1) var(--hl-ease); }
@@ -294,7 +294,7 @@
 .hl-held-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
 .hl-held-acts .hl-why { margin: 0; }
 .hl-held-form { display: grid; gap: var(--hl-s-075); max-width: 420px; }
-.hl-held-form label { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 600; }
+.hl-held-form label { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 700; }
 .hl-held-form .hl-input { margin: 0; }
 .hl-held-body .hl-msg { margin: 0; }
 @media (max-width: 760px) {

@@ -16,7 +16,7 @@ button.hl-lab-ask, .hl-lab-rowhead { cursor: pointer; }
 button.hl-lab-ask:hover, .hl-lab-rowhead:hover { border-color: var(--hl-border-bold); }
 .hl-lab-ask > .hl-ic { align-self: start; margin-top: 2px; color: var(--hl-subtle); }
 .hl-lab-ask-text { display: grid; gap: var(--hl-s-025); min-width: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-variant-numeric: tabular-nums; }
-.hl-lab-ask-text b { font-weight: 600; text-wrap: pretty; }
+.hl-lab-ask-text b { font-weight: 700; text-wrap: pretty; }
 .hl-lab-ask-text > span { color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 .hl-lab-ask-text .wait { display: inline-flex; align-items: center; gap: var(--hl-s-050); color: var(--hl-fixing-text); }
 .hl-lab-ask-text .refused { color: var(--hl-open-text); }
@@ -27,11 +27,11 @@ button.hl-lab-ask:hover, .hl-lab-rowhead:hover { border-color: var(--hl-border-b
 .hl-lab-dialog { width: min(520px, 100vw); max-width: 100vw; max-height: 100dvh; padding: 0; border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); background: var(--hl-surface); color: var(--hl-text); }
 .hl-lab-dialog::backdrop { background: var(--hl-blanket); }
 .hl-lab-form { display: grid; gap: var(--hl-s-200); padding: var(--hl-s-300); }
-.hl-lab-form h2 { display: flex; align-items: center; gap: var(--hl-s-100); margin: 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 600; }
+.hl-lab-form h2 { display: flex; align-items: center; gap: var(--hl-s-100); margin: 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 700; }
 .hl-lab-form h2 .hl-ic { color: var(--hl-verified); }
 .hl-lab-lead { margin: 0; color: var(--hl-subtle); }
 .hl-lab-set { display: grid; gap: var(--hl-s-100); min-width: 0; margin: 0; padding: 0; border: 0; justify-items: start; }
-.hl-lab-set legend { padding: 0; margin-bottom: var(--hl-s-050); font-size: var(--hl-fs-caption); font-weight: 600; color: var(--hl-subtle); }
+.hl-lab-set legend { padding: 0; margin-bottom: var(--hl-s-050); font-size: var(--hl-fs-caption); font-weight: 700; color: var(--hl-subtle); }
 .hl-lab-form .hl-field { margin: 0; }
 .hl-lab-pick, .hl-lab-acts { display: flex; flex-wrap: wrap; gap: var(--hl-s-100); }
 .hl-lab-form .hl-btn.big { min-height: 48px; padding: 0 var(--hl-s-300); font-size: var(--hl-fs-body); }
@@ -61,7 +61,7 @@ button.hl-lab-ask:hover, .hl-lab-rowhead:hover { border-color: var(--hl-border-b
 
 /* The trail on the bill's labor day. */
 .hl-lab-trail { display: grid; gap: var(--hl-s-100); flex-basis: 100%; min-width: 0; }
-.hl-lab-trail > .hl-link { justify-self: start; align-items: flex-start; text-align: left; font-weight: 500; }
+.hl-lab-trail > .hl-link { justify-self: start; align-items: flex-start; text-align: left; font-weight: 400; }
 .hl-lab-trail > .hl-link .hl-ic { flex: none; margin-top: 3px; }
 .hl-lab-subs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hl-s-150); }
 .hl-lab-subs li { display: grid; gap: var(--hl-s-050); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }

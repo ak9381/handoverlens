@@ -13,7 +13,7 @@
 .hl-chain { position: relative; }
 /* The demo pill sits in the band's first row, top right. The head keeps clear of it. */
 .hl-chain > .hl-demo-pill.inline { position: absolute; top: 12px; right: 12px; float: none; margin: 0; z-index: 3; }
-.hl-chain > .hl-demo-pill.inline .hl-demo-toggle { box-shadow: none; background: var(--hl-surface); }
+.hl-chain > .hl-demo-pill.inline .hl-demo-toggle {  background: var(--hl-surface); }
 .hl-chain:has(> .hl-demo-pill.inline) .hl-job-head, .hl-chain:has(> .hl-demo-pill.inline) .hl-gate-top { padding-right: 200px; }
 .hl-chain:has(> .hl-demo-pill.inline) .hl-gate-top > .hl-job-head { padding-right: 0; }
 
@@ -51,13 +51,13 @@
 .hl-jobcard .hl-gate { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; animation: none; transition: none; }
 .hl-gate-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .hl-gate-top > h3 { flex: 1 1 18em; min-width: 0; }
-.hl-jobcard .hl-gate h3 { margin: 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 600; letter-spacing: -0.005em; color: var(--hl-text); text-wrap: balance; }
+.hl-jobcard .hl-gate h3 { margin: 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 700; letter-spacing: -0.005em; color: var(--hl-text); text-wrap: balance; }
 .hl-gate-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; }
 .hl-jobcard .hl-gate-next { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-text); text-wrap: pretty; }
 .hl-jobcard .hl-gate-cite { margin: 0; display: inline-flex; align-items: center; gap: 8px; }
 .hl-gate-cite-label { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-text); }
 .hl-jobcard .hl-gate-sealed { margin: 4px 0 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-text); text-wrap: pretty; }
-.hl-jobcard .hl-proofstrip { margin: 12px 0 0; padding: 0; background: none; border-radius: 0; gap: 4px 16px; font-weight: 500; line-height: var(--hl-lh-small); }
+.hl-jobcard .hl-proofstrip { margin: 12px 0 0; padding: 0; background: none; border-radius: 0; gap: 4px 16px; font-weight: 400; line-height: var(--hl-lh-small); }
 /* Ruled rows of plain counted facts: none of them is a signed record yet, so none gets a tick. */
 .hl-jobcard .hl-proofstrip { display: grid; gap: 0; max-width: 480px; border-top: 1px solid var(--hl-border-bold); }
 .hl-jobcard .hl-proofstrip li { display: block; padding: 4px 0; border-bottom: 1px solid var(--hl-border); }
@@ -83,12 +83,12 @@
 .hl-jobcard .hl-gate-rules li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; min-height: 36px; padding: 6px 0; border-top: 1px solid color-mix(in srgb, var(--hl-open) 28%, transparent); color: var(--hl-text); animation: hl-rule-in var(--hl-dur-2) var(--hl-ease) both; animation-delay: calc(120ms + var(--i, 0) * 60ms); }
 .hl-jobcard .hl-gate-rules li:last-child { border-bottom: 1px solid color-mix(in srgb, var(--hl-open) 28%, transparent); }
 .hl-jobcard .hl-gate-rules .hl-ic { color: var(--hl-open); }
-.hl-gate-who { justify-self: end; padding: 2px 8px; border-radius: var(--hl-r-xs); background: var(--hl-surface); color: var(--hl-open-text); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; white-space: nowrap; }
+.hl-gate-who { justify-self: end; padding: 2px 8px; border-radius: var(--hl-r-xs); background: var(--hl-surface); color: var(--hl-open-text); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 700; white-space: nowrap; }
 @keyframes hl-rule-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 /* Before and after, inside a proven card: a matched pair, the same size, each with its caption. */
 .hl-jobcard .hl-beforeafter.big { margin: 12px 0 0; gap: 8px; }
-.hl-jobcard .hl-beforeafter.big figure { flex: 1 1 0; min-width: 0; max-width: 320px; text-align: left; color: var(--hl-verified-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hl-jobcard .hl-beforeafter.big figure { flex: 1 1 0; min-width: 0; max-width: 320px; text-align: left; color: var(--hl-verified-text); font-weight: 700; font-variant-numeric: tabular-nums; }
 /* Only drawings to show (a demo repair with no sample photo): the pair stays small, so a drawing is never the hero. */
 .hl-jobcard .hl-beforeafter.big.drawn figure { flex: 0 1 160px; }
 .hl-jobcard .hl-beforeafter.big .hl-illus { display: block; }
@@ -103,9 +103,9 @@
 .hl-jobcard .hl-proofbar-cells i.done { background: var(--hl-verified); }
 .hl-jobcard .hl-proofbar-cells i.wait { background: var(--hl-fixing-edge); }
 .hl-jobcard .hl-proofbar-cells i.rejected { background: var(--hl-open); }
-.hl-jobcard .hl-proofbar-cells i.next { background: transparent; box-shadow: inset 0 0 0 1px var(--hl-text); }
+.hl-jobcard .hl-proofbar-cells i.next:not(:focus-visible) { background: transparent; outline: 1px solid var(--hl-text); outline-offset: -1px; }
 /* A refused close stamps every unproven cap red, left to right. */
-.hl-jobcard[data-state='refused'] .hl-proofbar-cells i:not(.done) { background: var(--hl-open); box-shadow: none; transition: none; animation: hl-cap-refuse 280ms var(--hl-ease) both; animation-delay: calc(var(--u, 0) * 40ms); }
+.hl-jobcard[data-state='refused'] .hl-proofbar-cells i:not(.done) { background: var(--hl-open);  transition: none; animation: hl-cap-refuse 280ms var(--hl-ease) both; animation-delay: calc(var(--u, 0) * 40ms); }
 @keyframes hl-cap-refuse { 0% { background: var(--jc-cap); transform: none; } 45% { background: var(--hl-open); transform: scaleY(2.5); } 100% { background: var(--hl-open); transform: none; } }
 /* More than ten steps wrap to a second row of cells; the caps then share the full width. */
 .hl-jobcard:has(.hl-strip.wraps) .hl-proofbar-cells { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; }
@@ -114,11 +114,11 @@
 /* No band above it (the contractor's record view): the rail follows the head. */
 .hl-jobcard > .hl-job-head + .hl-step-list.hl-strip { margin-top: 12px; }
 .hl-jobcard .hl-tile > button { gap: 2px; border-radius: var(--hl-r-xs); outline: 0; }
-.hl-jobcard .hl-tile-pic { aspect-ratio: 1; border: 1px solid var(--hl-border); border-radius: var(--hl-r-xs); background: var(--jc-box); box-shadow: none; transition: transform var(--hl-dur-1) var(--hl-ease); }
+.hl-jobcard .hl-tile-pic { aspect-ratio: 1; border: 1px solid var(--hl-border); border-radius: var(--hl-r-xs); background: var(--jc-box);  transition: transform var(--hl-dur-1) var(--hl-ease); }
 .hl-jobcard .hl-tile > button:active .hl-tile-pic { transform: scale(0.97); }
 .hl-jobcard .hl-tile.done .hl-tile-pic { border-color: var(--hl-photo-edge); }
 .hl-jobcard .hl-tile.wait .hl-tile-pic { border: 2px solid var(--hl-fixing-edge); }
-.hl-jobcard .hl-tile.rejected .hl-tile-pic { border: 2px solid var(--hl-open); box-shadow: none; }
+.hl-jobcard .hl-tile.rejected .hl-tile-pic { border: 2px solid var(--hl-open);  }
 .hl-jobcard .hl-tile.next .hl-tile-pic { border: 2px dashed var(--hl-text); background: var(--hl-surface); }
 .hl-jobcard .hl-tile.locked .hl-tile-pic { background: var(--jc-box); }
 .hl-jobcard .hl-tile.sel .hl-tile-pic { outline: 2px solid var(--hl-text); outline-offset: 2px; }
@@ -128,7 +128,7 @@
 .hl-jobcard .hl-tile.wait .hl-tile-ph { color: var(--hl-fixing-text); }
 .hl-jobcard .hl-tile.rejected .hl-tile-ph { color: var(--hl-open-text); }
 /* The state badge: only on cells that hold a photo. An empty cell's own icon already says it. */
-.hl-jobcard .hl-tile-badge { left: 3px; top: 3px; width: 18px; height: 18px; box-shadow: 0 0 0 1.5px var(--hl-surface); }
+.hl-jobcard .hl-tile-badge:not(:focus-visible) { left: 3px; top: 3px; width: 18px; height: 18px; outline: 1.5px solid var(--hl-surface); }
 .hl-jobcard .hl-tile-badge.done { background: var(--hl-verified); }
 .hl-jobcard .hl-tile-badge.wait { background: var(--hl-fixing-edge); }
 .hl-jobcard .hl-tile-badge.rejected { background: var(--hl-open); }
@@ -141,7 +141,7 @@
 .hl-sample-note { margin: 4px 0 0; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); color: var(--hl-text); opacity: 0.8; text-wrap: pretty; }
 /* Under each cell, the step number only. The name is in the stage, the title and the accessible name. */
 .hl-jobcard .hl-tile-name { display: block; overflow: visible; text-align: center; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-variant-numeric: tabular-nums; color: var(--hl-subtle); }
-.hl-jobcard .hl-tile-name b { font-weight: 600; color: inherit; }
+.hl-jobcard .hl-tile-name b { font-weight: 700; color: inherit; }
 .hl-jobcard .hl-tile.sel .hl-tile-name, .hl-jobcard .hl-tile.current .hl-tile-name { color: var(--hl-text); }
 .hl-jobcard .hl-tile.sel .hl-tile-name b { font-weight: 700; }
 .hl-jobcard .hl-tile.locked .hl-tile-name { color: var(--hl-subtle); }
@@ -163,7 +163,7 @@
   .hl-jobcard .hl-tile-ph .hl-ic { width: 16px; height: 16px; }
   .hl-jobcard .hl-tile-badge { width: 14px; height: 14px; left: 2px; top: 2px; }
   .hl-jobcard .hl-tile-badge .hl-ic { width: 9px; height: 9px; }
-  .hl-jobcard .hl-tile-hold { right: 2px; top: 2px; padding: 0 2px; font-size: 9px; line-height: 11px; }
+  .hl-jobcard .hl-tile-hold { right: 2px; top: 2px; padding: 0 2px; font-size: var(--hl-fs-micro); line-height: 11px; }
   .hl-jobcard .hl-gate-rules li { grid-template-columns: 16px minmax(0, 1fr); }
   .hl-jobcard .hl-gate-who { grid-column: 2; justify-self: start; }
 }
@@ -172,7 +172,7 @@
 .hl-chain .hl-step-detail { margin: 0 0 12px; padding: 12px 0 0; border: 0; border-top: 1px solid var(--hl-border); border-radius: 0; background: none; }
 /* Cause and plan under More: a rule above each, no box. */
 .hl-chain .hl-card-box { margin: 0 0 12px; padding: 12px 0 0; border: 0; border-top: 1px solid var(--hl-border); border-radius: 0; background: none; }
-.hl-chain .hl-step-detail-title { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; text-wrap: balance; }
+.hl-chain .hl-step-detail-title { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; text-wrap: balance; }
 .hl-chain .hl-step-detail .hl-step-meta { margin-top: 4px; gap: 4px 8px; }
 .hl-chain .hl-step-detail .hl-step-meta:empty { display: none; }
 .hl-chain .hl-step-detail .hl-step-meta b { color: var(--hl-text); font-variant-numeric: tabular-nums; }
@@ -183,13 +183,13 @@
 /* Who recorded it and who checked it: two names side by side, so "a different person" can be seen. */
 .hl-who-row { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .hl-who { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-text); }
-.hl-who-dot { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--hl-neutral-soft); color: var(--hl-subtle); font-size: var(--hl-fs-micro); line-height: 1; font-weight: 600; }
+.hl-who-dot { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--hl-neutral-soft); color: var(--hl-subtle); font-size: var(--hl-fs-micro); line-height: 1; font-weight: 700; }
 .hl-who.none { color: var(--hl-subtle); }
-.hl-who.none .hl-who-dot { background: none; box-shadow: inset 0 0 0 1px var(--hl-border-bold); }
+.hl-who.none .hl-who-dot:not(:focus-visible) { background: none; outline: 1px solid var(--hl-border-bold); outline-offset: -1px; }
 
 /* The photo and its stamp are one block, as wide as the photo and no wider. */
 .hl-chain .hl-step-detail .hl-stamped { position: relative; display: block; width: 100%; max-width: 480px; margin: 0; border-radius: var(--hl-r-md); overflow: hidden; }
-.hl-chain .hl-step-detail .hl-stamped::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--hl-photo-edge); pointer-events: none; }
+.hl-chain .hl-step-detail .hl-stamped::after { content: ''; position: absolute; inset: 0; border-radius: inherit; outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; pointer-events: none; }
 .hl-chain .hl-step-detail .hl-stamped .hl-illus.big { display: block; max-width: none; margin: 0; }
 .hl-chain .hl-step-detail .hl-stamped .hl-photo.big { display: block; width: 100%; max-width: none; height: auto; max-height: none; aspect-ratio: 4 / 3; object-fit: cover; margin: 0; border-radius: 0; outline: 0; }
 .hl-chain .hl-step-detail .hl-stamp { border-radius: 0; padding: 4px 12px; }
@@ -206,11 +206,11 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-stage-empty { display: flex; align-items: center; gap: 8px; min-height: 48px; max-width: 480px; margin-top: 8px; padding: 0 12px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); color: var(--hl-subtle); }
 .hl-stage-empty .hl-ic { flex: none; }
 .hl-stage-empty p { margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
-.hl-stage-empty b { font-weight: 600; color: var(--hl-text); }
+.hl-stage-empty b { font-weight: 700; color: var(--hl-text); }
 
 /* What the role does about this step sits in the stage under a hairline, not in a card of its own. */
 .hl-chain .hl-step-detail .hl-step-inline { margin-top: 4px; }
-.hl-chain .hl-step-detail .hl-step-inline > .hl-card-box { margin: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--hl-border); border-radius: 0; background: none; box-shadow: none; }
+.hl-chain .hl-step-detail .hl-step-inline > .hl-card-box { margin: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--hl-border); border-radius: 0; background: none;  }
 .hl-witness-line { margin: 0 0 8px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
 
 /* The stage head: the step on the left, who checked it on the right. */
@@ -219,7 +219,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-chain .hl-step-detail-head .hl-who-row { flex: none; }
 /* How the photo is proven: one tap under the photo, the marks in a caption line. */
 .hl-proof-more { margin-top: 6px; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
-.hl-proof-more > summary { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; color: var(--hl-link); font-weight: 600; }
+.hl-proof-more > summary { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; color: var(--hl-link); font-weight: 700; }
 .hl-proof-more > summary:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; border-radius: var(--hl-r-xs); }
 .hl-proof-more .hl-proof { margin: 0 0 4px; }
 /* On the claim view the decision comes before the fold: the photo is capped at 400 px. */
@@ -229,9 +229,9 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-chain .hl-claim-bars { gap: 8px; max-width: 560px; }
 .hl-chain .hl-claim-bars .hl-hb { grid-template-columns: 92px minmax(48px, 1fr) 5.5em 8.5em; gap: 10px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 .hl-chain .hl-claim-bars .hl-hb .track { height: 10px; }
-.hl-chain .hl-claim-bars .hl-hb .v { text-align: left; font-weight: 600; white-space: nowrap; }
+.hl-chain .hl-claim-bars .hl-hb .v { text-align: left; font-weight: 700; white-space: nowrap; }
 .hl-chain .hl-claim-bars .hl-hb .n { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
-.hl-chain .hl-claim-bars .hl-hb .n .over { color: var(--hl-open-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hl-chain .hl-claim-bars .hl-hb .n .over { color: var(--hl-open-text); font-weight: 700; font-variant-numeric: tabular-nums; }
 @media (max-width: 480px) {
   .hl-chain .hl-claim-bars .hl-hb { grid-template-columns: 84px minmax(40px, 1fr) 4.5em; }
   .hl-chain .hl-claim-bars .hl-hb .n { grid-column: 2 / -1; margin-top: -6px; }
@@ -243,7 +243,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-chain .hl-claim-nums { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 32px; }
 .hl-chain .hl-claim-nums span { line-height: var(--hl-lh-caption); }
 .hl-chain .hl-claim-nums b { font-size: var(--hl-fs-num); line-height: var(--hl-lh-num); font-variant-numeric: tabular-nums; }
-.hl-chain .hl-claim-nums .hl-chip-over { align-self: flex-end; margin-bottom: 4px; padding: 2px 8px; border: 0; border-radius: var(--hl-r-xs); background: var(--hl-open-soft); color: var(--hl-open-text) !important; font-size: var(--hl-fs-caption) !important; line-height: var(--hl-lh-caption); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hl-chain .hl-claim-nums .hl-chip-over { align-self: flex-end; margin-bottom: 4px; padding: 2px 8px; border: 0; border-radius: var(--hl-r-xs); background: var(--hl-open-soft); color: var(--hl-open-text) !important; font-size: var(--hl-fs-caption) !important; line-height: var(--hl-lh-caption); font-weight: 700; font-variant-numeric: tabular-nums; }
 .hl-chain .hl-claim-seen { gap: 4px 16px; }
 .hl-chain .hl-claim-reasons { margin: 0; gap: 8px; }
 .hl-chain .hl-claim-reasons button { min-height: 32px; padding: 5px 12px; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); transition: background-color var(--hl-dur-1) var(--hl-ease), transform var(--hl-dur-1) var(--hl-ease); }
@@ -260,12 +260,12 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 /* The camera frame is where the photo will appear: dashed and empty with the one button, then filled by the photo. */
 .hl-camframe { position: relative; display: grid; place-items: center; max-width: 480px; min-height: 80px; padding: 12px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-md); background: var(--hl-neutral-soft); overflow: hidden; }
 .hl-chain .hl-camframe .hl-camera-btn { width: auto; min-width: 200px; min-height: 56px; padding: 0 24px; }
-.hl-camframe.has { min-height: 0; padding: 0; border: 0; aspect-ratio: 4 / 3; box-shadow: inset 0 0 0 1px var(--hl-photo-edge); }
+.hl-camframe.has:not(:focus-visible) { min-height: 0; padding: 0; border: 0; aspect-ratio: 4 / 3; outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; }
 .hl-chain .hl-camframe.has .hl-photo.big { position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; margin: 0; border-radius: 0; }
 /* Retake sits low on the right, just above the time stamp: a label printed on the photo's top edge stays clear. */
 .hl-chain .hl-camframe.has .hl-camera-btn { position: absolute; bottom: 32px; right: 8px; min-width: 0; min-height: 32px; padding: 5px 12px; border-color: var(--hl-border-bold); border-radius: var(--hl-r-sm); background: var(--hl-raised); font-size: var(--hl-fs-body); }
 .hl-camframe.has .hl-camera-btn .hl-ic { width: 16px; height: 16px; }
-.hl-cam-stamp { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 12px; font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--hl-on-stamp); background: var(--hl-stamp); }
+.hl-cam-stamp { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 12px; font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--hl-on-stamp); background: var(--hl-stamp); }
 .hl-kept { display: grid; gap: 8px; }
 .hl-chain .hl-kept .hl-illus.big, .hl-chain .hl-kept .hl-photo.big { max-width: 480px; margin: 0; }
 /* Fields in the order the crew fills them; two columns where the panel has the room. */
@@ -288,7 +288,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-msg-override { margin-top: 8px; }
 /* The reason after a one-tap accept: optional, under the message, chips first. */
 .hl-claim-note { display: grid; gap: 8px; margin-top: 8px; }
-.hl-claim-note label { font-weight: 600; }
+.hl-claim-note label { font-weight: 700; }
 .hl-claim-note .hl-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .hl-claim-note .hl-btn { justify-self: start; }
 .hl-claim-back { display: grid; gap: 8px; }
@@ -302,10 +302,10 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 /* Rovo block: a label says where the reply came from. Purple only when Rovo drafted it. */
 .hl-chain .hl-agent { margin: 0 0 12px; }
 .hl-chain .hl-agent .who { flex-wrap: wrap; gap: 4px 8px; margin-bottom: 8px; font-weight: 400; }
-.hl-chain .hl-agent .who b { font-weight: 600; }
+.hl-chain .hl-agent .who b { font-weight: 700; }
 .hl-agent-from { color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
 /* Who wrote a line (Rovo, a rule, the photo read): plain words in the line's own type, never a pill. */
-.hl-agent-label { display: inline-flex; align-items: center; gap: 4px; color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 600; }
+.hl-agent-label { display: inline-flex; align-items: center; gap: 4px; color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 700; }
 .hl-agent-label.rovo { color: var(--hl-rovo-text); }
 .hl-agent.rovo { border-color: color-mix(in srgb, var(--hl-rovo-text) 40%, transparent); }
 .hl-plan-marks { flex-wrap: nowrap; gap: 6px; }
@@ -350,7 +350,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-facts .hl-planthumb { float: right; margin: 0 0 4px 16px; text-align: center; }
 .hl-facts .hl-planthumb img { max-height: 72px; }
 .hl-reported { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; align-items: baseline; }
-.hl-reported-label { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-body); font-weight: 600; color: var(--hl-subtle); }
+.hl-reported-label { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-body); font-weight: 700; color: var(--hl-subtle); }
 .hl-chain .hl-reported .raw { margin: 0; padding: 0; background: none; border-radius: 0; max-width: 68ch; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-text); text-wrap: pretty; quotes: '\201C' '\201D'; }
 .hl-reported .raw::before { content: open-quote; }
 .hl-reported .raw::after { content: close-quote; }
@@ -370,7 +370,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 /* ---------- Phone ---------- */
 @media (max-width: 480px) {
   .hl-jobcard { padding: 12px; }
-  .hl-jobcard .hl-gate h3 { font-size: 18px; line-height: 24px; }
+  .hl-jobcard .hl-gate h3 { font-size: var(--hl-fs-title-s); line-height: 24px; }
   .hl-jobcard .hl-gate-actions .hl-btn:not(.subtle) { width: 100%; min-height: 48px; font-size: var(--hl-fs-title-s); }
   .hl-jobcard .hl-gate-why { flex-basis: 100%; margin-top: -4px; }
   .hl-chain .hl-step-detail .hl-stamped.drawn { max-width: 240px; }
@@ -381,7 +381,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
   .hl-chain .hl-step-detail { padding: 12px 0 0; }
   .hl-chain .hl-step-detail .hl-illus.big, .hl-chain .hl-step-detail .hl-illus.big .hl-photo { max-width: none; }
   .hl-chain .hl-step-detail .hl-stamped, .hl-stage-empty, .hl-camframe, .hl-chain .hl-claim > .hl-input { max-width: none; }
-  .hl-chain .hl-step-detail-title { font-size: 22px; line-height: 28px; text-wrap: pretty; }
+  .hl-chain .hl-step-detail-title { font-size: var(--hl-fs-title); line-height: 28px; text-wrap: pretty; }
   /* Claim check on a phone: 44 px reason chips, the two decisions side by side at 48 px. */
   .hl-chain .hl-claim-reasons button { min-height: 44px; }
   .hl-chain .hl-claim-actions { display: grid; grid-template-columns: 1fr 1fr; }
@@ -441,7 +441,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-plan-row > summary .hl-plan-name { flex: 1; min-width: 0; }
 .hl-plan-row > div { padding: 0 0 var(--hl-s-100) 1.6em; display: flex; flex-wrap: wrap; gap: var(--hl-s-075); align-items: center; }
 .hl-audit-all { margin-top: var(--hl-s-075); }
-.hl-cameback { display: flex; align-items: center; gap: var(--hl-s-075); margin: var(--hl-s-100) 0 0; font-weight: 600; }
+.hl-cameback { display: flex; align-items: center; gap: var(--hl-s-075); margin: var(--hl-s-100) 0 0; font-weight: 700; }
 /* Photo read: the model line under the photo, a small source line under it. */
 .hl-look .hl-look-src { color: var(--hl-subtle); font-size: var(--hl-fs-caption); }
 .hl-look[data-status="pending"] [data-testid="look-pending"] { color: var(--hl-subtle); }
