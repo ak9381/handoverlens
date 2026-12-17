@@ -48,6 +48,8 @@ final class Ui {
 
     /** Fixed light values for what is burned into a sent photo: the photo looks the same on every phone and theme. */
     static final int PHOTO_PIN = 0xFFB3261E, PHOTO_EDGE = 0xFFF3F5F6;
+    /** Over the live camera (always dark): the stage behind the preview, brick that reads on the stamp, a press tint. */
+    static final int CAMERA_BG = 0xFF000000, ON_STAMP_OPEN = 0xFFE5776D, PRESS_ON_STAMP = 0x33F3F5F6;
 
     static void load(Context c) {
         BG = c.getColor(R.color.bg); RAISED = c.getColor(R.color.raised); SUNKEN = c.getColor(R.color.sunken);
@@ -181,7 +183,10 @@ final class Ui {
     /** The one solid ink button on a screen. */
     static void filled(Button b) {
         Context c = b.getContext();
-        b.setBackground(pressable(c, box(c, INK, 0)));
+        StateListDrawable face = new StateListDrawable();
+        face.addState(new int[]{-android.R.attr.state_enabled}, box(c, SUBTLEST, 0));
+        face.addState(new int[]{}, box(c, INK, 0));
+        b.setBackground(pressable(c, face));
         b.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {}}, new int[]{(ON_INK & 0x00FFFFFF) | 0x99000000, ON_INK}));
         b.setPaintFlags(b.getPaintFlags() & ~Paint.UNDERLINE_TEXT_FLAG);
     }

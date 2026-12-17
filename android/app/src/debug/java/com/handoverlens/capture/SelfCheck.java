@@ -618,7 +618,7 @@ public class SelfCheck extends Instrumentation {
         run++; check("Next: step 6, Apply membrane, two coats, 4 in up the wall".equals(PhoneBlock.nextWords(card)), "next step words");
         java.time.LocalDate d = java.time.LocalDate.of(2026, 12, 15);
         run++; check("Due in 3 days".equals(PhoneBlock.dueWords("2026-12-18", d)) && "Due today".equals(PhoneBlock.dueWords("2026-12-15", d)) && "1 day overdue".equals(PhoneBlock.dueWords("2026-12-14", d)) && "".equals(PhoneBlock.dueWords("soon", d)), "due words");
-        run++; check("Membrane: 2 gal. Over the allowance of 1.5 gal, so an engineer checks it.".equals(PhoneBlock.lineWords("Membrane", 2, "gal", 1.5))
+        run++; check("Membrane: 2 gal, over the allowance of 1.5 gal, so an engineer checks it.".equals(PhoneBlock.lineWords("Membrane", 2, "gal", 1.5))
                 && "Crew: 2, within the allowance of 2.".equals(PhoneBlock.lineWords("Crew", 2, "", 2.0)), "a line against its allowance, in words");
         run++; check("Step 5 sent. The witness will check it.".equals(PhoneBlock.sentWords(5, card.step(5), false)) && "Step 6 sent. The site team will check it.".equals(PhoneBlock.sentWords(6, six, false))
                 && PhoneBlock.sentWords(6, six, true).startsWith("Step 6 is kept on this phone"), "sent words");
@@ -694,7 +694,7 @@ public class SelfCheck extends Instrumentation {
         String crewBody = PhoneBlock.crew("c0ffee12ab", "2026-11-25", new String[]{"2026-11-25T16:00:00Z", null}, true, "2026-11-25T12:30:00Z", PhoneBlock.names("Ana Ruiz, Ben Cole, Joe Kim"), "Ben and Joe came at 11; after the gate count");
         run++; check((crewBody + "\n").equals(asset(c, "crew-comment-sample.txt")), "crew comment byte for byte: " + crewBody);
         run++; check("2 workers not seen on site on Nov 25. Show who worked.".equals(PhoneBlock.askText(2, "2026-11-25")) && "1 worker not seen on site on Nov 25. Show who worked.".equals(PhoneBlock.askText(1, "2026-11-25"))
-                && "$640 withheld.".equals(PhoneBlock.withheldText("640", "USD")), "ask and amount words");
+                && "$640 is withheld.".equals(PhoneBlock.withheldText("640", "USD")), "ask and amount words");
         run++; check(PhoneBlock.markText("2026-11-25T16:00:00Z", "2026-11-25", java.time.ZoneOffset.UTC) == null && "Taken on another day, so it is marked.".equals(PhoneBlock.markText("2026-12-15T10:00:00Z", "2026-11-25", java.time.ZoneOffset.UTC))
                 && "No capture date, so it is marked.".equals(PhoneBlock.markText(null, "2026-11-25", java.time.ZoneOffset.UTC)), "crew photo mark");
         java.util.Map<String, byte[]> files = new java.util.LinkedHashMap<>();

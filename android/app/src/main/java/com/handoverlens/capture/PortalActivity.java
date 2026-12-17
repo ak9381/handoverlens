@@ -314,7 +314,7 @@ public class PortalActivity extends Activity {
         if (state != 0) Ui.marked(this, words, line1, state, Ui.SMALL + 1); else text(words, line1, Ui.SMALL + 1, Ui.INK);
         if (line2 != null && !line2.isEmpty()) {
             boolean late = line2.contains("overdue");
-            TextView d = Ui.mono(text(words, line2, Ui.CAPTION, late ? Ui.OPEN_TEXT : Ui.SUBTLE));
+            TextView d = text(words, line2, Ui.SMALL, late ? Ui.INK : Ui.SUBTLE);
             if (late) { Ui.withMark(d, Ui.OPEN); }
         }
         row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
@@ -335,9 +335,8 @@ public class PortalActivity extends Activity {
         PhoneBlock.Card c = cards.get(job.key);
         LinearLayout bottom = column(0);
         LinearLayout col = page(c.place(), bottom);
-        Ui.mono(text(col, job.key, Ui.CAPTION, Ui.SUBTLE));
         String due = PhoneBlock.dueWords(c.job.get("due"), java.time.LocalDate.now());
-        text(col, due.isEmpty() ? c.item() + " has no due day." : c.item() + " is " + Character.toLowerCase(due.charAt(0)) + due.substring(1) + ".", Ui.BODY, Ui.SUBTLE);
+        text(col, (due.isEmpty() ? c.item() + " has no due day" : c.item() + " is " + Character.toLowerCase(due.charAt(0)) + due.substring(1)) + ", on request " + job.key + ".", Ui.BODY, Ui.SUBTLE);
         int proven = 0;
         for (Map<String, String> s : c.steps) if ("done".equals(s.get("state"))) proven++;
         text(col, proven + " of " + c.total() + " steps are done.", Ui.TITLE_S, Ui.INK).setPadding(0, dp(Ui.GUTTER), 0, dp(Ui.STEP));
@@ -372,12 +371,14 @@ public class PortalActivity extends Activity {
             String state = s.get("state"), word = PhoneBlock.stateWord(state);
             boolean now = n == next, done = "done".equals(state);
             LinearLayout cell = column(0);
-            TextView frame0 = Ui.mono(text(cell, String.valueOf(n), Ui.NUM, Ui.INK));
+            TextView frame0 = Ui.mono(text(cell, String.valueOf(n), Ui.NUM, done ? Ui.SUBTLE : Ui.INK));
             frame0.setGravity(Gravity.CENTER);
-            GradientDrawable f = new GradientDrawable();
-            f.setColor(done ? Ui.SUNKEN : now ? Ui.RAISED : 0);
-            f.setStroke(dp(now ? 2 : 1), now ? Ui.BORDER_BOLD : Ui.SUBTLEST);
-            frame0.setBackground(f);
+            if (!done) { // an outlined frame is a step still owed; a done step keeps only its number, mark and word
+                GradientDrawable f = new GradientDrawable();
+                f.setColor(now ? Ui.RAISED : 0);
+                f.setStroke(dp(now ? 2 : 1), now ? Ui.BORDER_BOLD : Ui.SUBTLEST);
+                frame0.setBackground(f);
+            }
             frame0.getLayoutParams().height = dp(84);
             Ui.marked(this, cell, word, done ? Ui.VERIFIED : Ui.stateOf(word), Ui.SMALL).setPadding(0, dp(6), 0, 0);
             TextView name = text(cell, s.getOrDefault("name", ""), Ui.SMALL, Ui.SUBTLE);
@@ -385,14 +386,14 @@ public class PortalActivity extends Activity {
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             cell.setContentDescription("Step " + n + ", " + s.getOrDefault("name", "") + ". " + word);
             cell.setFocusable(true);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(112), -2);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(128), -2);
             lp.rightMargin = dp(Ui.STEP);
             band.addView(cell, lp);
             if (now) current = cell;
         }
         col.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
         final View at = current;
-        if (at != null) scroll.post(() -> scroll.scrollTo(Math.max(0, at.getLeft() - dp(2 * 120)), 0));
+        if (at != null) scroll.post(() -> scroll.scrollTo(Math.max(0, at.getLeft() - dp(2 * 136)), 0));
     }
 
     /** A labor day with workers not seen on site: the ask, the money withheld, where it stands. Tappable while it may be sent. */
@@ -580,7 +581,8 @@ public class PortalActivity extends Activity {
         if (s == null) { show(Screen.JOB); return; }
         Spoken.Step sp = PhoneBlock.spokenStep(s);
         LinearLayout bottom = column(0);
-        LinearLayout col = page("Step " + seq + ", " + s.getOrDefault("name", ""), bottom);
+        PhoneBlock.Card card0 = cards.get(job.key);
+        LinearLayout col = page("Step " + seq + (card0 == null ? "" : " of " + card0.total()), bottom);
         if (bmp != null) {
             ImageView img = new ImageView(this);
             img.setImageBitmap(bmp);
@@ -588,6 +590,7 @@ public class PortalActivity extends Activity {
             View f = Ui.stamped(this, img, stamp("Step " + seq, takenAt));
             f.setContentDescription("The photo of step " + seq);
             col.addView(f, new LinearLayout.LayoutParams(-1, dp(240)));
+            Ui.strong(text(col, s.getOrDefault("name", ""), Ui.TITLE_S, Ui.INK)).setPadding(0, dp(Ui.STEP), 0, 0);
             pickedLine(col);
             Button again = button(col, "Retake photo", false);
             again.setOnClickListener(v -> camera(Screen.CLAIM));
@@ -614,11 +617,11 @@ public class PortalActivity extends Activity {
                 if (!r.others.isEmpty()) setStatus("Not on this step's list, so not counted: " + others(r.others) + ".");
             });
             if (!heard.isEmpty()) text(col, "Heard: " + heard, Ui.SMALL, Ui.SUBTLE);
-            if (sp.crewMax != null) stepper(col, "Crew", () -> crew == null ? null : (double) crew, v -> crew = (int) Math.max(1, Math.round(v)), 1, crew == null ? "Allowance " + sp.crewMax + "." : PhoneBlock.lineWords("Crew", crew, "", (double) sp.crewMax));
+            if (sp.crewMax != null) stepper(col, "Crew", () -> crew == null ? null : (double) crew, v -> crew = (int) Math.max(1, Math.round(v)), 1, crew == null ? "The allowance is " + sp.crewMax + "." : PhoneBlock.lineWords("Crew", crew, "", (double) sp.crewMax));
             stepper(col, "Hours", () -> hours, v -> hours = v <= 0 ? null : v, 0.5, hours == null ? "Hours on this step, for the record." : PhoneBlock.lineWords("Hours", hours, "h", null));
             if (sp.matName != null) {
                 double inc = sp.matMax != null && sp.matMax <= 5 ? 0.25 : 1;
-                String w = material == null ? "Allowance " + Spoken.fmt(sp.matMax == null ? 0 : sp.matMax) + " " + sp.matUnit + "." : PhoneBlock.lineWords(sp.matName, material, sp.matUnit, sp.matMax) + (materialFrom == null ? "" : " Said as " + materialFrom + ".");
+                String w = material == null ? "The allowance is " + Spoken.fmt(sp.matMax == null ? 0 : sp.matMax) + " " + sp.matUnit + "." : PhoneBlock.lineWords(sp.matName, material, sp.matUnit, sp.matMax) + (materialFrom == null ? "" : " Said as " + materialFrom + ".");
                 stepper(col, sp.matName + " in " + sp.matUnit, () -> material, v -> { material = v < 0 ? 0 : v; materialFrom = null; }, inc, w);
             }
             if (sp.qtyName != null) stepper(col, sp.qtyName + " in " + sp.qtyUnit, () -> qty, v -> qty = v < 0 ? 0 : v, 1, qty == null ? "The " + sp.qtyName.toLowerCase(java.util.Locale.US) + " this step covers." : PhoneBlock.lineWords(sp.qtyName, qty, sp.qtyUnit, null));
@@ -666,7 +669,7 @@ public class PortalActivity extends Activity {
         r.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
         r.addView(more, new LinearLayout.LayoutParams(0, dp(64), 1));
         col.addView(r, new LinearLayout.LayoutParams(-1, -2));
-        boolean over = line.contains("Over the allowance");
+        boolean over = line.contains("over the allowance");
         TextView w = text(col, line, Ui.SMALL, over ? Ui.OPEN_TEXT : Ui.SUBTLE);
         if (over) { Ui.withMark(w, Ui.OPEN); }
         w.setContentDescription(label + ". " + line);
@@ -747,7 +750,7 @@ public class PortalActivity extends Activity {
             LinearLayout card = column(0);
             card.setPadding(0, dp(4), 0, dp(Ui.STEP));
             card.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Ui.SELECTED), rule(), null));
-            TextView q = Ui.withMark(text(card, "Is it fixed? " + roomOf(r), Ui.TITLE_S, Ui.INK), Ui.VERIFIED);
+            TextView q = Ui.withMark(text(card, "Is it fixed? " + roomOf(r), Ui.TITLE_S, Ui.INK), Ui.FIXING_EDGE);
             q.setTypeface(Ui.BOLD);
             text(card, "The repair was checked and signed off. Tell us if it is fixed.", Ui.BODY, Ui.INK);
             TextView go = Ui.strong(text(card, "Answer for " + roomOf(r), Ui.BODY, Ui.INK));
@@ -778,6 +781,7 @@ public class PortalActivity extends Activity {
         report.setContentDescription("Report a problem in your home. Opens the camera.");
         report.setOnClickListener(v -> { room = null; said = ""; danger = null; px = py = -1; asking = null; camera(Screen.PIN); });
         Button pick = galleryButton(bottom, Screen.PIN, "Report a problem with a photo from the gallery");
+        pick.setText("Report from a gallery photo");
         pick.setOnClickListener(v -> { room = null; said = ""; danger = null; px = py = -1; asking = null; gallery(Screen.PIN); });
     }
 
@@ -944,7 +948,8 @@ public class PortalActivity extends Activity {
         text(col, "The " + roomOf(asking) + " repair was checked and signed off by someone who did not do it.", Ui.TITLE_S, Ui.INK);
         statusView = text(col, "", Ui.BODY, Ui.OPEN_TEXT);
         LinearLayout row = new LinearLayout(this);
-        Button yes = button(null, "Yes, it is fixed", true);
+        Button yes = button(null, "Yes, it is fixed", false);
+        Ui.outline(yes);
         yes.setContentDescription("Yes, it is fixed");
         yes.setOnClickListener(v -> sendAnswer(true));
         Button no = button(null, "No", false);
@@ -1192,7 +1197,7 @@ public class PortalActivity extends Activity {
     private android.graphics.drawable.Drawable rule() { return Ui.ruleUnder(this); }
 
     /** Solid ink while on (listening), else a plain control among equals. */
-    private void flat(Button b, boolean filled) { if (filled) Ui.filled(b); else Ui.outline(b); }
+    private void flat(Button b, boolean filled) { Ui.choice(b, filled); }
 
     /** 56 dp tall; the one solid ink button or a text button; added full width when a parent is given. */
     private Button button(ViewGroup parent, String s, boolean primary) { return Ui.button(this, parent, s, primary, Ui.ACTION); }

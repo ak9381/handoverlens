@@ -131,9 +131,9 @@ final class PhoneBlock {
             f.setCurrency(java.util.Currency.getInstance(cur));
             f.setMinimumFractionDigits(whole ? 0 : 2);
             f.setMaximumFractionDigits(whole ? 0 : 2);
-            return f.format(v) + " withheld.";
+            return f.format(v) + " is withheld.";
         } catch (Exception e) {
-            return cur + " " + String.format(Locale.US, whole ? "%.0f" : "%.2f", v) + " withheld.";
+            return cur + " " + String.format(Locale.US, whole ? "%.0f" : "%.2f", v) + " is withheld.";
         }
     }
 
@@ -282,9 +282,9 @@ final class PhoneBlock {
     /** A claimed line against its allowance, one short sentence. */
     static String lineWords(String what, double value, String unit, Double max) {
         String v = Spoken.fmt(value) + (unit == null || unit.isEmpty() ? "" : " " + unit);
-        if (max == null) return what + ": " + v + ".";
+        if (max == null) return what + " on this step: " + v + ".";
         String allowance = Spoken.fmt(max) + (unit == null || unit.isEmpty() ? "" : " " + unit);
-        return value > max + 1e-9 ? what + ": " + v + ". Over the allowance of " + allowance + ", so an engineer checks it."
+        return value > max + 1e-9 ? what + ": " + v + ", over the allowance of " + allowance + ", so an engineer checks it."
                 : what + ": " + v + ", within the allowance of " + allowance + ".";
     }
 

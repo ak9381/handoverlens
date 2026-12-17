@@ -60,8 +60,8 @@ public class CrewEvidenceTest {
     @Test public void askWordsSingularAndPlural() {
         assertEquals("2 workers not seen on site on Nov 25. Show who worked.", PhoneBlock.askText(2, "2026-11-25"));
         assertEquals("1 worker not seen on site on Dec 8. Show who worked.", PhoneBlock.askText(1, "2026-12-08"));
-        assertEquals("$640 withheld.", PhoneBlock.withheldText("640", "USD"));
-        assertEquals("$1,548.50 withheld.", PhoneBlock.withheldText("1548.5", "USD"));
+        assertEquals("$640 is withheld.", PhoneBlock.withheldText("640", "USD"));
+        assertEquals("$1,548.50 is withheld.", PhoneBlock.withheldText("1548.5", "USD"));
         assertNull(PhoneBlock.withheldText(null, "USD"));
         assertEquals("Your evidence is with the site engineer for review.", PhoneBlock.laborState("waiting", null));
         assertEquals("Not accepted: Blurry", PhoneBlock.laborState("rejected", "Blurry"));

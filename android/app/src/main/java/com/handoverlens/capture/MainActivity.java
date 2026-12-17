@@ -507,7 +507,7 @@ public class MainActivity extends Activity {
 
     // ---------- screen 1: point and speak ----------
     private void showCamera() {
-        frame.setBackgroundColor(Color.BLACK);
+        frame.setBackgroundColor(Ui.CAMERA_BG);
         FrameLayout over = new FrameLayout(this);
         padForBars(over);
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
@@ -578,10 +578,11 @@ public class MainActivity extends Activity {
         over.addView(shutter, shl);
         // The shutter's word under it, so the round button is never an icon alone.
         TextView word = Ui.strong(text(null, "Hold to record", Ui.SMALL, Ui.ON_STAMP));
-        word.setShadowLayer(dp(3), 0, 0, 0xCC000000);
+        word.setBackground(box(Ui.STAMP, 0));
+        word.setPadding(dp(Ui.STEP), dp(2), dp(Ui.STEP), dp(2));
         word.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         FrameLayout.LayoutParams wl0 = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        wl0.bottomMargin = dp(8);
+        wl0.bottomMargin = dp(6);
         over.addView(word, wl0);
         if (recheck != null) {
             // A way out that is seen, beside the system's back: the re-check ends and My reports comes back.
@@ -653,7 +654,7 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(Ui.ACTION));
         t.setPadding(dp(Ui.GUTTER), dp(8), dp(Ui.GUTTER), dp(8));
-        t.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33F3F5F6), box(Ui.STAMP, 0), null));
+        t.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Ui.PRESS_ON_STAMP), box(Ui.STAMP, 0), null));
         t.setOnClickListener(v -> open.run());
         return t;
     }
@@ -1050,7 +1051,7 @@ public class MainActivity extends Activity {
         again.setContentDescription("Retake the photo");
         again.setOnClickListener(v -> { if (!sending) retake(); });
         row.addView(again, new LinearLayout.LayoutParams(0, dp(64), 1));
-        Button send = button(null, sending ? "Sending" : "Send", true, 64);
+        Button send = button(null, sending ? "Sending" : "Send the item", true, 64);
         send.setEnabled(!sending);
         send.setContentDescription("Send to SmartSnagFix");
         send.setOnClickListener(v -> send(send));
@@ -1073,7 +1074,8 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
         rl.topMargin = dp(10);
         col.addView(row, rl);
-        Button not = button(null, "Not fixed", true, 72);
+        Button not = button(null, "Not fixed", false, 72);
+        Ui.outline(not);
         not.setContentDescription("Not fixed. Next, say what is still wrong.");
         not.setOnClickListener(v -> {
             if (px < 0) { setStatus("Tap the photo where it is still wrong."); return; }
@@ -1106,7 +1108,7 @@ public class MainActivity extends Activity {
 
         if (not) dangerQuestion(col);
 
-        Button send = button(col, sending ? "Sending" : "Send", true, 64);
+        Button send = button(col, sending ? "Sending" : "Send the re-check", true, 64);
         send.setEnabled(!sending);
         send.setContentDescription("Send the re-check of " + recheck.key);
         send.setOnClickListener(v -> send(send));
@@ -1424,7 +1426,7 @@ public class MainActivity extends Activity {
         ask.setContentDescription("Ask SmartSnagFix about " + sentKey + ". Opens it in the browser.");
         final String url = sentUrl;
         ask.setOnClickListener(v -> openInBrowser(url));
-        Button next = button(col, "Next defect", true, 72);
+        Button next = button(col, "Next punch item", true, 72);
         next.setContentDescription("Next defect, same unit and room");
         next.setOnClickListener(v -> nextDefect());
     }
@@ -1797,7 +1799,7 @@ public class MainActivity extends Activity {
         int safe = body.indexOf("Make it safe first.");
         if (safe >= 0) shown.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), safe, safe + "Make it safe first.".length(), 0);
         lookCard.setText(shown);
-        if (safe >= 0) Ui.withMark(lookCard, Ui.OPEN);
+        if (safe >= 0) Ui.withMark(lookCard, Ui.ON_STAMP_OPEN);
         lookCard.setContentDescription(body.replace("\n", ". ") + (ask ? "" : " Opens " + lookKey + " in the browser."));
     }
 
@@ -1903,12 +1905,12 @@ public class MainActivity extends Activity {
     }
 
     private void refreshWaitingEntry() {
-        if (reportsEntry != null) reportsEntry.setVisibility(catalog != null && catalog.fromJira ? View.VISIBLE : View.GONE);
+        if (reportsEntry != null) reportsEntry.setVisibility(View.VISIBLE); // the list screen says why when it cannot load
         if (waitingEntry == null) return;
         boolean on = !waitingOff && (waitingRows != null || waitingError != null);
         waitingEntry.setVisibility(on ? View.VISIBLE : View.GONE);
         String n = waitingRows == null ? "" : Waiting.count(waitingRows.size());
-        waitingEntry.setText(n.isEmpty() ? "Waiting on me" : "Waiting on me, " + n);
+        waitingEntry.setText(n.isEmpty() || "0".equals(n) ? "Waiting on me" : "Waiting on me, " + n);
         waitingEntry.setContentDescription(n.isEmpty() ? "Waiting on me. Opens the list." : "Waiting on me, " + n + ". Opens the list.");
     }
 
@@ -2302,7 +2304,7 @@ public class MainActivity extends Activity {
             Public.Read r = null;
             String err = null;
             try { r = Public.look(p.make()); }
-            catch (java.io.IOException e) { err = "No connection. Try again."; }
+            catch (java.io.IOException e) { err = "No signal, so try again."; }
             catch (Exception e) { err = e.getMessage(); }
             final Public.Read got = r;
             final String why = err;
@@ -2419,7 +2421,7 @@ public class MainActivity extends Activity {
             Public.Fixers f = null;
             String err = null;
             try { f = Public.fixers(trade, z); }
-            catch (java.io.IOException e) { err = "No connection. Try again."; }
+            catch (java.io.IOException e) { err = "No signal, so try again."; }
             catch (Exception e) { err = e.getMessage(); }
             final Public.Fixers got = f;
             final String why = err;
@@ -2617,7 +2619,7 @@ public class MainActivity extends Activity {
     }
 
     /** Solid ink while on (listening), else a plain control among equals. */
-    private void flat(Button b, boolean filled) { if (filled) Ui.filled(b); else Ui.outline(b); }
+    private void flat(Button b, boolean filled) { Ui.choice(b, filled); }
 
     /** The one solid ink button, or a text button; added full width when a parent is given, else the caller places it. */
     private Button button(ViewGroup parent, String s, boolean primary, int heightDp) { return Ui.button(this, parent, s, primary, heightDp); }
