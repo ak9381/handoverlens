@@ -434,10 +434,10 @@ public class SelfCheck extends Instrumentation {
                     if (which.startsWith("recheck")) {
                         set(a, "recheck", rows.get(3));
                         set(a, "bmp", photo);
-                        set(a, "px", which.equals("recheck-camera") ? -1.0 : 0.3);
-                        set(a, "py", which.equals("recheck-camera") ? -1.0 : 0.6);
+                        set(a, "px", which.equals("recheck-camera") ? -1.0 : 0.22);
+                        set(a, "py", which.equals("recheck-camera") ? -1.0 : 0.56);
                         set(a, "verdict", "not_fixed");
-                        set(a, "noteText", which.equals("recheck-pin") ? "" : "The burner cap is still missing on the front left burner");
+                        set(a, "noteText", which.equals("recheck-pin") ? "" : "The front left burner still will not light");
                         set(a, "hazard", which.equals("recheck-words") ? Boolean.FALSE : null);
                         set(a, "status", which.equals("recheck-camera") ? "Frame the same spot as the small photo." : "");
                         screen = which.equals("recheck-camera") ? "CAMERA" : which.equals("recheck-pin") ? "PIN" : which.equals("recheck-words") ? "RECHECK" : "SENT";
