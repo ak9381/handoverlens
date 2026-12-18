@@ -50,7 +50,7 @@ describe('conversation', () => {
     expect(await handleMessage(text('2 guys'), d)).toEqual(['Membrane used in gal? (allowance 1.5)']);
     expect(await handleMessage(text('1,4'), d)).toEqual(['Door code for unit 1302?']);
     const r5 = await handleMessage(text('4471'), d);
-    expect(r5[0]).toBe('Saved step 6. Next: step 7 Ponding test, a witness must be there.');
+    expect(r5[0]).toBe('Saved step 6. Next: step 7 Ponding test. Record its 30 second video in the SmartSnagFix app.');
     expect(r5[1]).toBe('Send a photo for step 7 when ready.');
 
     expect(d.hp.records).toHaveLength(1);

@@ -62,7 +62,7 @@ export function fakeHoldpoint(start: OpenItem[] = [membrane(), socket()]) {
       const over = item.step.crewMax !== undefined && (req.crew ?? 0) > item.step.crewMax ? ` Crew ${req.crew} is over the allowance of ${item.step.crewMax}, flagged for an engineer.` : '';
       const res: RecordStepResult =
         item.step.seq === 6
-          ? { ok: true, message: `Saved step 6.${over} Next: step 7 Ponding test, a witness must be there.`, next: { seq: 7, name: 'Ponding test' } }
+          ? { ok: true, message: `Saved step 6.${over} Next: step 7 Ponding test. Record its 30 second video in the SmartSnagFix app.`, next: { seq: 7, name: 'Ponding test' } }
           : { ok: true, message: `Saved step ${item.step.seq}.` };
       items = items.flatMap((i) => (i === item ? (i.step.seq === 6 ? [ponding()] : []) : [i]));
       byMessage.set(req.waMessageId, res);

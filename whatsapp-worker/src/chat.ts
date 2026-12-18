@@ -1,5 +1,5 @@
 // The WhatsApp conversation: a deterministic per-phone state machine. No LLM. The gate in SmartSnagFix decides
-// everything that matters (order, duplicates, allowances, witnesses); this only collects the answers and passes
+// everything that matters (order, duplicates, allowances, video checks); this only collects the answers and passes
 // on SmartSnagFix's own reply text.
 import { bytesToBase64, toHex } from './crypto';
 import { type HoldpointApi, type OpenItem, type RecordStepRequest } from './holdpoint';
@@ -324,7 +324,7 @@ function itemLine(item: OpenItem): string {
 export function prompt(item: OpenItem): string {
   const s = item.step;
   const instr = s.instruction ? ` ${sentence(s.instruction)}` : '';
-  const witness = s.witness ? ' A witness must be there.' : '';
+  const witness = s.witness ? ' Record its 30 second video in the SmartSnagFix app.' : '';
   return `${itemLine(item)}\nStep ${s.seq}: ${sentence(s.name)}${instr}${witness}\nSend a photo.`;
 }
 

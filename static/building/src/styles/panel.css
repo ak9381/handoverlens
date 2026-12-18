@@ -134,7 +134,7 @@
 .hl-jobcard .hl-tile-pic:has(.hl-tile-ph) .hl-tile-badge { display: none; }
 .hl-jobcard .hl-tile.fresh .hl-tile-badge { animation: hl-badge-in var(--hl-dur-2) var(--hl-ease) both; }
 @keyframes hl-badge-in { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
-/* W: a witness hold point. */
+/* The camera mark: a critical step with a video check. */
 .hl-jobcard .hl-tile-hold { right: 3px; top: 3px; padding: 0 3px; font-size: var(--hl-fs-micro); line-height: 14px; font-weight: 700; border: 1px solid var(--hl-border-bold); border-radius: 2px; background: var(--hl-surface); color: var(--hl-text); }
 /* Demo evidence is labelled once for the whole rail, not on every cell. */
 .hl-sample-note { margin: 4px 0 0; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); color: var(--hl-text); opacity: 0.8; text-wrap: pretty; }

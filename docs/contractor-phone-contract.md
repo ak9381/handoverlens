@@ -94,6 +94,22 @@ Crew evidence for Nov 25 sent from the SmartSnagFix phone app.
 SSF1 crew; id c0ffee12ab; day 2026-11-25; photo ssf-c0ffee12ab.jpg; taken 2026-11-25T16:00:00Z; photo2 ssf-c0ffee12ab-2.jpg; sheet ssf-c0ffee12ab-sheet.jpg; sheettaken 2026-11-25T12:30:00Z; names Ana Ruiz, Ben Cole, Joe Kim; note Ben and Joe came at 11, after the gate count
 ```
 
+### The video of a critical step
+
+The crew records up to 30 s in the phone's camera app and says what they did (SpeechRecognizer, typed when speech is
+not there). The phone keeps 6 frames from the middle of 6 equal parts, each 768 px or less and 170 KB or less, encoded
+fresh (no EXIF). The video file never leaves the phone. The frames go as attachments `ssf-{id}-f1.jpg` to
+`ssf-{id}-f6.jpg` with one comment:
+
+```
+Video of step 5 sent from the SmartSnagFix phone app.
+SSF1 video; id {id}; step 5; frames 6
+Said: Gauge held at 100 psi for 15 minutes.
+```
+
+The server runs the same path as the panel and the portal: the AI check marks it Green or Suspicious, the site
+engineer is told, and he approves, visits within 24 hours or rejects. A second video for the same step is refused.
+
 ## 4. Server to phone: the job card and the status comments
 
 The crew's repair request description holds the job card under the intro sentence. SmartSnagFix rewrites it after
@@ -101,16 +117,18 @@ every chain change. Read only the lines that start with `SSF1 job;` and `SSF1 ca
 before any character (Jira's wiki text may add one). See `job-card-sample.txt` for a whole card.
 
 ```
-SSF1 job; item HL-3; unit Unit 1204; room Master bath; next 6; total 8; due 2026-12-18; door yes; lane proven; open yes
-SSF1 card; step 6; state next; kind work; name Apply membrane, two coats, 4 in up the wall; photo Photo of both coats with the upturn visible; crew 2; material Membrane, 1.5, gal; qty Membrane area, sq ft
-SSF1 card; step 5; state waiting; kind test; name Pressure test at 100 psi, held 15 min; photo Gauge photo ...; reading psi drop, max, 1.5; witness yes
+SSF1 job; item HL-3; unit Unit 1204; room Master bath; next 0; total 8; due 2026-12-18; door yes; lane proven; open yes
+SSF1 card; step 5; state waiting; kind test; name Pressure test at 100 psi, held 15 min; photo Gauge photo ...; reading psi drop, max, 1.5; witness yes; video yes
+SSF1 card; step 6; state locked; kind work; name Apply membrane, two coats, 4 in up the wall; photo Photo of both coats with the upturn visible; crew 2; material Membrane, 1.5, gal; qty Membrane area, sq ft
 ```
 
 - `next 0`: nothing to record now (`total 0`: the plan is not approved yet). `open no`: signed off.
-- `state`: `done`, `waiting` (with the witness, a headcount or an engineer), `next`, `redo` (sent back, take it again),
+- `state`: `done`, `waiting` (with the site engineer, a headcount or an engineer), `next`, `redo` (sent back, take it again),
   `numbers` (the engineer sent back the numbers only: send the step with no photo), `locked`.
 - `material Name, max, unit`: the name may hold commas, the last two parts are the numbers. `qty Name, unit`.
-  `reading unit, max|min, value`. `witness yes`: a witness must be there.
+  `reading unit, max|min, value`. `witness yes` (the key stays): a critical step, hard to verify once covered, so the
+  crew records a video of it. `video yes`: the step is recorded and its video is due (the phone asks for it);
+  `video sent`: the crew waits for the site engineer. The next step stays locked until he approves.
 - `photo` is what the photo must show. Shown as "The photo must show: " plus the text without a leading "Photo of ".
 - `SSF1 labor; day 2026-11-25; notseen 2; withheld 640; currency USD; state open|waiting|rejected; reason <QA's words>`:
   a day this job was worked when the bill withholds labor for workers not counted on site (section 11). `withheld`
@@ -186,9 +204,10 @@ Crew:
 | --- | --- | --- |
 | My jobs | rows: last photo sent on the job (or a plain tile), `Unit 1204, Master bath`, `Next: step 6, <name>`, `Due in 3 days` / `Due today` / `2 days overdue` (overdue in the refused color; words, never a pill) | tap a row |
 | Job | the place, `HL-3. Due in 3 days`, the steps as rows: number, name, `Done` / `Being checked` / `Next` / `Take again` / `Fix the numbers` / `Later`; the current one outlined | `Record step 6` |
-| Step | `Step 6 of 8`, the name, `The photo must show: ...`, `A witness must be there for this step.` when it says so | `Take photo` (`Choose from gallery` under it) |
+| Step | `Step 6 of 8`, the name, `The photo must show: ...`, `After the photo, record a 30 second video of this step.` on a critical step | `Take photo` (`Choose from gallery` under it) |
+| Video | `Step 5 is hard to check once covered. Record a 30 second video and say what you did.`, the 6 frames kept, `What you did` (typed) and `Hold to talk` | `Record video`, then `Send video` (`Record again` under it) |
 | Claim | the photo (Retake photo, Choose from gallery), the picked line in the refused color when the step mark applies, reading stepper only on a test step with its limit, `Say materials and labor`, `Heard: ...`, Crew, Hours, the material, the quantity, each with its line; `Door code from this unit's door` when the card says so | `Send` |
-| Sent | `Step 5 sent. The witness will check it.` or `Step 6 sent. The site team will check it.`; offline: `Step 6 is kept on this phone. It sends when there is signal.`; `The site team answers on the job in the portal. A refusal says why.` | `Next step` (the next step not done), then `My jobs` |
+| Sent | `Step 5 sent. Now record its video.` (a critical step), `Video of step 5 sent. Wait for the site engineer to check step 5.`, or `Step 6 sent. The site team will check it.`; offline: `Step 6 is kept on this phone. It sends when there is signal.`; `The site team answers on the job in the portal. A refusal says why.` | `Next step` (the next step not done), then `My jobs` |
 
 Resident:
 

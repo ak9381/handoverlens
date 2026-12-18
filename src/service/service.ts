@@ -3046,7 +3046,7 @@ export class HandoverService {
       if (!canDo(c.snag.state, 'witnessStage')) return fail('INVALID_STATE', 'Nothing to inspect yet.');
       const st = stageStatuses(c).find((s) => s.seq === Number(p.seq));
       if (!st || !rec) return fail('VALIDATION', `Stage ${p.seq} has not been recorded.`);
-      if (!st.step?.witness) return fail('VALIDATION', `Stage ${p.seq} is not a hold point.`);
+      if (!st.step?.witness) return fail('VALIDATION', `Step ${p.seq} has no video check.`);
       if (st.status !== 'witness_pending') return fail('INVALID_STATE', `Stage ${p.seq} is ${st.status.replace('_', ' ')}.`);
       if (p.decision !== 'witnessed' && p.decision !== 'rejected') return fail('VALIDATION', 'Decision must be approve or reject.');
       if (p.decision === 'rejected' && !p.reason?.trim()) return fail('VALIDATION', 'Say why you are rejecting it.');

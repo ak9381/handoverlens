@@ -10,7 +10,7 @@ A Cloudflare Worker that lets a contractor record punch item steps by chatting w
 2. A small deterministic chat (no LLM), per phone, kept 24 h in KV:
    - "hi" or "list": your open punch items and the next step to do.
    - Send a photo. Then, only if the step has them: "Crew on this step? (allowance 2)", "Membrane used in gal? (allowance 1.5)", "Door code for unit 1302?".
-   - The Worker downloads the photo from Meta and sends it, signed, to SmartSnagFix's Forge webtrigger. SmartSnagFix runs the portal record path and replies, for example "Saved step 6. Next: step 7 Ponding test, a witness must be there." or the gate's refusal.
+   - The Worker downloads the photo from Meta and sends it, signed, to SmartSnagFix's Forge webtrigger. SmartSnagFix runs the portal record path and replies, for example "Saved step 6. Next: step 7 Ponding test. Record its 30 second video in the SmartSnagFix app." or the gate's refusal.
    - "next", "skip" / "other", "1" / "2" (pick from the list), "help".
    - "done" never closes: "Done needs every step. 2 of 8 left on HL-19."
    - Numbers are read leniently ("2 guys", "1.4 gal", "1,4"). A bad answer is asked again once with the allowance, then the step starts over.

@@ -71,7 +71,7 @@ Response, known phone:
 - `step` is the **next step the gate would accept** on that item (approved plan, order enforced).
 - `crewMax` present: the Worker asks "Crew on this step? (allowance 2)". Absent: no crew question.
 - `material` present: the Worker asks "Membrane used in gal? (allowance 1.5)". Absent: no question.
-- `doorCode: true`: the Worker asks for the door code. `witness: true`: the Worker adds "A witness must be there." (information only; the gate enforces it).
+- `doorCode: true`: the Worker asks for the door code. `witness: true` (the key stays): a critical step; the Worker adds "Record its 30 second video in the SmartSnagFix app." (WhatsApp takes no video; the gate enforces it).
 - `left`: steps on the item not yet recorded, including this one. `total`: steps in the approved plan. Used for "Done needs every step. 3 of 8 left on HL-19."
 - `unit` is the unit number or label ("1302" or "Unit 1302"); `room` is the room name.
 
@@ -110,7 +110,7 @@ Request:
 Response, saved:
 
 ```json
-{ "ok": true, "message": "Saved step 6. Next: step 7 Ponding test, a witness must be there.", "next": { "seq": 7, "name": "Ponding test" } }
+{ "ok": true, "message": "Saved step 6. Next: step 7 Ponding test. Record its 30 second video in the SmartSnagFix app.", "next": { "seq": 7, "name": "Ponding test" } }
 ```
 
 Response, refused by the gate (shown to the contractor word for word):
@@ -127,4 +127,4 @@ Response, refused by the gate (shown to the contractor word for word):
 
 ## What the Worker never sends
 
-No operation closes, signs off, approves, witnesses or skips. "done" in the chat only reads `openSteps` and replies "Done needs every step. N of M left on HL-x."
+No operation closes, signs off, approves or skips. "done" in the chat only reads `openSteps` and replies "Done needs every step. N of M left on HL-x."
