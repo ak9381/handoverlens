@@ -269,6 +269,8 @@ async function tab(page, t) {
     await page.getByTestId('bill-check').waitFor();
     return;
   }
+  // The lines drawer over the Money lens closes first.
+  if (await page.getByTestId('drawer').count()) await page.getByTestId('drawer-close').click();
   // Every load opens on the tower (owner's rule, 15 Dec): a reload in between puts the lists one List tap away again.
   await page.locator('[data-testid="dashboard"]').first().waitFor({ timeout: 15000 }).catch(() => {});
   if (await page.locator('[data-testid="dashboard"][data-view="tower"]').count()) await showList(page, 400);

@@ -34,13 +34,13 @@ async function costing() {
   for (const [w, h] of WIDTHS) {
     const { context, page, errors } = await openPage(browser, '?mock&reset&role=approver', '[data-testid="building"]', { width: w, height: h, name: `legal-costing-${w}` });
     try {
-      // WO-121: the seeded acknowledged flag, both reasons behind a tap.
+      // WO-121: the seeded acknowledged flag; the acknowledgment's reason on the card, the change's reason behind a tap.
       await openRates(page, 'WO-121');
       const seeded = page.locator(`${ROW('WO-121')} [data-testid="legal-flag"]`);
       await seeded.waitFor();
       await seeded.locator('summary').click();
       const why = (await seeded.innerText()).replace(/\s+/g, ' ');
-      await chk(page, /Acknowledged by/.test(why) && (why.match(/ wrote: /g) ?? []).length === 2, `${w}px costing: WO-121 shows its acknowledged flag with both reasons ("${why.slice(0, 160)}")`);
+      await chk(page, /Acknowledged by [^:]+: Read the owner letter\./.test(why) && (why.match(/ wrote: /g) ?? []).length === 1, `${w}px costing: WO-121 shows its acknowledged flag with both reasons ("${why.slice(0, 160)}")`);
       await chk(page, (await count(page, `${ROW('WO-121')} [data-testid="legal-ack"]`)) === 0, `${w}px costing: an acknowledged flag has no Acknowledge`);
 
       // WO-113 at 0%: the subcontract clause on the line, Save asks for a reason.

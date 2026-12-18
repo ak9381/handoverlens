@@ -109,7 +109,7 @@ describe('legal parts', () => {
     expect(h).toContain('data-testid="legal-flag"');
     expect(h).not.toContain('legal-ack');
     const done = await render(CARD, { flag: flag({ ack: { by: 'u2', at: '2026-12-17T11:00:00Z', reason: 'Checked with counsel.' }, ackName: 'Megan Shaw' }), onAck: async () => undefined });
-    expect(done).toContain('Acknowledged by Megan Shaw.');
+    expect(done).toContain('Acknowledged by Megan Shaw: Checked with counsel.');
     expect(done).not.toContain('legal-ack');
   });
 

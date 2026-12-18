@@ -57,3 +57,11 @@ button.hl-legal-sentence:hover { background: var(--hl-hover); }
 .hl-legal-draft .hl-field { margin-bottom: 0; }
 @media (max-width: 760px) { .hl-legal-pin { grid-template-columns: 16px minmax(0, 1fr); } .hl-legal-pin > .hl-btn { grid-column: 2; justify-self: start; } }
 @media (prefers-reduced-motion: reduce) { button.hl-legal-cell { transition: none; } button.hl-legal-cell:hover { transform: none; } }
+
+/* A short phone frame (Jira's right column): the Rules sentence at title size, so the acknowledgment and its reason
+   are on the first screen with it. */
+@media (max-width: 1099px) and (max-height: 700px) {
+  .hl-titleblock .hl-legal-sentence { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
+  .hl-titleblock .hl-legal-sentence .hl-ic { margin-top: 6px; }
+  .hl-titleblock .hl-legal-flag { margin-top: 0; }
+}

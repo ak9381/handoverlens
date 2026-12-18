@@ -59,7 +59,7 @@ function Import({ woId, next, onDone, onMapping }: { woId: string; next: string;
   return (
     <div className="hl-ra-import" data-testid="ra-import">
       <label className="hl-link" htmlFor={`ra-file-${woId}`} title="Import a pay app. Excel? Save as CSV from Excel first.">Import CSV</label>
-      <input id={`ra-file-${woId}`} type="file" accept=".csv,text/csv" hidden data-testid="ra-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) read(f); }} />
+      <input id={`ra-file-${woId}`} className="hl-sr hl-ra-file" type="file" accept=".csv,text/csv" data-testid="ra-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) read(f); }} />
       {rows && preview && (
         <div className="hl-card-box" data-testid="ra-mapping">
           <b>{file}</b>: check which column is which.
@@ -412,10 +412,10 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, onRe
   const s = sheet?.sheet;
   return (
     <div className="hl-ra" data-testid="running-bill">
-      {/* The pay applications as one row of tabs, Import as a text link at its end. */}
+      {/* The pay applications as plain words (the open one in weight 800 with an ink rule), Import as a text link at its end. */}
       <div className="hl-ra-tabs">
         {list.bills.length > 0 && (
-          <div className="hl-chips" role="group" aria-label="Pay applications">
+          <div className="hl-ra-switch" role="group" aria-label="Pay applications">
             {list.bills.map((b) => <button key={b.billNo} aria-pressed={pick === b.billNo} data-testid={`ra-${b.billNo}`} onClick={() => setPick(b.billNo)}>{payApp(b.billNo)}, {b.status === 'certified' ? 'certified' : 'to certify'}</button>)}
           </div>
         )}
@@ -433,7 +433,7 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, onRe
           {msg && <div className={`hl-msg ${msg.kind}`} data-testid="ra-msg">{msg.text}</div>}
           {/* One bar: the decision, the sheet's state and its CSV. It sticks to the foot while there is a decision to take. */}
           <div className={`hl-ra-certify${sheet.canCertify ? '' : ' done'}`}>
-            {sheet.canCertify && <button className="hl-btn primary big" data-variant="primary" disabled={busy} onClick={certify} data-testid="ra-certify">Certify {payApp(s.billNo)}</button>}
+            {sheet.canCertify && <button className="hl-btn primary big" data-variant="primary" disabled={busy} onClick={certify} data-testid="ra-certify">{Object.keys(overrides).length ? `Certify ${payApp(s.billNo)} with overrides` : `Certify ${money(s.totals.certifiable, s.currency)}`}</button>}
             <span className="hl-ra-bar-text">
               <span className="hl-ra-note hl-ra-status" data-testid="ra-status">
                 {sheet.status === 'certified' ? <><Icon name="lock" size={14} /> Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt, rules)}. Read only.{' '}{sheet.pageUrl ? <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="ra-page">Confluence page</a> : <button className="hl-btn subtle" onClick={writePage}>Write the Confluence page</button>}</> : <>Not certified,<small title={`Imported by ${sheet.importedBy} on ${fmtDate(sheet.importedAt, rules)}`}>imported by {sheet.importedBy}, {fmtDate(sheet.importedAt, rules)}</small></>}

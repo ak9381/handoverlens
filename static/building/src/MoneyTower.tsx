@@ -81,6 +81,29 @@ export function MoneyGrid({ units, lens, onPick }: { units: PlanUnit[]; lens: Mo
 /** The statement the lens read last: the lines drawer opens on it instead of reading it again. */
 let lastStatements: BillStatements | null = null;
 let lastBill: { list: RunningBillList; sheet: RunningBillSheet | null } | null = null;
+/**
+ * The lens's reads, kept while the page's data is the same (its refreshKey): the lens opened again after another
+ * lens, a unit or a floor, or the drawer opened, reads nothing new (Forge allowance). A write clears them.
+ */
+let memo = { key: NaN, reads: new Map<string, ReturnType<typeof call>>() };
+function read<T>(key: number, name: string, payload: object = {}) {
+  if (memo.key !== key) memo = { key, reads: new Map() };
+  const k = `${name} ${JSON.stringify(payload)}`;
+  let p = memo.reads.get(k);
+  if (!p) {
+    p = call<T>(name, payload);
+    memo.reads.set(k, p);
+    // A failed read is asked again next time.
+    void p.then((r) => !r.ok && memo.reads.delete(k));
+  }
+  return p as ReturnType<typeof call<T>>;
+}
+/** After a write: the next open reads again, and the drawer does not open on what the lens read before it. */
+function forget() {
+  memo.reads.clear();
+  lastStatements = null;
+  lastBill = null;
+}
 const payAppIn = (billNo: string) => payApp(billNo).replace(/^Pay app #/, 'pay app ');
 
 /** The held piece in one sentence, then one short line of what stands behind it. */
@@ -96,7 +119,7 @@ function pieceWords(s: Seg, m: (n: number) => string, flat: string): [string, st
       return [`${m(s.amount)} is held${on}: ${plural(n, 'worker')} claimed${p.day ? ` on ${shortDay(p.day)}` : ''} ${n === 1 ? 'was' : 'were'} not counted on site.`,
         p.evidence === 'waiting' ? "The contractor's crew evidence waits on QA's review." : p.evidence === 'rejected' ? 'QA rejected the crew evidence, so the contractor can send more.' : 'The contractor has sent no crew evidence yet.'];
     case 'over_allowance':
-      return [`${m(s.amount)} is held${on}: ${n || 'some'} claimed on ${step} is over the allowance.`, 'An engineer accepts it or sends it back.'];
+      return [`${m(s.amount)} is held${on}: ${n ? plural(n, 'worker') : 'some'} claimed on ${step} ${n === 1 ? 'is' : 'are'} over the allowance.`, 'An engineer accepts it or sends it back.'];
     case 'came_back':
       return [`${m(s.amount)} is held${on} until ${p.opens} is proven.`, `${p.issueKey} came back as ${p.opens}.`];
     case 'proof_missing':
@@ -147,13 +170,17 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
   const detailRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    call<BillStatements>('billStatement', {}).then((r) => {
-      if (!r.ok) return setErr(r.error.message);
+    read<BillStatements>(refreshKey, 'billStatement').then((r) => {
+      if (!r.ok) {
+        setErr(r.error.message);
+        return setLoaded(true);
+      }
+      setErr(null);
       lastStatements = r.data;
       setSt(r.data);
     });
     // Retainage is on every floor of the building, whichever work order the lens shows: its bands go on the tower.
-    call<RetainageView>('retainage', {}).then((r) => setKept(r.ok ? r.data : null));
+    read<RetainageView>(refreshKey, 'retainage').then((r) => setKept(r.ok ? r.data : null));
   }, [refreshKey, tick]);
   const wos = useMemo(() => billOrder(st?.statements ?? []), [st]);
   // Work orders found to have no pay application: the lens never lands on one while another has money to show.
@@ -166,8 +193,11 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
   useEffect(() => {
     if (!st) return;
     if (!woId) return setLoaded(true);
-    call<RunningBillList>('runningBills', { woId }).then((r) => {
-      if (!r.ok) return setLoaded(true);
+    read<RunningBillList>(refreshKey, 'runningBills', { woId }).then((r) => {
+      if (!r.ok) {
+        setErr(r.error.message);
+        return setLoaded(true);
+      }
       // No pay application here: on to the next work order, unless the person picked this one.
       if (!r.data.bills.length && !woPick && wos.some((w) => w.woId !== woId && !noBills.has(w.woId))) {
         setNoBills((n) => new Set(n).add(woId));
@@ -183,7 +213,7 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
   }, [st, woId, tick]);
   useEffect(() => {
     if (!woId || !billPick) return setSheet(null);
-    call<RunningBillSheet>('runningBillSheet', { woId, billNo: billPick }).then((r) => {
+    read<RunningBillSheet>(refreshKey, 'runningBillSheet', { woId, billNo: billPick }).then((r) => {
       setSheet(r.ok ? r.data : null);
       if (!r.ok) setErr(r.error.message);
       setLoaded(true);
@@ -271,7 +301,8 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
     busyRef.current = false;
     setBusy(false);
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
-    setMsg(r.data.pageError ? { kind: 'warning', text: `Certified. ${r.data.pageError}` } : { kind: 'success', text: `${payApp(s.billNo)} certified and written to Confluence.` });
+    setMsg(r.data.pageError ? { kind: 'warning', text: `${payApp(s.billNo)} is certified. ${r.data.pageError}` } : { kind: 'success', text: `${payApp(s.billNo)} certified and written to Confluence.` });
+    forget();
     setTick((t) => t + 1);
   };
   // Held money ends in an action: ask the contractor for the missing step photo (once a day; no money moves).
@@ -285,6 +316,7 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
     setBusy(false);
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
     setMsg({ kind: 'success', text: r.data.sent ? `Asked ${s.contractor} for the step ${p.seq} photo. No money moved.` : `${s.contractor} was already asked today.` });
+    forget();
     setTick((t) => t + 1);
   };
 
@@ -350,6 +382,9 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
     <section className="hl-money" data-testid="money-tower" data-state="rest" aria-busy={!loaded || undefined}>
       {gridEl}
       <h1 className="hl-sentence" data-testid="money-headline" tabIndex={-1}>{head}</h1>
+      {err && loaded && <button type="button" className="hl-link hl-money-retry" data-testid="money-retry" onClick={() => { setErr(null); setLoaded(false); setTick((t) => t + 1); }}>Try again</button>}
+      {/* The retainage bands on the tower, in words for a screen reader (the drawer has the floors in full). */}
+      {kept && <span className="hl-sr" data-sr>{kept.workorders.flatMap((w) => w.floors.filter((f) => f.state !== 'released').map((f) => `Retainage on ${floorWords(f.floor)}: ${m(f.held)} ${f.state === 'releasable' ? 'can be released' : 'is held'}.`)).join(' ')}</span>}
       {/* One bar for the pay app: proven solid, each held reason hatched. A segment is a button to its first piece. */}
       {mm ? (
         <div className="hl-money-bar" data-testid="money-reasons" role="group" aria-label={`${m(ok)} proven, ${m(mm.hold)} held`}>
@@ -399,32 +434,45 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
  * The drawer behind "Pay app lines": every line of the pay app with overrides, import and CSV, then retainage by floor.
  * Close and Escape put it away and focus goes back to the link that opened it.
  */
-export function MoneyLines({ refreshKey, rules, onOpenSnag, onClose }: { refreshKey: number; rules?: DateRules; onOpenSnag: (issueKey: string, unitId: string) => void; onClose: () => void }) {
+export function MoneyLines({ refreshKey, rules, onOpenSnag, onClose }: { refreshKey: number; rules?: DateRules; onOpenSnag: (issueKey: string, unitId: string) => void; /** changed: something was written in the drawer, so the lens reads again. */ onClose: (changed: boolean) => void }) {
+  const changed = useRef(false);
   const close = () => {
-    onClose();
+    onClose(changed.current);
     setTimeout(() => document.querySelector<HTMLElement>('[data-testid="bills-lines"]')?.focus(), 0);
   };
+  // Focus goes into the drawer, and the sheet under it leaves the tab order until it closes.
+  useEffect(() => {
+    document.querySelector<HTMLElement>('[data-testid="drawer-close"]')?.focus();
+    const sheet = document.querySelector<HTMLElement>('.hl-sheet');
+    if (sheet) sheet.inert = true;
+    return () => void (sheet && (sheet.inert = false));
+  }, []);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // In a field Escape is the field's (a typed reason or a CSV mapping is never thrown away by it).
+      if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
       e.preventDefault();
       close();
     };
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   });
+  const wrote = () => {
+    changed.current = true;
+    forget();
+  };
   const [kept, setKept] = useState<RetainageView | null>(null);
   const [tick, setTick] = useState(0);
   // Retainage sits under the lines: it shows once they are in, so nothing above it pushes it down.
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    call<RetainageView>('retainage', {}).then((r) => setKept(r.ok ? r.data : null));
+    read<RetainageView>(refreshKey, 'retainage').then((r) => setKept(r.ok ? r.data : null));
   }, [refreshKey, tick]);
   return (
     <Drawer label="Pay app lines" onClose={close} close="Close">
     <div className="hl-money-lines">
-      <BillCheck refreshKey={refreshKey + tick} rules={rules} initial={tick ? null : lastStatements} seed={tick ? null : lastBill} onReady={() => setReady(true)} />
-      {kept && ready && <Retainage view={kept} onOpenSnag={onOpenSnag} onDone={() => setTick((t) => t + 1)} />}
+      <BillCheck refreshKey={refreshKey + tick} rules={rules} initial={tick ? null : lastStatements} seed={tick ? null : lastBill} onReady={() => setReady(true)} onChanged={wrote} />
+      {kept && ready && <Retainage view={kept} onOpenSnag={onOpenSnag} onDone={() => { wrote(); setTick((t) => t + 1); }} />}
     </div>
     </Drawer>
   );
@@ -445,7 +493,6 @@ function Owed({ mm, company, currency }: { mm: NonNullable<RunningBillSheet['mon
   const held = mm.units.flatMap((u) => u.pieces).filter((p) => p.reason !== 'proven' && p.amount > 0);
   return (
     <section className="hl-money-owed" data-testid="money-owed" aria-label="What frees the held money">
-      <h3>Still held</h3>
       <ul>{held.map((p, i) => <li key={i} data-testid={`money-owed-${p.issueKey ?? `line-${p.lineNo}`}`} className={p.askLate ? 'late' : undefined}>{owedLine(p, company, currency)}</li>)}</ul>
     </section>
   );

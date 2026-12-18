@@ -137,7 +137,7 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: 
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       e.preventDefault();
-      if (more || rejecting) closeMore();
+      if (more || rejecting) closeMore(false);
       else if (open) closeWire();
       else onBack();
     };
@@ -152,11 +152,14 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: 
   useEffect(() => {
     if (more || rejecting) (rejecting ? rejectBox : moreBox).current?.querySelector<HTMLElement>('button, input')?.focus();
   }, [more, rejecting]);
-  const closeMore = () => {
+  /** clear: Cancel throws the typed reason away; Escape keeps it for the next open. */
+  const closeMore = (clear = true) => {
     setMore(false);
     setRejecting(false);
-    setReason('');
-    setNote('');
+    if (clear) {
+      setReason('');
+      setNote('');
+    }
     setTimeout(() => moreLink.current?.focus(), 0);
   };
   const closeWire = () => {
@@ -256,7 +259,7 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: 
                 <textarea id="agent-note" className="hl-textarea" rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} data-testid="decide-reject-note" />
                 <div className="hl-decide-actions">
                   <button type="submit" className="hl-btn primary" data-variant="primary" aria-disabled={notYet || busy ? true : undefined} data-testid="decide-reject-send">Reject</button>
-                  <button type="button" className="hl-btn subtle" onClick={closeMore}>Cancel</button>
+                  <button type="button" className="hl-btn subtle" onClick={() => closeMore()}>Cancel</button>
                   {notYet && <span className="hl-decide-why">{notYet}</span>}
                 </div>
               </form>

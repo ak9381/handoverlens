@@ -21,7 +21,7 @@
 .hl-money-bar.small .hl-money-seg > i { height: 20px; }
 .hl-money-seg b { font-family: var(--hl-mono); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--hl-text); }
 
-.hl-money-act { display: flex; align-items: center; flex-wrap: wrap; gap: var(--hl-s-100) var(--hl-s-250, 20px); }
+.hl-money-act { display: flex; align-items: center; flex-wrap: wrap; gap: var(--hl-s-100) var(--hl-s-200); }
 .hl-money-act .hl-btn.primary { min-height: 44px; padding: var(--hl-s-100) var(--hl-s-200); font-weight: var(--hl-fw-strong); font-variant-numeric: tabular-nums; }
 .hl-money-act .hl-link, .hl-money-close { min-height: 32px; font-weight: var(--hl-fw-strong); text-decoration: underline; text-underline-offset: 3px; }
 .hl-money-status { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
@@ -48,10 +48,15 @@
 .hl-money-lines { display: flex; flex-direction: column; gap: var(--hl-s-300); padding: 0 var(--hl-s-300) var(--hl-s-300); }
 .hl-money-lines > .hl-dcard { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
 .hl-money-lines > .hl-dcard > h2 { margin: 0 0 var(--hl-s-150); font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 800; }
-.hl-money-lines .hl-bill-strip .hl-bignums { border: 0; border-top: var(--hl-rule); background: none; }
-.hl-money-lines .hl-bill-strip .hl-bignum { padding: var(--hl-s-100) 0; }
+/* The pay app's three totals read as one line over its bar, not as three stat boxes. */
+.hl-money-lines .hl-bill-strip .hl-bignums { display: flex; flex-wrap: wrap; gap: 0 var(--hl-s-200); border: 0; border-top: var(--hl-rule); border-radius: 0; background: none; padding-top: var(--hl-s-100); }
+.hl-money-lines .hl-bill-strip .hl-bignum { display: inline-flex; flex-direction: row; align-items: baseline; gap: 6px; padding: 0; }
 .hl-money-lines .hl-bill-strip .hl-bignum + .hl-bignum { border-left: 0; }
-.hl-money-lines .hl-bill-strip .hl-bignum b { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
+.hl-money-lines .hl-bill-strip .hl-bignum b { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 800; }
+.hl-money-lines .hl-bill-strip .hl-bignum span { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-text); }
+/* A short frame: the certify bar stays in the flow, so the lines are on the first screen and nothing is cut. */
+@media (max-height: 700px) { .hl-money-lines .hl-ra-certify { position: static; margin: var(--hl-s-200) 0 0; padding: var(--hl-s-150) 0; } }
+.hl-money-lines .hl-ra-certify { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
 
 .hl-money-gridslot { position: absolute; inset: 0; }
 /* The flat tower: floors as rows. A unit with money is a button with its number, its dollars and a band in its colors. */
@@ -86,13 +91,21 @@
   .hl-money-retain .hl-link { min-height: 44px; }
 }
 
+@media (max-width: 1099px) and (max-height: 700px) {
+  .hl-money .hl-sentence { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
+}
 @media (max-width: 1099px) {
   .hl-money-lines { padding: 0 var(--hl-s-200) var(--hl-s-200); }
   .hl-mgrid { --hl-paid-row: 5fr; inset: var(--hl-s-100) var(--hl-s-100) 56px; gap: 1px; }
   .hl-mgrid-cell, .hl-mgrid-floor { font-size: 0; }
   .hl-mgrid-cell.paid { font-size: var(--hl-fs-micro); }
   .hl-money-said { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); }
-  .hl-money-slot, .hl-money-proof .hl-rowthumb { aspect-ratio: 16 / 9; }
+  /* The sentence comes before the proof on a phone, and the proof keeps to a band, so both are on the first screen. */
+  .hl-money-detail > * { order: 3; }
+  .hl-money-detail > .hl-money-close { order: 0; }
+  .hl-money-detail > .hl-money-said, .hl-money-detail > .hl-money-said + .hl-support { order: 1; }
+  .hl-money-detail > .hl-money-proof { order: 2; }
+  .hl-money-slot, .hl-money-proof .hl-rowthumb { aspect-ratio: auto; height: 120px; }
   /* The one decision is pinned to the bottom edge; the block leaves room for it. */
   .hl-money { padding-bottom: 76px; }
   .hl-money-act { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; flex-wrap: nowrap; min-height: 68px; padding: 12px var(--hl-s-200) calc(12px + env(safe-area-inset-bottom, 0px)); border-top: var(--hl-rule-ink); background: var(--hl-bg); }

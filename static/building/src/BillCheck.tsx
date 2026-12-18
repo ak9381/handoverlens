@@ -318,7 +318,7 @@ function Recovery({ r, woId, currency }: { r: RecoveryTotals; woId: string; curr
 }
 
 /** rules: the property's locale and zone, for the dates the running bill shows. */
-export default function BillCheck({ refreshKey, rules, initial, seed, onReady }: { refreshKey: number; rules?: DateRules; initial?: BillStatements | null; seed?: BillSeed | null; /** The statement and its open pay app are on screen. */ onReady?: () => void }) {
+export default function BillCheck({ refreshKey, rules, initial, seed, onReady, onChanged }: { refreshKey: number; rules?: DateRules; initial?: BillStatements | null; seed?: BillSeed | null; /** The statement and its open pay app are on screen. */ onReady?: () => void; /** Something was written here (a certify, an override, a claim decided, an import). */ onChanged?: () => void }) {
   // initial: the statement the Money lens already read, so the drawer opens on it with no second read.
   const [data, setData] = useState<BillStatements | null>(initial ?? null);
   const skip = useRef(!!initial);
@@ -340,6 +340,7 @@ export default function BillCheck({ refreshKey, rules, initial, seed, onReady }:
   // A claim accepted or sent back on a line changes the statement: it reloads with the pay application.
   const [decided, setDecided] = useState(0);
   const onDecided = () => {
+    onChanged?.();
     setDecided((n) => n + 1);
     setBillBump((n) => n + 1);
   };
@@ -389,7 +390,7 @@ export default function BillCheck({ refreshKey, rules, initial, seed, onReady }:
       {shown && (
         <div className="hl-bill" data-testid="bill-open">
           {/* One headline per work order: the contractor's pay application. Everything under it is one line until tapped. */}
-          <RunningBill key={`r-${shown.woId}`} seed={seed} woId={shown.woId} refreshKey={refreshKey} rules={rules} ratesNote={data?.ratesNote} onShown={setRaShown} onNote={setRaNote} onReady={() => setRaReady(shown.woId)} onChanged={() => setBillBump((n) => n + 1)} claims={shown.rows} trail={(day) => { const d = shown.labour?.days.find((x) => x.day === day && x.evidence?.length); return d ? <LaborTrail d={d} timeZone={rules?.timeZone} testid={`ra-trail-${day}`} /> : null; }} onClaimDecided={onDecided} />
+          <RunningBill key={`r-${shown.woId}`} seed={seed} woId={shown.woId} refreshKey={refreshKey} rules={rules} ratesNote={data?.ratesNote} onShown={setRaShown} onNote={setRaNote} onReady={() => setRaReady(shown.woId)} onChanged={() => { onChanged?.(); setBillBump((n) => n + 1); }} claims={shown.rows} trail={(day) => { const d = shown.labour?.days.find((x) => x.day === day && x.evidence?.length); return d ? <LaborTrail d={d} timeZone={rules?.timeZone} testid={`ra-trail-${day}`} /> : null; }} onClaimDecided={onDecided} />
           {raReady === shown.woId && (<>
           <section className="hl-bill-claims" aria-label={`Step claims on ${shown.woId}`} data-testid="bill-claims">
             <FoldLine what="Step claims" amount={heldWords(shown.amounts.withheld, shown.amounts.priced > 0, shown.currency)} open={claimsOpen === shown.woId} onToggle={() => setClaimsOpen(claimsOpen === shown.woId ? null : shown.woId)} controls={`claims-${shown.woId}`} testid="bill-wo-totals" />

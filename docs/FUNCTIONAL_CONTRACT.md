@@ -535,7 +535,7 @@ Testids relied on (`*` marks a prefix match; `<key>` is a punch item key, `<unit
 `dash-tab-site`, `dashboard`, `door-code`, `door-today`, `drawer`, `kpi-open`, `labor-trail-line`, `labor-trail-photo`, `ledger`,
 `ledger-draft`, `ledger-issue`, `ledger-line`, `ledger-notice`, `money-<bill>`, `money-ask`, `money-asked`, `money-board`, `money-cell-`,
 `money-cell-<n>`, `money-certify`, `money-detail`, `money-detail-close`, `money-foot`, `money-grid`, `money-grid-retain-<n>`,
-`money-grid-toggle`, `money-headline`, `money-msg`, `money-open`, `money-owed`, `money-page`, `money-piece-1302-came_back`,
+`money-grid-toggle` (removed in slice 3: the Money lens is on the sheet, which has no per-lens Grid switch; `&grid`, reduced motion and a slow canvas still draw the money grid), `money-headline`, `money-msg`, `money-open`, `money-owed`, `money-page`, `money-piece-1302-came_back`,
 `money-piece-1302-proof_missing`, `money-piece-1401-not_seen`, `money-piece-1401-over_allowance`, `money-piece-1401-proven`,
 `money-reason-over_allowance`, `money-reasons`, `money-review`, `money-slot`, `money-status`, `money-tag-`, `money-tag-<n>`, `money-tags`,
 `money-tower`, `money-trail`, `money-unit-*`, `portal-step-money`, `qcard-<key>`, `qmoney-<key>`, `queue-waiting-show`, `ra-<bill>`,

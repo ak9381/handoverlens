@@ -8,7 +8,7 @@ import './styles/legal.css';
 /** The status sentence under the flag's line: who can acknowledge, who did, or why it closed. */
 function status(f: FlagView) {
   if (f.closed) return f.closed.why === 'restored' ? 'The value was restored, so this flag is closed.' : 'The rule changed, so this flag is closed.';
-  if (f.ack) return `Acknowledged by ${f.ackName ?? 'a second person'}: ${f.ack.reason.replace(/\.?$/, '.')}`;
+  if (f.ack) return `Acknowledged by ${f.ackName ?? 'a second person'}: ${f.ack.reason.trim().replace(/([A-Za-z0-9])$/, '$1.')}`;
   return `${f.who} can acknowledge it.`;
 }
 

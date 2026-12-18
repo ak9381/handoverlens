@@ -72,7 +72,7 @@ async function day() {
     await chk(page, /until HL-19 is proven\./.test(await detail(page)) && /HL-14 came back as HL-19\./.test(await detail(page)), 'costing piece: came back names the item that holds it');
     await page.getByTestId('money-detail-close').click();
     await page.getByTestId('money-reason-over_allowance').click();
-    await chk(page, /\$320 is held on Unit 1401: 1 claimed on step 6 is over the allowance\./.test(await detail(page)), `costing piece: over allowance on unit 1401 ("${(await detail(page)).slice(0, 120)}")`);
+    await chk(page, /\$320 is held on Unit 1401: 1 worker claimed on step 6 is over the allowance\./.test(await detail(page)), `costing piece: over allowance on unit 1401 ("${(await detail(page)).slice(0, 120)}")`);
     await page.getByTestId('money-piece-1401-not_seen').click();
     await chk(page, /\$640 is held on Unit 1401/.test(await detail(page)) && /waits on QA's review/.test(await detail(page)), 'costing piece: workers not seen says the crew evidence waits on QA');
     await chk(page, (await count(page, '[data-testid="money-review"]')) === 0, 'costing piece: the billing role reads the evidence and cannot review it');

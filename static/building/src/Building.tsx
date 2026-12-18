@@ -361,7 +361,7 @@ export default function Building() {
         </Suspense>
       ) : (
         <Sheet units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} isDemo={isDemo} legal={legal} onLegal={load} projectName={projectName} refreshKey={dashKey}
-          lens={lens} onLens={(l) => { setLens(l); setFloor(null); }} onList={() => { setListTab(lastList.current); setDashView('list'); }} onReview={() => { setListTab('site'); setDashView('list'); }} onLines={() => setLines(true)}
+          lens={lens} onLens={(l) => { setLens(l); setFloor(null); setLines(false); }} onList={() => { setListTab(lastList.current); setDashView('list'); }} onReview={() => { setListTab('site'); setDashView('list'); }} onLines={() => setLines(true)}
           floor={floor} onFloor={(f) => { setUnitView(null); setFloor(f); }} unitId={unitView} unitFocus={unitFocus} onOpenUnit={openUnit} onCloseUnit={closeUnit}
           onOpenItem={(k, u) => openFromUnit(k, { unitId: u, model: true, item: k })} onOpenSnag={(k, u) => void openSnagFrom(k, u)} onFlatPlan={(id) => { setUnitView(null); unitKey(id)?.focus?.({ preventScroll: true }); openFlat(id); }}
           hover={hover} onHover={setHover} onSlow={() => setGrid(true)} dragState={dragState} rotation={rotation} paused={!!planUnit} tools={tools} tip={tip} foot={foot} raising={raising} vp={vp} onVp={setVp} drawerOpen={!!snag} />
@@ -389,9 +389,9 @@ export default function Building() {
           />
         </div>
       )}
-      {lines && !snag && dashView === 'tower' && (
+      {lines && !snag && dashView === 'tower' && lens === 'money' && (
         <Suspense fallback={null}>
-          <MoneyLines refreshKey={dashKey} onClose={() => setLines(false)} onOpenSnag={(k, u) => { setLines(false); void openSnagFrom(k, u); }} />
+          <MoneyLines refreshKey={dashKey} onClose={(changed) => { setLines(false); if (changed) setDashKey((k) => k + 1); }} onOpenSnag={(k, u) => { setLines(false); void openSnagFrom(k, u); }} />
         </Suspense>
       )}
       {snag && (

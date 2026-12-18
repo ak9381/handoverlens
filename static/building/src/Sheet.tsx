@@ -452,7 +452,7 @@ export default function Sheet(p: SheetProps) {
 
   // The lists behind every lens's title block (spec 4).
   const noItemsNow = !units.some((u) => u.snags.length);
-  const seeAll = <button type="button" className="hl-link hl-seeall" data-testid="view-list" aria-pressed="false" onClick={p.onList}>{mine.length ? `See all ${mine.length} that wait on you` : 'See the lists'}</button>;
+  const seeAll = <button type="button" className="hl-link hl-seeall" data-testid="view-list" aria-pressed="false" onClick={p.onList}>{mine.length && !bare ? `See all ${mine.length} that wait on you` : 'See the lists'}</button>;
   const filterWord = toneOnly ? TONE_WORD[toneOnly] : filter !== 'all' ? (filter === 'urgent' ? 'Critical' : FILTER_WORD[filter]) : trade ? TRADE_NAMES[trade] ?? trade : null;
   // The unit's one filled button: in the title block on a wide sheet, in a bar pinned to the bottom edge on a phone.
   // A unit with no item: the unit plan is the one way on (raise from it).
@@ -491,7 +491,7 @@ export default function Sheet(p: SheetProps) {
       <div ref={bodyRef} className="hl-sheet-body" inert={(agentsOn && !!agentView) || undefined} data-testid={unitId ? 'unit-view' : undefined} role={unitId ? 'region' : undefined} aria-label={unitId ? `Unit ${flatOf(unitId)}` : undefined} tabIndex={unitId ? -1 : undefined}>
         {/* Left: the unit's or the floor's context (spec 7). */}
         {/* On a phone this row is always there (the floor menu and Filter at rest), so picking a floor moves nothing. */}
-        {(unitId || floor || narrow) && (
+        {(unitId || floor || (narrow && !bare)) && (
           <nav className="hl-sheet-context" data-scroll-x aria-label={unitId ? 'The unit in the tower' : floor ? 'The floor in the tower' : 'Floor and filter'}>
             {!unitId && !floor ? (
               <>
@@ -646,11 +646,13 @@ export default function Sheet(p: SheetProps) {
           ) : moneyOn ? (
             <Suspense fallback={null}>
               <MoneyBlock refreshKey={p.refreshKey} units={units} role={role} tap={moneyTap} grid={p.flat ? gridSlot : null} onPaint={setMoneyPaint} onOpenSnag={p.onOpenSnag} onReview={p.onReview} onLines={p.onLines} />
+              {moneyPaint && !moneyPaint.picked && seeAll}
             </Suspense>
           ) : lens === 'rules' && p.legal ? (
             <>
               <Suspense fallback={null}>
                 {!p.flat && <RulesBlock legal={p.legal} units={drawn} onChanged={p.onLegal} />}
+                {seeAll}
               </Suspense>
             </>
           ) : !d ? (

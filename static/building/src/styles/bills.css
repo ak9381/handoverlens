@@ -265,6 +265,11 @@
 /* Pay app tabs with Import as a text link at the end of the row; the column check opens under the row. */
 .hl-ra-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-200); margin: 0 0 var(--hl-s-100); }
 .hl-ra-tabs > .hl-chips { margin: 0; }
+.hl-ra-switch { display: flex; flex-wrap: wrap; gap: 0 var(--hl-s-200); }
+.hl-ra-switch button { min-height: 36px; padding: 6px 0 0; border: 0; border-top: 2px solid transparent; background: none; color: var(--hl-subtle); font: inherit; cursor: pointer; }
+.hl-ra-switch button[aria-pressed='true'] { border-top-color: var(--hl-border-bold); color: var(--hl-text); font-weight: 800; }
+.hl-ra-switch button:focus-visible, .hl-ra-file:focus-visible + * { outline: 2px solid var(--hl-border-bold); outline-offset: 2px; }
+.hl-ra-tabs .hl-ra-import:focus-within > label.hl-link { outline: 2px solid var(--hl-border-bold); outline-offset: 2px; }
 .hl-ra-tabs .hl-ra-import { display: contents; }
 .hl-ra-tabs .hl-ra-import > .hl-card-box, .hl-ra-tabs .hl-ra-import > .hl-msg { flex-basis: 100%; margin: 0; }
 .hl-ra-tabs .hl-ra-import > label.hl-link { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; }

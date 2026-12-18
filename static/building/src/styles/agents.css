@@ -238,7 +238,7 @@ button.hl-aph:focus-visible, .hl-astamps button.box:focus-visible { outline: 2px
   /* every hand in one row, so none wraps under the bar */
   .hl-asheet.card .hl-astamps { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
   .hl-asheet.card .hl-astamps .box { padding: 6px 4px; }
-  .hl-asheet.card .hl-astamps .box .mono { gap: 3px; font-size: 12px; letter-spacing: -0.02em; white-space: nowrap; }
+  .hl-asheet.card .hl-astamps .box .mono { gap: 3px; font-size: var(--hl-fs-micro); white-space: nowrap; }
   .hl-asheet.card .side .hl-asaid { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
   .hl-asheet.card > .tb { padding-top: 10px; padding-bottom: 10px; }
   .hl-asheet.card > .tb .hl-sentence { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
