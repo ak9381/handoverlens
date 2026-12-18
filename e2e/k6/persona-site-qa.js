@@ -316,13 +316,14 @@ async function phone() {
       const card = document.querySelector('.hl-jobcard');
       const cs = getComputedStyle(card);
       const h3 = getComputedStyle(document.querySelector('[data-testid="gate"] h3'));
-      return { state: card.dataset.state, bg: cs.backgroundColor, h3: parseFloat(h3.fontSize), next: document.querySelectorAll('.hl-gate-next').length, why: [...document.querySelectorAll('.hl-gate-why')].filter((e) => e.getClientRects().length).length };
+      return { state: card.dataset.state, bg: cs.backgroundColor, rule: cs.borderTopColor, h3: parseFloat(h3.fontSize), next: document.querySelectorAll('.hl-gate-next').length, why: [...document.querySelectorAll('.hl-gate-why')].filter((e) => e.getClientRects().length).length };
     });
     await chk(page, held.state === 'held' && /rgba\(0, 0, 0, 0\)|transparent/.test(held.bg) && held.h3 <= 16 && held.next === 0 && held.why === 0, `qa 390 HL-3: the held band has no fill, one plain line, no repeated "Waiting on" (${JSON.stringify(held)})`);
     await page.evaluate(() => document.querySelector('[data-testid="close-snag"]').click());
     await page.locator('[data-testid="gate-rules"]').waitFor();
-    const red = await page.evaluate(() => ({ state: document.querySelector('.hl-jobcard').dataset.state, bg: getComputedStyle(document.querySelector('.hl-jobcard')).backgroundColor }));
-    await chk(page, red.state === 'refused' && !/rgba\(0, 0, 0, 0\)|transparent/.test(red.bg), `qa 390 HL-3: the refused close is still the red card (${JSON.stringify(red)})`);
+    // Slice 2 fix M2: no fill on the refused close; a brick top rule, the step rail and one line for the missing photos.
+    const red = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('.hl-jobcard')); return { state: document.querySelector('.hl-jobcard').dataset.state, bg: c.backgroundColor, rule: c.borderTopColor, frames: document.querySelectorAll('[data-testid="gate-rail"] li.missing').length, line: document.querySelector('[data-testid="gate-photos"]')?.textContent ?? '' }; });
+    await chk(page, red.state === 'refused' && /rgba\(0, 0, 0, 0\)|transparent/.test(red.bg) && red.rule !== held.rule && red.frames === 6 && red.line === 'Steps 3 to 8 need a photo from AquaSeal Contractors.', `qa 390 HL-3: the refused close is a brick rule, six empty frames and one line, no fill (${JSON.stringify(red)})`);
   } finally {
     await snap(page, 'site-qa-phone-end');
     await context.close();

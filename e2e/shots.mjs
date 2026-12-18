@@ -220,9 +220,8 @@ async function demoRole(page, r) {
 }
 /** The punch item's "More" (cause, plan, history): open it if it isn't. */
 async function more(page) {
-  const d = page.getByTestId('more').first();
-  // Its own summary only: More now holds the materials card, which has a summary of its own.
-  if ((await d.getAttribute('open')) === null) await d.locator(':scope > summary').click();
+  // Slice 2 fix: More is a row of links in the fold, not a fold of its own; open the fold.
+  if (await page.locator('[data-testid="rest-toggle"][aria-expanded="false"]').count()) await page.getByTestId('rest-toggle').first().click();
   await page.waitForTimeout(200);
 }
 /** One part of More (the cause, the plan, the history) is its own fold: open it if it isn't (the calm pass, 15 Dec). */
