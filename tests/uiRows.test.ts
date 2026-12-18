@@ -100,7 +100,7 @@ describe('waiting rows: decision words and groups', () => {
     const { decisionOf } = await rows();
     expect(decisionOf('Triage the owner report')).toBe('Triage');
     expect(decisionOf('Triage the phone capture')).toBe('Triage');
-    expect(decisionOf('Witness stage 5: Pressure test')).toBe('Witness');
+    expect(decisionOf('Check the video of step 5: Pressure test')).toBe('Video check');
     expect(decisionOf('Check the claim on step 6')).toBe('Check');
     expect(decisionOf('Confirm the crew on step 2')).toBe('Check');
     expect(decisionOf('Confirm the root cause')).toBe('Check');

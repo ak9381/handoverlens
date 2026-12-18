@@ -178,7 +178,7 @@ const ANSWERS: Record<string, (p: { seq?: number }) => RegExp> = {
   reviewRca: () => /^Confirm the root cause$/,
   reviewPayer: () => /^Confirm who pays$/,
   reviewClaim: (p) => new RegExp(`^Check the claim on step ${Number(p.seq)}$`),
-  witnessStage: (p) => new RegExp(`^Witness stage ${Number(p.seq)}:`),
+  witnessStage: (p) => new RegExp(`^Check the video of step ${Number(p.seq)}:`),
   confirmCrew: (p) => new RegExp(`^Confirm the crew on step ${Number(p.seq)}$`),
 };
 const ANSWER_MS = 60_000;

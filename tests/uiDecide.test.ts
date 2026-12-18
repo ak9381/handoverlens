@@ -139,23 +139,23 @@ describe('waiting fixture (until S3 waitingFor merges)', () => {
   const chain = (over: Record<string, unknown> = {}, viewer: Record<string, unknown> = {}) => ({
     snag: { state: 'in_progress', issueKey: 'HL-3', raisedBy: 'qa-1' },
     stages: [{ seq: 5, status: 'witness_pending', record: { recordedBy: 'ray:contractor' } }],
-    viewer: { actorId: 'ann:witness', demoMode: true, ownProperty: false, ...viewer },
+    viewer: { actorId: 'ann:qa', demoMode: true, ownProperty: false, ...viewer },
     gate: { missing: [] },
     ...over,
   });
 
-  it('a pending hold point waits on the witness, and only the witness', async () => {
+  it('a pending critical step waits on the site engineer, and only him', async () => {
     const f = await fixture();
-    expect(f(chain(), 'witness')).toEqual({ decision: 'witness', mine: true, why: undefined });
+    expect(f(chain(), 'qa')).toEqual({ decision: 'witness', mine: true, why: undefined });
     expect(f(chain(), 'contractor')?.mine).toBe(false);
   });
 
-  it('the recorder as witness: disabled with the reason (same actor, or same person on an own property)', async () => {
+  it('the recorder as site engineer: disabled with the reason (same actor, or same person on an own property)', async () => {
     const f = await fixture();
-    expect(f(chain({}, { actorId: 'ray:contractor' }), 'witness')?.why).toBe('You recorded this step. Someone else checks it.');
-    expect(f(chain({}, { actorId: 'ray:witness', ownProperty: true }), 'witness')?.why).toMatch(/You recorded this step/);
+    expect(f(chain({}, { actorId: 'ray:contractor' }), 'qa')?.why).toBe('You recorded this step. Someone else checks it.');
+    expect(f(chain({}, { actorId: 'ray:qa', ownProperty: true }), 'qa')?.why).toMatch(/You recorded this step/);
     // The demo sample property: the server refuses and offers its labelled override, so the card stays pressable.
-    expect(f(chain({}, { actorId: 'ray:witness' }), 'witness')?.why).toBeUndefined();
+    expect(f(chain({}, { actorId: 'ray:qa' }), 'qa')?.why).toBeUndefined();
   });
 
   it('triage waits on QA; a proposed plan waits on the approver and blocks its proposer', async () => {
@@ -165,9 +165,9 @@ describe('waiting fixture (until S3 waitingFor merges)', () => {
     expect(f(plan, 'approver')).toEqual({ decision: 'plan', mine: true, why: 'You proposed this plan. Someone else approves it.' });
   });
 
-  it('a complete chain waits on the witness to sign; a closed item waits on nobody', async () => {
+  it('a complete chain waits on the site engineer to sign; a closed item waits on nobody', async () => {
     const f = await fixture();
-    expect(f(chain({ snag: { state: 'chain_complete', issueKey: 'HL-3' }, stages: [{ seq: 1, status: 'verified' }] }), 'witness')).toMatchObject({ decision: 'sign', mine: true });
-    expect(f(chain({ snag: { state: 'closed', issueKey: 'HL-3' } }), 'witness')).toBeNull();
+    expect(f(chain({ snag: { state: 'chain_complete', issueKey: 'HL-3' }, stages: [{ seq: 1, status: 'verified' }] }), 'qa')).toMatchObject({ decision: 'sign', mine: true });
+    expect(f(chain({ snag: { state: 'closed', issueKey: 'HL-3' } }), 'qa')).toBeNull();
   });
 });

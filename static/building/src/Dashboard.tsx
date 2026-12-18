@@ -328,7 +328,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
   const lenses = () => (
     <div className="hl-listbar">
       {/* Over the lists only the way back to the building and the two pages the lists sit beside; the other lenses are on the tower. */}
-      <LensRow lens={tab === 'bills' ? 'money' : null} roles={{ rework: role !== 'witness', rules: false, schedule: false, crew: false }} tower={false} onLens={onLens} onMoney={() => setTab('bills')} />
+      <LensRow lens={tab === 'bills' ? 'money' : null} roles={{ rework: true, rules: false, schedule: false, crew: false }} tower={false} onLens={onLens} onMoney={() => setTab('bills')} />
       <button type="button" className="hl-link hl-seeall" aria-pressed={isListTab(tab)} data-testid="view-list" onClick={() => (isListTab(tab) ? onTower() : setTab(lastList.current))}>{isListTab(tab) ? 'Back to the tower' : 'See the lists'}</button>
     </div>
   );
@@ -386,8 +386,6 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
     if (r.ok) load();
   };
   const openApproval = (a: Approval) => onOpenSnag(a.issueKey, a.unitId, a.role);
-  // A witness lands on their own decisions; the team's list is one tap away. QA runs the team list, so it stays open for QA.
-  const mine = role === 'witness' ? d.approvals.filter((a) => a.role === 'witness') : null;
   const byTrade = d.byDiscipline.map((r) => ({ ...r, key: TRADE_LABEL[r.key] ?? r.key }));
   const readyUnits = d.flats.filter(ready);
   // The property closed: owners are past the punch list signature (the owner view asks "Is it fixed?" instead).
@@ -417,7 +415,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
             <button key={t.id} role="tab" id={`dash-tab-${t.id}`} aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1} aria-controls="dash-panel" data-testid={`dash-tab-${t.id}`} onClick={() => setTab(t.id)}>
               {t.label}
               {/* The same number as "Waiting on your team": late items wait on contractors and have their own line. */}
-              {t.id === 'site' && (mine ?? d.approvals).length > 0 && <span className="hl-dash-count">{(mine ?? d.approvals).length}</span>}
+              {t.id === 'site' && d.approvals.length > 0 && <span className="hl-dash-count">{d.approvals.length}</span>}
             </button>
           ))}
         </div>}
@@ -425,28 +423,13 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
         <div id="dash-panel" role="tabpanel" aria-labelledby={`dash-tab-${tab}`}>
         {tab === 'site' && (<>
           {/* Raise first, where a thumb finds it on a phone: it starts from the building; Search units is the list fallback. */}
-          {/* Only QA raises punch items: a witness's Site tab has their checks, not a Raise button. */}
-          {role !== 'witness' && <RaiseCard units={d.flats.map((f) => f.unitId)} onTower={onRaiseFromTower} onRaised={(key, unitId) => { load(); onRaised?.(); onOpenSnag(key, unitId, 'qa'); }} />}
-          {mine && (
-            <section className="hl-dcard hl-waitcard" data-testid="approvals-mine">
-              <h2>Waiting on you <span>{mine.length}</span></h2>
-              {mine.length === 0 ? <p className="hl-empty hl-wait-empty"><span>Nothing is waiting on you.</span></p> : <Waiting approvals={mine} onOpen={openApproval} />}
-            </section>
-          )}
-          {mine ? (
-            <details className="hl-dcard hl-waitcard hl-wait-team" data-testid="approvals">
-              <summary><Icon name="chevron" size={14} className="chev" /><h2>Waiting on your team <span>{d.approvals.length}</span></h2></summary>
-              <Waiting approvals={d.approvals} onOpen={openApproval} />
-              <Overdue rows={d.overdue} onOpen={(k, u) => onOpenSnag(k, u)} />
-            </details>
-          ) : (
+          <RaiseCard units={d.flats.map((f) => f.unitId)} onTower={onRaiseFromTower} onRaised={(key, unitId) => { load(); onRaised?.(); onOpenSnag(key, unitId, 'qa'); }} />
           <section className="hl-dcard hl-waitcard" data-testid="approvals">
             <h2>Waiting on your team <span>{d.approvals.length}</span></h2>
             {d.approvals.length === 0 && <p className="hl-empty hl-wait-empty"><span>Nothing is waiting on your team.</span></p>}
             <Waiting approvals={d.approvals} onOpen={openApproval} />
             <Overdue rows={d.overdue} onOpen={(k, u) => onOpenSnag(k, u)} />
           </section>
-          )}
 
           <ProcedureChanges refreshKey={refreshKey} initial={changes} onOpenSnag={(k, u) => onOpenSnag(k, u)} />
 

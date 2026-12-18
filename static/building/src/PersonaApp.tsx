@@ -14,7 +14,7 @@ export type Who = { role: string | null; demoMode: boolean; ownProperty?: boolea
 
 const PERSONA_LABEL: Record<Persona, string> = { developer: 'Builder', contractor: 'Contractor', tenant: 'Owner' };
 /** Roles the developer's people play. The contractor role lives in the Contractor view. The VP only reads. */
-const DEV_ROLES: Role[] = ['qa', 'approver', 'witness', 'vp'];
+const DEV_ROLES: Role[] = ['qa', 'approver', 'vp'];
 const flatLabel = (unitId?: string, flat = unitId?.split('-').pop() ?? '') => (/^\d/.test(flat) ? `Unit ${flat}` : flat || 'a unit');
 
 export default function PersonaApp() {
@@ -85,7 +85,7 @@ export default function PersonaApp() {
           <DemoPill
             corner="inline"
             note={persona === 'developer' ? roleNote : null}
-            label={persona === 'developer' ? `acting as ${who.role && who.role !== 'contractor' ? ROLE_LABEL[who.role as Role] : 'QA'}` : persona === 'contractor' ? who.company ?? 'contractor' : `owner of ${flatLabel(who.unitId)}`}
+            label={persona === 'developer' ? `acting as ${who.role && who.role !== 'contractor' ? ROLE_LABEL[who.role as Role] : 'Site engineer'}` : persona === 'contractor' ? who.company ?? 'contractor' : `owner of ${flatLabel(who.unitId)}`}
             roles={persona === 'developer' ? DEV_ROLES : undefined}
             role={who.role as Role | null}
             onRole={async (r) => {

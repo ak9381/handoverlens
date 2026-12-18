@@ -1,0 +1,41 @@
+/* The video check on a critical step (Inspection.tsx): the frames are the picture, one line says the AI check's mark. */
+.hl-inspect-lead, .hl-inspect-mark { margin: 0 0 12px; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; }
+.hl-inspect-mark { display: flex; align-items: baseline; gap: 8px; font-weight: 700; }
+.hl-inspect-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--hl-subtlest); transform: translateY(1px); }
+.hl-inspect[data-mark='green'] .hl-inspect-dot { background: var(--hl-verified); }
+.hl-inspect[data-mark='suspicious'] .hl-inspect-dot { background: var(--hl-fixing); }
+.hl-inspect[data-mark='green'] .hl-inspect-mark { color: var(--hl-verified-text); }
+.hl-inspect[data-mark='suspicious'] .hl-inspect-mark { color: var(--hl-fixing-text); }
+
+.hl-inspect-frames { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+.hl-inspect-frames img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border: 1px solid var(--hl-photo-edge); border-radius: var(--hl-r-xs); }
+.hl-inspect-frame { position: relative; display: block; width: 100%; min-height: 44px; padding: 0; border: 2px solid transparent; border-radius: var(--hl-r-sm); background: none; cursor: pointer; }
+.hl-inspect-frame.marked { border-color: var(--hl-fixing); }
+.hl-inspect-frame.open { border-color: var(--hl-border-bold); }
+.hl-inspect-frame:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-inspect-ph { display: block; aspect-ratio: 4 / 3; background: var(--hl-sunken); }
+.hl-inspect-n { position: absolute; left: 4px; top: 4px; min-width: 18px; padding: 0 4px; border-radius: var(--hl-r-xs); background: var(--hl-stamp); color: var(--hl-on-stamp); font-size: var(--hl-fs-caption); line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.hl-inspect-big { margin: 0 0 12px; }
+
+.hl-inspect-more { margin: 0 0 12px; }
+.hl-inspect-more > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 700; }
+.hl-inspect-said { margin: 0 0 8px; color: var(--hl-subtle); text-wrap: pretty; }
+.hl-inspect-reasons { margin: 0 0 8px; padding-left: 18px; }
+.hl-inspect-reasons li { margin: 0 0 4px; }
+
+.hl-inspect-clock, .hl-inspect-wait { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--hl-fixing-edge); background: var(--hl-fixing-soft); color: var(--hl-fixing-text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.hl-inspect-clock.late { border-color: var(--hl-open); background: var(--hl-open-soft); color: var(--hl-open-text); }
+.hl-inspect-wait { border-color: var(--hl-border); background: var(--hl-sunken); color: var(--hl-text); }
+
+.hl-inspect-rec .hl-btn.big, .hl-inspect-visit .hl-btn.big { width: 100%; min-height: 48px; margin: 0 0 12px; }
+.hl-inspect-rec .hl-field, .hl-inspect-visit .hl-field { margin: 0 0 12px; }
+.hl-inspect-rec textarea { width: 100%; resize: vertical; }
+.hl-inspect-rec .hl-say { margin-top: 8px; min-height: 44px; }
+.hl-inspect .hl-row .hl-btn { min-height: 44px; }
+
+@media (max-width: 600px) {
+  .hl-inspect-frames { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* The plan: a critical step's reason under its name, so the approver sees it. */
+.hl-plan-critical { display: flex; align-items: center; gap: 4px; margin-top: 2px; color: var(--hl-subtle); font-size: var(--hl-fs-small); font-weight: 400; text-wrap: pretty; }

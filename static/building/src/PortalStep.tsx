@@ -1,5 +1,5 @@
 // The contractor's screen in the JSM portal: one step at a time, phone first. No Jira licence, no training.
-// Photo and reading only. Witnessing, approving and signing stay with the builder's staff.
+// Photo, reading and a critical step's video. Approving and signing stay with the builder's staff.
 import { useEffect, useRef, useState } from 'react';
 import type { PortalView } from '@app/service/service';
 import type { FixerPortalView } from '@app/service/fixers';
@@ -21,6 +21,7 @@ import { ErrorMsg, HoldTag, Skeleton, Spinner, Stepper, WhyDisabled } from './ui
 import ContractorActions from './ContractorActions';
 import { PortalPayer } from './Dispute';
 import { Icon } from './icons';
+import { RecordVideo } from './Inspection';
 import { DoorField, useDoorCode } from './DoorField';
 import { StepMoney } from './CrewMoney';
 import type { JobMoney } from '@app/core/crewMoney';
@@ -404,6 +405,22 @@ function ContractorStep() {
           ))}
         </section>
       )}
+      {/* A critical step: its video, or the wait for the site engineer. The frames go one by one, then the words. */}
+      {(v.inspect ?? []).map((x) => (
+        <RecordVideo key={x.seq} seq={x.seq} sent={x.sent} send={async (frames, said) => {
+          const keys: string[] = [];
+          for (const f of frames) {
+            const r = await call<{ photoKey: string }>('portalInspectFrame', { dataUrl: f, requestKey: requestParam() });
+            if (!r.ok) throw new Error(r.error.message);
+            keys.push(r.data.photoKey);
+          }
+          const r = await call('portalInspectVideo', { seq: x.seq, frames: keys, transcript: said, requestKey: requestParam() });
+          if (!r.ok) throw new Error(r.error.message);
+          setMsg({ kind: 'success', text: `Video of step ${x.seq} sent.` });
+          await load();
+          return true;
+        }} />
+      ))}
       {recorded ? (
         <section className="hl-precorded" aria-labelledby="p-recorded" data-testid="portal-recorded">
           <h2 id="p-recorded" role="status"><Icon name="check" size={20} /> Step {recorded.seq} recorded {clockTime(recorded.at, zone)}</h2>
@@ -411,7 +428,7 @@ function ContractorStep() {
           {step ? (
             <button type="button" className="hl-btn primary big" data-variant="primary" data-testid="portal-next" onClick={next}>Next: step {step.seq}</button>
           ) : (
-            <p className="hl-helper">{v.waitingOnWitness.length ? 'Nothing else to record until the witness checks the hold point.' : 'All steps are recorded.'}</p>
+            <p className="hl-helper">{v.waitingOnWitness.length ? 'Nothing else to record until then.' : 'All steps are recorded.'}</p>
           )}
         </section>
       ) : !v.planApproved ? (
@@ -421,7 +438,7 @@ function ContractorStep() {
           <p className="hl-portal-lead">The repair plan isn't approved yet. You'll get the steps here once it is.</p>
         )
       ) : !step ? (
-        <p className="hl-portal-lead">Nothing to record right now. {v.waitingOnWitness.length ? 'The witness checks the hold points next.' : 'All steps are recorded.'}</p>
+        <p className="hl-portal-lead">Nothing to record right now.{v.waitingOnWitness.length ? '' : ' All steps are recorded.'}</p>
       ) : (
         <section className="hl-portal-card" aria-labelledby="p-step">
           {/* The visible count sits on the rail above; the words stay here for a screen reader. A quick fix has no rail. */}
@@ -509,7 +526,7 @@ function ContractorStep() {
       )}
       {v.charge && <p className="hl-portal-charge" data-testid="portal-charge"><Icon name="clock" size={14} /> <span>{v.charge}</span></p>}
       {v.laborAsks && <LaborAsks asks={v.laborAsks} timeZone={zone} onSent={load} send={(_a, body) => call('portalLaborEvidence', { requestKey: requestParam(), ...body })} />}
-      {v.waitingOnWitness.length > 0 && <div className="hl-helper">{quick ? 'QA or a witness checks it next.' : `Waiting on the witness for step ${v.waitingOnWitness.join(', ')}.`}</div>}
+      {quick && v.waitingOnWitness.length > 0 && <div className="hl-helper">The site engineer checks it next.</div>}
       {/* Save stays in reach at the bottom, with the reason it is disabled right above it; the two ways out sit under it. */}
       <div className="hl-psave">
         {/* What waits, stopped or was refused sits with Record, in the save sheet. */}

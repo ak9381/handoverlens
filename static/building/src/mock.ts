@@ -12,7 +12,7 @@ import { PropertySetup } from '@app/service/propertySetup';
 import { PropertyBook } from '@app/service/propertyBook';
 import { PREVIEW_JOIN_TYPE } from '@app/service/fixers';
 import { RoomScanDesk, SAMPLE_LAYOUT_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_ROOM_URL } from '@app/service/roomScan';
-import type { CompareCall, LookCall, PhotoLooker, RoomScanner, ScanPoll } from '@app/service/ports';
+import type { CompareCall, CriticalCall, InspectCall, LookCall, PhotoLooker, RoomScanner, ScanPoll } from '@app/service/ports';
 import { PhotoLookDesk } from '@app/service/photoLook';
 import { ANSWER_PREFIX, LOOK_PROPERTY, type PhotoLook } from '@app/core/look';
 import { previewAhead, previewNow, setPreviewAhead } from './previewClock';
@@ -69,6 +69,25 @@ class SampleLooker implements PhotoLooker {
     if (this.compareAs === 'still_there') return { verdict: 'still_there' as const, sentence: 'The stain still shows at the same spot in the after photo.', confidence: 0.7, model };
     if (this.compareAs === 'cannot_tell') return { verdict: 'cannot_tell' as const, sentence: 'The after photo is too far from the spot to tell.', confidence: 0.3, model };
     return { verdict: 'looks_fixed' as const, sentence: 'The stain at the pointed spot is no longer visible.', confidence: 0.8, model };
+  }
+  /**
+   * The video check: Green by default, ?inspect=suspicious for Suspicious, ?lookfail for a failed read (the engineer
+   * then decides on the frames and the words alone). A sample: no model ran.
+   */
+  inspectAs = new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('inspect') ?? '';
+  inspectFail = new URLSearchParams(typeof location === 'undefined' ? '' : location.search).has('lookfail');
+  async inspect(i: InspectCall) {
+    if (this.delayMs) await new Promise((r) => setTimeout(r, this.delayMs));
+    if (this.inspectFail) return { error: 'The video could not be checked just now.', status: 502 };
+    const model = 'sample (preview, no model)';
+    const last = i.frames.length;
+    if (this.inspectAs === 'suspicious') return { mark: 'suspicious' as const, reasons: [{ frame: last, text: `The gauge cannot be read in frame ${last}.` }, { text: 'What he said does not name the reading at the end.' }], look: 'Read the gauge on site before the next step.', model };
+    return { mark: 'green' as const, reasons: [{ frame: 1, text: 'The work the step asks for shows in frame 1.' }], model };
+  }
+  /** The plan's critical steps: a sample that marks work the next step covers (membrane, pipe, wiring before closing). */
+  async critical(i: CriticalCall) {
+    const covered = /membrane|waterproof|pipe|rough|wiring|conduit|insulation|flash/i;
+    return { critical: i.steps.filter((x) => x.kind === 'work' && covered.test(x.name)).map((x) => ({ no: x.no, reason: `${x.name.split(',')[0]} is hidden once the next step covers it.` })), model: 'sample (preview, no model)' };
   }
 }
 

@@ -209,7 +209,7 @@ export default function Sheet(p: SheetProps) {
   const rules = useMemo(() => (p.legal ? rulesTones(p.legal, drawn) : {}), [p.legal, drawn]);
   const legalUnits = useMemo(() => new Set(Object.keys(rules)), [rules]);
   const crew = useMemo(() => (crewRows ? crewLens(crewRows, flatOf) : null), [crewRows, flatOf]);
-  const staff = role !== 'witness';
+  const staff = true;
   const roles = { rework: staff, rules: !!p.legal && p.legal.flags.some((f) => !f.closed), schedule: staff, crew: role === 'qa' || role === 'approver' };
 
   // A lens that needs its read asks for it the first time it opens.

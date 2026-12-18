@@ -1,4 +1,4 @@
-// Re-check in the panel: QA or a witness goes back to an item marked Proven or Ready to sign and says, with a new
+// Re-check in the panel: the site engineer goes back to an item marked Proven or Ready to sign and says, with a new
 // photo of the same spot, whether it is still fixed. One decision per screen: the photo (the old proof photo small
 // beside it), Not fixed or Still fixed, what is still wrong, and whether it is dangerous right now. The server decides
 // what happens (a linked comeback, or the step sent back in place). Also the triage field cases: the same as another
@@ -63,7 +63,7 @@ export function RecheckCard({ data, role, busy, act }: Props) {
   const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (screen !== 'closed') head.current?.focus(); }, [screen]);
   const done = snag.state === 'signed' || snag.state === 'closed';
-  if (role !== 'qa' && role !== 'witness') return null;
+  if (role !== 'qa') return null;
   if (data.viewer?.persona !== 'developer') return null;
   // A comeback already open is where the next re-check goes.
   if (!(done || snag.state === 'chain_complete') || data.cameBackAs) return null;

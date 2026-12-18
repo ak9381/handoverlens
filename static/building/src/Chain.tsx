@@ -34,6 +34,7 @@ import { illustrationUrl, isSeedPhoto, seedSampleUrl } from '@app/seed/illustrat
 import { PlanThumb, pinOnImage } from './PlanImage';
 import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
+import { CheckVideo, RecordVideo, panelVideo } from './Inspection';
 import { provenTitle, sampleNote, signedLine, tidyName } from './words';
 // The room scan sits in the fold: its code arrives beside the panel's, not inside it (the panel chunk's size budget).
 // Once the chunk is in, render it directly: lazy() suspends for a tick on every first mount and the fold below it jumps.
@@ -133,19 +134,19 @@ function SampleNote({ stages }: { stages: StageRow[] }) {
   return words ? <p className="hl-sample-note" data-testid="sample-note">{words}</p> : null;
 }
 
-type Who = 'contractor' | 'QA' | 'approver' | 'witness' | string;
+type Who = 'contractor' | 'QA' | 'approver' | string;
 type GateGo = { label: string; to: Section | 'step' | 'claim' | 'crew' };
 
 /**
  * What the gate box asks of the person looking at it: one verb when it's their turn, otherwise who it's waiting on.
- * The witness's sign-off button lives here too, so there is one close control, not two.
+ * The site engineer's sign-off button lives here too, so there is one close control, not two.
  */
 function gateFor(data: SnagChain, role: Role | undefined) {
   const { gate, waitingOn, stages, snag } = data;
   const first = gate.missing[0];
   const who: Who = waitingOn.replace(/:.*/, '');
   const rest = waitingOn.includes(':') ? waitingOn.replace(/^[^:]*:\s*/, '').replace(/;.*/, '') : '';
-  const whoName = who === 'contractor' ? data.workorder?.contractorName ?? 'the contractor' : who === 'witness' ? 'the witness' : who === 'approver' ? 'the approving engineer' : who;
+  const whoName = who === 'contractor' ? data.workorder?.contractorName ?? 'the contractor' : who === 'QA' ? 'the site engineer' : who === 'approver' ? 'the approving engineer' : who;
   const claimSeq = first?.code === 'CLAIM_NOT_REVIEWED' ? first.seq : undefined;
   const openSeq = stages.find((s) => s.status === 'open' || s.status === 'rejected')?.seq;
   const witnessSeq = stages.find((s) => s.status === 'witness_pending')?.seq;
@@ -170,14 +171,15 @@ function gateFor(data: SnagChain, role: Role | undefined) {
   if ((role === 'qa' || role === 'approver') && claimSeq) go = { label: `Check the claim on step ${claimSeq}`, to: 'claim' };
   else if (role === 'qa' && snag.state === 'rca_recorded') go = { label: 'Check the cause', to: 'cause' };
   else if (role === 'approver' && snag.state === 'rca_confirmed' && data.plan?.status === 'proposed') go = { label: 'Review the fix plan', to: 'plan' };
-  if ((role === 'qa' || role === 'witness') && crewSeq && !claimSeq) go = { label: `Confirm the crew on step ${crewSeq}`, to: 'crew' };
-  if (role === 'witness' && witnessSeq) go = { label: `Witness step ${witnessSeq}`, to: 'step' };
+  if (role === 'qa' && crewSeq && !claimSeq) go = { label: `Confirm the crew on step ${crewSeq}`, to: 'crew' };
+  if (role === 'qa' && witnessSeq && stages.find((s) => s.seq === witnessSeq)?.record?.inspection?.frames?.length) go = { label: `Check step ${witnessSeq}`, to: 'step' };
+  if (role === 'contractor' && witnessSeq && !stages.find((s) => s.seq === witnessSeq)?.record?.inspection?.frames?.length) go = { label: `Record the video of step ${witnessSeq}`, to: 'step' };
   // With a button, the Next line and its citation name the button's own step, never an earlier one someone else owes.
-  const goSeq = !go || claimSeq ? undefined : go.to === 'crew' ? crewSeq : go.to === 'step' ? (role === 'witness' ? witnessSeq : openSeq) : undefined;
+  const goSeq = !go || claimSeq ? undefined : go.to === 'crew' ? crewSeq : go.to === 'step' ? (witnessSeq && /video|Check step/.test(go.label) ? witnessSeq : openSeq) : undefined;
   const goStep = goSeq !== undefined ? stages.find((s) => s.seq === goSeq) : undefined;
   const goName = goStep?.step?.name && goStep.stepId !== 'QUICK#1' ? goStep.step.name.toLowerCase() : '';
   // Your turn: the button says what. Someone else's turn: say who, in words.
-  const mine = role && ({ contractor: 'contractor', qa: 'QA', approver: 'approver', witness: 'witness', vp: 'VP' } as Record<Role, Who>)[role] === who;
+  const mine = role && ({ contractor: 'contractor', qa: 'QA', approver: 'approver', vp: 'VP' } as Record<Role, Who>)[role] === who;
   const next = go ? (goName ? `Next: ${goName}` : '') : mine ? (what ? `Next: ${what}` : '') : what ? `Waiting on ${whoName}: ${what}` : `Waiting on ${whoName}`;
   const goCite = goSeq !== undefined ? gate.missing.find((m) => m.seq === goSeq && m.citation)?.citation : undefined;
   return { go, next, cite: !gate.allowed ? goCite ?? (goSeq === undefined ? first?.citation : undefined) : undefined };
@@ -210,7 +212,7 @@ function ProofStrip({ data }: { data: SnagChain }) {
   const f = proofFacts(data.stages, data.viewer?.actorId);
   const facts = [
     `${f.photos} of ${f.steps} step photos`,
-    f.witnessed > 0 && `${f.witnessed} hold ${f.witnessed === 1 ? 'point' : 'points'} witnessed`,
+    f.witnessed > 0 && `${f.witnessed} video ${f.witnessed === 1 ? 'check' : 'checks'} approved`,
     f.crewConfirmed > 0 && `crew confirmed on ${f.crewConfirmed} ${f.crewConfirmed === 1 ? 'step' : 'steps'}`,
     data.procedure && `procedure ${data.procedure.procedureId}`,
     f.signerRecordedNone && 'you recorded none of them',
@@ -244,10 +246,10 @@ function gateRules(data: SnagChain): GateRule[] {
     rows.push({ text: sentence(m.seq ? `Step ${m.seq}: ${m.why}` : m.why), who });
   }
   if (photo.length) rows.push({ text: photo.length === 1 ? '1 step needs a photo.' : `${photo.length} steps need a photo.`, who: contractor });
-  for (const seq of seqsOf(['WITNESS_PENDING'])) rows.push({ text: `Step ${seq} waits on a witness.`, who: 'Witness' });
-  for (const seq of seqsOf(['HEADCOUNT_PENDING'])) rows.push({ text: `Step ${seq} waits on a crew count.`, who: 'QA or witness' });
+  for (const seq of seqsOf(['WITNESS_PENDING'])) rows.push({ text: `Step ${seq} waits on its video check.`, who: 'Site engineer' });
+  for (const seq of seqsOf(['HEADCOUNT_PENDING'])) rows.push({ text: `Step ${seq} waits on a crew count.`, who: 'Site engineer' });
   for (const seq of seqsOf(['CLAIM_NOT_REVIEWED'])) rows.push({ text: `Step ${seq} waits on a claim check.`, who: 'QA or approving engineer' });
-  if (!gate.missing.some((m) => m.code === 'SIGNER_CONFLICT')) rows.push({ text: 'Sign-off by someone who recorded no step.', who: 'QA or witness' });
+  if (!gate.missing.some((m) => m.code === 'SIGNER_CONFLICT')) rows.push({ text: 'Sign-off by someone who recorded no step.', who: 'Site engineer' });
   return rows;
 }
 
@@ -263,12 +265,12 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
   const sealed = closed && full ? proofFacts(data.stages, snag.signedBy) : null;
   const title = closed ?? gate.explanationText.split('\n')[0];
   const { go, next, cite } = gateFor(data, role);
-  const signs = role === 'witness' && !closed;
+  const signs = role === 'qa' && !closed;
   const held = !gate.allowed && !closed;
   const isRefused = refused && held;
   const whyId = `gate-why-${snag.issueKey}`;
   // Under a decision card the band is the state only: the card holds the action, so no second button, Ask or proof
-  // list. The witness keeps the locked close (pressing it is the refused close) unless the card itself offers the close.
+  // list. The site engineer keeps the locked close (pressing it is the refused close) unless the card itself offers the close.
   const quiet = !!carded && !isRefused;
   const closeHere = signs && !(quiet && cardKind === 'sign');
   // "Every step needs proof first" only while a step has no proof; with every step in, the band's title says what is left.
@@ -303,7 +305,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
           {cite && <span className="hl-gate-cite">{isRefused && <span className="hl-gate-cite-label">Procedure</span>}<Cite m={cite} /></span>}
         </div>
       )}
-      {!closed && !quiet && full && gate.allowed && (role === 'witness' || role === 'qa') && <ProofStrip data={data} />}
+      {!closed && !quiet && full && gate.allowed && role === 'qa' && <ProofStrip data={data} />}
       {!closed && (quiet ? closeHere : go || signs || role !== 'contractor') && (
         <div className="hl-row hl-gate-actions">
           {/* With the decision card above, the card's button is the one primary; the band's stays as a plain way to the step. */}
@@ -512,7 +514,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
                   </li>
                 ))}
               </ul>
-              <p>Next: the contractor records the next open step. Hold points need the QA witness.</p>
+              <p>Next: the contractor records the next open step. Critical steps need a video check.</p>
             </>
           ),
         });
@@ -762,7 +764,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       {data.comeback?.marked && <ComebackMark data={data} role={role} busy={busy} act={act} />}
       {/* The item's photos in order on one slider (raise, each step, re-checks), and the AI check as a suggestion. */}
       <ItemBeforeAfter data={data} role={role} />
-      {/* Re-check a Proven or Ready to sign item (QA or a witness), and QA's triage cases: same as, wrong place. */}
+      {/* Re-check a Proven or Ready to sign item (the site engineer), and QA's triage cases: same as, wrong place. */}
       {!contractor && <RecheckCard data={data} role={role} busy={busy} act={act} />}
       {!contractor && <FieldFixes data={data} role={role} busy={busy} act={act} />}
       {/* Both ends of a "damaged during the repair" link (R4); raising one sits in More and on the re-check. */}
@@ -1017,14 +1019,14 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
       ),
     };
   } else if (w.decision === 'witness' && cur) {
-    // A step with a crew allowance needs the count the witness saw: that number is typed in the stage form.
-    const needsCount = cur.step?.crewMax !== undefined && cur.record?.crew !== undefined;
+    // The video check sits in the step: the frames, the AI check and Visit are there, so the card takes him to it.
+    const needsCount = true;
     props = {
-      sentence: `Witness step ${cur.seq}: ${stepName}.`,
+      sentence: cur.record?.inspection?.frames?.length ? `Check the video of step ${cur.seq}: ${stepName}.` : `Step ${cur.seq} waits for its video.`,
       who: cur.recordedByName ? `${cur.recordedByName} recorded it` : undefined,
       primary: needsCount
-        ? { label: `Count the crew on step ${cur.seq}`, testid: 'decide-witness', disabledWhy: w.why, onClick: async () => goTo('step') }
-        : { label: 'Approve', testid: 'decide-witness', disabledWhy: w.why, onClick: async () => { await act('witnessStage', { seq: cur.seq, decision: 'witnessed' }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Step ${cur.seq} witnessed. An engineer checks the claim next.` } : { kind: 'success', text: `Step ${cur.seq} witnessed.` })); } },
+        ? { label: `Check step ${cur.seq}`, testid: 'decide-witness', disabledWhy: w.why, onClick: async () => goTo('step') }
+        : { label: 'Approve', testid: 'decide-witness', disabledWhy: w.why, onClick: async () => { await act('witnessStage', { seq: cur.seq, decision: 'witnessed' }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Step ${cur.seq} approved. An engineer checks the claim next.` } : { kind: 'success', text: `Step ${cur.seq} approved.` })); } },
       secondary: { label: 'Reject', testid: 'decide-reject', reasons: REJECT_REASONS, onSubmit: async (reason, note) => { await act('witnessStage', { seq: cur.seq, decision: 'rejected', reason: reasonText(reason, note) }, `Step ${cur.seq} rejected.`); } },
     };
   } else if (w.decision === 'claim' && cur) {
@@ -1502,13 +1504,17 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
               <details className="hl-plan-row" data-testid={`plan-row-${st.seq}`}>
                 <summary>
                   <b>{st.seq}</b>
-                  <span className="hl-plan-name">{s?.name ?? st.stepId}</span>
+                  <span className="hl-plan-name">
+                    {s?.name ?? st.stepId}
+                    {/* A critical step: the page's Video check, or the AI's mark with its reason, seen when the plan is approved. */}
+                    {(s?.witness || st.critical) && <small className="hl-plan-critical" data-testid={`plan-critical-${st.seq}`}><Icon name="camera" size={12} /> {st.critical ?? 'Video check'}</small>}
+                  </span>
                   {stage && <StageLozenge status={stage.status} />}
                 </summary>
                 <div>
                   {s?.required && <span className="hl-flag">Required</span>}
                   {s?.beforeClosing && <span className="hl-flag">Before closing</span>}
-                  {s?.witness && <span className="hl-flag">Witness</span>}
+                  {(s?.witness || st.critical) && <span className="hl-flag">Video check</span>}
                   <span className="hl-flag">{st.stepId}</span>
                   {s?.limit && <span>{formatLimit(s.limit)}</span>}
                   {plan.status === 'proposed' && role === 'approver' && (
@@ -1714,7 +1720,7 @@ function ProofMarks({ stage }: { stage: StageRow }) {
       {r.hours !== undefined && <span title="Hours the crew said on the phone. For the record only: labor on the bill is the crew and the daily headcount">{r.hours} h said</span>}
       {r.doorCheck === 'ok' && <span title="Door code checked: the code on this unit's door was entered with the step">door checked</span>}
       {stage.crew && <span title="Crew by source: what the contractor claimed, what the daily headcount counted, and what someone who did not record the step confirmed" data-testid={`crew-line-${stage.seq}`}>{crewLine(stage.crew)}</span>}
-      {r.measuredQty !== undefined && stage.step?.quantity && <span title="Measured by the site engineer or the witness">measured {r.measuredQty} {stage.step.quantity.unit}{r.areaTag ? `, ${r.areaTag}` : ''}</span>}
+      {r.measuredQty !== undefined && stage.step?.quantity && <span title="Measured by the site engineer">measured {r.measuredQty} {stage.step.quantity.unit}{r.areaTag ? `, ${r.areaTag}` : ''}</span>}
     </small>
   );
 }
@@ -1751,8 +1757,9 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
     if (done) return null;
     if (role === 'contractor' && nextStage?.seq === s.seq) return <RecordForm data={data} role={role} busy={busy} act={act} nextStage={nextStage} />;
     if (role === 'contractor' && s.status === 'claim_pending') return <div className="hl-notice" data-testid={`my-claim-${s.seq}`}>{claimLine(s.record?.claimReason)}. Waiting on the engineer to check your claim.</div>;
-    if (role === 'witness' && s.status === 'witness_pending') return <WitnessForm stage={s} busy={busy} act={act} />;
-    if ((role === 'qa' || role === 'witness') && s.status === 'headcount_pending') return <CrewForm stage={s} busy={busy} act={act} />;
+    if (role === 'contractor' && s.status === 'witness_pending') return <RecordVideo seq={s.seq} why={s.step?.criticalWhy} sent={!!s.record?.inspection?.frames?.length} send={panelVideo(data.snag.issueKey, s.seq, act)} />;
+    if (role === 'qa' && s.status === 'witness_pending') return <CheckVideo data={data} stage={s} act={act} busy={busy} decide={(visit) => <WitnessForm stage={s} busy={busy} act={act} visit={visit} />} />;
+    if (role === 'qa' && s.status === 'headcount_pending') return <CrewForm stage={s} busy={busy} act={act} />;
     // The decision card above already holds this claim: the step shows it once, there.
     if ((role === 'qa' || role === 'approver') && s.status === 'claim_pending') return cardClaim && s.seq === cardSeq ? null : <ClaimCard stage={s} busy={busy} act={act} />;
     if (role === 'qa' && s.status === 'verified' && s.record && measuresQty(s.step) && s.record.recordedBy !== data.viewer?.actorId) return <MeasureForm stage={s} busy={busy} act={act} />;
@@ -1774,7 +1781,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
   // stamped photo is the one photo, and the card under it (witness, crew, claim) carries none.
   // The decision card above shows this step's photo already; a tap on the tile brings it back here.
   const ownPhoto = (!!open && role === 'contractor' && nextStage?.seq === cur?.seq) || (cur?.seq === cardSeq && !(picked && picked.sig === sig && picked.seq === cur?.seq));
-  // Who checked it: the witness, else the engineer who accepted the claim. A step still waiting on a person says so.
+  // Who checked it: the site engineer who approved it, else the engineer who accepted the claim. A step still waiting on a person says so.
   const rec = cur?.record;
   const checkedBy = rec?.witnessDecision === 'witnessed' && cur?.witnessByName ? cur.witnessByName : rec?.claimDecision === 'accepted' ? data.names[rec.claimReviewedBy ?? ''] : undefined;
   const crewRecords = role === 'contractor' && nextStage?.seq === cur?.seq && !done;
@@ -1804,10 +1811,10 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
                   {s.record?.photoKey ? (
                     <PhotoThumb photoKey={s.record.photoKey} hint={s.step?.name} tile />
                   ) : (
-                    <span className="hl-tile-ph"><Icon name={TILE_ICON[kind]} size={20} /><small className="hl-sr" data-sr>{kind === 'next' ? (role === 'contractor' ? 'Take photo' : 'Next') : kind === 'wait' ? 'Needs a check' : s.step?.witness ? 'Needs photo and witness' : 'Needs photo'}</small></span>
+                    <span className="hl-tile-ph"><Icon name={TILE_ICON[kind]} size={20} /><small className="hl-sr" data-sr>{kind === 'next' ? (role === 'contractor' ? 'Take photo' : 'Next') : kind === 'wait' ? 'Needs a check' : s.step?.witness ? 'Needs photo and video' : 'Needs photo'}</small></span>
                   )}
                   <span className={`hl-tile-badge ${kind}`} aria-hidden="true" />
-                  {s.step?.witness && <span className="hl-tile-hold" title="Hold point: a witness checks it" aria-hidden="true">W</span>}
+                  {s.step?.witness && <span className="hl-tile-hold" title="Video check: hard to verify once covered" aria-hidden="true"><Icon name="camera" size={10} /></span>}
                   {s.addedAfter && <span className="hl-tile-new" title={`Added after ${s.addedAfter} comebacks`} data-testid={`added-after-${s.seq}`}><Icon name="repeat" size={12} /><span className="hl-sr" data-sr>Added after {s.addedAfter} comebacks</span></span>}
                   {s.tightened && <span className="hl-tile-new" title={`Tightened from ${s.tightened.from} to ${s.tightened.to} after ${s.tightened.after} comebacks`} data-testid={`tightened-${s.seq}`}><Icon name="sliders" size={12} /><span className="hl-sr" data-sr>Tightened after {s.tightened.after} comebacks</span></span>}
                 </span>
@@ -1828,7 +1835,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
             <div>
               <div className="hl-step-detail-title">Step {cur.seq}: {cur.step?.name ?? cur.stepId}</div>
               <div className="hl-step-meta">
-                {cur.step?.witness && <span className="hl-flag">Witness</span>}
+                {cur.step?.witness && <span className="hl-flag" title={cur.step.criticalWhy}>Video check</span>}
                 {cur.addedAfter && <span className="hl-flag" data-testid="added-after">Added after {cur.addedAfter} comebacks</span>}
                 {cur.tightened && <span className="hl-flag" data-testid="tightened">{cur.tightened.from} to {cur.tightened.to} after {cur.tightened.after} comebacks</span>}
                 {/* With no limit the reading stays a number in words; with one it is the bar below. */}
@@ -1854,7 +1861,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
           {!cur.record?.photoKey && !ownPhoto && (
             <div className="hl-stage-empty">
               <Icon name="camera" size={16} />
-              <p><b>{cur.step?.witness ? 'Needs a photo and a witness.' : 'Needs a photo.'}</b></p>
+              <p><b>{cur.step?.witness ? 'Needs a photo and a video.' : 'Needs a photo.'}</b></p>
             </div>
           )}
           {cur.record?.photoKey && !ownPhoto && (
@@ -1878,7 +1885,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
           {!cur.record && crewRecords && ruleLine}
         </section>
       )}
-      {role === 'contractor' && !nextStage && !done && <div className="hl-empty" style={{ padding: 14 }}>Every step is recorded. Hold points wait for the witness.</div>}
+      {role === 'contractor' && !nextStage && !done && <div className="hl-empty" style={{ padding: 14 }}>Every step is recorded. Critical steps wait for the site engineer.</div>}
     </>
   );
 }
@@ -1919,7 +1926,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
         <span>
           {nextStage.step?.evidence}
           {nextStage.step?.limit ? `, limit ${formatLimit(nextStage.step.limit)}` : ''}
-          {nextStage.step?.witness ? ', hold point: the witness checks it' : ''}
+          {nextStage.step?.witness ? ', then a 30 second video' : ''}
         </span>
       </div>
       {hold && (
@@ -2008,7 +2015,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
                 : d.claim
                   ? { kind: 'warning', text: `Step ${seq} recorded. ${claimLine(d.claim)}: waiting on the engineer to check your claim.` }
                   : d.status === 'witness_pending'
-                    ? { kind: 'success', text: `Step ${seq} recorded. It is a hold point, so it now waits for the witness.` }
+                    ? { kind: 'success', text: `Step ${seq} recorded. Now record its video.` }
                     : { kind: 'success', text: `Step ${seq} recorded and checked.` },
           );
           if (r) {
@@ -2027,8 +2034,8 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
   );
 }
 
-/** A hold point for the witness: the photo, who recorded it, the reading, and (with a crew allowance) the crew they saw. */
-function WitnessForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; act: TabProps['act'] }) {
+/** The site engineer's decision on a critical step: who recorded it, the reading, the crew he saw, then Approve, Visit (when given) or Reject. */
+function WitnessForm({ stage: s, busy, act, visit }: { stage: StageRow; busy: boolean; act: TabProps['act']; visit?: React.ReactNode }) {
   const [seen, setSeen] = useState('');
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
@@ -2040,7 +2047,7 @@ function WitnessForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; 
       <p className="hl-witness-line">
         Recorded by {s.recordedByName}{s.record?.reading !== undefined ? `, reading ${readingWords(s.step?.limit ?? null, s.record.reading)}` : ''}
       </p>
-      {/* The witness counts the crew without seeing the contractor's number; a different count goes to an engineer. */}
+      {/* He counts the crew without seeing the contractor's number; a different count goes to an engineer. */}
       {s.step?.crewMax !== undefined && s.record?.crew !== undefined && (
         <div className="hl-field" style={{ maxWidth: 220, marginBottom: 8 }}>
           <label htmlFor={`seen-${s.seq}`}>Crew you saw</label>
@@ -2049,7 +2056,8 @@ function WitnessForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; 
       )}
       {q && measuresQty(s.step) && <MeasureFields seq={s.seq} unit={q.unit} name={q.name} measured={measured} setMeasured={setMeasured} area={area} setArea={setArea} />}
       <div className="hl-row">
-        <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'witnessed', ...(seen ? { crewSeen: Number(seen) } : {}), ...(measured.trim() ? { measuredQty: measured, areaTag: area } : {}) }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Step ${s.seq} witnessed. Your crew count differs from the claim, so an engineer checks it.` } : { kind: 'success', text: `Step ${s.seq} witnessed.` }))}>Witness</button>
+        <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'witnessed', ...(seen ? { crewSeen: Number(seen) } : {}), ...(measured.trim() ? { measuredQty: measured, areaTag: area } : {}) }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Step ${s.seq} approved. Your crew count differs from the claim, so an engineer checks it.` } : { kind: 'success', text: `Step ${s.seq} approved.` }))}>Approve step {s.seq}</button>
+        {visit}
         <select className="hl-select" style={{ maxWidth: 220 }} aria-label="Reason to reject" value={reason} onChange={(e) => setReason(e.target.value)} data-testid={`reject-reason-${s.seq}`}>
           <option value="">Reason to reject</option>
           {REJECT_REASONS.map((r) => <option key={r}>{r}</option>)}
@@ -2093,7 +2101,7 @@ function MeasureForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; 
   );
 }
 
-/** Crew seen on site: QA or the witness counts the crew on an over-allowance or sampled claim, without seeing the claim. */
+/** Crew seen on site: the site engineer counts the crew on an over-allowance or sampled claim, without seeing the claim. */
 function CrewForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; act: TabProps['act'] }) {
   const [seen, setSeen] = useState('');
   const id = `crew-seen-${s.seq}`;
@@ -2126,7 +2134,7 @@ function QuickFix({ data, role, busy, act }: TabProps) {
       <div className="hl-card-box" data-testid="quick-check">
         <b>After photo</b>
         <div style={{ margin: '8px 0' }}><PhotoThumb photoKey={r?.photoKey} hint={snag.rawText} big /></div>
-        {role === 'qa' || role === 'witness' ? (
+        {role === 'qa' ? (
           <>
             <p className="hl-field-help">Not fixed? Say why and send it back.</p>
             <div className="hl-row">
@@ -2149,7 +2157,7 @@ function QuickFix({ data, role, busy, act }: TabProps) {
           <button type="button" className={`hl-btn big hl-camera-btn ${photo ? '' : 'primary'}`} data-variant={(photo) ? undefined : 'primary'} onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
           {photo && <img className="hl-photo big" src={photo.preview} alt="After" />}
           {perr && <div className="hl-msg error">{perr}</div>}
-          <button className={`hl-btn big ${photo ? 'primary' : ''}`} data-variant={(photo) ? 'primary' : undefined} data-testid="quick-save" disabled={busy || !photo || needsDoor} onClick={async () => { const d = await act('recordStage', { seq: 1, photoKey: photo!.photoKey, capturedAt: photo!.capturedAt, ...(data.doorCodes ? { doorCode: door.code } : {}) }, 'After photo sent. QA or a witness checks it next.'); if (d) { setPhoto(null); if (data.doorCodes) door.keep(door.code); } }}>Save after photo</button>
+          <button className={`hl-btn big ${photo ? 'primary' : ''}`} data-variant={(photo) ? 'primary' : undefined} data-testid="quick-save" disabled={busy || !photo || needsDoor} onClick={async () => { const d = await act('recordStage', { seq: 1, photoKey: photo!.photoKey, capturedAt: photo!.capturedAt, ...(data.doorCodes ? { doorCode: door.code } : {}) }, 'After photo sent. The site engineer checks it next.'); if (d) { setPhoto(null); if (data.doorCodes) door.keep(door.code); } }}>Save after photo</button>
           <WhyDisabled why={busy ? undefined : !photo ? 'Take a photo first' : needsDoor ? 'Enter the door code' : undefined} />
         </>
       ) : (

@@ -7,7 +7,7 @@ import type { WaitingFor } from './ui';
 type Decision = NonNullable<WaitingFor>['decision'];
 const WHAT: Record<Decision, (step?: number) => string> = {
   triage: () => 'triage it',
-  witness: (n) => `witness step ${n ?? ''}`.trim(),
+  witness: (n) => `check the video of step ${n ?? ''}`.trim(),
   claim: (n) => `check the claim on step ${n ?? ''}`.trim(),
   headcount: (n) => `count the crew on step ${n ?? ''}`.trim(),
   sign: () => 'sign and close',
@@ -16,13 +16,13 @@ const WHAT: Record<Decision, (step?: number) => string> = {
   confirm: () => 'confirm the cause',
   dispute: () => 'settle who pays',
 };
-const WHO: Record<Decision, string> = { triage: 'QA', witness: 'The witness', claim: 'The site engineer', headcount: 'Someone on site', sign: 'The witness', plan: 'The approving engineer', record: 'The contractor', confirm: 'QA', dispute: 'The approving engineer' };
-const ROLE_WHO: Record<string, string> = { QA: 'QA', contractor: 'The contractor', approver: 'The approving engineer', witness: 'The witness' };
-const MY_ROLE: Record<string, string> = { qa: 'QA', contractor: 'contractor', approver: 'approver', witness: 'witness' };
+const WHO: Record<Decision, string> = { triage: 'QA', witness: 'The site engineer', claim: 'The site engineer', headcount: 'Someone on site', sign: 'The site engineer', plan: 'The approving engineer', record: 'The contractor', confirm: 'QA', dispute: 'The approving engineer' };
+const ROLE_WHO: Record<string, string> = { QA: 'The site engineer', contractor: 'The contractor', approver: 'The approving engineer' };
+const MY_ROLE: Record<string, string> = { qa: 'QA', contractor: 'contractor', approver: 'approver' };
 
 /**
  * The sentence. waits: the server's next decision (who may take it); waitingOn: the server's waiting line
- * ("contractor: record step 3; witness: step 5"), read when no decision is named (no contractor yet, no plan yet).
+ * ("contractor: record step 3; QA: check step 5"), read when no decision is named (no contractor yet, no plan yet).
  * carded: the decision card under the line says what, so the line says who only.
  */
 export function nextLine(a: { done: boolean; noDefect?: boolean; waits?: WaitingFor; waitingOn: string; role?: string; contractor?: string; carded?: boolean }): string {

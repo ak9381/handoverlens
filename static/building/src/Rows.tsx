@@ -10,11 +10,11 @@ import { Ringed } from './Clip';
 export type RowPhoto = { key: string; hint: string; /** Where the person pointed on the photo (0..1): the ring is drawn there. */ spot?: { x: number; y: number } };
 
 /** The decision a waiting row asks for, in one word: rows are grouped under it, in this order. */
-export const DECISIONS = ['Triage', 'Witness', 'Check', 'Sign', 'Approve plan', 'Who pays', 'Fix plan'] as const;
+export const DECISIONS = ['Triage', 'Video check', 'Check', 'Sign', 'Approve plan', 'Who pays', 'Fix plan'] as const;
 export type Decision = (typeof DECISIONS)[number];
 export function decisionOf(what: string): Decision {
   if (/^Triage/i.test(what)) return 'Triage';
-  if (/^Witness/i.test(what)) return 'Witness';
+  if (/^Check the video/i.test(what)) return 'Video check';
   if (/^Sign/i.test(what)) return 'Sign';
   if (/^Approve the fix plan/i.test(what)) return 'Approve plan';
   if (/who pays/i.test(what)) return 'Who pays';

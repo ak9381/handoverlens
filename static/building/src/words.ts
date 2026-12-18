@@ -50,7 +50,7 @@ export function provenTitle(signedAt?: string, locale = 'en-US', timeZone?: stri
 }
 
 /**
- * The line under it: who signed (the name carries the role, "Aaron Price (witness)"), whether they recorded any step,
+ * The line under it: who signed (the name carries the role, "Aaron Price (site engineer)"), whether they recorded any step,
  * and for a full repair how many steps were proven.
  */
 export function signedLine(name: string, recordedNone: boolean, steps?: { proven: number; of: number }): string {
@@ -67,7 +67,7 @@ export function musterChanged(now: { n: string; ticked: string[]; adds: number; 
   return a.length !== b.length || a.some((x, i) => x !== b[i]);
 }
 
-const ROLE_WORD: Record<string, string> = { qa: 'QA', contractor: 'Contractor', approver: 'Approver', witness: 'Witness' };
+const ROLE_WORD: Record<string, string> = { qa: 'Site engineer', contractor: 'Contractor', approver: 'Approver', witness: 'Site engineer' };
 
 /**
  * A teammate the server can only name by the tail of their account id: "Teammate …4ef5 (qa)". A tail with no digit

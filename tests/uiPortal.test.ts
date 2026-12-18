@@ -6,7 +6,7 @@ import { citeShort, closeRefusal, moreSummary, nudgeReading, readingStep, record
 describe('after Record', () => {
   it('names the person the server says was told, else the role', () => {
     expect(recordedLine('witness_pending', undefined, 'Aaron Price')).toBe('Aaron Price was told to check it.');
-    expect(recordedLine('witness_pending')).toBe('The witness was told to check it.');
+    expect(recordedLine('witness_pending')).toBe('The site engineer was told to check it.');
     expect(recordedLine('verified', 'crew 3 of 2')).toBe('The engineer was told to check your claim.');
     expect(recordedLine('headcount_pending', 'crew 3 of 2')).toBe('Someone on site confirms the crew next.');
     expect(recordedLine('verified')).toBe('It counts as proven.');

@@ -18,7 +18,10 @@ async function seek(v: HTMLVideoElement, t: number) {
   await done;
 }
 
-export async function videoFrames(file: File, count: number, onFrame: (done: number) => void): Promise<string[]> {
+/** A critical step's video check: up to 30 s, frames up to 768 px and 170 KB each (src/core/inspection.ts). */
+export type FrameOpts = { longSide?: number; maxSeconds?: number; frameChars?: number };
+
+export async function videoFrames(file: File, count: number, onFrame: (done: number) => void, opts: FrameOpts = {}): Promise<string[]> {
   const url = URL.createObjectURL(file);
   const v = document.createElement('video');
   v.muted = true;
@@ -34,8 +37,9 @@ export async function videoFrames(file: File, count: number, onFrame: (done: num
       await seek(v, 1e7);
       duration = v.currentTime;
     }
-    if (!(duration > 1)) throw new Error('The video is too short. Film the room for about 10 seconds.');
-    const scale = LONG_SIDE / Math.max(v.videoWidth, v.videoHeight, 1);
+    if (!(duration > 1)) throw new Error(opts.maxSeconds ? 'The video is too short. Film the step for a few seconds.' : 'The video is too short. Film the room for about 10 seconds.');
+    if (opts.maxSeconds && duration > opts.maxSeconds + 0.5) throw new Error(`Keep the video under ${opts.maxSeconds} seconds.`);
+    const scale = Math.min(1, (opts.longSide ?? LONG_SIDE) / Math.max(v.videoWidth, v.videoHeight, 1));
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(v.videoWidth * scale));
     c.height = Math.max(1, Math.round(v.videoHeight * scale));
@@ -46,11 +50,16 @@ export async function videoFrames(file: File, count: number, onFrame: (done: num
     for (let i = 0; i < count; i++) {
       await seek(v, (duration * (i + 0.5)) / count);
       ctx.drawImage(v, 0, 0, c.width, c.height);
-      frames.push(grab(0.8));
+      // A frame over its size cap is encoded again at a lower quality; the canvas keeps no EXIF.
+      let q = 0.8;
+      let f = grab(q);
+      while (opts.frameChars && f.length > opts.frameChars && q > 0.35) f = grab((q -= 0.15));
+      if (opts.frameChars && f.length > opts.frameChars) throw new Error('The frames are too large. Try a shorter video.');
+      frames.push(f);
       onFrame(i + 1);
     }
     // Rare at 518 px (about 50 KB a frame), but the server would refuse it anyway: say so before sending.
-    if (frames.reduce((n, f) => n + f.length, 0) > MAX_FRAMES_CHARS) throw new Error('The frames are too large. Try a shorter video.');
+    if (!opts.frameChars && frames.reduce((n, f) => n + f.length, 0) > MAX_FRAMES_CHARS) throw new Error('The frames are too large. Try a shorter video.');
     return frames;
   } finally {
     URL.revokeObjectURL(url);

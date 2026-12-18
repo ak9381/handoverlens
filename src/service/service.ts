@@ -4752,7 +4752,7 @@ export class HandoverService {
         if (sn.state === 'rca_recorded') approvals.push({ ...base, role: 'qa', what: 'Confirm the root cause', since: c.rca?.recordedAt ?? base.since });
         if (sn.state === 'rca_confirmed' && c.plan?.status === 'proposed') approvals.push({ ...base, role: 'approver', what: 'Approve the fix plan', since: c.rca?.confirmedAt ?? base.since });
         for (const st of stageStatuses(c)) {
-          if (st.status === 'witness_pending') approvals.push({ ...base, role: 'qa', what: `Inspect step ${st.seq}: ${st.step?.name ?? ''}`, since: st.record?.recordedAt ?? base.since });
+          if (st.status === 'witness_pending') approvals.push({ ...base, role: 'qa', what: `Check the video of step ${st.seq}: ${st.step?.name ?? ''}`, since: st.record?.recordedAt ?? base.since });
           if (st.status === 'headcount_pending') approvals.push({ ...base, role: 'qa', what: `Confirm the crew on step ${st.seq}`, since: st.record?.recordedAt ?? base.since });
           if (claimPending(st.record) && st.status !== 'rejected') approvals.push({ ...base, role: 'qa', what: `Check the claim on step ${st.seq}`, since: st.record?.recordedAt ?? base.since });
         }

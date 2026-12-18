@@ -10,7 +10,7 @@ export const citeShort = (c: string) => {
 export function recordedLine(status: string, claim?: string, notified?: string): string {
   if (status === 'headcount_pending') return 'Someone on site confirms the crew next.';
   if (claim) return `${notified ?? 'The engineer'} was told to check your claim.`;
-  if (status === 'witness_pending') return `${notified ?? 'The witness'} was told to check it.`;
+  if (status === 'witness_pending') return `${notified ?? 'The site engineer'} was told to check it.`;
   return 'It counts as proven.';
 }
 

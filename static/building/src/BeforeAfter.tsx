@@ -247,7 +247,7 @@ type ItemData = { snag: { issueKey: string; state: string }; phases?: Phase[]; c
 /**
  * The item panel's journey card, with the AI line for the site team. When the latest photo is the final step's or a
  * re-check's and the stored check is about older photos, it asks once (the server runs it once per pair of photos).
- * QA and a witness can ask for the pair on screen; a pair other than raise and final is answered, not stored.
+ * The site engineer can ask for the pair on screen; a pair other than raise and final is answered, not stored.
  */
 export function ItemBeforeAfter({ data, role }: { data: ItemData; role?: string }) {
   // Where the defect sits: the phone's own spot, else the one stored with the AI check for the same photo.
@@ -288,7 +288,7 @@ export function ItemBeforeAfter({ data, role }: { data: ItemData; role?: string 
   }, [team, id(latest), data.compare?.at]);
   if (shots.length < 2) return null;
   // The demo's AI sample photos are never sent to the model, so there is nothing to ask for them.
-  const canAsk = team && (role === 'qa' || role === 'witness') && !!shown?.before.photoKey && !!shown.after.photoKey && !isSeedPhoto(shown.before.photoKey) && !isSeedPhoto(shown.after.photoKey);
+  const canAsk = team && role === 'qa' && !!shown?.before.photoKey && !!shown.after.photoKey && !isSeedPhoto(shown.before.photoKey) && !isSeedPhoto(shown.after.photoKey);
   return (
     <section className="hl-card-box hl-ba-card" data-testid="ba-card" aria-label="Before and after">
       {/* The slider's own tags say before and after: the heading is for screen readers. */}

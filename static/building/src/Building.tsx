@@ -33,14 +33,14 @@ export const BUILDING_EVENT = 'hl-building-shown';
 /** Fired by the demo pill when the role is switched there: the page opens that role's lens or list. */
 export const TAB_EVENT = 'hl-demo-tab';
 /** Roles the developer's people play. The contractor role lives in the Contractor persona. */
-const DEV_ROLES: Role[] = ['qa', 'approver', 'witness'];
+const DEV_ROLES: Role[] = ['qa', 'approver'];
 /** The dashboard opens on the tower on every visit (the owner's rule); the lists are one tap away; ?tab= links to one. */
 export type DashView = 'tower' | 'list';
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SHEET_LENSES: SheetLens[] = ['items', 'vp', 'rules', 'schedule', 'crew', 'owners'];
 const LIST_TABS: DashTab[] = ['site', 'bills', 'overview', 'agent'];
 const TAB_KEY = 'hl-dash-tab';
-/** The list a role opens on: the approver certifies bills; QA and witnesses work the site. */
+/** The list a role opens on: the approver certifies bills; site engineers work the site. */
 const listFor = (role?: Role | null): DashTab => (role === 'approver' ? 'bills' : 'site');
 const linked = () => new URLSearchParams(location.search).get('tab');
 
@@ -326,17 +326,17 @@ export default function Building() {
       wow={view.wowIssueKey}
       opened={snag}
       onOpen={async (key) => {
-        // "Try to close" opens the item as the Witness, the role with Sign and close, so the next tap is the
+        // "Try to close" opens the item as the site engineer, the role with Sign and close, so the next tap is the
         // gate's refusal. The server still refuses the close; no self-approval is skipped.
-        const as: Role | undefined = key === view.wowIssueKey && role !== 'witness' ? 'witness' : undefined;
+        const as: Role | undefined = key === view.wowIssueKey && role !== 'qa' ? 'qa' : undefined;
         const u = view.units.find((x) => x.snags.some((s) => s.issueKey === key));
         if (u) await openSnagFrom(key, u.unitId, as);
         else {
           if (as && demo) await changeRole(as);
           setSnag(key);
         }
-        // Said whenever the tip opens it, also when the role already was the Witness.
-        if (key === view.wowIssueKey && demo) sayRole('You are the Witness, who signs and closes.');
+        // Said whenever the tip opens it, also when the role already was the site engineer.
+        if (key === view.wowIssueKey && demo) sayRole('You are the site engineer, who signs and closes.');
       }}
     />
   ) : null;

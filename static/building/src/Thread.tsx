@@ -6,7 +6,7 @@ import { Icon } from './icons';
 import { groupThread } from './vpMath';
 import { Snap } from './Recheck';
 
-const ROLE: Record<string, string> = { qa: 'QA', approver: 'approver', witness: 'witness', contractor: 'contractor', owner: 'owner', app: 'SmartSnagFix' };
+const ROLE: Record<string, string> = { qa: 'site engineer', approver: 'approver', witness: 'site engineer', contractor: 'contractor', owner: 'owner', app: 'SmartSnagFix' };
 // "Paula Nash (QA)" from the service already names the role: do not say it twice.
 const who = (r: ThreadRow) => (r.role && r.role !== 'app' && !/\(.*\)$/.test(r.actor) ? `${r.actor} (${ROLE[r.role] ?? r.role})` : r.actor);
 

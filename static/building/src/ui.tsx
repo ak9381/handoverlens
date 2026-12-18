@@ -15,7 +15,7 @@ export const StateLozenge = ({ state }: { state: SnagState }) => (
 );
 
 const STAGE: Record<string, [string, string]> = {
-  locked: ['Locked', 'default'], open: ['Open', 'default'], recorded: ['Recorded', 'inprogress'], witness_pending: ['Witness pending', 'warning'],
+  locked: ['Locked', 'default'], open: ['Open', 'default'], recorded: ['Recorded', 'inprogress'], witness_pending: ['Video check', 'warning'],
   headcount_pending: ['Crew check', 'warning'], claim_pending: ['Claim check', 'warning'], rejected: ['Rejected', 'danger'], verified: ['Proven', 'success'],
 };
 export const StageLozenge = ({ status }: { status: string }) => {
@@ -92,14 +92,14 @@ export function waitingFixture(data: Pick<SnagChain, 'snag' | 'stages' | 'viewer
   const claim = at('claim_pending');
   if (claim) return { decision: 'claim', mine: role === 'qa' || role === 'approver', why: did(claim.record?.recordedBy) ? SELF_STEP : undefined };
   const crew = at('headcount_pending');
-  if (crew) return { decision: 'headcount', mine: role === 'qa' || role === 'witness', why: did(crew.record?.recordedBy) ? SELF_STEP : undefined };
+  if (crew) return { decision: 'headcount', mine: role === 'qa', why: did(crew.record?.recordedBy) ? SELF_STEP : undefined };
   const wit = at('witness_pending');
-  if (wit) return { decision: 'witness', mine: role === 'witness', why: did(wit.record?.recordedBy) ? SELF_STEP : undefined };
+  if (wit) return { decision: 'witness', mine: role === 'qa', why: did(wit.record?.recordedBy) ? SELF_STEP : undefined };
   if (snag.state === 'rca_recorded') return { decision: 'confirm', mine: role === 'qa', why: did(rca?.recordedBy) ? 'You recorded this cause. Someone else confirms it.' : undefined };
   if (snag.state === 'rca_confirmed' && plan?.status === 'proposed') return { decision: 'plan', mine: role === 'approver', why: did(plan.proposedBy) ? 'You proposed this plan. Someone else approves it.' : undefined };
   if (snag.state === 'chain_complete' && gate.missing.every((m) => m.code === 'SIGNER_CONFLICT')) {
     const conflict = gate.missing.find((m) => m.code === 'SIGNER_CONFLICT');
-    return { decision: 'sign', mine: role === 'witness', why: conflict?.why };
+    return { decision: 'sign', mine: role === 'qa', why: conflict?.why };
   }
   if (stages.some((s) => s.status === 'open' || s.status === 'rejected')) return { decision: 'record', mine: role === 'contractor' };
   return null;
