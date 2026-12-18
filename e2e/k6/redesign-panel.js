@@ -50,9 +50,9 @@ async function witnessApproves() {
       const sh = await shiftSoFar(page);
       ok(sh.total < 0.1, `${w}px witness: layout shift ${sh.total.toFixed(4)} as the card and its photo load${sh.big ? ` (${sh.big})` : ''}`);
       const sentence = await text(page, `${CARD} h3`);
-      ok(/^Check the video of step \d+: /.test(sentence), `${w}px witness: the card's one sentence names the step ("${sentence}")`);
+      ok(/^Check the video of step \d+\.$/.test(sentence), `${w}px witness: the card's one sentence names the step ("${sentence}")`);
       ok((await top(page, CARD)) >= 0 && (await top(page, CARD)) < (await top(page, '[data-testid="gate"]')), `${w}px witness: the card is above the band`);
-      ok((await count(page, `${CARD} img`)) === 1 && /HL-3, step \d+/.test(await text(page, `${CARD} .hl-stamp`)), `${w}px witness: the card shows the step photo with its stamp`);
+      ok((await count(page, `${CARD} [data-testid="decide-frames"] li`)) === 6 && (await count(page, `${CARD} [data-testid="decide-visit"]`)) === 1, `${w}px witness: the card shows the 6 frames and Visit within 24 hours`);
       ok((await count(page, `${CARD} [data-testid="decide-sign"]`)) === 0 && !/Sign and close/.test(await text(page, CARD)), `${w}px witness: the witness card never offers "Sign and close"`);
       ok((await count(page, `[data-testid="gate-go"].primary`)) === 0, `${w}px witness: the card holds the one primary button; the band's is plain`);
       // Approve every hold point the card brings up until step 5 is witnessed.
@@ -62,8 +62,8 @@ async function witnessApproves() {
         if (!(await count(page, '[data-testid="decide-witness"]'))) break;
         const label = await text(page, '[data-testid="decide-witness"]');
         if (!/^Approve step \d+$/.test(label)) break;
-        const isFive = /^Check the video of step 5:/.test(await text(page, `${CARD} h3`));
-        if (isFive) ok((await count(page, `${CARD} [data-testid="reading-bar"]`)) === 1 && /limit/.test(await text(page, `${CARD} [data-testid="reading-bar"]`)), `${w}px witness: step 5's pressure reading shows as a bar against its limit`);
+        const isFive = /^Check the video of step 5\./.test(await text(page, `${CARD} h3`));
+        if (isFive) ok(/^AI check/.test(await text(page, `${CARD} [data-testid="decide-mark"]`)), `${w}px witness: step 5's AI check line sits on the card`);
         await timed('card-witness', () => page.getByTestId('decide-witness').click(), () => until(page, () => !!document.querySelector('[data-testid="demo-override"], .hl-msg.success, .hl-msg.warning')));
         await takeOverride(page);
       }

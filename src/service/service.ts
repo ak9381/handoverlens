@@ -18,7 +18,7 @@ import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABE
 import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, overAllowance, witnessHeadcount } from '../core/claim';
 import { formatLimit } from '../core/limit';
-import { FRAMES, MAX_FINDING_PHOTOS, NOTE_MAX, TRANSCRIPT_MAX, approveBlock, cleanReasons, videoIn, visitClock, visitDue } from '../core/inspection';
+import { contractorAudit, forContractor, rejectReason, usedPhotos, FRAMES, MAX_FINDING_PHOTOS, NOTE_MAX, TRANSCRIPT_MAX, approveBlock, cleanReasons, videoIn, visitClock, visitDue } from '../core/inspection';
 import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
 import { claimLines, type ClaimLine } from '../core/claimLines';
 import { MaterialsDesk } from './materialsDesk';
@@ -1499,7 +1499,10 @@ export class HandoverService {
       }
       const blocked = await this.guard(v, c.snag);
       if (blocked) return blocked;
-      const [unit, wos, auditList, settings] = await Promise.all([this.store.getUnit(c.snag.unitId), this.store.listWorkOrders(), this.store.listAudit(key), this.store.getSettings()]);
+      const [unit, wos, auditAll, settings] = await Promise.all([this.store.getUnit(c.snag.unitId), this.store.listWorkOrders(), this.store.listAudit(key), this.store.getSettings()]);
+      // The contractor waits on a critical step: he never learns of the engineer's visit, what he saw or the AI's report.
+      const crewView = v?.role === 'contractor';
+      const auditList = crewView ? contractorAudit(auditAll) : auditAll;
       const rules = this.rulesOf(settings);
       const gate = evaluateGate(c, { now: this.now() });
       const dev = v?.persona === 'developer';
@@ -1544,7 +1547,7 @@ export class HandoverService {
         stepId: s.stepId,
         status: s.status,
         step: s.step,
-        record: s.record,
+        record: crewView ? forContractor(s.record) : s.record,
         recordedByName: this.nameOf(s.record?.recordedBy, v),
         witnessByName: this.nameOf(s.record?.witnessBy, v),
         ...(s.record && crewOf(s.record) ? { crew: crewOf(s.record) } : {}),
@@ -2932,6 +2935,7 @@ export class HandoverService {
               ...(next.step.crewMax !== undefined ? { crewMax: next.step.crewMax } : {}),
               ...(next.step.material ? { material: next.step.material } : {}),
               ...(next.record?.claimDecision === 'sent_back' ? { sentBack: next.record.claimNote ?? '' } : {}),
+              ...(rejectReason(next.record) ? { rejectedWhy: rejectReason(next.record) } : {}),
               ...(numbersOnlyRedo(next.record, next.step, c.snag.room) ? { numbersOnly: true, keptPhoto: await this.store.getPhoto(next.record!.photoKey!) } : {}),
             }
           : null,
@@ -3149,10 +3153,18 @@ export class HandoverService {
     if (v.role !== 'contractor') return fail('FORBIDDEN_ROLE', "The contractor sends the step's video.");
     if (videoIn(rec.inspection)) return fail('INVALID_STATE', `The video of step ${st.seq} was already sent. Wait for the site engineer.`);
     const keys = Array.isArray(frames) ? frames.map(String) : [];
-    if (!keys.length || keys.length > FRAMES) return fail('VALIDATION', `Send the ${FRAMES} frames of the video.`);
+    if (keys.length !== FRAMES) return fail('VALIDATION', `Send the ${FRAMES} frames of the video.`);
+    if (new Set(keys).size !== FRAMES) return fail('VALIDATION', 'The frames are all the same. Record the video again, moving along the work.');
     const said = String(transcript ?? '').replace(/\s+/g, ' ').trim().slice(0, TRANSCRIPT_MAX);
     if (said.length < 3) return fail('VALIDATION', 'Say or type what you did on this step.');
-    for (const k of keys) if (!(await this.storedPhoto(c.snag.issueKey, k))) return fail('VALIDATION', 'A frame did not arrive. Record the video again.');
+    // A frame is a fresh JPEG from this video: never a step photo or a frame already used on this item (a redo after a
+    // reject needs a new video), and never a PNG or WebP that the AI check cannot read.
+    const used = usedPhotos(c.records);
+    for (const k of keys) {
+      if (used.has(k)) return fail('VALIDATION', 'These frames were already used on this item. Record a new video.');
+      const data = String((await this.store.getPhoto(k)) ?? '');
+      if (!k.startsWith(`${c.snag.issueKey}/`) || !data.startsWith('data:image/jpeg;base64,') || data.length > 230_000) return fail('VALIDATION', 'A frame did not arrive as a JPEG. Record the video again.');
+    }
     const sent: StageRecord = { ...rec, inspection: { frames: keys, transcript: said, sentBy: v.actorId, sentAt: this.now() } };
     // Saved before the model runs, so a slow check never loses the video.
     await this.store.putRecord(sent);
@@ -3229,7 +3241,7 @@ export class HandoverService {
   }
 
   /** What he saw on the visit: app camera photos and one line. Then he approves or rejects. */
-  async inspectFindings(caller: Caller, p: { issueKey: string; seq: number; photos: string[]; note?: string; demoOverride?: boolean }): Promise<Result<{ inspection: Inspection }>> {
+  async inspectFindings(caller: Caller, p: { issueKey: string; seq: number; photos: string[]; capturedAt?: string[]; note?: string; demoOverride?: boolean }): Promise<Result<{ inspection: Inspection }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       const got = await this.inspectable(v, p?.issueKey, p?.seq, p?.demoOverride);
@@ -3242,9 +3254,22 @@ export class HandoverService {
       const keys = Array.isArray(p.photos) ? p.photos.map(String) : [];
       if (!keys.length) return fail('VALIDATION', 'Take at least one photo.');
       if (keys.length > MAX_FINDING_PHOTOS) return fail('VALIDATION', `Take at most ${MAX_FINDING_PHOTOS} photos.`);
-      for (const k of keys) if (!(await this.storedPhoto(c.snag.issueKey, k))) return fail('VALIDATION', 'A photo did not arrive. Take it again.');
+      if (new Set(keys).size !== keys.length) return fail('VALIDATION', 'Each photo once.');
+      // The same stamping rules as step photos: the app camera's time (or the photo's own), taken after he chose to
+      // visit, and never a photo any record already holds, here or on another item.
+      const used = usedPhotos(c.records);
+      const taken: NonNullable<NonNullable<Inspection['findings']>['taken']> = [];
+      for (const [i, k] of keys.entries()) {
+        const photo = await this.storedPhoto(c.snag.issueKey, k);
+        if (!photo) return fail('VALIDATION', 'A photo did not arrive. Take it again.');
+        if (used.has(k) || (await this.store.findRecordByPhotoSha(photo.sha))) return fail('VALIDATION', 'This photo was already used. Take a new one.');
+        const time = this.captureOf(photo, Array.isArray(p.capturedAt) ? p.capturedAt[i] : undefined);
+        const late = captureTimeProblem(time.capturedAt, ins.visit.at, this.now(), 'you chose to visit');
+        if (late) return fail('VALIDATION', late);
+        taken.push({ at: new Date(String(time.capturedAt)).toISOString(), source: time.capturedSource === 'exif' ? 'exif' : 'app' });
+      }
       const note = String(p.note ?? '').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
-      const inspection: Inspection = { ...ins, findings: { photos: keys, ...(note ? { note } : {}), by: v!.actorId, at: this.now() } };
+      const inspection: Inspection = { ...ins, findings: { photos: keys, taken, ...(note ? { note } : {}), by: v!.actorId, at: this.now() } };
       await this.commit([
         { kind: 'record', value: { ...rec, inspection } },
         { kind: 'snag', value: c.snag },
@@ -5798,7 +5823,7 @@ export type PortalView = {
   issueKey: string; unitId: string; room: string; company: string; done: number; total: number; waitingOnWitness: number[];
   /** Critical steps recorded and waiting on the site engineer: sent once the video is in. */
   inspect?: { seq: number; name: string; sent: boolean }[];
-  next: { seq: number; name: string; kind: string; evidence?: string; limit: import('../core/types').Step['limit']; retry: boolean; citation?: string; crewMax?: number; material?: Step['material']; sentBack?: string; numbersOnly?: boolean; keptPhoto?: string; /** Rules that bind the contractor or everyone on this step, and the site's work hours (src/service/legalDesk.ts stepLine). */ legal?: Finding[] } | null;
+  next: { seq: number; name: string; kind: string; evidence?: string; limit: import('../core/types').Step['limit']; retry: boolean; citation?: string; crewMax?: number; material?: Step['material']; sentBack?: string; /** The site engineer rejected this critical step: his reason. */ rejectedWhy?: string; numbersOnly?: boolean; keptPhoto?: string; /** Rules that bind the contractor or everyone on this step, and the site's work hours (src/service/legalDesk.ts stepLine). */ legal?: Finding[] } | null;
   planApproved: boolean; rules: RulesSummary;
   /** Who pays as drafted from the confirmed cause, and the crew's dispute of it (C1). */
   payer?: { payer: string; explanation: string; status: PayerDraft['status']; dispute?: Pick<NonNullable<PayerDraft['dispute']>, 'reason' | 'decision' | 'decisionReason' | 'to'> };

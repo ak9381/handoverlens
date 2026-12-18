@@ -17,6 +17,8 @@ export type DecideProps = {
   who?: string; // "Ray Kim recorded it"
   primary?: { label: string; onClick: () => Promise<void>; disabledWhy?: string; testid: string };
   secondary?: { label: string; reasons?: string[]; onSubmit: (reason: string, note: string) => Promise<void>; testid: string };
+  /** A third way, after the two (a critical step's Visit within 24 hours). */
+  tertiary?: { label: string; onClick: () => Promise<void>; testid: string };
   details?: ReactNode; // behind <details>
   body?: ReactNode; // what the decision is about, above its buttons (the plan's steps, the claim's bars and reason)
   hazard?: boolean; // the words name a live hazard: marked on the card itself
@@ -148,6 +150,11 @@ export default function Decide(p: DecideProps) {
             <button type="button" className="hl-btn" data-testid={p.secondary.testid} aria-disabled={blocked || busy ? true : undefined}
               aria-describedby={blocked ? `${id}-why` : undefined} aria-expanded={false} onClick={() => !blocked && !busy && openReject()}>
               {p.secondary.label}
+            </button>
+          )}
+          {p.tertiary && (
+            <button type="button" className="hl-btn" data-testid={p.tertiary.testid} aria-disabled={blocked || busy ? true : undefined} onClick={() => !blocked && run(p.tertiary!.onClick)}>
+              {p.tertiary.label}
             </button>
           )}
           {blocked && <span id={`${id}-why`} className="hl-decide-why"><WhyDisabled why={blocked} /></span>}

@@ -7,7 +7,7 @@
 // Then 390 px. The phone app's captures and the crew's own sends are service calls or the crew's portal, said so.
 // Run: k6 run e2e/k6/persona-site-qa.js (HL_ONLY=day|warranty|phone). HL_SHOTS=<folder> keeps screenshots.
 import { browser } from 'k6/browser';
-import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, pickPhoto, seedPhoto, chk, finding, go, chainOf, screenOk, runGroups, snap, showList, dataUrl, previewNow, shiftSoFar } from './lib.js';
+import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, sendVideo, pickPhoto, seedPhoto, chk, finding, go, chainOf, screenOk, runGroups, snap, showList, dataUrl, previewNow, shiftSoFar } from './lib.js';
 
 const ACTIONS = ['qa-unit-open', 'qa-muster-save', 'qa-raise', 'qa-severity', 'qa-triage', 'qa-evidence-reject', 'qa-evidence-accept', 'qa-claim-accept', 'qa-sign', 'qa-handover-record', 'qa-recheck-send', 'qa-ba-drag', 'qa-ba-stop'];
 const t = thresholds(ACTIONS);
@@ -173,7 +173,7 @@ async function day() {
     const up = await asRole(page, 'HL-2', 'contractor', 'uploadPhoto', { dataUrl: dataUrl(PHOTO.witness) });
     const rec = up.ok ? await asRole(page, 'HL-2', 'contractor', 'recordStage', { seq: 5, photoKey: up.data.photoKey, capturedAt: await previewNow(page), reading: 0.4, doorCode: (await chainOf(page, 'HL-2')).demoDoorCode }) : up;
     await chk(page, rec.ok, `qa self-approval: HL-2 step 5 recorded as the crew (${rec.ok ? rec.data.status : rec.error.message})`);
-    if (up.ok) await asRole(page, 'HL-2', 'contractor', 'inspectVideo', { seq: 5, frames: [up.data.photoKey], transcript: 'Held at 100 psi.' });
+    await sendVideo(page, 'HL-2', 5);
     await go(page, '?mock&role=qa&view=panel&issue=HL-2');
     await page.getByTestId('decide-witness').click();
     await chk(page, (await until(page, () => !!document.querySelector('[data-testid="demo-override"]'))) && /yourself/.test(await msg(page)), `qa self-approval: approving a step you recorded is refused ("${await msg(page)}")`);

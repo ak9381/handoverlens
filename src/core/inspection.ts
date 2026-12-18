@@ -80,3 +80,33 @@ export function markLine(i: Inspection | undefined): string {
   const first = r.reasons[0]?.text ?? (r.mark === 'green' ? 'The step looks right.' : 'Something looks off.');
   return `AI check: ${r.mark === 'green' ? 'Green' : 'Suspicious'}. ${first}`;
 }
+
+/** What the contractor never sees of a check: the engineer's visit (when, what he saw) and the AI check's report. */
+export const HIDDEN_FROM_CONTRACTOR = new Set(['inspect_visit', 'inspect_findings', 'inspect_read_again']);
+export function forContractor<R extends { inspection?: Inspection }>(rec: R): R;
+export function forContractor<R extends { inspection?: Inspection }>(rec: R | undefined): R | undefined;
+export function forContractor<R extends { inspection?: Inspection }>(rec: R | undefined): R | undefined {
+  if (!rec?.inspection) return rec;
+  const { visit: _v, findings: _f, report: _r, ...rest } = rec.inspection;
+  return { ...rec, inspection: rest };
+}
+/** The item's history as the contractor reads it: no visit rows, and no AI mark on his own video's row. */
+export const contractorAudit = <A extends { action: string; detail?: unknown }>(list: A[]): A[] =>
+  list.filter((a) => !HIDDEN_FROM_CONTRACTOR.has(a.action)).map((a) => {
+    if (a.action !== 'inspect_video_sent' || !a.detail) return a;
+    const { mark: _m, ...rest } = a.detail as Record<string, unknown>;
+    return { ...a, detail: rest };
+  });
+/** Every photo key an item's records already hold: step photos, video frames and visit photos, redone attempts too. */
+export function usedPhotos(records: { photoKey?: string; inspection?: Inspection }[]): Set<string> {
+  const out = new Set<string>();
+  for (const r of records) {
+    if (r.photoKey) out.add(r.photoKey);
+    for (const k of r.inspection?.frames ?? []) out.add(k);
+    for (const k of r.inspection?.findings?.photos ?? []) out.add(k);
+  }
+  return out;
+}
+/** The site engineer's reason on a rejected critical step (witnessStage writes "Site engineer: <reason>" on the note). */
+export const rejectReason = (rec: { witnessDecision?: string; note?: string } | undefined): string | undefined =>
+  rec?.witnessDecision === 'rejected' ? /Site engineer: ([^|]+)$/.exec(rec.note ?? '')?.[1]?.trim() || undefined : undefined;

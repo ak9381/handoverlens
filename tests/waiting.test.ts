@@ -2,7 +2,7 @@
 // user. The review loop writes it when an event waits on a decision and deletes it when the decision lands. A failed
 // or slow write never blocks or undoes the event: it is audited and the daily nudge writes it again.
 import { describe, expect, it } from 'vitest';
-import { cameBack, jpeg, makeService, sendVideo } from './helpers';
+import { cameBack, jpeg, makeService, portalVideo, sendVideo } from './helpers';
 import { LoopDesk, decisionFor } from '../src/service/loop';
 import { WAITING_PROP, clearsWait, type WaitingProp } from '../src/core/notify';
 import type { Role } from '../src/core/types';
@@ -21,11 +21,7 @@ async function team() {
 type Ctx = Awaited<ReturnType<typeof team>>;
 const step = (ctx: Ctx, seq: number, extra: Record<string, unknown> = {}) => ctx.svc.portalRecordStep(ray, { requestKey: 'DCP-1', seq, dataUrl: jpeg(`w-${seq}-${Math.random()}`), ...extra });
 /** The crew's video of a critical step from the portal: one frame and what he said. The engineer is told with it. */
-const video = async (ctx: Ctx, seq: number) => {
-  const f = await ctx.svc.portalInspectFrame(ray, { requestKey: 'DCP-1', dataUrl: jpeg(`v-${seq}-${Math.random()}`) });
-  if (!f.ok) throw new Error(f.error.message);
-  return ctx.svc.portalInspectVideo(ray, { requestKey: 'DCP-1', seq, frames: [f.data.photoKey], transcript: 'Gauge held at 100 psi for 15 minutes.' });
-};
+const video = (ctx: Ctx, seq: number) => portalVideo(ctx.svc, ray, 'DCP-1', seq);
 const prop = (ctx: Ctx, key = 'HL-3') => ctx.jira.getIssueProperty(key, WAITING_PROP) as Promise<WaitingProp | undefined>;
 const audit = async (ctx: Ctx, action: string, key = 'HL-3') => (await ctx.store.listAudit(key)).filter((a) => a.action === action);
 

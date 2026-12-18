@@ -34,8 +34,8 @@ import { illustrationUrl, isSeedPhoto, seedSampleUrl } from '@app/seed/illustrat
 import { PlanThumb, pinOnImage } from './PlanImage';
 import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
-import { CheckVideo, RecordVideo, panelVideo } from './Inspection';
-import { markLine } from '@app/core/inspection';
+import { CheckVideo, FrameStrip, RecordVideo, panelVideo } from './Inspection';
+import { markLine, rejectReason } from '@app/core/inspection';
 import { provenTitle, sampleNote, signedLine, tidyName } from './words';
 // The room scan sits in the fold: its code arrives beside the panel's, not inside it (the panel chunk's size budget).
 // Once the chunk is in, render it directly: lazy() suspends for a tick on every first mount and the fold below it jumps.
@@ -1020,19 +1020,23 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
       ),
     };
   } else if (w.decision === 'witness' && cur) {
-    // The card holds the decision; the frames, what he said and Visit within 24 hours sit in the step right below.
+    // The card holds the check: the AI check's line, the 6 frames in place of the step photo, and the three ways
+    // (Approve, Visit within 24 hours, Reject). What he said and the reasons sit in the step below, one tap away.
     // A crew count, or a visit still to record, takes him to the step first.
     const ins = cur.record?.inspection;
     const needsStep = (cur.step?.crewMax !== undefined && cur.record?.crew !== undefined) || (!!ins?.visit && !ins.findings);
-    props = {
-      sentence: `Check the video of step ${cur.seq}: ${stepName}.`,
-      who: cur.recordedByName ? `${cur.recordedByName} recorded it` : undefined,
-      body: <p className="hl-inspect-mark" data-mark={ins?.report?.status === 'ready' ? ins.report.mark : 'none'} data-testid="decide-mark">{markLine(ins)}</p>,
-      primary: needsStep
-        ? { label: `Check step ${cur.seq}`, testid: 'decide-witness', disabledWhy: w.why, onClick: async () => goTo('step') }
-        : { label: `Approve step ${cur.seq}`, testid: 'decide-witness', disabledWhy: w.why, onClick: async () => { await act('witnessStage', { seq: cur.seq, decision: 'witnessed' }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Step ${cur.seq} approved. An engineer checks the claim next.` } : { kind: 'success', text: `Step ${cur.seq} approved.` })); } },
-      secondary: { label: 'Reject', testid: 'decide-reject', reasons: REJECT_REASONS, onSubmit: async (reason, note) => { await act('witnessStage', { seq: cur.seq, decision: 'rejected', reason: reasonText(reason, note) }, `Step ${cur.seq} rejected.`); } },
-    };
+    return (
+      <Decide
+        issueKey={key}
+        sentence={`Check the video of step ${cur.seq}.`}
+        body={<><p className="hl-inspect-mark" data-mark={ins?.report?.status === 'ready' ? ins.report.mark : 'none'} data-testid="decide-mark">{markLine(ins)}</p><FrameStrip frames={ins?.frames ?? []} named={ins?.report?.reasons} testid="decide-frames" /></>}
+        primary={needsStep
+          ? { label: `Check step ${cur.seq}`, testid: 'decide-witness', disabledWhy: w.why, onClick: async () => goTo('step') }
+          : { label: `Approve step ${cur.seq}`, testid: 'decide-witness', disabledWhy: w.why, onClick: async () => { await act('witnessStage', { seq: cur.seq, decision: 'witnessed' }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Step ${cur.seq} approved. An engineer checks the claim next.` } : { kind: 'success', text: `Step ${cur.seq} approved.` })); } }}
+        secondary={{ label: 'Reject', testid: 'decide-reject', reasons: REJECT_REASONS, onSubmit: async (reason, note) => { await act('witnessStage', { seq: cur.seq, decision: 'rejected', reason: reasonText(reason, note) }, `Step ${cur.seq} rejected.`); } }}
+        {...(ins?.visit ? {} : { tertiary: { label: 'Visit within 24 hours', testid: 'decide-visit', onClick: async () => { await act('inspectVisit', { seq: cur.seq }, `You visit step ${cur.seq} within 24 hours.`); } } })}
+      />
+    );
   } else if (w.decision === 'claim' && cur) {
     const r = cur.record;
     const s = cur.step;
@@ -1518,7 +1522,6 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
                 <div>
                   {s?.required && <span className="hl-flag">Required</span>}
                   {s?.beforeClosing && <span className="hl-flag">Before closing</span>}
-                  {(s?.witness || st.critical) && <span className="hl-flag">Video check</span>}
                   <span className="hl-flag">{st.stepId}</span>
                   {s?.limit && <span>{formatLimit(s.limit)}</span>}
                   {plan.status === 'proposed' && role === 'approver' && (
@@ -1839,7 +1842,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
             <div>
               <div className="hl-step-detail-title">Step {cur.seq}: {cur.step?.name ?? cur.stepId}</div>
               <div className="hl-step-meta">
-                {cur.step?.witness && <span className="hl-flag" title={cur.step.criticalWhy}>Video check</span>}
+                {cur.step?.witness && <span className="hl-step-critical" title={cur.step.criticalWhy}>Video check</span>}
                 {cur.addedAfter && <span className="hl-flag" data-testid="added-after">Added after {cur.addedAfter} comebacks</span>}
                 {cur.tightened && <span className="hl-flag" data-testid="tightened">{cur.tightened.from} to {cur.tightened.to} after {cur.tightened.after} comebacks</span>}
                 {/* With no limit the reading stays a number in words; with one it is the bar below. */}
@@ -1941,6 +1944,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
       )}
       <StepMoney job={jobs ? jobs[snag.issueKey] ?? null : undefined} seq={nextStage.seq} />
       {nextStage.record?.claimDecision === 'sent_back' && <div className="hl-msg warning">Claim sent back: {nextStage.record.claimNote}</div>}
+      {rejectReason(nextStage.record) && <div className="hl-msg warning" data-testid="rejected-why">Site engineer: {rejectReason(nextStage.record)}</div>}
       {redo ? (
         <div className="hl-kept" data-testid="kept-photo">
           <PhotoThumb photoKey={redo.photoKey} hint={nextStage.step?.name} big />

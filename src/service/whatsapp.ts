@@ -262,7 +262,9 @@ export class WhatsAppDesk extends HandoverService {
     if (r.data.status === 'headcount_pending') parts.push('Someone from the site team will count the crew.');
     const after = await this.loadChain(key);
     const next = after && this.nextStep(after);
-    if (next) parts.push(`Next: step ${next.seq} ${next.name}.${next.step?.witness ? ' Record its 30 second video in the SmartSnagFix app.' : ''}`);
+    // A critical step waits for its video, which WhatsApp cannot take: the app records it.
+    if (r.data.status === 'witness_pending') parts.push(`Record a 30 second video of step ${nx.seq} in the SmartSnagFix app.`);
+    else if (next) parts.push(`Next: step ${next.seq} ${next.name}.${next.step?.witness ? ' Record its 30 second video in the SmartSnagFix app.' : ''}`);
     else parts.push(`Nothing more to record on ${key} for now. The site team checks it next.`);
     return { result: { ok: true, message: phoneText(parts.join(' ')), ...(next ? { next: { seq: next.seq, name: next.name } } : {}) }, keep: true };
   }

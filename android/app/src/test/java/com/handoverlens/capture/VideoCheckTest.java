@@ -34,6 +34,12 @@ public class VideoCheckTest {
         assertEquals("Wait for the site engineer to check step 1.", PhoneBlock.nextWords(sent));
     }
 
+    @Test public void aRejectedStepSaysTheEngineersReason() throws Exception {
+        PhoneBlock.Card c = PhoneBlock.readCard("SSF1 job; item HL-3; next 5; total 8\nSSF1 card; step 5; state redo; witness yes; why Gauge not readable at the end\nSSF1 card; step 6; state locked");
+        assertEquals("Site engineer: Gauge not readable at the end", PhoneBlock.redoWords(c.step(5)));
+        assertEquals("This step was sent back. Take it again.", PhoneBlock.redoWords(c.step(6)));
+    }
+
     @Test public void sendNeedsFramesAndWords() {
         assertEquals("Record the video first.", Flow.videoGate(0, "did it"));
         assertEquals("Say or type what you did.", Flow.videoGate(6, "  "));

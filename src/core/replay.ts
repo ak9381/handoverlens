@@ -115,8 +115,8 @@ function eventOf(e: AuditEntry, it: ReplayItem, o: ReplayOpts): Omit<ReplayEvent
       const of = total ? ` of ${total} steps` : '';
       return { ...base, kind: 'plan_approved', label: o.owner ? `The site team approved a fix plan${of}.` : `${who} approved a fix plan${of}.` };
     }
-    case 'stage_witnessed': return { ...base, kind: 'witnessed', stepNo: n, ...named, label: o.owner ? `An inspector witnessed repair step ${n}.` : `${who} witnessed step ${n} on site.` };
-    case 'stage_witness_rejected': return { ...base, kind: 'rejected', stepNo: n, ...named, label: o.owner ? `An inspector asked for repair step ${n} again.` : `${who} sent step ${n} back at the witness check.` };
+    case 'stage_witnessed': return { ...base, kind: 'witnessed', stepNo: n, ...named, label: o.owner ? `The site engineer approved repair step ${n}.` : `${who} approved step ${n}.` };
+    case 'stage_witness_rejected': return { ...base, kind: 'rejected', stepNo: n, ...named, label: o.owner ? `The site engineer asked for repair step ${n} again.` : `${who} rejected step ${n}.` };
     case 'stage_rejected': return { ...base, kind: 'rejected', stepNo: n, ...named, label: o.owner ? `Repair step ${n} was outside the limit and is done again.` : `${who} recorded step ${n} outside the limit.` };
     case 'quick_fix_rejected': return { ...base, kind: 'rejected', stepNo: 1, label: o.owner ? 'The site team asked for the fix again.' : `${who} sent the quick fix back.` };
     case 'claim_accepted': return o.owner ? null : { ...base, kind: 'claim', stepNo: n, label: `${who} accepted the crew claim on step ${n}.` };
@@ -141,7 +141,7 @@ function eventOf(e: AuditEntry, it: ReplayItem, o: ReplayOpts): Omit<ReplayEvent
 
 /**
  * The audit rows the chain's own records imply and the stored log lacks (an item stored before the log had them): the
- * raise, the cause, the plan, each recorded step, its witness and claim check, and the sign-off.
+ * raise, the cause, the plan, each recorded step, its video check and claim check, and the sign-off.
  */
 export function impliedAudit(it: Pick<ReplayItem, 'snag' | 'audit' | 'records' | 'rca' | 'plan'>): AuditEntry[] {
   const { snag, audit, records, rca, plan } = it;

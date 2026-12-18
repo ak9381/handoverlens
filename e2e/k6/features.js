@@ -264,7 +264,17 @@ export function recordSteps(page, issueKey, steps, { approve = false } = {}) {
       const r = await call('recordStage', { issueKey, ...s, photoKey: await upload(s.seq), capturedAt: previewNow(), ...(door ? { doorCode: door } : {}) });
       results.push(r.ok ? 'ok' : `${s.seq}: ${r.error.message}`);
       if (approve && r.ok && r.data.status === 'witness_pending') {
-        await call('inspectVideo', { issueKey, seq: s.seq, frames: [await upload(200 + s.seq)], transcript: 'Done as the procedure says.' });
+        const frames = [];
+        for (let i = 0; i < 6; i++) {
+          const c = document.createElement('canvas');
+          c.width = c.height = 32;
+          const g = c.getContext('2d');
+          g.fillStyle = `rgb(${(s.seq * 40 + i * 30) % 255},${(Date.now() + i * 17) % 255},${(i * 61) % 255})`;
+          g.fillRect(0, 0, 32, 32);
+          const up = await call('uploadPhoto', { issueKey, dataUrl: c.toDataURL('image/jpeg', 0.9) });
+          if (up.ok) frames.push(up.data.photoKey);
+        }
+        await call('inspectVideo', { issueKey, seq: s.seq, frames, transcript: 'Done as the procedure says.' });
         await call('setActingRole', { role: 'qa', issueKey });
         await call('witnessStage', { issueKey, seq: s.seq, decision: 'witnessed', ...(s.crew !== undefined ? { crewSeen: s.crew } : {}), demoOverride: true });
         await call('setActingRole', { role: 'contractor', issueKey });

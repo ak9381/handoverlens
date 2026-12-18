@@ -611,7 +611,7 @@ public class PortalActivity extends Activity {
         boolean numbers = s != null && "numbers".equals(s.get("state"));
         text(col, numbers ? "The engineer sent back the numbers only. The first photo stays." : "The photo must show " + mustShow(s == null ? "" : s.getOrDefault("photo", "")) + ".", Ui.TITLE_S, Ui.INK).setPadding(0, dp(Ui.STEP), 0, dp(4));
         if (s != null && "yes".equals(s.get("witness"))) text(col, "After the photo, record a 30 second video of this step.", Ui.BODY, Ui.SUBTLE);
-        if (s != null && "redo".equals(s.get("state"))) Ui.marked(this, col, "This step was sent back. Take it again.", Ui.OPEN, Ui.BODY).setTextColor(Ui.OPEN_TEXT);
+        if (s != null && "redo".equals(s.get("state"))) Ui.marked(this, col, PhoneBlock.redoWords(s), Ui.OPEN, Ui.BODY).setTextColor(Ui.OPEN_TEXT);
         statusView = text(col, "", Ui.BODY, Ui.OPEN_TEXT);
         Button take = button(bottom, numbers ? "Enter the numbers again" : "Take the photo of step " + seq, true);
         take.setContentDescription(numbers ? "Next, enter the numbers again" : "Take photo of step " + seq);

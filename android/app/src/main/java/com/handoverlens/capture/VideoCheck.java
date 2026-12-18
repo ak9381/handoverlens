@@ -32,7 +32,10 @@ final class VideoCheck {
                 b.recycle();
                 if (j != null) out.add(j);
             }
-            return out.isEmpty() ? "This video could not be read. Record it again." : out;
+            // The server takes exactly 6 different frames: a short or still video that gives fewer is recorded again.
+            if (out.size() < PhoneBlock.FRAMES) return "This video could not be read. Record it again.";
+            for (int i = 0; i < out.size(); i++) for (int j = i + 1; j < out.size(); j++) if (java.util.Arrays.equals(out.get(i), out.get(j))) return "The frames are all the same. Record the video again, moving along the work.";
+            return out;
         } catch (Exception e) {
             return "This video could not be read. Record it again.";
         } finally {

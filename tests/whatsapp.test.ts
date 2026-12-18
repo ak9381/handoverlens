@@ -284,7 +284,16 @@ describe('recordStep', () => {
     expect(test.body.message).not.toMatch(/stage|snag|[–—]/i);
   });
 
-  it('a WhatsApp recorder is a contractor: a different person witnesses, and nothing else can be done from WhatsApp', async () => {
+  it('a critical step saved from WhatsApp asks for its video in the app, never "nothing more to record"', async () => {
+    const ctx = await ready();
+    const plan = (await ctx.store.getPlan('HL-3'))!;
+    await ctx.store.putPlan({ ...plan, stages: plan.stages.map((st) => (st.seq === 3 ? { ...st, critical: 'The source is covered once the wall is closed.' } : st)) });
+    const r = await step(ctx, 'HL-3', 3);
+    expect(r.body.ok).toBe(true);
+    expect(r.body.message).toBe('Saved step 3. Record a 30 second video of step 3 in the SmartSnagFix app.');
+  });
+
+  it('a WhatsApp recorder is a contractor: a different person approves, and nothing else can be done from WhatsApp', async () => {
     const ctx = await ready();
     await step(ctx, 'HL-3', 3);
     const rec = (await ctx.store.listRecords('HL-3')).find((x) => x.seq === 3)!;

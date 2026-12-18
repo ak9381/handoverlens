@@ -40,3 +40,8 @@
 /* The plan: a critical step's reason under its name, so the approver sees it. */
 .hl-plan-critical { display: flex; align-items: center; gap: 4px; margin-top: 2px; color: var(--hl-subtle); font-size: var(--hl-fs-small); font-weight: 400; text-wrap: pretty; }
 .hl-inspect[data-mark='green'] .hl-inspect-frame.marked { border-color: var(--hl-verified); }
+.hl-step-critical { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+.hl-inspect-shot { position: relative; }
+/* In the decision card: the 6 frames in one row, at every width, so the buttons stay on the first screen. */
+.hl-inspect-frames.in-card { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.hl-decide .hl-inspect-mark { margin-bottom: 8px; }

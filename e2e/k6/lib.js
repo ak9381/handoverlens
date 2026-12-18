@@ -131,7 +131,7 @@ export const call = async (page, name, payload = {}) => {
   return page.evaluate(([n, p]) => window.__hlTest.call(n, p), [name, payload]);
 };
 /**
- * The crew's video of a critical step (a sample frame and a line), as a service call: only when the step waits for it.
+ * The crew's video of a critical step (6 sample frames and a line), as a service call: only when the step waits for it.
  * Approving the step needs it; asRole sends it first when it approves one.
  */
 export const sendVideo = async (page, issueKey, seq) => {
@@ -142,10 +142,22 @@ export const sendVideo = async (page, issueKey, seq) => {
     const st = c.ok ? c.data.stages.find((s) => s.seq === n) : undefined;
     if (!st || st.status !== 'witness_pending' || (st.record && st.record.inspection && st.record.inspection.frames && st.record.inspection.frames.length)) return null;
     await api.call('setActingRole', { role: 'contractor', issueKey: k });
-    const blob = await (await fetch('./seed/gauge-c.jpg')).blob();
-    const frame = await new Promise((res) => { const f = new FileReader(); f.onload = () => res(String(f.result)); f.readAsDataURL(blob); });
-    const up = await api.call('uploadPhoto', { issueKey: k, dataUrl: frame });
-    return up.ok ? api.call('inspectVideo', { issueKey: k, seq: n, frames: [up.data.photoKey], transcript: 'Done as the procedure says.' }) : up;
+    // Six different JPEG frames, new to the item (a redo after a reject needs a new video).
+    const frames = [];
+    for (let i = 0; i < 6; i++) {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 48;
+      const g = c.getContext('2d');
+      g.fillStyle = `rgb(${(n * 40 + i * 30) % 255},${(Date.now() + i * 17) % 255},${(i * 61) % 255})`;
+      g.fillRect(0, 0, 64, 48);
+      g.fillStyle = '#fff';
+      g.fillRect(i * 8, 0, 8, 48);
+      const up = await api.call('uploadPhoto', { issueKey: k, dataUrl: c.toDataURL('image/jpeg', 0.9) });
+      if (!up.ok) return up;
+      frames.push(up.data.photoKey);
+    }
+    return api.call('inspectVideo', { issueKey: k, seq: n, frames, transcript: 'Done as the procedure says.' });
   }, [issueKey, seq]);
 };
 /** Calls the service as one demo role, taking the labelled demo override when the same person played an earlier role (as e2e/shots.mjs does). */

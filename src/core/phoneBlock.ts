@@ -6,6 +6,7 @@
 import type { Step } from './types';
 import { latestRecords, stageStatuses, type GateInput } from './gate';
 import { numbersOnlyRedo } from './claim';
+import { rejectReason } from './inspection';
 
 export const SSF = 'SSF1';
 const ID = /^[a-z0-9]{8,32}$/;
@@ -171,7 +172,7 @@ function crewBlock(id: string, kv: Map<string, string>): CrewBlock | string {
 // ---------- the job card (SmartSnagFix writes, the phone reads) ----------
 
 export type CardState = 'done' | 'waiting' | 'next' | 'redo' | 'numbers' | 'locked';
-export type CardStep = { seq: number; state: CardState; step: Pick<Step, 'name' | 'kind' | 'evidence' | 'witness' | 'crewMax' | 'material' | 'quantity' | 'limit'>; /** A critical step recorded and waiting: sent is true once its video is in. */ ask?: { sent: boolean } };
+export type CardStep = { seq: number; state: CardState; step: Pick<Step, 'name' | 'kind' | 'evidence' | 'witness' | 'crewMax' | 'material' | 'quantity' | 'limit'>; /** A critical step recorded and waiting: sent is true once its video is in. */ ask?: { sent: boolean }; /** The site engineer rejected it: his reason. */ why?: string };
 export type CardJob = { item: string; unit: string; room: string; next: number; total: number; due?: string; door: boolean; lane: 'quick' | 'proven'; open: boolean };
 
 export const CARD_HEAD = 'Phone job card, kept by SmartSnagFix. Do not edit these lines:';
@@ -182,7 +183,7 @@ export const cardState = (status: string, numbersOnly: boolean): CardState => (n
 /** The card's lines. A limit is written as words (max, min) so the wiki text never escapes it. */
 export function jobCard(job: CardJob, steps: CardStep[]): string {
   const head = [`${SSF} job`, `item ${field(job.item)}`, `unit ${field(job.unit)}`, `room ${field(job.room)}`, `next ${job.next}`, `total ${job.total}`, ...(job.due ? [`due ${job.due}`] : []), `door ${job.door ? 'yes' : 'no'}`, `lane ${job.lane}`, `open ${job.open ? 'yes' : 'no'}`];
-  const rows = steps.map(({ seq, state, step: s, ask }) => {
+  const rows = steps.map(({ seq, state, step: s, ask, why }) => {
     const f = [`${SSF} card`, `step ${seq}`, `state ${state}`, `kind ${s.kind}`, `name ${field(s.name)}`, `photo ${field(s.evidence)}`];
     if (s.crewMax !== undefined) f.push(`crew ${s.crewMax}`);
     if (s.material) f.push(`material ${field(s.material.name)}, ${num(s.material.max)}, ${field(s.material.unit)}`);
@@ -191,6 +192,7 @@ export function jobCard(job: CardJob, steps: CardStep[]): string {
     if (s.witness) f.push('witness yes');
     // A critical step recorded without its video yet: the phone asks for it. Sent: the crew waits for the engineer.
     if (ask) f.push(`video ${ask.sent ? 'sent' : 'yes'}`);
+    if (why && state === 'redo') f.push(`why ${field(why)}`);
     return f.join('; ');
   });
   return [CARD_HEAD, head.join('; '), ...rows].join('\n');
@@ -237,6 +239,6 @@ export function chainCard(c: GateInput, o: { unit: string; due?: string; door: b
   const st = approved ? stageStatuses(c) : [];
   const next = o.done ? undefined : st.find((x) => x.status === 'open' || x.status === 'rejected');
   const askOf = (x: (typeof st)[number]) => (x.status === 'witness_pending' ? { ask: { sent: !!x.record?.inspection?.frames?.length } } : {});
-  const steps: CardStep[] = st.filter((x) => x.step).map((x) => ({ seq: x.seq, state: cardState(x.status, !!numbersOnlyRedo(x.record, x.step, c.snag.room)), step: x.step!, ...askOf(x) }));
+  const steps: CardStep[] = st.filter((x) => x.step).map((x) => ({ seq: x.seq, state: cardState(x.status, !!numbersOnlyRedo(x.record, x.step, c.snag.room)), step: x.step!, ...askOf(x), ...(rejectReason(x.record) ? { why: rejectReason(x.record) } : {}) }));
   return jobCard({ item: c.snag.issueKey, unit: o.unit, room: c.snag.room, next: next?.seq ?? 0, total: st.length, due: o.due, door: o.door, lane: 'proven', open: !o.done }, steps);
 }

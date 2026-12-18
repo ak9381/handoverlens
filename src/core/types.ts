@@ -333,7 +333,7 @@ export type Inspection = {
   /** He chose to visit: he approves or rejects within 24 hours of at (dueAt). Late is worked out when read. */
   visit?: { by: string; at: string; dueAt: string };
   /** What he saw on the visit: app camera photos and one line. */
-  findings?: { photos: string[]; note?: string; by: string; at: string };
+  findings?: { photos: string[]; /** Each photo's capture time and where it came from (the photo's EXIF, else the app camera's stamp). */ taken?: { at: string; source: 'exif' | 'app' }[]; note?: string; by: string; at: string };
 };
 
 export type Unit = {

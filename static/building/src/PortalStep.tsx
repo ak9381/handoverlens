@@ -450,6 +450,7 @@ function ContractorStep() {
           {step.evidence && <div className="hl-helper hl-evidence"><Icon name="camera" size={14} /> <span>{step.evidence}</span></div>}
           <StepMoney job={job} seq={step.seq} testid="portal-step-money" />
           {step.sentBack !== undefined && <div className="hl-msg warning">Claim sent back: {step.sentBack}</div>}
+          {step.rejectedWhy && <div className="hl-msg warning" data-testid="portal-rejected-why">Site engineer: {step.rejectedWhy}</div>}
           {numbersOnly ? (
             <div data-testid="portal-kept-photo" className="hl-portal-kept">
               {step.keptPhoto && <div className="hl-pframe has"><img src={step.keptPhoto} alt="Your photo from the first time" className="hl-portal-thumb" /></div>}

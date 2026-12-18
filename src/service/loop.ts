@@ -4,7 +4,7 @@
 import { fail, ok, readRole, type AuditEntry, type PayerDraft, type FixPlan, type Procedure, type Rca, type Result, type Role, type Snag, type StageRecord } from '../core/types';
 import type { ThreadRow, WaitingOn } from '../core/vpTypes';
 import { clearsWait, notifyText, pickReviewers, waitingOn, type WaitingProp } from '../core/notify';
-import { markLine } from '../core/inspection';
+import { contractorAudit, forContractor, markLine } from '../core/inspection';
 import { APP_ACTOR, itemThread } from '../core/thread';
 import { canApprovePlan, canConfirmRca, canWitness, personOf, roleOf, sameActor, signerConflicts, type SodCheck } from '../core/sod';
 import { latestRecords, stageStatuses } from '../core/gate';
@@ -298,9 +298,11 @@ export class LoopDesk {
         const blocked = await this.h.guard(v, c.snag);
         if (blocked) return blocked;
       }
-      const audit = await this.h.store.listAudit(key);
+      const all = await this.h.store.listAudit(key);
+      // The contractor never sees the engineer's visit or the AI's report on the thread.
+      const audit = v?.role === 'contractor' ? contractorAudit(all) : all;
       const nameOf = (a: string) => this.h.nameOf(a, v);
-      const rows = itemThread(audit, c.records, nameOf, (stepId) => limitText(c.procedure, stepId), c.snag.rawText);
+      const rows = itemThread(audit, v?.role === 'contractor' ? c.records.map((r) => forContractor(r)) : c.records, nameOf, (stepId) => limitText(c.procedure, stepId), c.snag.rawText);
       const last = audit.filter((a) => a.action === 'reviewer_notified').sort((a, b) => a.at.localeCompare(b.at)).at(-1);
       const ids = (last?.detail as NotifyDetail | undefined)?.accountIds ?? [];
       return ok({ rows, ...(last && ids.length ? { notified: { names: ids.map(nameOf), at: last.at } } : {}) });

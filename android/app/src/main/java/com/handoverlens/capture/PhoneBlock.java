@@ -66,6 +66,12 @@ final class PhoneBlock {
         return t;
     }
 
+    /** A step sent back: the site engineer's reason when he rejected it (card "why"), else the plain line. */
+    static String redoWords(Map<String, String> s) {
+        String why = s == null ? null : s.get("why");
+        return why != null && !why.trim().isEmpty() ? "Site engineer: " + why.trim() : "This step was sent back. Take it again.";
+    }
+
     /** The critical step whose video the site engineer waits for (card "video yes"), or 0. */
     static int videoAsk(Card c) {
         for (Map<String, String> s : c.steps) if ("waiting".equals(s.get("state")) && "yes".equals(s.get("video"))) return intOf(s.get("step"));

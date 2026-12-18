@@ -108,7 +108,9 @@ async function green() {
     await go(page, ENG);
     await openCheck(page);
     const card = await text(page, '[data-testid="decide"] h3');
-    await chk(page, /^Check the video of step 5: pressure test at 100 psi, held 15 min\.$/i.test(card), `green: the engineer's card names the check ("${card}")`);
+    await chk(page, /^Check the video of step 5\.$/.test(card), `green: the engineer's card names the check ("${card}")`);
+    await chk(page, (await count(page, '[data-testid="decide-frames"] li')) === 6 && (await count(page, '[data-testid="decide"] .hl-decide-photo')) === 0, 'green: the card shows the 6 frames in place of the step photo');
+    await chk(page, (await count(page, '[data-testid="decide-witness"]')) === 1 && (await count(page, '[data-testid="decide-visit"]')) === 1 && (await count(page, '[data-testid="decide-reject"]')) === 1, 'green: Approve, Visit within 24 hours and Reject are all on the card');
     const cardMark = await text(page, '[data-testid="decide-mark"]');
     await chk(page, /^AI check: Green\. /.test(cardMark), `green: the card carries the AI check's line ("${cardMark}")`);
     const mark = await text(page, '[data-testid="inspect-mark-5"]');
@@ -299,8 +301,14 @@ async function phone() {
     await chk(page, small.length === 0, `phone: the contractor's buttons are 44 px or taller (${small.join(', ')})`);
     await screenOk(page, errors, 'phone contractor');
     await sendVideo(page);
+    await page.setViewportSize({ width: 360, height: 573 });
     await go(page, ENG);
     await openCheck(page, 'eng-check-phone');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const first = await page.evaluate(() => ['[data-testid="decide"] h3', '[data-testid="decide-mark"]', '[data-testid="decide-witness"]', '[data-testid="decide-visit"]', '[data-testid="decide-reject"]'].map((q) => { const e = document.querySelector(q); const b = e && e.getBoundingClientRect(); return b ? Math.round(b.bottom) : -1; }));
+    const head = await text(page, '[data-testid="decide"] h3');
+    await chk(page, head === 'Check the video of step 5.' && first.every((b) => b > 0 && b <= 573), `phone: at 360 px the heading, the AI line and the three buttons are on the first screen ("${head}", bottoms ${first.join(', ')})`);
+    await page.setViewportSize({ width: 390, height: 844 });
     const tiny = await page.evaluate(() => [...document.querySelectorAll('[data-testid="inspect-5"] button')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 44).map((b) => b.textContent.trim()));
     await chk(page, tiny.length === 0, `phone: the engineer's buttons are 44 px or taller (${tiny.join(', ')})`);
     await screenOk(page, errors, 'phone engineer');
@@ -368,7 +376,7 @@ async function shots() {
       await call(page, 'inspectVisit', { issueKey: KEY, seq: 5 });
       await shotAll('visit-clock', ENG, '[data-testid="inspect-findings-form-5"]', into('[data-testid="inspect-clock-5"]'));
       const up = await call(page, 'uploadPhoto', { issueKey: KEY, dataUrl: dataUrl(VISIT) });
-      await call(page, 'inspectFindings', { issueKey: KEY, seq: 5, photos: [up.data.photoKey], note: 'Gauge read 100 psi after 15 minutes.' });
+      await call(page, 'inspectFindings', { issueKey: KEY, seq: 5, photos: [up.data.photoKey], capturedAt: [await previewNow(page)], note: 'Gauge read 100 psi after 15 minutes.' });
       await shotAll('visit-findings', ENG, '[data-testid="inspect-findings-5"]', into('[data-testid="inspect-findings-5"]'));
     } finally {
       await context.close();

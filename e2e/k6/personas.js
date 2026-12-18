@@ -8,7 +8,7 @@
 // Run: k6 run e2e/k6/personas.js (HL_ONLY=qa runs one: admin, qa, crew, approver, witness, owner, vp, fixer, public,
 // judge, phone, tipBack, lists, refusalKept, labor, laborEdges, oldSeed, severity, walkDrafts, ledger, setupFirstPaint). HL_SHOTS=/some/folder keeps the screenshots.
 import { browser } from 'k6/browser';
-import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, previewWait, pickPhoto, seedPhoto, sideways, bannedMarks, snap } from './lib.js';
+import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, sendVideo, previewWait, pickPhoto, seedPhoto, sideways, bannedMarks, snap } from './lib.js';
 
 const ACTIONS = ['crew-pay-step', 'crew-pay-record', 'qa-unit-open', 'qa-raise', 'qa-look-open', 'qa-triage', 'qa-recheck-send', 'qa-claim-accept', 'qa-sign', 'crew-open-item', 'crew-record', 'crew-handover', 'approver-plan', 'approver-certify', 'witness-approve', 'owner-report-send', 'owner-not-fixed', 'owner-replay-open', 'vp-trail-open', 'vp-replay-open', 'fixer-send', 'fixer-done', 'public-scan-open', 'judge-open-item', 'judge-refused', 'phone-raise', 'phone-record', 'phone-report-send', 'labor-reject', 'labor-send', 'labor-accept', 'labor-trail-open', 'qa-severity', 'approver-cure-notice', 'approver-issue-charge'];
 const t = thresholds(ACTIONS);
@@ -198,7 +198,7 @@ async function qa() {
     const up = await asRole(page, 'HL-2', 'contractor', 'uploadPhoto', { dataUrl: dataUrl(PHOTO.witness) });
     const rec = up.ok ? await asRole(page, 'HL-2', 'contractor', 'recordStage', { seq: 5, photoKey: up.data.photoKey, capturedAt: await previewNow(page), reading: 0.4, doorCode: (await chain(page, 'HL-2')).demoDoorCode }) : up;
     await chk(page, rec.ok, `qa: HL-2 step 5 recorded by the crew (${rec.ok ? rec.data.status : rec.error.message})`);
-    if (up.ok) await asRole(page, 'HL-2', 'contractor', 'inspectVideo', { seq: 5, frames: [up.data.photoKey], transcript: 'Held at 100 psi.' });
+    await sendVideo(page, 'HL-2', 5);
     await go(page, '?mock&role=qa&view=panel&issue=HL-2');
     await page.getByTestId('decide-witness').click();
     const refused = await until(page, () => !!document.querySelector('[data-testid="demo-override"]'));
@@ -372,11 +372,11 @@ async function witness() {
     const up = await asRole(page, 'HL-2', 'contractor', 'uploadPhoto', { dataUrl: dataUrl(PHOTO.witness) });
     const rec = up.ok ? await asRole(page, 'HL-2', 'contractor', 'recordStage', { seq: 5, photoKey: up.data.photoKey, capturedAt: await previewNow(page), reading: 0.4, doorCode: (await chain(page, 'HL-2')).demoDoorCode }) : up;
     await chk(page, rec.ok && rec.data.status === 'witness_pending', `witness: HL-2 step 5 waits for its video check (${rec.ok ? rec.data.status : rec.error.message})`);
-    if (up.ok) await asRole(page, 'HL-2', 'contractor', 'inspectVideo', { seq: 5, frames: [up.data.photoKey], transcript: 'Held at 100 psi for 15 minutes.' });
+    await sendVideo(page, 'HL-2', 5);
     await go(page, '?mock&as=aaron-witness&role=qa&view=panel&issue=HL-2');
     await page.getByTestId('decide-witness').waitFor();
-    await chk(page, /^Check the video of step 5: pressure test at 100 psi, held 15 min\.$/.test(await text(page, '[data-testid="decide"] h3')), `witness: the video check is the decision card ("${await text(page, '[data-testid="decide"] h3')}")`);
-    await chk(page, (await count(page, '[data-testid="decide"] [data-testid="reading-bar"]')) === 1, 'witness: the reading sits on the card against its limit');
+    await chk(page, /^Check the video of step 5\.$/.test(await text(page, '[data-testid="decide"] h3')), `witness: the video check is the decision card ("${await text(page, '[data-testid="decide"] h3')}")`);
+    await chk(page, (await count(page, '[data-testid="decide-frames"] li')) === 6, 'witness: the 6 frames sit on the card');
     await page.getByTestId('inspect-5').waitFor();
     await timed('witness-approve', () => page.getByTestId('decide-witness').click(), () => until(page, () => /Step 5 approved|yourself|different person/.test(document.body.innerText)));
     const said = await msgText(page);

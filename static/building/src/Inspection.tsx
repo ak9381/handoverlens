@@ -12,6 +12,7 @@ import { preparePhoto } from './photo';
 import { previewNow } from './previewClock';
 import { SayButton } from './speech';
 import { ErrorMsg } from './ui';
+import { shortTime, zoneOf } from './clock';
 import { videoFrames } from './videoFrames';
 import './styles/inspect.css';
 
@@ -44,7 +45,10 @@ export function RecordVideo({ seq, sent, why, send }: { seq: number; sent: boole
     if (!f) return;
     setReading(0);
     try {
-      setFrames(await videoFrames(f, FRAMES, setReading, { longSide: FRAME_PX, maxSeconds: VIDEO_MAX_S, frameChars: FRAME_CHARS }));
+      const got = await videoFrames(f, FRAMES, setReading, { longSide: FRAME_PX, maxSeconds: VIDEO_MAX_S, frameChars: FRAME_CHARS });
+      // The server takes 6 different frames: a still video gives the same picture six times.
+      if (new Set(got).size < FRAMES) throw new Error('The frames are all the same. Record the video again, moving along the work.');
+      setFrames(got);
     } catch (e) {
       setFrames([]);
       setErr(e instanceof Error ? e.message : 'This video could not be read.');
@@ -108,11 +112,11 @@ export function panelVideo(issueKey: string, seq: number, act: Act) {
   };
 }
 
-function Frame({ photoKey, n, mark, onOpen, open }: { photoKey: string; n: number; mark: boolean; onOpen: () => void; open: boolean }) {
+function Frame({ photoKey, n, mark, onOpen, open, testid }: { photoKey: string; n: number; mark: boolean; onOpen: () => void; open: boolean; testid: string }) {
   const { url } = usePhotoUrl(photoKey);
   return (
     <li>
-      <button type="button" className={`hl-inspect-frame${mark ? ' marked' : ''}${open ? ' open' : ''}`} aria-label={`Frame ${n}${mark ? ', the AI check names it' : ''}`} aria-pressed={open} onClick={onOpen} data-testid={`inspect-frame-${n}`}>
+      <button type="button" className={`hl-inspect-frame${mark ? ' marked' : ''}${open ? ' open' : ''}`} aria-label={`Frame ${n}${mark ? ', the AI check names it' : ''}`} aria-pressed={open} onClick={onOpen} data-testid={testid}>
         {url ? <img src={url} alt="" /> : <span className="hl-inspect-ph" />}
         <span className="hl-inspect-n">{n}</span>
       </button>
@@ -125,13 +129,26 @@ function BigFrame({ photoKey, n }: { photoKey: string; n: number }) {
   return url ? <img className="hl-photo big hl-inspect-big" src={url} alt={`Frame ${n} of the video`} /> : null;
 }
 
+/** The video's frames in a row, the ones the AI check names marked; a tap opens one large under the row. */
+export function FrameStrip({ frames, named, testid }: { frames: string[]; named?: { frame?: number }[]; testid?: string }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const marked = new Set((named ?? []).map((x) => x.frame).filter((x): x is number => !!x));
+  return (
+    <>
+      <ol className={`hl-inspect-frames${testid ? ' in-card' : ''}`} aria-label="Frames of the video" data-testid={testid}>
+        {frames.map((k, i) => <Frame key={k} photoKey={k} n={i + 1} mark={marked.has(i + 1)} open={open === i + 1} onOpen={() => setOpen(open === i + 1 ? null : i + 1)} testid={testid ? `${testid}-${i + 1}` : `inspect-frame-${i + 1}`} />)}
+      </ol>
+      {open !== null && frames[open - 1] && <BigFrame photoKey={frames[open - 1]} n={open} />}
+    </>
+  );
+}
+
 /**
  * The site engineer's side: the note (the mark and one reason), the frames, then what he said and the reasons behind a
  * tap. He approves, visits within 24 hours, or rejects; decide is the approve and reject form, with its crew count.
  */
 export function CheckVideo({ data, stage: s, act, busy, decide }: { data: SnagChain; stage: Stage; act: Act; busy: boolean; decide: (visit: React.ReactNode) => React.ReactNode }) {
   const ins = s.record?.inspection as Ins | undefined;
-  const [open, setOpen] = useState<number | null>(null);
   if (!videoIn(ins)) {
     return (
       <div className="hl-card-box" data-testid={`inspect-${s.seq}`}>
@@ -142,7 +159,6 @@ export function CheckVideo({ data, stage: s, act, busy, decide }: { data: SnagCh
   const frames = ins!.frames!;
   const r = ins!.report;
   const tone = r?.status === 'ready' ? r.mark : 'none';
-  const named = new Set((r?.reasons ?? []).map((x) => x.frame).filter((x): x is number => !!x));
   const clock = visitClock(ins, previewNow());
   return (
     <div className="hl-card-box hl-inspect" data-testid={`inspect-${s.seq}`} data-mark={tone}>
@@ -150,10 +166,7 @@ export function CheckVideo({ data, stage: s, act, busy, decide }: { data: SnagCh
         <span className="hl-inspect-dot" aria-hidden="true" />
         {markLine(ins)}
       </p>
-      <ol className="hl-inspect-frames" aria-label="Frames of the video">
-        {frames.map((k, i) => <Frame key={k} photoKey={k} n={i + 1} mark={named.has(i + 1)} open={open === i + 1} onOpen={() => setOpen(open === i + 1 ? null : i + 1)} />)}
-      </ol>
-      {open !== null && frames[open - 1] && <BigFrame photoKey={frames[open - 1]} n={open} />}
+      <FrameStrip frames={frames} named={r?.reasons} />
       <details className="hl-inspect-more" data-testid={`inspect-more-${s.seq}`}>
         <summary>What he said and why</summary>
         <p className="hl-inspect-said">"{ins!.transcript}"</p>
@@ -174,7 +187,7 @@ export function CheckVideo({ data, stage: s, act, busy, decide }: { data: SnagCh
         </p>
       )}
       {ins!.visit && !ins!.findings ? (
-        <VisitFindings issueKey={data.snag.issueKey} seq={s.seq} act={act} busy={busy} />
+        <VisitFindings issueKey={data.snag.issueKey} seq={s.seq} act={act} busy={busy} zone={zoneOf(data.rules)} />
       ) : (
         <>
           {ins!.findings && <p className="hl-inspect-said" data-testid={`inspect-findings-${s.seq}`}>On site: {ins!.findings.note || `${ins!.findings.photos.length} photos`}</p>}
@@ -190,9 +203,9 @@ export function CheckVideo({ data, stage: s, act, busy, decide }: { data: SnagCh
 }
 
 /** After the visit: app camera photos (stamped like step photos) and one line. Then Approve or Reject. */
-function VisitFindings({ issueKey, seq, act, busy }: { issueKey: string; seq: number; act: Act; busy: boolean }) {
+function VisitFindings({ issueKey, seq, act, busy, zone }: { issueKey: string; seq: number; act: Act; busy: boolean; zone?: string }) {
   const input = useRef<HTMLInputElement>(null);
-  const [photos, setPhotos] = useState<{ photoKey: string; preview: string }[]>([]);
+  const [photos, setPhotos] = useState<{ photoKey: string; preview: string; capturedAt: string }[]>([]);
   const [note, setNote] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const onFile = async (f?: File | null) => {
@@ -201,7 +214,7 @@ function VisitFindings({ issueKey, seq, act, busy }: { issueKey: string; seq: nu
     try {
       const p = await preparePhoto(f);
       const r = await call<{ photoKey: string }>('uploadPhoto', { issueKey, dataUrl: p.dataUrl });
-      if (r.ok) setPhotos((x) => [...x, { photoKey: r.data.photoKey, preview: p.dataUrl }].slice(0, MAX_FINDING_PHOTOS));
+      if (r.ok) setPhotos((x) => [...x, { photoKey: r.data.photoKey, preview: p.dataUrl, capturedAt: p.capturedAt }].slice(0, MAX_FINDING_PHOTOS));
       else setErr(r.error.message);
     } catch {
       setErr('That file could not be read as a photo.');
@@ -212,7 +225,7 @@ function VisitFindings({ issueKey, seq, act, busy }: { issueKey: string; seq: nu
       <input ref={input} type="file" accept="image/*" capture="environment" hidden data-testid={`inspect-photo-input-${seq}`} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
       {photos.length > 0 && (
         <ol className="hl-inspect-frames">
-          {photos.map((p, i) => <li key={p.photoKey}><img src={p.preview} alt={`Visit photo ${i + 1}`} /></li>)}
+          {photos.map((p, i) => <li key={p.photoKey} className="hl-inspect-shot"><img src={p.preview} alt={`Visit photo ${i + 1}`} /><span className="hl-inspect-n" data-testid={`inspect-photo-stamp-${i + 1}`}>{shortTime(p.capturedAt, zone)}</span></li>)}
         </ol>
       )}
       {photos.length < MAX_FINDING_PHOTOS && (
@@ -225,7 +238,7 @@ function VisitFindings({ issueKey, seq, act, busy }: { issueKey: string; seq: nu
         <label htmlFor={`visit-note-${seq}`}>What you saw</label>
         <input id={`visit-note-${seq}`} className="hl-input" maxLength={NOTE_MAX} value={note} data-testid={`inspect-note-${seq}`} onChange={(e) => setNote(e.target.value)} />
       </div>
-      <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy || !photos.length} data-testid={`inspect-save-${seq}`} onClick={() => act('inspectFindings', { seq, photos: photos.map((p) => p.photoKey), note }, `Visit to step ${seq} saved.`)}>
+      <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy || !photos.length} data-testid={`inspect-save-${seq}`} onClick={() => act('inspectFindings', { seq, photos: photos.map((p) => p.photoKey), capturedAt: photos.map((p) => p.capturedAt), note }, `Visit to step ${seq} saved.`)}>
         Save visit
       </button>
     </div>

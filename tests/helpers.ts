@@ -100,17 +100,28 @@ export async function passVideoCheck(svc: HandoverService, contractor: { account
   return r.data;
 }
 
-/** The contractor's video of a critical step: one frame and what he said. */
+/** The contractor's video of a critical step: 6 frames and what he said. */
 export async function sendVideo(svc: HandoverService, contractor: { accountId: string }, issueKey: string, seq: number) {
-  const frame = await photo(svc, contractor, issueKey, `video-${issueKey}-${seq}-${Math.random()}`);
-  const v = await svc.inspectVideo(contractor, { issueKey, seq, frames: [frame], transcript: 'I did this step as the procedure says.' });
+  const frames = await videoFrames(svc, contractor, issueKey, seq);
+  const v = await svc.inspectVideo(contractor, { issueKey, seq, frames, transcript: 'I did this step as the procedure says.' });
   if (!v.ok) throw new Error(`video of step ${seq}: ${v.error.message}`);
   return v.data;
 }
 
-/** The crew's video of a critical step from the portal: one frame and what he said. */
+/** The 6 frames a phone keeps of a video, uploaded as the panel does: distinct JPEGs, new to the item. */
+export async function videoFrames(svc: HandoverService, caller: { accountId: string }, issueKey: string, seq: number): Promise<string[]> {
+  const tag = Math.random().toString(36).slice(2);
+  return Promise.all(Array.from({ length: 6 }, (_, i) => photo(svc, caller, issueKey, `video-${issueKey}-${seq}-${tag}-${i}`)));
+}
+
+/** The crew's video of a critical step from the portal: 6 frames one by one, then what he said. */
 export async function portalVideo(svc: HandoverService, crew: { accountId: string }, requestKey: string, seq: number) {
-  const f = await svc.portalInspectFrame(crew, { requestKey, dataUrl: jpeg(`pv-${seq}-${Math.random()}`) });
-  if (!f.ok) throw new Error(f.error.message);
-  return svc.portalInspectVideo(crew, { requestKey, seq, frames: [f.data.photoKey], transcript: 'Gauge held at 100 psi for 15 minutes.' });
+  const tag = Math.random().toString(36).slice(2);
+  const frames: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    const f = await svc.portalInspectFrame(crew, { requestKey, dataUrl: jpeg(`pv-${seq}-${tag}-${i}`) });
+    if (!f.ok) throw new Error(f.error.message);
+    frames.push(f.data.photoKey);
+  }
+  return svc.portalInspectVideo(crew, { requestKey, seq, frames, transcript: 'Gauge held at 100 psi for 15 minutes.' });
 }
