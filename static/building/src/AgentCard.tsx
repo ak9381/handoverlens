@@ -137,12 +137,28 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: 
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       e.preventDefault();
-      if (open) closeWire();
+      if (more || rejecting) closeMore();
+      else if (open) closeWire();
       else onBack();
     };
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   });
+  // Visit or reject: focus moves into the choices (or the reasons) when they open; Escape or Cancel closes them and
+  // focus goes back to the link that opened them.
+  const moreLink = useRef<HTMLButtonElement>(null);
+  const moreBox = useRef<HTMLDivElement>(null);
+  const rejectBox = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (more || rejecting) (rejecting ? rejectBox : moreBox).current?.querySelector<HTMLElement>('button, input')?.focus();
+  }, [more, rejecting]);
+  const closeMore = () => {
+    setMore(false);
+    setRejecting(false);
+    setReason('');
+    setNote('');
+    setTimeout(() => moreLink.current?.focus(), 0);
+  };
   const closeWire = () => {
     const k = open;
     setOpen(null);
@@ -223,15 +239,15 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: 
         {approve ? (
           <>
             {!rejecting && <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy} data-testid="decide-witness" onClick={() => void act('witnessStage', { seq, decision: 'witnessed' }, `Step ${seq} approved.`)}>{card.action.label}</button>}
-            {!more && !rejecting && <button type="button" className="hl-link" data-testid="agent-more" aria-expanded={false} onClick={() => setMore(true)}>Visit or reject</button>}
+            {!more && !rejecting && <button ref={moreLink} type="button" className="hl-link" data-testid="agent-more" aria-expanded={false} onClick={() => setMore(true)}>Visit or reject</button>}
             {more && !rejecting && (
-              <div className="hl-amore">
+              <div ref={moreBox} className="hl-amore" role="group" aria-label="Visit or reject">
                 <button type="button" className="hl-btn" disabled={busy} data-testid="decide-visit" onClick={() => void act('inspectVisit', { seq }, `You visit step ${seq} within 24 hours.`)}>Visit within 24 hours</button>
                 <button type="button" className="hl-btn" disabled={busy} data-testid="decide-reject" onClick={() => setRejecting(true)}>Reject</button>
               </div>
             )}
             {rejecting && (
-              <form className="hl-decide-reject" data-testid="decide-reject-form" onSubmit={(e) => { e.preventDefault(); if (!notYet && !busy) void act('witnessStage', { seq, decision: 'rejected', reason: reason === 'Other' ? note.trim() : note.trim() ? `${reason}. ${note.trim()}` : reason }, `Step ${seq} rejected.`); }}>
+              <form ref={rejectBox} className="hl-decide-reject" data-testid="decide-reject-form" onSubmit={(e) => { e.preventDefault(); if (!notYet && !busy) void act('witnessStage', { seq, decision: 'rejected', reason: reason === 'Other' ? note.trim() : note.trim() ? `${reason}. ${note.trim()}` : reason }, `Step ${seq} rejected.`); }}>
                 <fieldset>
                   <legend>Reject: why?</legend>
                   {REJECT_REASONS.map((r, i) => <label key={r} className="hl-decide-reason"><input type="radio" name="agent-reason" value={r} checked={reason === r} onChange={() => setReason(r)} data-testid={`decide-reject-reason-${i}`} /><span>{r}</span></label>)}
@@ -240,7 +256,7 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: 
                 <textarea id="agent-note" className="hl-textarea" rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} data-testid="decide-reject-note" />
                 <div className="hl-decide-actions">
                   <button type="submit" className="hl-btn primary" data-variant="primary" aria-disabled={notYet || busy ? true : undefined} data-testid="decide-reject-send">Reject</button>
-                  <button type="button" className="hl-btn subtle" onClick={() => { setRejecting(false); setReason(''); setNote(''); }}>Cancel</button>
+                  <button type="button" className="hl-btn subtle" onClick={closeMore}>Cancel</button>
                   {notYet && <span className="hl-decide-why">{notYet}</span>}
                 </div>
               </form>

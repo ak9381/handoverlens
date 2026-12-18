@@ -231,6 +231,22 @@ button.hl-aph:focus-visible, .hl-astamps button.box:focus-visible { outline: 2px
   .hl-asheet .pl .hl-ag { width: 18px; height: 18px; }
   .hl-asheet .num { width: 16px; height: 16px; margin-top: 0; font-size: 11px; line-height: 16px; }
 }
+/* A short phone (Jira's right column, 360 by 573): the photo and the sentence give up height so the stamp boxes sit
+   wholly above the pinned action bar, and the button and the link keep a clear gap. */
+@media (max-width: 1099px) and (max-height: 700px) {
+  .hl-asheet.card .hl-abig { aspect-ratio: 2 / 1; }
+  /* every hand in one row, so none wraps under the bar */
+  .hl-asheet.card .hl-astamps { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+  .hl-asheet.card .hl-astamps .box { padding: 6px 4px; }
+  .hl-asheet.card .hl-astamps .box .mono { gap: 3px; font-size: 12px; letter-spacing: -0.02em; white-space: nowrap; }
+  .hl-asheet.card .side .hl-asaid { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+  .hl-asheet.card > .tb { padding-top: 10px; padding-bottom: 10px; }
+  .hl-asheet.card > .tb .hl-sentence { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
+}
+@media (max-width: 1099px) {
+  .hl-asheet > .tb { column-gap: var(--hl-s-300); }
+  .hl-asheet > .tb .hl-link { justify-self: start; padding: 0 4px; min-height: 44px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .hl-achain { transition: none; }
   .hl-achain[data-arrived] .row, .hl-astamps.fresh .box { animation: none; }
