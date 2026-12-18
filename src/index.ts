@@ -21,7 +21,7 @@ import { ForgePhotoLooker } from './forge/photoLooker';
 import { PhotoLookDesk } from './service/photoLook';
 import { ForgePublicDirectory } from './forge/publicDirectory';
 import type { Result } from './core/types';
-import { activityEntry, activityKey, lookActivity, recordActivity } from './core/activity';
+import { actionInput, activityEntry, activityKey, lookActivity, recordActivity } from './core/activity';
 import { fail } from './core/types';
 import { contextStatus } from './core/status';
 import { isPortalCaller, mayCall, NO_REQUEST, OTHER_REQUEST, otherRequest } from './service/surfaces';
@@ -149,6 +149,9 @@ resolver.define('graphStatus', async (req: Req) => service().graphStatus(caller(
 resolver.define('syncGraph', async (req: Req) => service().syncGraph(caller(req), { from: req.payload?.from }));
 resolver.define('setGraphMoney', async (req: Req) => service().setGraphMoney(caller(req), { on: (req.payload as { on?: unknown })?.on === true }));
 resolver.define('agentActivity', async (req: Req) => service().agentActivity(caller(req)));
+// The Agents lens: one read of the hop index, and one item's job card (src/core/hops.ts). Site team only, in the service.
+resolver.define('getAgentsLens', async (req: Req) => service().getAgentsLens(caller(req)));
+resolver.define('getAgentCard', async (req: Req) => service().getAgentCard(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('createFlatReport', async (req: Req) => service().createFlatReport(caller(req), req.payload));
 // Contractor portal (JSM customers): they can't call Jira as themselves (ECO-838). The service checks the person's
 // company against the work order first, then reads the request's link with the app's rights.
@@ -327,7 +330,9 @@ function actionIssueKey(p: ActionPayload): string {
  */
 async function out<T>(t0: number, action: string, p: ActionPayload, ctx: ActionContext, r: Result<T>): Promise<Result<T>> {
   const key = actionIssueKey(p);
-  await recordActivity(new KvsStore(), activityEntry(action, KEY_RE.test(key) ? key : undefined, actionCaller(ctx).accountId, r, new Date().toISOString(), Date.now() - t0)).catch(() => undefined);
+  const e = activityEntry(action, KEY_RE.test(key) ? key : undefined, actionCaller(ctx).accountId, r, new Date().toISOString(), Date.now() - t0, actionInput(p));
+  // The row, and Penn's hop on the Agents lens when the call names an item (src/core/hops.ts). Neither changes the answer.
+  await Promise.all([recordActivity(new KvsStore(), e).catch(() => undefined), service('app').notePenn(e)]);
   return r;
 }
 

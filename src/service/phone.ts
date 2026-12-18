@@ -123,6 +123,7 @@ export class PhoneDesk extends WhatsAppDesk {
 
   /** A hold point's video (SSF1 video): the frames attached with the block, through the same path as the panel and portal. */
   private async phoneVideo(requestKey: string, author: string, b: VideoBlock): Promise<Done> {
+    const t0 = Date.now();
     const no = (m: string) => ({ ok: false, text: `Video of step ${b.step} not saved: ${m}` });
     const pc = await this.phoneCrew(author, requestKey);
     if ('ok' in pc) return no(pc.ok ? '' : pc.error.message);
@@ -136,7 +137,8 @@ export class PhoneDesk extends WhatsAppDesk {
       await this.store.putPhoto(photoKey, got);
       keys.push(photoKey);
     }
-    const r = await this.inspectVideoFor(pc.v, pc.key, b.step, keys, b.said);
+    // Carter carried it in: the comment trigger's event (src/index.ts captureCreated), timed from here.
+    const r = await this.inspectVideoFor(pc.v, pc.key, b.step, keys, b.said, { type: 'avi:jira:commented:issue', t0 });
     if (!r.ok) return no(`${r.error.message[0].toLowerCase()}${r.error.message.slice(1)}`);
     return { ok: true, text: `Video of step ${b.step} sent. Wait for the site engineer to check step ${b.step}.` };
   }

@@ -124,6 +124,8 @@ const JOURNEYS: Record<string, () => Promise<unknown>> = {
   'site rules pin (no such page)': async () => { await resolve('pinSiteRules', { pageId: '999' }); },
   'Rovo legal-check (an item)': async () => { await (app.actLegalCheck as Act)({ issueKey: 'HL-3' }, ctx); },
   'Rovo legal-flags (a building)': async () => { await (app.actLegalFlags as Act)({ tower: 'A' }, ctx); },
+  'Agents lens (getAgentsLens)': async () => { await resolve('getAgentsLens'); },
+  'Agents job card (getAgentCard)': async () => { await resolve('getAgentCard', { issueKey: 'HL-3' }); },
   'demo first load (Try the demo, all parts)': async () => {
     site.store = counting(new MemoryStore());
     site.jira = new FakeJira('HL'); site.confluence = new FakeConfluence(); site.jiraAdmin = new FakeJiraAdmin(); site.graph = new FakeGraph();
@@ -141,8 +143,10 @@ const CEILING: Record<string, number> = {
   // (four single-item reads and the procedure search), and the reset reads the old rows to clear them.
   // 17 Dec (retainage): +2.5 KB and +3.6 KB, the demo's certified VoltLine Pay app #1 (its frozen sheet) is read back
   // while the seed refreshes the bills, and the retainage release rows are listed to clear them.
-  'demo first load (Try the demo, all parts)': 632832,
-  'demo reset (UI, batches of 5)': 552960,
+  // 18 Dec (Agents lens): +5 KB and +3 KB, the two sample items' chains read again for their Janus and Penn hops, and
+  // the hop log and lens index read once each (src/core/hops.ts appendHops).
+  'demo first load (Try the demo, all parts)': 638976,
+  'demo reset (UI, batches of 5)': 556032,
   // New 17 Dec: the Money lens's retainage, every work order's stored inputs once and the release rows.
   'Money lens retainage': 78848,
   'tower dashboard load': 317440,
@@ -177,7 +181,12 @@ const CEILING: Record<string, number> = {
   'legal acknowledge (no such flag)': 4096,
   'site rules draft (HOA)': 4096,
   'site rules pin (no such page)': 4096,
-  'Rovo legal-check (an item)': 8192,
+  // 18 Dec (Agents lens): +2 KB, Penn's hop on the item (its snag, its hop log and the lens index, one read each).
+  'Rovo legal-check (an item)': 10240,
+  // New 18 Dec (Agents lens, measured plus about 10%): the lens reads the hop index once; the job card is the chain load
+  // the unit stage makes plus the item's hop log.
+  'Agents lens (getAgentsLens)': 4096,
+  'Agents job card (getAgentCard)': 13312,
   'Rovo legal-flags (a building)': 4096,
 };
 
@@ -202,7 +211,8 @@ const CEILING_W: Record<string, number> = {
   // The activity row a Rovo action writes; the refusal's audit line and the item's graph bookkeeping.
   'Rovo graph-patterns approvals': 1024,
   'Rovo graph-patterns money': 1024,
-  'refused close (Teamwork Graph push)': 1024,
+  // 18 Dec (Agents lens): +1 KB, Janus's hop on the item and the lens index (src/core/hops.ts).
+  'refused close (Teamwork Graph push)': 2048,
   'issue panel open': 0,
   'issue panel open (getIssuePanel, one call)': 0,
   'unit open (3D)': 0,

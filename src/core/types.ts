@@ -329,7 +329,7 @@ export type Inspection = {
   sentBy?: string;
   sentAt?: string;
   /** The AI check. error: no read, he decides on the frames and the explanation alone. */
-  report?: { status: 'ready' | 'error'; mark?: 'green' | 'suspicious'; reasons: InspectReason[]; look?: string; model?: string; at: string; error?: string };
+  report?: { status: 'ready' | 'error'; mark?: 'green' | 'suspicious'; reasons: InspectReason[]; look?: string; model?: string; /** The model's own time, as the Worker measured it. */ ms?: number; at: string; error?: string };
   /** He chose to visit: he approves or rejects within 24 hours of at (dueAt). Late is worked out when read. */
   visit?: { by: string; at: string; dueAt: string };
   /** What he saw on the visit: app camera photos and one line. */

@@ -282,6 +282,13 @@ export class LegalDesk {
     return { steps, flags: await this.views(flags, v) };
   }
 
+  /** Portia's hop on a step (src/core/hops.ts): the rule that counts most for it, off first, then met. */
+  async stepRule(step: Step, procedureId: string): Promise<Finding | undefined> {
+    const { rules } = await this.rules();
+    const f = checkStep(step, procedureId, rules).filter((x) => x.status !== 'not_checked' && x.status !== 'info');
+    return f.find((x) => x.status === 'deviates') ?? f[0];
+  }
+
   /** The portal step's lines: rules binding the contractor or everyone, and the site's work hours. Never money. */
   async stepLine(step: Step, procedureId: string): Promise<Finding[]> {
     const { rules } = await this.rules();

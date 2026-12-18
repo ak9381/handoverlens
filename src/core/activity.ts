@@ -21,7 +21,15 @@ export type ActivityEntry = {
   sample?: boolean;
   /** A photo read: the trade it suggested ("plumber"), for "QA kept the suggested trade" (activityTotals). */
   trade?: string;
+  /** The action's own inputs as short text ("issueKey: HL-3"): never the Rovo context, never the chat. */
+  input?: string;
 };
+
+/** An action's inputs for its row: every field but the Rovo context, clipped. */
+export function actionInput(p: Record<string, unknown>): string | undefined {
+  const parts = Object.entries(p ?? {}).filter(([k, v]) => k !== 'context' && v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`);
+  return parts.length ? clip(parts.join(', '), 200) : undefined;
+}
 
 /** Rows kept per site (one storage value each, newest first). */
 export const ACTIVITY_MAX = 200;
@@ -41,8 +49,8 @@ export function clip(s: string, n: number): string {
 /** The server said no on purpose (a rule, a role, bad input); anything else is an error. */
 const REFUSALS: ErrorCode[] = ['FORBIDDEN_ROLE', 'SOD_VIOLATION', 'INVALID_STATE', 'GATE_BLOCKED', 'NOT_FOUND', 'VALIDATION', 'CONFLICT'];
 
-export function activityEntry(action: string, issueKey: string | undefined, by: string, r: Result<unknown>, at: string, ms?: number): ActivityEntry {
-  const base = { at, action: clip(action, 40), ...(issueKey ? { issueKey: clip(issueKey, 20) } : {}), by: clip(by, 128), ...(ms !== undefined && ms >= 0 ? { ms: Math.round(ms) } : {}) };
+export function activityEntry(action: string, issueKey: string | undefined, by: string, r: Result<unknown>, at: string, ms?: number, input?: string): ActivityEntry {
+  const base = { at, action: clip(action, 40), ...(issueKey ? { issueKey: clip(issueKey, 20) } : {}), by: clip(by, 128), ...(ms !== undefined && ms >= 0 ? { ms: Math.round(ms) } : {}), ...(input ? { input: clip(input, 200) } : {}) };
   if (!r.ok) return { ...base, kind: REFUSALS.includes(r.error.code) ? 'refused' : 'error', summary: clip(String(r.error.message ?? ''), 200), citations: [] };
   return { ...base, kind: 'ok', summary: clip(summarize(action, r.data as Data), 200), citations: citationsIn(r.data) };
 }

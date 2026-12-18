@@ -636,7 +636,7 @@ modules:
           searchAlias: ssfLegalAck
   rovo:agent:
     - key: hl-agent
-      name: SmartSnagFix
+      name: SmartSnagFix Penn
       description: Finds the company's Confluence repair procedure for a punch item, drafts a
         cause and fix steps with citations, explains why Jira refuses to close it, and
         drafts who pays. People approve and sign.
@@ -692,7 +692,7 @@ modules:
   # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
   rovo:agentConnector:
     - key: hl-chain-auditor
-      name: SmartSnagFix Auditor
+      name: SmartSnagFix Tally
       description: Assign a punch item to me and I list what its fix chain is missing, cited to your procedure, by fixed rules. Ask me to read the photo and I give its stored photo read. I can't close, sign or skip anything.
       productContexts:
         - jira

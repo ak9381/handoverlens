@@ -18,6 +18,7 @@ import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABE
 import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, overAllowance, witnessHeadcount } from '../core/claim';
 import { formatLimit } from '../core/limit';
+import { appendHops, HOPS_INDEX, hopsKey, type Hop, type HopState, type HopUnit, type HopWho } from '../core/hops';
 import { contractorAudit, forContractor, rejectReason, usedPhotos, FRAMES, MAX_FINDING_PHOTOS, NOTE_MAX, TRANSCRIPT_MAX, approveBlock, cleanReasons, videoIn, visitClock, visitDue } from '../core/inspection';
 import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
 import { claimLines, type ClaimLine } from '../core/claimLines';
@@ -125,6 +126,12 @@ export type TriageQueue = { items: { issueKey: string; unitLabel: string; room: 
 
 /** One punch item's stored chain, as loadChain reads it. */
 type Chain = NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>;
+const HOP_STATE: Record<'open' | 'fixing' | 'verified', HopState> = { open: 'open', fixing: 'held', verified: 'ok' };
+/** One item's job card on the Agents lens (getAgentCard). */
+export type AgentCard = {
+  issueKey: string; unitId: string; step?: { seq: number; name: string; limit?: string }; evidence?: string; frames: string[]; transcript?: string; hops: Hop[];
+  decider: HopWho & { decided?: 'approved' | 'rejected'; at?: string }; sentence: string; action: { label: string; resolver: 'witnessStage' | 'open' };
+};
 
 /** Punch items per Teamwork Graph push in Sync now (each loads a chain and its audit). */
 const GRAPH_SYNC_BATCH = 20;
@@ -3146,7 +3153,7 @@ export class HandoverService {
    * The video path after the person is checked (panel, portal and phone): the frames and his words are saved, the AI
    * check reads them, then one commit tells the site engineer with the mark (src/core/notify.ts).
    */
-  protected async inspectVideoFor(v: Viewer, issueKey: string, seq: number, frames: unknown, transcript: unknown): Promise<Result<{ inspection: Inspection }>> {
+  protected async inspectVideoFor(v: Viewer, issueKey: string, seq: number, frames: unknown, transcript: unknown, event?: { type: string; t0: number }): Promise<Result<{ inspection: Inspection }>> {
     const got = await this.inspectable(v, issueKey, seq);
     if ('ok' in got) return got;
     const { c, st, rec } = got;
@@ -3168,6 +3175,7 @@ export class HandoverService {
     const sent: StageRecord = { ...rec, inspection: { frames: keys, transcript: said, sentBy: v.actorId, sentAt: this.now() } };
     // Saved before the model runs, so a slow check never loses the video.
     await this.store.putRecord(sent);
+    const filed = Date.now();
     const inspection: Inspection = { ...sent.inspection!, report: await this.checkVideo(c.snag, st.step, sent.inspection!) };
     await this.commit([
       { kind: 'record', value: { ...sent, inspection } },
@@ -3175,6 +3183,20 @@ export class HandoverService {
       { kind: 'snag', value: (await this.store.getSnag(c.snag.issueKey)) ?? c.snag },
       { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'inspect_video_sent', { seq: st.seq, count: keys.length, ...(inspection.report?.mark ? { mark: inspection.report.mark } : {}) }) },
     ]);
+    // The Agents lens (src/core/hops.ts): who carried this video, after the commit, so a failed log never loses it.
+    const at = this.now();
+    const step = st.step ? { step: `Step ${st.seq}`, ...(st.step.limit ? { limit: formatLimit(st.step.limit) } : {}) } : { step: `Step ${st.seq}` };
+    const r = inspection.report!;
+    const t1 = Date.now();
+    const rule = st.step && c.procedure ? await this.legal.stepRule(st.step, c.procedure.procedureId).catch(() => undefined) : undefined;
+    const hops: Hop[] = [
+      { agent: 'person', at: sent.inspection!.sentAt!, by: `${this.plainName(v.actorId, v)}, crew`, started: { kind: 'tap' } },
+      ...(event ? [{ agent: 'carter' as const, at: sent.inspection!.sentAt!, started: { kind: 'trigger' as const, ref: event.type }, ranOn: 'forge' as const, ms: filed - event.t0, out: { text: `Filed the video on ${c.snag.issueKey}` } }] : []),
+      { agent: 'iris', at: r.at, started: event ? { kind: 'agent', agent: 'carter' } : { kind: 'tap' }, ranOn: 'worker', ...(r.model ? { model: r.model } : {}), ...(r.ms !== undefined ? { ms: r.ms } : {}),
+        in: { frames: keys, said, ...step }, out: r.status === 'ready' ? { mark: r.mark, reasons: r.reasons } : { text: r.error ?? 'The AI check did not answer.' } },
+      { agent: 'portia', at, started: { kind: 'agent', agent: 'iris' }, ranOn: 'forge', ms: Date.now() - t1, in: step, out: rule ? { ...(rule.status === 'deviates' ? {} : { mark: 'ok' as const }), text: `${rule.cite}, ${rule.status === 'deviates' ? 'off' : 'met'}` } : { text: 'No checked rule names this step.' } },
+    ];
+    await this.noteHops(c, hops, { who: await this.engineerWho(), step: st.seq });
     return ok({ inspection });
   }
 
@@ -3189,7 +3211,7 @@ export class HandoverService {
       const timeout = new Promise<{ error: string }>((res) => { timer = setTimeout(() => res({ error: 'The AI check took too long.' }), RESOLVER_LOOK_MS); });
       const r = await Promise.race([this.deps.looker.inspect({ frames: frames as string[], transcript: ins.transcript ?? '', name: step?.name ?? '', evidence: step?.evidence ?? '', limit: step?.limit ? formatLimit(step.limit) : '', room: snag.room }), timeout]);
       if ('error' in r) return { status: 'error', reasons: [], at: this.now(), error: r.error };
-      return { status: 'ready', mark: r.mark, reasons: cleanReasons(r.reasons, keys.length, ins.transcript ?? ''), ...(r.mark === 'suspicious' && r.look ? { look: String(r.look).slice(0, 200) } : {}), model: r.model, at: this.now() };
+      return { status: 'ready', mark: r.mark, reasons: cleanReasons(r.reasons, keys.length, ins.transcript ?? ''), ...(r.mark === 'suspicious' && r.look ? { look: String(r.look).slice(0, 200) } : {}), model: r.model, ...(typeof r.ms === 'number' && r.ms >= 0 ? { ms: Math.round(r.ms) } : {}), at: this.now() };
     } catch (e) {
       return { status: 'error', reasons: [], at: this.now(), error: e instanceof Error ? e.message : String(e) };
     } finally {
@@ -3926,6 +3948,7 @@ export class HandoverService {
         const steps = g.missing.filter((m) => m.seq !== undefined).slice(0, 10).map((m) => ({ no: m.citation?.stepNo ?? m.seq!, ...(m.name ? { name: m.name } : {}) }));
         const e = await this.audit(c.snag.issueKey, v.actorId, 'close_refused', { missing: g.missing.length, ...(steps.length ? { steps } : {}) });
         await this.store.addAudit(e);
+        await this.noteHops(c, [this.janusHop(c, g, { kind: 'panel' })]);
         await this.graph.chainChanged(c).catch(() => undefined);
       }
       return ok(g);
@@ -4044,11 +4067,14 @@ export class HandoverService {
         return { result: true };
       }
       if (c.snag.state === 'no_defect') return { result: true };
+      const t0 = Date.now();
       const legalHold = await this.legalHold(c);
       if (legalHold) return { result: false, errorMessage: `Can't close ${issueKey}: ${legalHold}` };
       const g = evaluateGate(c, { now: this.now() });
       const signedOrClosed = c.snag.state === 'signed' || c.snag.state === 'closed';
       if (signedOrClosed && g.allowed) return { result: true };
+      // Janus's hop for the Agents lens: Jira's Done transition was refused (display only; never changes the answer).
+      await this.noteHops(c, [this.janusHop(c, g, { kind: 'transition' }, Date.now() - t0)]);
       if (g.allowed) return { result: false, errorMessage: `${issueKey}: the chain is complete but no site engineer has signed. Sign it in the SmartSnagFix panel.` };
       return { result: false, errorMessage: shortGateMessage(issueKey, g) };
     } catch {
@@ -4661,6 +4687,134 @@ export class HandoverService {
    * human step that followed when there is one (a plan approved or sent back, who pays confirmed). Reads the bounded
    * rows, then the punch items they name (at most ACTIVITY_MAX).
    */
+  // ---------- the Agents lens (src/core/hops.ts, design-research/agents-page/v2/SPEC.md) ----------
+  /** "Paula Nash (QA)" as "Paula Nash": the role is said beside the name. */
+  protected plainName(actor: string | undefined, v?: Viewer): string {
+    return this.nameOf(actor, v).replace(/\s*\([^)]*\)$/, '');
+  }
+
+  /** The site engineer an item waits on: the demo's Paula Nash, else no name (who decides is known once he does). */
+  protected async engineerWho(): Promise<HopWho> {
+    const s = await this.store.getSettings();
+    return s.demoMode && !s.property ? { name: SEED_NAMES[SEED_ACTORS.qa].replace(/\s*\([^)]*\)$/, ''), role: 'site engineer' } : { name: 'The site engineer', role: 'decides' };
+  }
+
+  /** Who the item waits on now: the site engineer for a check or a signature, else the crew that owes the next step. */
+  private async hopWho(c: Chain): Promise<{ who: HopWho; step?: number }> {
+    const pending = stageStatuses(c).find((x) => x.status === 'witness_pending' || x.status === 'claim_pending' || x.status === 'headcount_pending');
+    const next = evaluateGate(c, { now: this.now() }).missing.find((m) => m.seq !== undefined)?.seq;
+    if (pending || next === undefined) return { who: await this.engineerWho(), ...(pending ? { step: pending.seq } : {}) };
+    const company = (await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId)?.contractorName;
+    return { who: { name: company ? `${company} crew` : 'The crew', role: `owes step ${next}` }, step: next };
+  }
+
+  /** Adds hops to the item's log and its unit to the lens. Display only: a failure here never fails the work. */
+  protected async noteHops(c: Chain, hops: Hop[], head?: { who: HopWho; step?: number }): Promise<void> {
+    try {
+      const snag = (await this.store.getSnag(c.snag.issueKey)) ?? c.snag;
+      const h = head ?? (await this.hopWho({ ...c, snag }));
+      await appendHops(this.store, c.snag.issueKey, hops, { unitId: snag.unitId, state: HOP_STATE[statusBucket(snag.state)], ...h });
+    } catch {
+      /* the lens misses one hop */
+    }
+  }
+
+  /** Janus refused a close: the steps he read and how many are unproven. started: Jira's Done transition or the panel. */
+  protected janusHop(c: Chain, g: GateResult, started: Hop['started'], ms?: number): Hop {
+    const sts = stageStatuses(c);
+    const unproven = new Set(g.missing.flatMap((m) => (m.seq !== undefined ? [m.seq] : [])));
+    const total = sts.length;
+    const off = sts.filter((x) => unproven.has(x.seq)).length;
+    return {
+      agent: 'janus', at: this.now(), started, ranOn: started?.kind === 'transition' ? 'validator' : 'forge', ...(ms !== undefined ? { ms } : {}),
+      in: { steps: sts.map((x) => ({ no: x.seq, proven: !unproven.has(x.seq) })), ...(c.procedure ? { procedure: `${c.procedure.procedureId}, ${total} steps` } : {}) },
+      out: { mark: 'refused', text: off ? `${off} of ${total} steps unproven` : 'Every step proven, not signed' },
+    };
+  }
+
+  /**
+   * Penn's hop: a Rovo action call that named an item (src/index.ts out, and the preview's simulated calls). Our action's
+   * input and answer only, never what Rovo was asked in chat. One snag read, then the log's own two reads and writes.
+   */
+  async notePenn(e: ActivityEntry): Promise<void> {
+    if (!e.issueKey) return;
+    try {
+      const snag = await this.store.getSnag(e.issueKey);
+      if (!snag) return;
+      // An item no agent has lit yet keeps the hop in its own log only: working out who it waits on would load the chain.
+      const prev = ((await this.store.getMeta<HopUnit[]>(HOPS_INDEX)) ?? []).find((r) => r.issueKey === e.issueKey);
+      const head = prev ? { who: prev.who, ...(prev.step ? { step: prev.step } : {}) } : {};
+      const hop: Hop = { agent: 'penn', at: e.at, started: { kind: 'tap' }, ranOn: 'forge', ...(e.ms !== undefined && !e.sample ? { ms: e.ms } : {}), in: { params: e.input ?? `action: ${e.action}` }, out: { ...(e.kind === 'ok' ? {} : { mark: 'refused' as const }), text: `${e.action}: ${e.summary}` }, ...(e.sample ? { sample: true } : {}) };
+      await appendHops(this.store, e.issueKey, [hop], { unitId: snag.unitId, state: HOP_STATE[statusBucket(snag.state)], ...head });
+    } catch {
+      /* the lens misses one hop */
+    }
+  }
+
+  /** The Agents lens: the units agents touched in the last day, newest first. One storage read. Site team only. */
+  async getAgentsLens(caller: Caller): Promise<Result<{ units: HopUnit[] }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The Agents lens is for the site team.');
+      const day = Date.parse(this.now()) - 86_400_000;
+      const rows = ((await this.store.getMeta<HopUnit[]>(HOPS_INDEX)) ?? []).filter((r) => Date.parse(r.at) >= day);
+      return ok({ units: rows });
+    });
+  }
+
+  /**
+   * The job card for one item: its frames and words, the hops in order and the person who decides, with the one action
+   * the title block offers. The chain load and one storage read. Site team only, so Iris's out never reaches a crew.
+   */
+  async getAgentCard(caller: Caller, p: { issueKey: string }): Promise<Result<AgentCard>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The Agents lens is for the site team.');
+      const key = String(p?.issueKey ?? '').trim().toUpperCase();
+      const [c, hops] = await Promise.all([this.loadChain(key), this.store.getMeta<Hop[]>(hopsKey(key))]);
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
+      const sts = stageStatuses(c);
+      const flat = c.snag.unitId.split('-')[2] ?? c.snag.unitId;
+      // The step the card is about: one waiting on its video check, else the last step a hop named.
+      const named = [...(hops ?? [])].reverse().find((h) => h.agent === 'iris' && h.in?.step)?.in?.step;
+      const st = sts.find((x) => x.status === 'witness_pending' && videoIn(x.record?.inspection)) ?? sts.find((x) => named === `Step ${x.seq}`);
+      const ins = st?.record?.inspection;
+      const iris = [...(hops ?? [])].reverse().find((h) => h.agent === 'iris');
+      const { who, step } = await this.hopWho(c);
+      const decided = st?.record?.witnessDecision && st.record.witnessBy ? { name: this.plainName(st.record.witnessBy, v), role: 'site engineer', decided: st.record.witnessDecision === 'witnessed' ? ('approved' as const) : ('rejected' as const), ...(st.record.witnessAt ? { at: st.record.witnessAt } : {}) } : undefined;
+      const check = st && st.status === 'witness_pending' && videoIn(ins);
+      const refused = (hops ?? []).at(-1)?.agent === 'janus' || (hops ?? []).at(-2)?.agent === 'janus' && (hops ?? []).at(-1)?.agent === 'penn';
+      const sentence = check ? `Check the step ${st!.seq} video in Unit ${flat}.` : refused ? `Jira will not close ${key}.` : `${step ? `Step ${step} in ` : ''}Unit ${flat} waits on ${who.name}.`;
+      return ok({
+        issueKey: key, unitId: c.snag.unitId,
+        ...(st ? { step: { seq: st.seq, name: st.step?.name ?? '', ...(st.step?.limit ? { limit: formatLimit(st.step.limit) } : {}) } } : {}),
+        frames: ins?.frames ?? iris?.in?.frames ?? [], ...(ins?.transcript ?? iris?.in?.said ? { transcript: ins?.transcript ?? iris?.in?.said } : {}),
+        ...(st?.step?.evidence ? { evidence: st.step.evidence } : {}),
+        hops: hops ?? [], decider: decided ?? who, sentence,
+        action: check ? { label: `Approve step ${st!.seq}`, resolver: 'witnessStage' } : { label: 'Open punch item', resolver: 'open' },
+      });
+    });
+  }
+
+  /**
+   * The demo's sample hops, as Reset leaves them: Janus and Penn on the wow item and the claim item, built by the same
+   * code the validator and the Rovo actions use, each marked sample and with no time taken (a sample is never timed).
+   */
+  private async seedHops(keys: string[]): Promise<void> {
+    const s = await this.store.getSettings();
+    const pick = (f: (x: SeedSnag) => boolean) => SEED_SNAGS.map((x, i) => (f(x) ? s.seedKeys?.[i] : undefined)).find((k): k is string => !!k && keys.includes(k));
+    for (const key of [pick((x) => !!x.wow), pick((x) => !!x.claim)]) {
+      const c = key ? await this.loadChain(key) : undefined;
+      if (!c) continue;
+      const g = evaluateGate(c, { now: this.now() });
+      if (g.allowed && (c.snag.state === 'signed' || c.snag.state === 'closed')) continue;
+      const janus = { ...this.janusHop(c, g, { kind: 'transition' }), sample: true };
+      // As the explain-block action answers it (src/core/activity.ts summarize), from the same gate.
+      const penn: Hop = { agent: 'penn', at: this.now(), started: { kind: 'tap' }, ranOn: 'forge', in: { params: `issueKey: ${key}` }, out: { text: `explain-block: ${g.allowed ? 'Can close: every step is proven' : `Can't close yet: ${g.missing.length} ${g.missing.length === 1 ? 'step' : 'steps'} missing`}` }, sample: true };
+      await this.noteHops(c, [janus, penn]);
+    }
+  }
+
   async agentActivity(caller: Caller): Promise<Result<{ rows: ActivityRow[]; max: number; totals: ActivityTotals }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
@@ -5297,6 +5451,8 @@ export class HandoverService {
     const prefixed = (await Promise.all([`notice:${issueKey}:`, `notifyRetry:${issueKey}#`, `look:${issueKey}:`].map((p) => this.store.listMeta(p)))).flat().map((m) => m.key);
     await Promise.all([
       ...[...exact, ...prefixed].map((k) => this.store.deleteMeta(k)),
+      this.store.deleteMeta(hopsKey(issueKey)),
+      this.store.getMeta<HopUnit[]>(HOPS_INDEX).then((rows) => (rows?.some((r) => r.issueKey === issueKey) ? this.store.putMeta(HOPS_INDEX, rows.filter((r) => r.issueKey !== issueKey), 2) : undefined)),
       // Its Agent activity rows: a key that is no punch item is never shown there.
       this.store.listMeta<ActivityEntry>(ACTIVITY_PREFIX).then((rows) => Promise.all(rows.filter((r) => r.value.issueKey === issueKey).map((r) => this.store.deleteMeta(r.key)))),
       steps?.[issueKey] ? this.store.putMeta('comebackSteps', Object.fromEntries(Object.entries(steps).filter(([k]) => k !== issueKey))) : undefined,
@@ -5333,8 +5489,8 @@ export class HandoverService {
 
   /** Every Agent activity row, the older single value too. */
   private async clearActivity(): Promise<void> {
-    const rows = await this.store.listMeta(ACTIVITY_PREFIX);
-    await Promise.all([...rows.map((r) => this.store.deleteMeta(r.key)), this.store.deleteMeta(ACTIVITY_KEY)]);
+    const [rows, hops] = await Promise.all([this.store.listMeta(ACTIVITY_PREFIX), this.store.listMeta('hops:')]);
+    await Promise.all([...rows.map((r) => this.store.deleteMeta(r.key)), ...hops.map((r) => this.store.deleteMeta(r.key)), this.store.deleteMeta(ACTIVITY_KEY)]);
   }
 
   /**
@@ -5367,6 +5523,7 @@ export class HandoverService {
       if (row) rows.push(row.ms === undefined ? { ...row, ms: 3200, sample: true } : row);
     }
     await Promise.all(rows.map((e) => this.store.putMeta(activityKey(e.at), e)));
+    await this.seedHops(keys);
   }
 
   /** Catch-up for items deleted while nothing listened: every stored punch item checked against Jira, in bulk. */
