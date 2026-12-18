@@ -935,11 +935,12 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   let page = await open('?mock&reset&role=approver&lines', { wait: 3000 });
   // Every visit opens on the tower; the Money lens is one tap from it.
   await page.getByTestId('dash-tab-bills').click({ timeout: 30000 });
-  await page.getByTestId('money-tower').waitFor();
+  await page.getByTestId('money-certify').waitFor({ timeout: 20000 });
   check((await page.getByTestId('dash-tab-bills').getAttribute('aria-pressed')) === 'true' && (await page.getByTestId('money-headline').isVisible()), 'the approver (billing engineer) opens Money from the tower in one tap');
   await showList(page, 400);
   await demoRole(page, 'qa');
   check((await page.getByTestId('dash-tab-site').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('crew-today').isVisible()), 'switching the demo pill to QA on the lists opens the Site tab');
+  await demoRole(page, 'approver');
   await page.goto(BASE + '?mock&tab=overview&lines');
   await page.getByTestId('kpis').waitFor();
   check((await page.getByTestId('dash-tab-overview').getAttribute('aria-selected')) === 'true', 'a deep link (?tab=overview) opens that tab');
@@ -1421,7 +1422,7 @@ if (!ONLY || ONLY === 'views') {
     if (name.startsWith('33')) {
       const extra = await page.evaluate(() => [...document.querySelectorAll('.hl-side-section, .hl-table-wrap, .hl-project')].filter((e) => e.getBoundingClientRect().height > 0).length);
       // The sheet at rest heads with its sentence, a list with its title (slice 1): one of them, never both.
-      check(extra === 0 && (await page.locator('.hl-dash-title, [data-testid="sheet-sentence"]').count()) === 1, `${name}: the tab shows only its own content on a phone (no unit list or second header under it)`);
+      check(extra === 0 && (await page.locator('.hl-dash-title, [data-testid="sheet-sentence"], [data-testid="money-headline"]').count()) === 1, `${name}: the tab shows only its own content on a phone (no unit list or second header under it)`);
     }
     if (name === '35-mobile-tenant') {
       // The report button sits in a bar fixed to the bottom of the phone screen (so shots here are the viewport, never the full page).

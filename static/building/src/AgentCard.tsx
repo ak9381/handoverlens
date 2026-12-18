@@ -137,8 +137,8 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: 
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       e.preventDefault();
-      if (more || rejecting) closeMore(false);
-      else if (open) closeWire();
+      if (open) closeWire();
+      else if (more || rejecting) closeMore(false);
       else onBack();
     };
     window.addEventListener('keydown', esc);

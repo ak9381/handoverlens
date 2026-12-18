@@ -485,7 +485,7 @@ export default function Sheet(p: SheetProps) {
   );
 
   return (
-    <div ref={sheetRef} className={`hl-sheet${unitId ? ' is-unit' : floor ? ' is-floor' : ''}${inside ? ' inside' : ''}`} data-testid="dashboard" data-view="tower" data-tab={lens === 'items' ? 'site' : lens} data-lens={lens} data-leader={calloutUnit ?? undefined}>
+    <div ref={sheetRef} className={`hl-sheet${unitId ? ' is-unit' : floor ? ' is-floor' : ''}${inside ? ' inside' : ''}`} data-testid="dashboard" data-view="tower" data-tab={lens === 'items' ? 'site' : moneyOn ? 'bills' : lens} data-lens={lens} data-leader={calloutUnit ?? undefined}>
       <svg className="hl-leader" aria-hidden="true" visibility={p.drawerOpen ? 'hidden' : undefined}><polyline ref={leaderRef} visibility="hidden" /></svg>
       {agentsOn && agentView && <AgentsSheet view={agentView} units={agentUnits} onView={closeAgents} onOpenItem={(k, u) => p.onOpenSnag(k, u)} foot={p.foot} demo={p.isDemo} />}
       <div ref={bodyRef} className="hl-sheet-body" inert={(agentsOn && !!agentView) || undefined} data-testid={unitId ? 'unit-view' : undefined} role={unitId ? 'region' : undefined} aria-label={unitId ? `Unit ${flatOf(unitId)}` : undefined} tabIndex={unitId ? -1 : undefined}>
@@ -645,8 +645,7 @@ export default function Sheet(p: SheetProps) {
             </div>
           ) : moneyOn ? (
             <Suspense fallback={null}>
-              <MoneyBlock refreshKey={p.refreshKey} units={units} role={role} tap={moneyTap} grid={p.flat ? gridSlot : null} onPaint={setMoneyPaint} onOpenSnag={p.onOpenSnag} onReview={p.onReview} onLines={p.onLines} />
-              {moneyPaint && !moneyPaint.picked && seeAll}
+              <MoneyBlock refreshKey={p.refreshKey} units={units} role={role} tap={moneyTap} grid={p.flat ? gridSlot : null} onPaint={setMoneyPaint} onOpenSnag={p.onOpenSnag} onReview={p.onReview} onLines={p.onLines} lists={seeAll} />
             </Suspense>
           ) : lens === 'rules' && p.legal ? (
             <>

@@ -104,6 +104,9 @@ function forget() {
   lastStatements = null;
   lastBill = null;
 }
+// Any write on the page (a step recorded, a claim decided, in any persona) makes the kept reads stale.
+// shortcut: api.ts's WROTE_EVENT by value; importing the name grows the entry chunk. Keep the two in step.
+if (typeof window !== 'undefined') window.addEventListener('hl-wrote', forget);
 const payAppIn = (billNo: string) => payApp(billNo).replace(/^Pay app #/, 'pay app ');
 
 /** The held piece in one sentence, then one short line of what stands behind it. */
@@ -141,6 +144,8 @@ export type MoneyBlockProps = {
   tap: { current?: (unitId: string) => void };
   /** The tower's coloring and tags for this pay app, or null while it loads. */
   onPaint: (lens: MoneyLens | null) => void;
+  /** The link to the lists, under the pay app at rest. */
+  lists?: React.ReactNode;
   /** No 3D: the stage's slot where the money grid stands. */
   grid?: HTMLElement | null;
   onOpenSnag: (issueKey: string, unitId: string) => void;
@@ -151,7 +156,7 @@ export type MoneyBlockProps = {
 };
 
 /** The Money lens's title block: the pay app at rest, or one held piece. */
-export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOpenSnag, onReview, onLines, grid }: MoneyBlockProps) {
+export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOpenSnag, onReview, onLines, grid, lists }: MoneyBlockProps) {
   const [st, setSt] = useState<BillStatements | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [woPick, setWoPick] = useState<string | null>(null);
@@ -425,6 +430,7 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
           )}
         </div>
       )}
+      {loaded && lists}
       {sheet && <span className="hl-sr" data-sr data-testid="money-note">{statement ? `${statement.contractor}, ${statement.woId}. ` : ''}{sheet.sample ? (st?.ratesNote ? 'Fictional bill and rates. ' : 'Fictional sample bill. ') : ''}{billWords(sheet.note)}</span>}
     </section>
   );

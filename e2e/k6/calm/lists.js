@@ -87,7 +87,7 @@ async function calmBills() {
       await page.locator('[data-testid="ra-line-1"]').waitFor();
       withinBudget('bills', w, counts, BUDGET.bills, BEFORE.bills);
       const line = await drawnText(page, '[data-testid="ra-line-1"]');
-      ok(/\$640/.test(line) && /certifiable/.test(line) && /withheld/.test(line) && (await count(page, '[data-testid="ra-line-1"] [data-testid="ra-line-bar-1"]')) === 1, `${w}px bills: line 1 shows its amount, state and one bar (${line.replace(/\s+/g, ' ').slice(0, 120)})`);
+      ok(/\$640/.test(line) && /certifiable/.test(line) && /withheld/.test(line) && (await count(page, '[data-testid="ra-line-1"] [data-testid="ra-linebar-1"]')) === 1, `${w}px bills: line 1 shows its amount, state and one bar (${line.replace(/\s+/g, ' ').slice(0, 120)})`);
       ok(!/not seen|Override|Accept/.test(line), `${w}px bills: reasons, Override and the claim are folded at first sight`);
       await foldOpens(page, `${w}px bills line 1`, '[data-testid="ra-fold-1"] > summary', '[data-testid="ra-ov-open-1"]');
       const open = await drawnText(page, '[data-testid="ra-line-1"]');
