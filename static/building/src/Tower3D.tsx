@@ -10,7 +10,7 @@ import type { UnitTone } from '@app/core/unitTone';
 import { lineOf, toneOf } from './tone';
 import { unitCount } from './words';
 import { fitView } from './unitGeometry';
-import { dprCap } from './webgl';
+import { dprCap, median } from './webgl';
 import { behindTower, placeTags, rowCount, rowTags, type TagAt } from './tagPlace';
 
 export type TowerProps = {
@@ -135,7 +135,7 @@ function Settle({ kick, deps }: { kick: { current: () => void }; deps: unknown[]
 }
 
 function FpsWatch({ onSlow }: { onSlow: () => void }) {
-  const s = useRef({ n: 0, t: 0, skip: 10, done: false });
+  const s = useRef({ dts: [] as number[], t: 0, skip: 10, done: false });
   useFrame((_, dt) => {
     const st = s.current;
     if (st.done) return;
@@ -143,12 +143,14 @@ function FpsWatch({ onSlow }: { onSlow: () => void }) {
     if (st.skip > 0) return void st.skip--;
     // A frame after a pause is the pause, not the device.
     if (dt > 0.5) return;
-    st.n++;
+    st.dts.push(dt);
     st.t += dt;
     // A second and a half of frames, or 120, whichever comes first: a slow device gets the flat grid without a long wait.
-    if (st.n >= 120 || (st.t >= 1.5 && st.n >= 8)) {
+    // The canvas renders on demand, so the device's frame time is the median, not the mean (a gap between bursts is
+    // not a slow frame).
+    if (st.dts.length >= 120 || (st.t >= 1.5 && st.dts.length >= 8)) {
       st.done = true;
-      if (st.t / st.n > 0.07) onSlow();
+      if (median(st.dts) > 0.07) onSlow();
     }
   });
   return null;

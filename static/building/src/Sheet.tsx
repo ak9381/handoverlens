@@ -591,8 +591,9 @@ export default function Sheet(p: SheetProps) {
               </Suspense>
             </>
           ) : !d ? (
-            // Nothing that the opening call will move: the sentence and its lines come in together.
-            narrow ? null : p.tip
+            // Nothing that the opening call will move: the sentence and its lines come in together. The tip sits first in
+            // a fragment, as it does once the data is in, so it stays mounted when the sentence arrives.
+            <>{narrow ? null : p.tip}</>
           ) : (
             <>
               {!noItems && p.tip}

@@ -152,9 +152,13 @@ export default function Building() {
     const q = new URLSearchParams(location.search);
     if (q.get('floor')) setFloor(Number(q.get('floor')));
     if (q.get('plan') && q.get('flat')) setPlanUnit(q.get('flat'));
-    // drei labels mounted in the same frame as the canvas come up empty, so apply the hover once the scene is up.
+    // drei labels mounted in the same frame as the canvas come up empty, so apply the hover once the scene is up
+    // (the tower's chunk and the opening call can take longer than any fixed wait on a slow machine).
     const h = q.get('hover');
-    if (h) setTimeout(() => setHover(h), 1500);
+    const t0 = Date.now();
+    const sceneUp = () => !!(window as { __hlTower3d?: unknown }).__hlTower3d;
+    const apply = () => (sceneUp() || Date.now() - t0 > 20000 ? setTimeout(() => setHover(h), 500) : setTimeout(apply, 100));
+    if (h) apply();
     if (q.get('snag')) setSnag(q.get('snag'));
   }, []);
 
