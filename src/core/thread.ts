@@ -8,7 +8,7 @@ import { ROLE_WORDS } from './notify';
 /** The app's own rows (a reviewer notified) are written with this actor. */
 export const APP_ACTOR = 'smartsnagfix';
 
-type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; fixer?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string; woId?: string; when?: string; lane?: string; channel?: string; severity?: string; amount?: number; company?: string; count?: number; line?: string; cite?: string; why?: string; title?: string };
+type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; mark?: string; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; fixer?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string; woId?: string; when?: string; lane?: string; channel?: string; severity?: string; amount?: number; company?: string; count?: number; line?: string; cite?: string; why?: string; title?: string };
 
 const stepNo = (stepId?: string) => (stepId ? stepId.split('#')[1] : undefined);
 const citeOf = (stepId?: string) => (stepId?.includes('#') ? `${stepId.split('#')[0]}, step ${stepNo(stepId)}` : undefined);
@@ -50,8 +50,12 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
       return d.accountIds?.length ? `Notified ${d.accountIds.map(nameOf).join(', ')} (${who})` : `No one else to notify (${who})`;
     }
     case 'reviewer_notify_failed': return `Could not notify the ${ROLE_WORDS[d.role ?? 'qa']}; the daily nudge tries again`;
-    case 'stage_witnessed': return `Witnessed ${step}`;
-    case 'stage_witness_rejected': return `Rejected ${step} at the witness check`;
+    case 'stage_witnessed': return `Approved ${step}`;
+    case 'stage_witness_rejected': return `Rejected ${step}${d.reason ? `: ${d.reason}` : ''}`;
+    case 'inspect_video_sent': return `Sent the video of ${step}${d.mark ? `. AI check: ${d.mark === 'green' ? 'Green' : 'Suspicious'}` : ''}`;
+    case 'inspect_read_again': return `Ran the AI check again on ${step}`;
+    case 'inspect_visit': return `Will visit ${step} within 24 hours`;
+    case 'inspect_findings': return `Recorded the visit to ${step}`;
     case 'crew_confirmed': return d.crewSeen !== undefined ? `Confirmed ${d.crewSeen} crew seen on ${step}` : `Confirmed the crew on ${step}`;
     case 'quantity_measured': return `Measured ${step}: ${d.measuredQty}`;
     case 'claim_accepted': return `Accepted the claim on ${step}`;

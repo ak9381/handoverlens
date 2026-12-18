@@ -3,7 +3,7 @@
 import { invokeRemote } from '@forge/api';
 import type { LookReply } from '../core/look';
 import type { CompareReply } from '../core/compare';
-import type { CompareCall, LookCall, PhotoLooker } from '../service/ports';
+import type { CompareCall, CriticalCall, CriticalReply, InspectCall, InspectReply, LookCall, PhotoLooker } from '../service/ports';
 
 export class ForgePhotoLooker implements PhotoLooker {
   async look(input: LookCall): Promise<LookReply | { error: string; status?: number }> {
@@ -21,5 +21,21 @@ export class ForgePhotoLooker implements PhotoLooker {
     // The cap's own words when it is used up; otherwise one plain line (a Worker without compare answers 400 about a crop).
     if (!res.ok || !verdict || typeof b.sentence !== 'string') return { error: res.status === 429 && typeof b.error === 'string' ? b.error : 'The photos could not be compared just now.', status: res.status };
     return { verdict, sentence: b.sentence, confidence: Number(b.confidence ?? 0.5), model: String(b.model ?? ''), ...(typeof b.ms === 'number' ? { ms: b.ms } : {}) };
+  }
+
+  /** A critical step's video check: the same /look route with mode inspect (same caps on the Worker). Cleaned again in the service. */
+  async inspect(input: InspectCall): Promise<InspectReply | { error: string; status?: number }> {
+    const res = await invokeRemote('chain-auditor', { path: '/look', method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'inspect', ...input }) });
+    const b = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok || (b.mark !== 'green' && b.mark !== 'suspicious') || !Array.isArray(b.reasons)) return { error: res.status === 429 && typeof b.error === 'string' ? b.error : 'The video could not be checked just now.', status: res.status };
+    return { mark: b.mark, reasons: b.reasons as InspectReply['reasons'], ...(typeof b.look === 'string' ? { look: b.look } : {}), model: String(b.model ?? ''), ...(typeof b.ms === 'number' ? { ms: b.ms } : {}) };
+  }
+
+  /** The plan's critical steps (text only): mode critical on the same route. */
+  async critical(input: CriticalCall): Promise<CriticalReply | { error: string; status?: number }> {
+    const res = await invokeRemote('chain-auditor', { path: '/look', method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'critical', ...input }) });
+    const b = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok || !Array.isArray(b.critical)) return { error: 'The steps could not be read just now.', status: res.status };
+    return { critical: (b.critical as { no?: unknown; reason?: unknown }[]).map((x) => ({ no: Number(x?.no), reason: String(x?.reason ?? '').slice(0, 160) })).filter((x) => Number.isInteger(x.no) && x.reason), model: String(b.model ?? '') };
   }
 }

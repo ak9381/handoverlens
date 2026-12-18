@@ -81,6 +81,11 @@ resolver.define('getClip', async (req: Req) => service().getClip(caller(req), { 
 resolver.define('compareRepair', async (req: Req) => service().compareRepair(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('recordStage', async (req: Req) => service().recordStage(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('witnessStage', async (req: Req) => service().witnessStage(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+// A critical step's video check: the contractor's frames and words, the engineer's visit and findings, the AI check again.
+resolver.define('inspectVisit', async (req: Req) => service().inspectVisit(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('inspectVideo', async (req: Req) => service().inspectVideo(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('inspectFindings', async (req: Req) => service().inspectFindings(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('inspectRead', async (req: Req) => service().inspectRead(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('confirmCrew', async (req: Req) => service().confirmCrew(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('measureStep', async (req: Req) => service().measureStep(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('doorCodes', async (req: Req) => service().doorCodes(caller(req)));
@@ -184,6 +189,8 @@ resolver.define('portalRecordStep', async (req: Req) => {
 // The resident's tap on their own report's photo, then the photo read on its punch item (checked as ownerView is).
 resolver.define('ownerPinLook', async (req: Req) => service('app').ownerPinLook(caller(req), { pointX: req.payload?.pointX, pointY: req.payload?.pointY, requestKey: portalRequestKey(req) }));
 resolver.define('ownerLookAnswer', async (req: Req) => service('app').ownerLookAnswer(caller(req), { answer: req.payload?.answer, requestKey: portalRequestKey(req) }));
+resolver.define('portalInspectFrame', async (req: Req) => service('app').portalInspectFrame(caller(req), { dataUrl: req.payload?.dataUrl, requestKey: portalRequestKey(req) }));
+resolver.define('portalInspectVideo', async (req: Req) => service('app').portalInspectVideo(caller(req), { seq: req.payload?.seq, frames: req.payload?.frames, transcript: req.payload?.transcript, requestKey: portalRequestKey(req) }));
 resolver.define('portalLaborEvidence', async (req: Req) => service('app').portalLaborEvidence(caller(req), { ...(req.payload ?? {}), requestKey: portalRequestKey(req) }));
 resolver.define('draftLocalRules', async (req: Req) => service().draftLocalRules(caller(req), req.payload));
 resolver.define('approveLocalRules', async (req: Req) => service().approveLocalRules(caller(req), req.payload ?? {}));

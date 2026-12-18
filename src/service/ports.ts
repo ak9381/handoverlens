@@ -248,9 +248,17 @@ export type ScanPoll = { state: 'running' } | { state: 'done'; glb: Uint8Array; 
 export type LookCall = { crop?: string; frame?: string; pin?: { x: number; y: number }; words: string; room: string; seen?: string; history?: { q: string; a: string }[] };
 /** Before and after check: both photos as JPEG data URLs, cut around the spots on the Worker. */
 export type CompareCall = { before: string; after: string; beforeSpot?: { x: number; y: number }; afterSpot?: { x: number; y: number }; words: string; room: string };
+/** Video check: a critical step's frames, the contractor's explanation and what the step asks for. */
+export type InspectCall = { frames: string[]; transcript: string; name: string; evidence: string; limit: string; room: string };
+export type InspectReply = { mark: 'green' | 'suspicious'; reasons: import('../core/types').InspectReason[]; look?: string; model: string; ms?: number };
+/** The plan's critical steps: each step's number, name, kind and evidence (text only). */
+export type CriticalCall = { steps: { no: number; name: string; kind: string; evidence: string }[]; room: string };
+export type CriticalReply = { critical: { no: number; reason: string }[]; model: string };
 export interface PhotoLooker {
   look(input: LookCall): Promise<import('../core/look').LookReply | { error: string; status?: number }>;
   compare?(input: CompareCall): Promise<import('../core/compare').CompareReply | { error: string; status?: number }>;
+  inspect?(input: InspectCall): Promise<InspectReply | { error: string; status?: number }>;
+  critical?(input: CriticalCall): Promise<CriticalReply | { error: string; status?: number }>;
 }
 /** The public fixer directory on the Worker (remote-agent/ /public/directory): this site's published snapshot, whole. */
 export interface PublicDirectory {

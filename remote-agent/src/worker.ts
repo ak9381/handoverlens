@@ -12,7 +12,7 @@ import {
   type ScanCount, type ScanJob,
 } from './scan';
 import { publicRoute, type PublicEnv } from './public';
-import { addLook, checkLookInput, cropBox, CROP_PX, FRAME_PX, LOOK_MODELS, modelInput, readLook, replyText, underLookCap, type LookCount, type LookInput, type LookOut } from './look';
+import { addLook, checkCriticalInput, checkInspectInput, checkLookInput, criticalModelInput, cropBox, CROP_PX, FRAME_PX, inspectModelInput, LOOK_MODELS, modelInput, readCritical, readInspect, readLook, replyText, underLookCap, type CriticalInput, type CriticalOut, type InspectInput, type InspectOut, type LookCount, type LookInput, type LookOut } from './look';
 import { checkCompareInput, compareModelInput, cropSpots, readCompare, type CompareInput, type CompareOut, type Spot } from './compare';
 
 export interface Env {
@@ -184,7 +184,10 @@ async function lookRoute(req: Request, env: Env, fit: Fit): Promise<Response> {
   const body = (await req.json().catch(() => null)) as { mode?: unknown } | null;
   // Before and after check: the same route, caps and models; two photos instead of one.
   const compare = body?.mode === 'compare';
-  const input = compare ? checkCompareInput(body) : checkLookInput(body);
+  // A critical step's video check (frames, his words, the step) and the plan's critical marks (text): same caps and models.
+  const inspect = body?.mode === 'inspect';
+  const critical = body?.mode === 'critical';
+  const input = compare ? checkCompareInput(body) : inspect ? checkInspectInput(body) : critical ? checkCriticalInput(body) : checkLookInput(body);
   if (typeof input === 'string') return json({ error: input }, 400);
   const today = new Date().toISOString().slice(0, 10);
   const siteKey = `looks:${install}`;
@@ -196,6 +199,10 @@ async function lookRoute(req: Request, env: Env, fit: Fit): Promise<Response> {
   // Counted before the model runs: a failing model still costs, and KV has no atomic add (a small overshoot is fine).
   await env.STATE.put(siteKey, JSON.stringify(addLook(site, today)), { expirationTtl: 2 * 86_400 });
   await env.STATE.put('looks', JSON.stringify(addLook(all, today)), { expirationTtl: 2 * 86_400 });
+  if (inspect || critical) {
+    const r = inspect ? await runInspect(env, input as InspectInput) : await runCritical(env, input as CriticalInput);
+    return 'error' in r ? json(r, 502) : json(r);
+  }
   const r = compare ? await runCompare(env, await prepareCompare(env, input as CompareInput)) : await runLook(env, (input as LookInput).history?.length ? (input as LookInput) : await prepareImages(env, input as LookInput));
   return 'error' in r ? json(r, 502) : json(r);
 }
@@ -229,6 +236,15 @@ async function prepareCompare(env: Env, i: CompareInput): Promise<CompareInput> 
 /** Gemma first, Mistral if Gemma errors, times out or answers off the schema; the same budget as the photo read. */
 export function runCompare(env: Env, i: CompareInput, models: readonly string[] = LOOK_MODELS) {
   return runModels<CompareOut>(env, models, (m) => compareModelInput(m, i), readCompare, 'compare', 'The photos could not be compared just now.');
+}
+
+/** Gemma first, Mistral if Gemma errors, times out or answers off the schema; the same budget as the photo read. */
+export function runInspect(env: Env, i: InspectInput, models: readonly string[] = LOOK_MODELS) {
+  return runModels<InspectOut>(env, models, (m) => inspectModelInput(m, i), (t) => readInspect(t, i.frames.length), 'inspect', 'The video could not be checked just now.');
+}
+
+export function runCritical(env: Env, i: CriticalInput, models: readonly string[] = LOOK_MODELS) {
+  return runModels<CriticalOut>(env, models, (m) => criticalModelInput(m, i), (t) => readCritical(t, i.steps.map((x) => x.no)), 'critical', 'The steps could not be read just now.');
 }
 
 const b64 = (s: string) => Uint8Array.from(atob(s.slice(s.indexOf(',') + 1)), (c) => c.charCodeAt(0));

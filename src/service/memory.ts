@@ -1,5 +1,6 @@
 // In-memory adapters: used by unit tests and by the Custom UI's local mock mode (no Forge, no network).
 import type { AuditEntry, FixPlan, PayerDraft, Procedure, Rca, Role, Snag, StageRecord, Unit, WorkOrder } from '../core/types';
+import { readRole, readRoleMap } from '../core/types';
 import type { Muster } from '../core/muster';
 import type { RaBill } from '../core/runningBill';
 import type { BillPart } from '../core/billPart';
@@ -32,7 +33,7 @@ export class MemoryStore implements Store {
 
   /** The pinned Materials policy, kept apart as the Forge store does (a test may still set it inside settings). */
   policy: Settings['materialsPolicy'];
-  async getSettings() { const { materialsPolicy: _p, ...rest } = this.settings; return clone(rest) as Settings; }
+  async getSettings() { const { materialsPolicy: _p, ...rest } = this.settings; const out = clone(rest) as Settings; if (out.roleMap) out.roleMap = readRoleMap(out.roleMap); return out; }
   async getMaterialsPolicy() { return clone(this.policy ?? this.settings.materialsPolicy); }
   async putSettings(s: Settings) {
     const { materialsPolicy, ...rest } = clone(s);
@@ -42,7 +43,7 @@ export class MemoryStore implements Store {
   legal?: LegalState;
   async getLegal(): Promise<LegalState> { return clone(this.legal) ?? { pins: [], flags: [] }; }
   async putLegal(l: LegalState) { this.legal = clone(l); }
-  async getPersona(a: string) { return this.personas.get(a); }
+  async getPersona(a: string) { return readRole(this.personas.get(a)); }
   async setPersona(a: string, r: Role) { this.personas.set(a, r); }
   async getSnag(k: string) { return clone(this.snags.get(k)); }
   /** The snag entity's declared attributes (manifest.yml), set by the preview and tests: Forge refuses any other field. */

@@ -65,7 +65,7 @@ export function buildHandoverReport(input: {
     .map((st) => {
       const step = steps.get(st.stepId);
       const r = latest.get(st.seq);
-      const flags = [step?.beforeClosing ? 'Before closing' : '', step?.witness ? 'Witness' : ''].filter(Boolean).join(', ');
+      const flags = [step?.beforeClosing ? 'Before closing' : '', step?.witness ? 'Video check' : ''].filter(Boolean).join(', ');
       const reading = r?.reading !== undefined ? `${r.reading} ${step?.limit?.unit ?? ''} (limit ${formatLimit(step?.limit ?? null)})` : '';
       return `<tr><td>${st.seq}</td><td>${esc(st.stepId)}</td><td>${esc(step?.name)}</td><td>${esc(step?.kind)}</td><td>${esc(flags)}</td><td>${esc(
         r ? `${name(r.recordedBy)}, ${when(r.recordedAt, rules)}` : 'not recorded',
@@ -116,7 +116,7 @@ export function buildHandoverReport(input: {
       `<tr><th>Approved by / at</th><td>${esc(plan?.approvedBy ? `${name(plan.approvedBy)}, ${when(plan.approvedAt, rules)}` : '')}</td></tr></tbody></table>`,
     ...beforeAfterSection(input.beforeAfter),
     `<h2>Stages</h2>`,
-    `<table><tbody><tr><th>#</th><th>Step id</th><th>Name</th><th>Kind</th><th>Flags</th><th>Recorded by / at</th><th>Photo SHA-256 (first 8)</th><th>Reading and limit</th><th>Witness</th></tr>${stageRows}</tbody></table>`,
+    `<table><tbody><tr><th>#</th><th>Step id</th><th>Name</th><th>Kind</th><th>Flags</th><th>Recorded by / at</th><th>Photo SHA-256 (first 8)</th><th>Reading and limit</th><th>Approved by</th></tr>${stageRows}</tbody></table>`,
     // Materials the builder issued, as reconciled at sign-off: one short line per material, quantities only.
     ...(recon?.lines.length ? [`<h2>Materials</h2>`, `<ul>${recon.lines.map((l) => `<li>${esc(reconWords(l))}${l.policyCite ? ` (${esc(l.policyCite)})` : ''}</li>`).join('')}</ul>`] : []),
     `<h2>Who pays</h2>`,

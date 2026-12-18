@@ -74,7 +74,7 @@ describe('spike: a new procedure version through the Confluence port', () => {
     expect((await svc.reviewPlan(me, { issueKey: key, decision: 'approve', demoOverride: true })).ok).toBe(true);
     await as('contractor');
     for (let seq = 1; seq <= 8; seq++) expect((await svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, `s${seq}`), reading: ({ 5: 0, 7: 0.02 } as Record<number, number>)[seq], crew: 2, materialQty: 1 })).ok).toBe(true);
-    await as('witness');
+    await as('qa');
     for (const seq of [5, 7]) expect((await svc.witnessStage(me, { issueKey: key, seq, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
     for (const seq of [2, 6, 8]) if (sampledForHeadcount(key, seq)) expect((await svc.confirmCrew(me, { issueKey: key, seq, crewSeen: 2, demoOverride: true })).ok).toBe(true);
     const gate = await svc.validateClose(key);

@@ -145,7 +145,7 @@ describe('storage entities declare every field we write', () => {
       if (!rec.ok) throw new Error(JSON.stringify(rec));
     }
     const witness = { accountId: 'witness-9' };
-    await m.svc.setActingRole(witness, { role: 'witness' });
+    await m.svc.setActingRole(witness, { role: 'qa' });
     if (!(await m.svc.witnessStage(witness, { issueKey: 'HL-3', seq: 5, decision: 'witnessed', crewSeen: 3 })).ok) throw new Error('witness');
     // Crew seen on site: an over-allowance claim on step 6 (not a hold point) is confirmed by someone who did not record it.
     await m.svc.setActingRole(admin, { role: 'contractor', issueKey: 'HL-3' });

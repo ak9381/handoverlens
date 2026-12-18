@@ -10,7 +10,7 @@ const NOT_LICENSED = new Set(['customer', 'unlicensed', 'anonymous']);
 /** The calls the portal UI makes (PortalStep.tsx, FixerPortal.tsx, the portal's Replay and the contractor's list). Nothing else runs there. */
 export const PORTAL_CALLS = new Set([
   'getContextIssue',
-  'portalView', 'portalDispute', 'portalNeedAccess', 'portalDisputePayer', 'portalRecordStep', 'portalLaborEvidence', 'portalConfirmReceipt', 'portalReplay', 'portalPhoto', 'portalMoney', 'portalListView',
+  'portalView', 'portalDispute', 'portalNeedAccess', 'portalDisputePayer', 'portalRecordStep', 'portalInspectFrame', 'portalInspectVideo', 'portalLaborEvidence', 'portalConfirmReceipt', 'portalReplay', 'portalPhoto', 'portalMoney', 'portalListView',
   'fixerPortalView', 'fixerJoinSave', 'fixerJobReply', 'fixerJobPhoto', 'fixerJobDone',
   'ownerView', 'ownerConfirm', 'ownerPinLook', 'ownerLookAnswer',
 ]);

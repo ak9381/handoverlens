@@ -97,7 +97,7 @@ export function witnessHeadcount(step: Step | undefined, rec: StageRecord, crewS
   if (blank(crewSeen)) return { ok: false, message: 'Enter the crew you saw on this step.' };
   if (!Number.isInteger(seen) || seen < 0 || seen > CREW_CAP) return { ok: false, message: `Enter the crew you saw as whole people (0 to ${CREW_CAP}).` };
   if (seen === rec.crew) return { ok: true, fields: { witnessCrew: seen } };
-  const line = `Witness saw ${seen} crew, contractor claimed ${rec.crew}`;
+  const line = `Site engineer saw ${seen} crew, contractor claimed ${rec.crew}`;
   return { ok: true, fields: { witnessCrew: seen, claimFlag: 'over', claimReason: rec.claimFlag === 'over' && rec.claimReason ? `${line}; ${rec.claimReason[0].toLowerCase()}${rec.claimReason.slice(1)}` : line } };
 }
 

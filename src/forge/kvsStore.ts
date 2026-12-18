@@ -1,6 +1,7 @@
 // Custom Entity Store (+ plain kvs for settings, personas and photos). Schema in manifest.yml, frozen per doc 02.
 import { kvs, WhereConditions } from '@forge/kvs';
 import type { AuditEntry, FixPlan, PayerDraft, Procedure, Rca, Role, Snag, SnagState, StageRecord, Unit, WorkOrder } from '../core/types';
+import { readRole, readRoleMap } from '../core/types';
 import type { AtomicOp, Settings, Store } from '../service/ports';
 import type { Muster } from '../core/muster';
 import type { RaBill } from '../core/runningBill';
@@ -56,6 +57,7 @@ export class KvsStore implements Store {
   async getSettings(): Promise<Settings> {
     const raw = await kvs.get<Settings>('settings');
     if (!raw) return { demoMode: true, issueTypeName: 'Task' };
+    if (raw.roleMap) raw.roleMap = readRoleMap(raw.roleMap);
     if (!raw.materialsPolicy) return raw;
     // A value from before the policy had its own key: moved there once (it is most of the value's size, and every call reads the settings).
     const { materialsPolicy, ...rest } = raw;
@@ -78,7 +80,7 @@ export class KvsStore implements Store {
     await kvs.set('legal', l as any);
   }
   async getPersona(accountId: string) {
-    return (await kvs.get<Role>(`persona:${accountId}`)) ?? undefined;
+    return readRole(await kvs.get<Role>(`persona:${accountId}`)) ?? undefined;
   }
   async setPersona(accountId: string, role: Role) {
     await kvs.set(`persona:${accountId}`, role);

@@ -20,7 +20,7 @@ describe('1. the portal module reaches only the portal calls', () => {
     const site = await freshSite();
     site.jira.links.set('DCP-1', 'HL-3');
     expect((await site.store.getSettings()).demoMode).toBe(true);
-    const role = await invoke('setActingRole', { role: 'witness' }, CREW, portal);
+    const role = await invoke('setActingRole', { role: 'qa' }, CREW, portal);
     expect(!role.ok && role.error?.code).toBe('FORBIDDEN_ROLE');
     expect(await site.store.getPersona(CREW)).toBeUndefined();
     const before = await site.store.getSnag('HL-3');

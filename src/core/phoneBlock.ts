@@ -16,7 +16,9 @@ export type PhotoBlock = { kind: 'photo'; id: string; photo: string; taken?: str
 export type AnswerBlock = { kind: 'answer'; id: string; fixed: boolean; photo?: string; said?: string };
 /** Crew evidence for one labor day (docs/contractor-phone-contract.md section 3): up to 3 crew photos and a sign-in sheet. */
 export type CrewBlock = { kind: 'crew'; id: string; day: string; photos: { photo: string; taken?: string }[]; sheet?: { photo: string; taken?: string }; names: string[]; note?: string };
-export type PhoneBlock = StepBlock | PhotoBlock | AnswerBlock | CrewBlock;
+/** A critical step's video check: the frames the phone kept (the video never leaves it) and what he said, as text. */
+export type VideoBlock = { kind: 'video'; id: string; step: number; frames: string[]; said?: string };
+export type PhoneBlock = StepBlock | PhotoBlock | AnswerBlock | CrewBlock | VideoBlock;
 
 /** A value on one SSF1 line: no field separator, no line break, at most 200 characters. */
 export const field = (s: unknown) => String(s ?? '').replace(/[;\r\n]+/g, ',').replace(/\s+/g, ' ').trim().slice(0, 200);
@@ -29,6 +31,9 @@ export const photoName = (id: string) => `ssf-${id}.jpg`;
 /** A crew block's files: the first crew photo is photoName(id), then ssf-{id}-2.jpg, ssf-{id}-3.jpg, and ssf-{id}-sheet.jpg. */
 export const crewPhotoName = (id: string, n: number) => (n <= 1 ? photoName(id) : `ssf-${id}-${n}.jpg`);
 export const sheetName = (id: string) => `ssf-${id}-sheet.jpg`;
+/** A video block's frames: ssf-{id}-f1.jpg to ssf-{id}-f6.jpg. */
+export const frameName = (id: string, n: number) => `ssf-${id}-f${n}.jpg`;
+const MAX_FRAMES = 6;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const shortDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
@@ -46,6 +51,8 @@ export function formatBlock(b: PhoneBlock): string {
     if (b.reading !== undefined) f.push(`reading ${num(b.reading)}`);
     if (b.door) f.push(`door ${field(b.door)}`);
     if (b.picked) f.push('picked gallery');
+  } else if (b.kind === 'video') {
+    f.push(`step ${b.step}`, `frames ${b.frames.length}`);
   } else if (b.kind === 'photo') {
     f.push(`photo ${b.photo}`);
     if (b.taken) f.push(`taken ${b.taken}`);
@@ -66,7 +73,7 @@ export function formatBlock(b: PhoneBlock): string {
     f.push(`fixed ${b.fixed ? 'yes' : 'no'}`);
     if (b.photo) f.push(`photo ${b.photo}`);
   }
-  const lead = b.kind === 'step' ? `Step ${b.step} sent from the SmartSnagFix phone app.` : b.kind === 'crew' ? `Crew evidence for ${shortDate(b.day)} sent from the SmartSnagFix phone app.` : b.kind === 'photo' ? 'Photo from the SmartSnagFix phone app.' : b.fixed ? 'The owner says it is fixed.' : 'The owner says it is not fixed.';
+  const lead = b.kind === 'step' ? `Step ${b.step} sent from the SmartSnagFix phone app.` : b.kind === 'video' ? `Video of step ${b.step} sent from the SmartSnagFix phone app.` : b.kind === 'crew' ? `Crew evidence for ${shortDate(b.day)} sent from the SmartSnagFix phone app.` : b.kind === 'photo' ? 'Photo from the SmartSnagFix phone app.' : b.fixed ? 'The owner says it is fixed.' : 'The owner says it is not fixed.';
   const said = 'said' in b && b.said ? `\nSaid: ${String(b.said).replace(/\s+/g, ' ').trim().slice(0, MAX_SAID)}` : '';
   return `${lead}\n${f.join('; ')}${said}`;
 }
@@ -99,6 +106,13 @@ export function parseBlock(text: string): PhoneBlock | string | undefined {
   if (taken !== undefined && Number.isNaN(Date.parse(taken))) return 'The photo time is not readable.';
   if (kind === 'photo') return photo ? { kind, id, photo, ...(taken ? { taken } : {}) } : 'The message has no photo.';
   if (kind === 'crew') return crewBlock(id, kv);
+  if (kind === 'video') {
+    const step = number(kv.get('step'));
+    const n = number(kv.get('frames'));
+    if (step === undefined || !Number.isInteger(step) || step < 1 || step > 200) return 'The step number is missing.';
+    if (n === undefined || !Number.isInteger(n) || n < 1 || n > MAX_FRAMES) return 'The video has no frames.';
+    return { kind, id, step, frames: Array.from({ length: n }, (_, i) => frameName(id, i + 1)), ...(said ? { said } : {}) };
+  }
   if (kind === 'answer') {
     const fixed = kv.get('fixed');
     if (fixed !== 'yes' && fixed !== 'no') return 'Say yes or no.';
@@ -157,7 +171,7 @@ function crewBlock(id: string, kv: Map<string, string>): CrewBlock | string {
 // ---------- the job card (SmartSnagFix writes, the phone reads) ----------
 
 export type CardState = 'done' | 'waiting' | 'next' | 'redo' | 'numbers' | 'locked';
-export type CardStep = { seq: number; state: CardState; step: Pick<Step, 'name' | 'kind' | 'evidence' | 'witness' | 'crewMax' | 'material' | 'quantity' | 'limit'> };
+export type CardStep = { seq: number; state: CardState; step: Pick<Step, 'name' | 'kind' | 'evidence' | 'witness' | 'crewMax' | 'material' | 'quantity' | 'limit'>; /** A critical step recorded and waiting: sent is true once its video is in. */ ask?: { sent: boolean } };
 export type CardJob = { item: string; unit: string; room: string; next: number; total: number; due?: string; door: boolean; lane: 'quick' | 'proven'; open: boolean };
 
 export const CARD_HEAD = 'Phone job card, kept by SmartSnagFix. Do not edit these lines:';
@@ -168,13 +182,15 @@ export const cardState = (status: string, numbersOnly: boolean): CardState => (n
 /** The card's lines. A limit is written as words (max, min) so the wiki text never escapes it. */
 export function jobCard(job: CardJob, steps: CardStep[]): string {
   const head = [`${SSF} job`, `item ${field(job.item)}`, `unit ${field(job.unit)}`, `room ${field(job.room)}`, `next ${job.next}`, `total ${job.total}`, ...(job.due ? [`due ${job.due}`] : []), `door ${job.door ? 'yes' : 'no'}`, `lane ${job.lane}`, `open ${job.open ? 'yes' : 'no'}`];
-  const rows = steps.map(({ seq, state, step: s }) => {
+  const rows = steps.map(({ seq, state, step: s, ask }) => {
     const f = [`${SSF} card`, `step ${seq}`, `state ${state}`, `kind ${s.kind}`, `name ${field(s.name)}`, `photo ${field(s.evidence)}`];
     if (s.crewMax !== undefined) f.push(`crew ${s.crewMax}`);
     if (s.material) f.push(`material ${field(s.material.name)}, ${num(s.material.max)}, ${field(s.material.unit)}`);
     if (s.quantity) f.push(`qty ${field(s.quantity.name)}, ${field(s.quantity.unit)}`);
     if (s.limit) f.push(`reading ${field(s.limit.unit)}, ${s.limit.op === '<=' ? 'max' : 'min'}, ${num(s.limit.value)}`);
     if (s.witness) f.push('witness yes');
+    // A critical step recorded without its video yet: the phone asks for it. Sent: the crew waits for the engineer.
+    if (ask) f.push(`video ${ask.sent ? 'sent' : 'yes'}`);
     return f.join('; ');
   });
   return [CARD_HEAD, head.join('; '), ...rows].join('\n');
@@ -220,6 +236,7 @@ export function chainCard(c: GateInput, o: { unit: string; due?: string; door: b
   const approved = c.plan?.status === 'approved';
   const st = approved ? stageStatuses(c) : [];
   const next = o.done ? undefined : st.find((x) => x.status === 'open' || x.status === 'rejected');
-  const steps: CardStep[] = st.filter((x) => x.step).map((x) => ({ seq: x.seq, state: cardState(x.status, !!numbersOnlyRedo(x.record, x.step, c.snag.room)), step: x.step! }));
+  const askOf = (x: (typeof st)[number]) => (x.status === 'witness_pending' ? { ask: { sent: !!x.record?.inspection?.frames?.length } } : {});
+  const steps: CardStep[] = st.filter((x) => x.step).map((x) => ({ seq: x.seq, state: cardState(x.status, !!numbersOnlyRedo(x.record, x.step, c.snag.room)), step: x.step!, ...askOf(x) }));
   return jobCard({ item: c.snag.issueKey, unit: o.unit, room: c.snag.room, next: next?.seq ?? 0, total: st.length, due: o.due, door: o.door, lane: 'proven', open: !o.done }, steps);
 }

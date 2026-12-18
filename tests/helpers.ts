@@ -85,3 +85,25 @@ export async function cameBack(ctx: { svc: HandoverService }, unitId: string, re
   if (!(await ctx.svc.setPersonaView(caller, { persona: 'developer' })).ok) throw new Error('persona');
   return no.data.comeback!;
 }
+
+/**
+ * A critical step's video check, passed the way the app does it: the contractor sends the video (one frame and his
+ * words), then another person, as the site engineer, approves. engineer: a caller with the qa role already (outside
+ * demo mode); left out, a second demo account plays the site engineer. extra: the approval's crew count or measure.
+ */
+export async function passVideoCheck(svc: HandoverService, contractor: { accountId: string }, issueKey: string, seq: number, extra: { crewSeen?: number; measuredQty?: number | string; areaTag?: string } = {}, engineer?: { accountId: string }) {
+  await sendVideo(svc, contractor, issueKey, seq);
+  const eng = engineer ?? { accountId: 'site-engineer-2' };
+  if (!engineer) await svc.setActingRole(eng, { role: 'qa' });
+  const r = await svc.witnessStage(eng, { issueKey, seq, decision: 'witnessed', ...extra });
+  if (!r.ok) throw new Error(`approve step ${seq}: ${r.error.message}`);
+  return r.data;
+}
+
+/** The contractor's video of a critical step: one frame and what he said. */
+export async function sendVideo(svc: HandoverService, contractor: { accountId: string }, issueKey: string, seq: number) {
+  const frame = await photo(svc, contractor, issueKey, `video-${issueKey}-${seq}-${Math.random()}`);
+  const v = await svc.inspectVideo(contractor, { issueKey, seq, frames: [frame], transcript: 'I did this step as the procedure says.' });
+  if (!v.ok) throw new Error(`video of step ${seq}: ${v.error.message}`);
+  return v.data;
+}

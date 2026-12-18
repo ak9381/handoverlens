@@ -33,7 +33,7 @@ async function setup() {
   const recheckedHl8 = async () => {
     const raise = await photo(ctx.svc, me, 'HL-8', 'raise-hl8');
     await ctx.store.putSnag({ ...(await ctx.store.getSnag('HL-8'))!, photoKey: raise });
-    await as('witness');
+    await as('qa');
     const again = await photo(ctx.svc, me, 'HL-8', 'recheck-hl8');
     const r = await ctx.svc.recheckItem(me, { issueKey: 'HL-8', verdict: 'still_fixed', photoKey: again, capturedAt: ctx.svc['now']() });
     if (!r.ok) throw new Error(JSON.stringify(r));

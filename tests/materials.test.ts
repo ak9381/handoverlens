@@ -161,7 +161,7 @@ describe('materials for this repair (service)', () => {
     expect(view.ok && view.data.lines).toHaveLength(2);
     const sent = await svc.sendMaterialRequest(me, { issueKey: BUILDER });
     expect(!sent.ok && sent.error.code).toBe('FORBIDDEN_ROLE');
-    await svc.setActingRole(me, { role: 'witness' });
+    await svc.setActingRole(me, { role: 'qa' });
     expect((await svc.sendMaterialRequest(me, { issueKey: BUILDER })).ok).toBe(false);
     expect(jira.issues.size).toBe(before);
   });

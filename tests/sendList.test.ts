@@ -159,7 +159,7 @@ describe('sending AquaSeal their list', () => {
     expect((await m.svc.getContractorList(me, { company: 'Nobody Ltd' })).ok).toBe(false);
     await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
     expect((await m.svc.getContractorList(me, { company: CO })).ok).toBe(false);
-    await m.svc.setActingRole(me, { role: 'witness' });
+    await m.svc.setActingRole(me, { role: 'qa' });
     expect((await m.svc.sendContractorList(me, { company: CO, sig: p.data.sig })).ok).toBe(false);
   });
 

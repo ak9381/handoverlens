@@ -75,7 +75,7 @@ describe('QA walk of a unit (M1)', () => {
     expect((await svc.markWalkPoint(me, { unitId: UNIT, room: 'Kitchen', point: 'toilet', mark: 'pass' })).ok).toBe(false);
     expect((await svc.markWalkPoint(me, { unitId: UNIT, room: 'Kitchen', point: 'sink', mark: 'fail' as never })).ok).toBe(false);
     expect((await svc.finishQaWalk(me, { unitId: UNIT })).ok).toBe(false);
-    await as('witness');
+    await as('qa');
     const w = await svc.getQaWalk(me, { unitId: UNIT });
     expect(w.ok && w.data.canWalk).toBe(false);
     expect((await svc.markWalkPoint(me, { unitId: UNIT, room: 'Kitchen', point: 'cabinets', mark: 'pass' })).ok).toBe(false);
@@ -122,7 +122,7 @@ describe('Something else got damaged (R4)', () => {
     expect((await svc.raiseDamage(me, { issueKey: 'HL-14', room: 'Bath', discipline: 'architectural', words: 'Cracked tile' })).ok).toBe(false);
     expect((await svc.raiseDamage(me, { issueKey: 'HL-14', room: 'Bath', discipline: 'architectural', words: 'ok', dataUrl: jpeg('y') })).ok).toBe(false);
     expect((await svc.raiseDamage(me, { issueKey: 'HL-14', room: 'Garage', discipline: 'architectural', words: 'Cracked tile', dataUrl: jpeg('z') })).ok).toBe(false);
-    await as('witness');
+    await as('qa');
     expect((await svc.raiseDamage(me, { issueKey: 'HL-14', room: 'Bath', discipline: 'architectural', words: 'Cracked tile', dataUrl: jpeg('w') })).ok).toBe(false);
   });
 });

@@ -441,7 +441,7 @@ export class MaterialsDesk {
       const { v, wo, key } = x;
       const site = await this.h.deps.jira.siteUrl().catch(() => '');
       const withUrl = (r: MaterialsRequest) => ({ ...r, ...(site ? { url: `${site}/browse/${r.issueKey}` } : {}) });
-      if (!x.staff) return fail('FORBIDDEN_ROLE', 'QA or the approving engineer sends a materials request. A contractor or a witness cannot.');
+      if (!x.staff) return fail('FORBIDDEN_ROLE', 'QA or the approving engineer sends a materials request. A contractor cannot.');
       const sentBack = approvalStatus(x.request?.approval) === 'sent_back';
       if (x.request && !sentBack) return ok({ request: withUrl(x.request), existing: true });
       if (x.lines.length === 0) return fail('INVALID_STATE', 'The approved steps carry no material allowance, so there is nothing to request.');
@@ -465,7 +465,7 @@ export class MaterialsDesk {
     return this.h.safe(async () => {
       const x = await this.ctx(caller, p?.issueKey);
       if ('stop' in x) return x.stop;
-      if (!x.staff) return fail('FORBIDDEN_ROLE', 'QA or the approving engineer asks for extra materials. A contractor or a witness cannot.');
+      if (!x.staff) return fail('FORBIDDEN_ROLE', 'QA or the approving engineer asks for extra materials. A contractor cannot.');
       if (!x.open) return fail('INVALID_STATE', `${x.key} is closed, so nothing more is requested for it.`);
       if (approvalStatus(x.request?.approval) !== 'approved' || !x.request) return fail('INVALID_STATE', 'An extra request comes after the first materials request is approved.');
       const reason = reasonCode(p?.reason);
@@ -593,7 +593,7 @@ export class MaterialsDesk {
     return this.h.safe(async () => {
       const x = await this.ctx(caller, p?.issueKey);
       if ('stop' in x) return x.stop;
-      if (!x.staff) return fail('FORBIDDEN_ROLE', 'Site staff (QA or the approving engineer) record an issue slip. A contractor or a witness cannot.');
+      if (!x.staff) return fail('FORBIDDEN_ROLE', 'Site staff (QA or the approving engineer) record an issue slip. A contractor cannot.');
       if (!x.open) return fail('INVALID_STATE', `${x.key} is closed, so nothing more is issued for it.`);
       if (!x.wo) return fail('INVALID_STATE', `${x.key} has no work order, so there is no contractor to issue to.`);
       const checked = checkIssue(x.request, p);
@@ -638,7 +638,7 @@ export class MaterialsDesk {
     return this.h.safe(async () => {
       const x = await this.ctx(caller, p?.issueKey);
       if ('stop' in x) return x.stop;
-      if (!x.staff) return fail('FORBIDDEN_ROLE', 'Site staff (QA or the approving engineer) record a return. A contractor or a witness cannot.');
+      if (!x.staff) return fail('FORBIDDEN_ROLE', 'Site staff (QA or the approving engineer) record a return. A contractor cannot.');
       const checked = checkReturn(x.request, p);
       if (!checked.ok) return fail('VALIDATION', checked.message);
       const item = checked.item;

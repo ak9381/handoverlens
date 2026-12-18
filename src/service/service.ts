@@ -2,8 +2,9 @@
 // Check order in every write (doc 06): caller known -> separation of duties -> role -> state -> input.
 import type {
   AuditEntry, CauseClass, Discipline, FixPlan, GateResult, MaterialRate, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Step, Unit, WorkOrder,
+  Inspection,
 } from '../core/types';
-import { CAUSE_CLASSES, DEMO_ROLES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
+import { CAUSE_CLASSES, DEMO_ROLES, DISCIPLINES, PERSONAS, ROLES, fail, ok, readRole, readRoleMap } from '../core/types';
 import { coverFor, dueFor, dueWords, externalView, fmtDate, liabilityEnds, orderTenantHistory, TENANT_HISTORY_STAGE, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
 import { RULES, rulesFor, type RulesPack } from '../core/rules';
 import { musterKey, siteDay } from '../core/muster';
@@ -16,6 +17,8 @@ import { actorId, canApprovePlan, canConfirmRca, canWitness, personOf, roleOf, s
 import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABEL, DONE_STATES } from '../core/state';
 import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, overAllowance, witnessHeadcount } from '../core/claim';
+import { formatLimit } from '../core/limit';
+import { FRAMES, MAX_FINDING_PHOTOS, NOTE_MAX, TRANSCRIPT_MAX, approveBlock, cleanReasons, videoIn, visitClock, visitDue } from '../core/inspection';
 import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
 import { claimLines, type ClaimLine } from '../core/claimLines';
 import { MaterialsDesk } from './materialsDesk';
@@ -86,7 +89,7 @@ const TENANT_ACTOR = (unitId: string) => `tenant:${unitId}`;
 const portalIntro = (snag: Pick<Snag, 'issueKey' | 'lane'>) =>
   snag.lane === 'quick'
     ? `Fix it, then take an after photo here. Someone from the builder's team checks it.`
-    : `Record each repair step for ${snag.issueKey} here: a photo, and the reading where a step is a test. The approving engineer approved the plan; a witness checks the hold points.`;
+    : `Record each repair step for ${snag.issueKey} here: a photo, and the reading where a step is a test. The approving engineer approved the plan. Critical steps need a 30 second video.`;
 /** The panel's button that brings an issue made straight in Jira into SmartSnagFix (static/building/src/Chain.tsx). */
 export const BRING_IN_BUTTON = 'Bring into SmartSnagFix';
 
@@ -496,7 +499,7 @@ export class HandoverService {
   async graphPatterns(caller: Caller, p: { trade?: string; contractor?: string; topic?: string }) {
     return this.safe<{ topic: string; answer: string[]; refused?: boolean } & Partial<Awaited<ReturnType<GraphDesk['patterns']>>>>(async () => {
       const v = await this.viewer(caller);
-      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'QA, a witness or the approving engineer reads patterns across buildings.');
+      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'The site engineer or the approving engineer reads patterns across buildings.');
       const t = String(p?.topic ?? '').trim().toLowerCase();
       const topic = t === 'approvals' || t === 'money' ? t : 'comebacks';
       if (topic === 'money' && !(await this.deps.jira.inGroup(caller.accountId, BILLING_GROUP))) {
@@ -599,7 +602,8 @@ export class HandoverService {
       if (!caller?.accountId || caller.customer) return fail('FORBIDDEN_ROLE', 'Unknown caller');
       const s = await this.store.getSettings();
       if (!s.demoMode) return fail('FORBIDDEN_ROLE', 'Role switching is only available in demo mode.');
-      if (!DEMO_ROLES.includes(p?.role)) return fail('VALIDATION', 'Role must be qa, contractor, approver, witness or vp.');
+      if (p) p = { ...p, role: readRole(p.role)! };
+      if (!DEMO_ROLES.includes(p?.role)) return fail('VALIDATION', 'Role must be qa, contractor, approver or vp.');
       await this.store.setPersona(caller.accountId, p.role);
       // Keep the persona view in step with the role: contractor role means the contractor view.
       const saved = (await this.store.getMeta<PersonaView>(`view:${caller.accountId}`)) ?? { persona: 'developer' as Persona };
@@ -852,7 +856,7 @@ export class HandoverService {
   async comebackPatterns(caller: Caller, p: { procedure?: string }) {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'QA, a witness or the approving engineer reads comeback patterns.');
+      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'The site engineer or the approving engineer reads comeback patterns.');
       return ok(await this.patterns(String(p?.procedure ?? '').trim()));
     });
   }
@@ -1471,7 +1475,7 @@ export class HandoverService {
     const on = s.crewMusters !== false;
     const dayOf = this.billing.dayOf(s);
     const musters = on && c.snag.woId ? new Map((await this.store.listMusters(c.snag.woId)).map((m) => [m.day, m.headcount])) : new Map<string, number>();
-    const ROLE: Record<string, string> = { qa: 'QA', witness: 'the witness', approver: 'the approver' };
+    const ROLE: Record<string, string> = { qa: 'the site engineer', witness: 'the site engineer', approver: 'the approver' };
     return (r) => {
       if (r.crew === undefined) return undefined;
       const by = r.headcountBy ?? r.witnessBy;
@@ -1611,7 +1615,7 @@ export class HandoverService {
       const blocked = await this.guard(v, c.snag);
       if (blocked) return blocked;
       const trigger = p?.trigger === 'recheck' || p?.trigger === 'final_step' ? p.trigger : 'qa';
-      if (trigger === 'qa' && v.role !== 'qa' && v.role !== 'witness') return fail('FORBIDDEN_ROLE', 'QA or a witness asks the AI to check. Switch to QA.');
+      if (trigger === 'qa' && v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer asks the AI to check. Switch to Site engineer.');
       const phases = phasesOf({ snag: c.snag, stages: stageStatuses(c), quickRecord: c.snag.lane === 'quick' ? latestRecords(c.records).get(1) : undefined, audit: await this.store.listAudit(c.snag.issueKey) });
       let pair: { before: Phase; after: Phase } | undefined;
       if (p?.before !== undefined || p?.after !== undefined) {
@@ -1990,7 +1994,7 @@ export class HandoverService {
         status: 'proposed',
         agentNote: note.trim(),
         proposedCause: String(p.causeClass).replace('-', '_') as CauseClass,
-        stages: ids.map((stepId, i) => ({ seq: i + 1, stepId })),
+        stages: await this.markCritical(proc, ids, c.snag.room),
       };
       const snag: Snag = { ...c.snag, procedureId: proc.procedureId, procedureVer: String(proc.version) };
       await this.commit([
@@ -2000,6 +2004,28 @@ export class HandoverService {
       ]);
       return ok({ status: 'proposed' as const, stageCount: ids.length, procedureVer: proc.version });
     });
+  }
+
+  /**
+   * The plan's stages, with the AI's critical marks: steps very hard to verify once done get a video check, with a
+   * one-line reason. Steps the page flags count anyway and are not sent. A failed or slow read marks nothing more.
+   */
+  private async markCritical(proc: Procedure, ids: string[], room: string): Promise<FixPlan['stages']> {
+    const stages: FixPlan['stages'] = ids.map((stepId, i) => ({ seq: i + 1, stepId }));
+    const steps = ids.map((id) => proc.steps.find((x) => x.stepId === id)!).filter((x) => !x.witness);
+    if (!this.deps.looker?.critical || !steps.length) return stages;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeout = new Promise<{ error: string }>((res) => { timer = setTimeout(() => res({ error: 'slow' }), CRITICAL_MS); });
+      const r = await Promise.race([this.deps.looker.critical({ steps: steps.map((x) => ({ no: x.stepNo, name: x.name, kind: x.kind, evidence: x.evidence })), room }), timeout]);
+      if ('error' in r) return stages;
+      const why = new Map(r.critical.map((x) => [steps.find((st) => st.stepNo === x.no)?.stepId, x.reason.replace(/\s+/g, ' ').trim().slice(0, 160)]));
+      return stages.map((st) => (why.get(st.stepId) ? { ...st, critical: why.get(st.stepId) } : st));
+    } catch {
+      return stages;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** UI fallback when Rovo is unavailable: proposes every required step of the best matching procedure. */
@@ -2311,7 +2337,7 @@ export class HandoverService {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-      if (v.role !== 'qa' && v.role !== 'witness') return fail('FORBIDDEN_ROLE', 'QA checks fixes. Switch to QA.');
+      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer checks fixes. Switch to Site engineer.');
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       if (c.snag.lane !== 'quick' || c.snag.state !== 'chain_complete') return fail('INVALID_STATE', 'Only a quick fix waiting for a check can be rejected.');
@@ -2910,6 +2936,8 @@ export class HandoverService {
             }
           : null,
         claims: stages.filter((x) => x.status === 'claim_pending').map((x) => ({ seq: x.seq, reason: x.record?.claimReason ?? '' })),
+        // Critical steps recorded and waiting: the video to record, or the wait once it is sent (no visit date is given).
+        inspect: stages.flatMap((x) => (x.status === 'witness_pending' ? [{ seq: x.seq, name: x.step?.name ?? '', sent: !!x.record?.inspection?.frames?.length }] : [])),
         ...(await this.portalAsks(c.snag, settings)),
         materialsToConfirm: (c.snag.materialsRequest?.slips ?? []).filter((sl) => !sl.confirmed && sl.toCompany === pc.v.company).map((sl) => ({ slipId: sl.id, name: sl.name, unit: sl.unit, qty: sl.qty, at: sl.at })),
         planApproved: c.plan?.status === 'approved',
@@ -2998,7 +3026,7 @@ export class HandoverService {
   private portalRecordResult(r: Awaited<ReturnType<HandoverService['recordStageFor']>>): Result<{ status: RecordStatus; claim?: string }> {
     return r.ok ? ok({ status: r.data.status, ...(r.data.claim ? { claim: r.data.claim } : {}) }) : r;
   }
-  // ---------- F7 witness ----------
+  // ---------- F7 inspection of a hold point (the site engineer; internal keys keep the word witness) ----------
   async witnessStage(caller: Caller, p: { issueKey: string; seq: number; decision: 'witnessed' | 'rejected'; reason?: string; crewSeen?: number; measuredQty?: number | string; areaTag?: string; demoOverride?: boolean }): Promise<Result<{ status: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
@@ -3010,31 +3038,34 @@ export class HandoverService {
         const sod = canWitness(v.actorId, rec.recordedBy);
         if (!sod.ok) return fail('SOD_VIOLATION', sod.message);
       }
-      if (v.role !== 'witness') return fail('FORBIDDEN_ROLE', 'The QA witness signs hold points. Switch to Witness.');
+      if (v.role !== 'qa' || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The site engineer checks critical steps. Switch to Site engineer.');
       if (rec) {
-        const demo = await this.demoDutyCheck(v, [rec.recordedBy], 'witness a step you recorded', c.snag.issueKey, p.demoOverride);
+        const demo = await this.demoDutyCheck(v, [rec.recordedBy], 'inspect a step you recorded', c.snag.issueKey, p.demoOverride);
         if (demo) return demo;
       }
-      if (!canDo(c.snag.state, 'witnessStage')) return fail('INVALID_STATE', 'Nothing to witness yet.');
+      if (!canDo(c.snag.state, 'witnessStage')) return fail('INVALID_STATE', 'Nothing to inspect yet.');
       const st = stageStatuses(c).find((s) => s.seq === Number(p.seq));
       if (!st || !rec) return fail('VALIDATION', `Stage ${p.seq} has not been recorded.`);
       if (!st.step?.witness) return fail('VALIDATION', `Stage ${p.seq} is not a hold point.`);
       if (st.status !== 'witness_pending') return fail('INVALID_STATE', `Stage ${p.seq} is ${st.status.replace('_', ' ')}.`);
-      if (p.decision !== 'witnessed' && p.decision !== 'rejected') return fail('VALIDATION', 'Decision must be witnessed or rejected.');
+      if (p.decision !== 'witnessed' && p.decision !== 'rejected') return fail('VALIDATION', 'Decision must be approve or reject.');
       if (p.decision === 'rejected' && !p.reason?.trim()) return fail('VALIDATION', 'Say why you are rejecting it.');
-      // The witness counts the crew on a step with a crew allowance; a different number goes to an engineer as a claim.
+      // He approves on the video (and after a visit, on what he saw there). The AI check never decides.
+      const notYet = p.decision === 'witnessed' ? approveBlock(rec.inspection, st.seq) : undefined;
+      if (notYet) return fail('VALIDATION', notYet);
+      // He counts the crew on a step with a crew allowance; a different number goes to an engineer as a claim.
       const head = p.decision === 'witnessed' ? witnessHeadcount(st.step, rec, p.crewSeen) : { ok: true as const, fields: {} };
       if (!head.ok) return fail('VALIDATION', head.message);
-      // The witness may measure the quantity at the hold point (optional); it wins over the contractor's number.
+      // He may measure the quantity at the hold point (optional); it wins over the contractor's number.
       const hasMeasure = p.decision === 'witnessed' && p.measuredQty !== undefined && p.measuredQty !== null && String(p.measuredQty).trim() !== '';
       const measure = hasMeasure ? checkMeasured(st.step, p.measuredQty) : undefined;
       if (measure && !measure.ok) return fail('VALIDATION', measure.message);
       const area = checkArea(p.areaTag);
       if (!area.ok) return fail('VALIDATION', area.message);
       const now = this.now();
-      let updated: StageRecord = { ...rec, witnessBy: v.actorId, witnessAt: now, witnessDecision: p.decision, ...(p.reason ? { note: `${rec.note ? rec.note + ' | ' : ''}Witness: ${p.reason}` } : {}), ...(measure?.ok ? { measuredQty: measure.measuredQty, measuredBy: v.actorId, measuredAt: now, ...(area.area ? { areaTag: area.area } : {}) } : {}) };
+      let updated: StageRecord = { ...rec, witnessBy: v.actorId, witnessAt: now, witnessDecision: p.decision, ...(p.reason ? { note: `${rec.note ? rec.note + ' | ' : ''}Site engineer: ${p.reason}` } : {}), ...(measure?.ok ? { measuredQty: measure.measuredQty, measuredBy: v.actorId, measuredAt: now, ...(area.area ? { areaTag: area.area } : {}) } : {}) };
       if (head.fields.claimFlag) {
-        // A mismatch reopens any earlier decision on the claim: the engineer decides with the witness's count in view.
+        // A mismatch reopens any earlier decision on the claim: the engineer decides with the inspection's count in view.
         const { claimDecision: _d, claimReviewedBy: _b, claimReviewedAt: _a, claimNote: _n, ...rest } = updated;
         updated = rest;
       }
@@ -3045,9 +3076,181 @@ export class HandoverService {
       await this.commit([
         { kind: 'record', value: updated },
         { kind: 'snag', value: { ...c.snag, state } },
-        { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, p.decision === 'witnessed' ? 'stage_witnessed' : 'stage_witness_rejected', { seq: Number(p.seq), ...(head.fields.witnessCrew !== undefined ? { crewSeen: head.fields.witnessCrew } : {}), ...(head.fields.claimFlag ? { headcountMismatch: true } : {}), ...(measure?.ok ? { measuredQty: measure.measuredQty } : {}) }) },
+        { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, p.decision === 'witnessed' ? 'stage_witnessed' : 'stage_witness_rejected', { seq: Number(p.seq), ...(p.reason ? { reason: p.reason.slice(0, 200) } : {}), ...(head.fields.witnessCrew !== undefined ? { crewSeen: head.fields.witnessCrew } : {}), ...(head.fields.claimFlag ? { headcountMismatch: true } : {}), ...(measure?.ok ? { measuredQty: measure.measuredQty } : {}) }) },
       ]);
       return ok({ status: p.decision === 'witnessed' ? (head.fields.claimFlag ? 'claim_pending' : 'verified') : 'rejected' });
+    });
+  }
+
+  /** A critical step waiting on its video check, checked for the caller: the contractor sends, the site engineer decides. */
+  private async inspectable(v: Viewer | undefined, issueKey: unknown, seq: unknown, demoOverride?: unknown): Promise<{ c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>; st: ReturnType<typeof stageStatuses>[number]; rec: StageRecord } | Result<never>> {
+    if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
+    const c = await this.loadChain(String(issueKey ?? '').trim().toUpperCase());
+    if (!c) return fail('NOT_FOUND', 'Unknown punch item');
+    const blocked = await this.guard(v, c.snag);
+    if (blocked) return blocked;
+    const st = stageStatuses(c).find((s) => s.seq === Number(seq));
+    const rec = st?.record;
+    if (!st || !rec) return fail('VALIDATION', `Step ${seq} has not been recorded.`);
+    if (!st.step?.witness) return fail('VALIDATION', `Step ${st.seq} has no video check.`);
+    if (st.status !== 'witness_pending') return fail('INVALID_STATE', `Step ${st.seq} does not wait for a check.`);
+    if (v.role !== 'contractor') {
+      const sod = canWitness(v.actorId, rec.recordedBy);
+      if (!sod.ok) return fail('SOD_VIOLATION', sod.message);
+      if (v.role !== 'qa' || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The site engineer checks critical steps. Switch to Site engineer.');
+      const demo = await this.demoDutyCheck(v, [rec.recordedBy], 'check a step you recorded', c.snag.issueKey, demoOverride);
+      if (demo) return demo;
+    }
+    return { c, st, rec };
+  }
+
+  /** The contractor's video of a critical step, from the panel: frames uploaded first with uploadPhoto, and what he said. */
+  async inspectVideo(caller: Caller, p: { issueKey: string; seq: number; frames: string[]; transcript: string }): Promise<Result<{ inspection: Inspection }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
+      if (v.role !== 'contractor') return fail('FORBIDDEN_ROLE', "The contractor sends the step's video. Switch to Contractor.");
+      return this.inspectVideoFor(v, String(p?.issueKey ?? '').trim().toUpperCase(), Number(p?.seq), p?.frames, p?.transcript);
+    });
+  }
+
+  /** One video frame from the crew portal: stored under the linked punch item, its key goes back for portalInspectVideo. */
+  async portalInspectFrame(caller: Caller, p: { requestKey: string; dataUrl: string }): Promise<Result<{ photoKey: string }>> {
+    return this.safe(async () => {
+      const pc = await this.portalContractor(caller, p?.requestKey);
+      if ('ok' in pc) return pc;
+      const dataUrl = String(p?.dataUrl ?? '');
+      if (dataUrl.length > 230_000) return fail('VALIDATION', 'A frame is too large after compression.');
+      const sha = dataUrl.startsWith('data:image/jpeg;base64,') ? await photoSha(dataUrl) : undefined;
+      if (!sha) return fail('VALIDATION', 'Each frame must be a JPEG image.');
+      const photoKey = `${pc.key}/${sha.slice(0, 16)}`;
+      await this.store.putPhoto(photoKey, dataUrl);
+      return ok({ photoKey });
+    });
+  }
+
+  /** The crew portal's video: the frames stored with portalInspectFrame and what he said. */
+  async portalInspectVideo(caller: Caller, p: { requestKey: string; seq: number; frames: string[]; transcript: string }): Promise<Result<{ inspection: Inspection }>> {
+    return this.safe(async () => {
+      const pc = await this.portalContractor(caller, p?.requestKey);
+      if ('ok' in pc) return pc;
+      return this.inspectVideoFor(pc.v, pc.key, Number(p?.seq), p?.frames, p?.transcript);
+    });
+  }
+
+  /**
+   * The video path after the person is checked (panel, portal and phone): the frames and his words are saved, the AI
+   * check reads them, then one commit tells the site engineer with the mark (src/core/notify.ts).
+   */
+  protected async inspectVideoFor(v: Viewer, issueKey: string, seq: number, frames: unknown, transcript: unknown): Promise<Result<{ inspection: Inspection }>> {
+    const got = await this.inspectable(v, issueKey, seq);
+    if ('ok' in got) return got;
+    const { c, st, rec } = got;
+    if (v.role !== 'contractor') return fail('FORBIDDEN_ROLE', "The contractor sends the step's video.");
+    if (videoIn(rec.inspection)) return fail('INVALID_STATE', `The video of step ${st.seq} was already sent. Wait for the site engineer.`);
+    const keys = Array.isArray(frames) ? frames.map(String) : [];
+    if (!keys.length || keys.length > FRAMES) return fail('VALIDATION', `Send the ${FRAMES} frames of the video.`);
+    const said = String(transcript ?? '').replace(/\s+/g, ' ').trim().slice(0, TRANSCRIPT_MAX);
+    if (said.length < 3) return fail('VALIDATION', 'Say or type what you did on this step.');
+    for (const k of keys) if (!(await this.storedPhoto(c.snag.issueKey, k))) return fail('VALIDATION', 'A frame did not arrive. Record the video again.');
+    const sent: StageRecord = { ...rec, inspection: { frames: keys, transcript: said, sentBy: v.actorId, sentAt: this.now() } };
+    // Saved before the model runs, so a slow check never loses the video.
+    await this.store.putRecord(sent);
+    const inspection: Inspection = { ...sent.inspection!, report: await this.checkVideo(c.snag, st.step, sent.inspection!) };
+    await this.commit([
+      { kind: 'record', value: { ...sent, inspection } },
+      // The item as it is now (the check took a while); the loop reads it to tell the site engineer.
+      { kind: 'snag', value: (await this.store.getSnag(c.snag.issueKey)) ?? c.snag },
+      { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'inspect_video_sent', { seq: st.seq, count: keys.length, ...(inspection.report?.mark ? { mark: inspection.report.mark } : {}) }) },
+    ]);
+    return ok({ inspection });
+  }
+
+  /** The AI check of a video. Never decides, never throws: a failure is a report the engineer reads as such. */
+  private async checkVideo(snag: Snag, step: Step | undefined, ins: Inspection): Promise<NonNullable<Inspection['report']>> {
+    const keys = ins.frames ?? [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      if (!this.deps.looker?.inspect) throw new Error('The AI check is off on this site.');
+      const frames = await Promise.all(keys.map((k) => this.store.getPhoto(k)));
+      if (frames.some((f) => !f?.startsWith('data:image/jpeg;base64,'))) throw new Error('A frame is missing.');
+      const timeout = new Promise<{ error: string }>((res) => { timer = setTimeout(() => res({ error: 'The AI check took too long.' }), RESOLVER_LOOK_MS); });
+      const r = await Promise.race([this.deps.looker.inspect({ frames: frames as string[], transcript: ins.transcript ?? '', name: step?.name ?? '', evidence: step?.evidence ?? '', limit: step?.limit ? formatLimit(step.limit) : '', room: snag.room }), timeout]);
+      if ('error' in r) return { status: 'error', reasons: [], at: this.now(), error: r.error };
+      return { status: 'ready', mark: r.mark, reasons: cleanReasons(r.reasons, keys.length, ins.transcript ?? ''), ...(r.mark === 'suspicious' && r.look ? { look: String(r.look).slice(0, 200) } : {}), model: r.model, at: this.now() };
+    } catch (e) {
+      return { status: 'error', reasons: [], at: this.now(), error: e instanceof Error ? e.message : String(e) };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** The site engineer runs the AI check again (after a failed read). */
+  async inspectRead(caller: Caller, p: { issueKey: string; seq: number }): Promise<Result<{ inspection: Inspection }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      const got = await this.inspectable(v, p?.issueKey, p?.seq);
+      if ('ok' in got) return got;
+      if (v!.role === 'contractor') return fail('FORBIDDEN_ROLE', 'The site engineer runs the AI check.');
+      const ins = got.rec.inspection;
+      if (!videoIn(ins)) return fail('INVALID_STATE', `Step ${got.st.seq} has no video yet.`);
+      const inspection: Inspection = { ...ins!, report: await this.checkVideo(got.c.snag, got.st.step, ins!) };
+      await this.commit([
+        { kind: 'record', value: { ...got.rec, inspection } },
+        { kind: 'snag', value: got.c.snag },
+        { kind: 'audit', value: await this.audit(got.c.snag.issueKey, v!.actorId, 'inspect_read_again', { seq: got.st.seq, ...(inspection.report?.mark ? { mark: inspection.report.mark } : {}) }) },
+      ]);
+      return ok({ inspection });
+    });
+  }
+
+  /**
+   * The site engineer will visit: he approves or rejects within 24 hours (the clock is worked out when read). The
+   * contractor is given no date; he waits for the decision.
+   */
+  async inspectVisit(caller: Caller, p: { issueKey: string; seq: number; demoOverride?: boolean }): Promise<Result<{ inspection: Inspection }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      const got = await this.inspectable(v, p?.issueKey, p?.seq, p?.demoOverride);
+      if ('ok' in got) return got;
+      if (v!.role === 'contractor') return fail('FORBIDDEN_ROLE', 'The site engineer decides on the visit.');
+      const { c, st, rec } = got;
+      if (!videoIn(rec.inspection)) return fail('INVALID_STATE', `Step ${st.seq} has no video yet.`);
+      if (rec.inspection!.visit) return fail('INVALID_STATE', `You already chose to visit step ${st.seq}.`);
+      const now = this.now();
+      const inspection: Inspection = { ...rec.inspection!, visit: { by: v!.actorId, at: now, dueAt: visitDue(now) } };
+      await this.commit([
+        { kind: 'record', value: { ...rec, inspection } },
+        { kind: 'snag', value: c.snag },
+        { kind: 'audit', value: await this.audit(c.snag.issueKey, v!.actorId, 'inspect_visit', { seq: st.seq }) },
+      ]);
+      return ok({ inspection });
+    });
+  }
+
+  /** What he saw on the visit: app camera photos and one line. Then he approves or rejects. */
+  async inspectFindings(caller: Caller, p: { issueKey: string; seq: number; photos: string[]; note?: string; demoOverride?: boolean }): Promise<Result<{ inspection: Inspection }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      const got = await this.inspectable(v, p?.issueKey, p?.seq, p?.demoOverride);
+      if ('ok' in got) return got;
+      if (v!.role === 'contractor') return fail('FORBIDDEN_ROLE', 'The site engineer records what he saw.');
+      const { c, st, rec } = got;
+      const ins = rec.inspection;
+      if (!ins?.visit) return fail('INVALID_STATE', `Choose to visit step ${st.seq} first.`);
+      if (ins.findings) return fail('INVALID_STATE', `Your visit to step ${st.seq} is recorded. Approve or reject it.`);
+      const keys = Array.isArray(p.photos) ? p.photos.map(String) : [];
+      if (!keys.length) return fail('VALIDATION', 'Take at least one photo.');
+      if (keys.length > MAX_FINDING_PHOTOS) return fail('VALIDATION', `Take at most ${MAX_FINDING_PHOTOS} photos.`);
+      for (const k of keys) if (!(await this.storedPhoto(c.snag.issueKey, k))) return fail('VALIDATION', 'A photo did not arrive. Take it again.');
+      const note = String(p.note ?? '').replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX);
+      const inspection: Inspection = { ...ins, findings: { photos: keys, ...(note ? { note } : {}), by: v!.actorId, at: this.now() } };
+      await this.commit([
+        { kind: 'record', value: { ...rec, inspection } },
+        { kind: 'snag', value: c.snag },
+        { kind: 'audit', value: await this.audit(c.snag.issueKey, v!.actorId, 'inspect_findings', { seq: st.seq, count: keys.length }) },
+      ]);
+      return ok({ inspection });
     });
   }
 
@@ -3066,7 +3269,7 @@ export class HandoverService {
       const st = stageStatuses(c).find((s) => s.seq === Number(p?.seq));
       const rec = st?.record;
       if (rec && sameActor(v.actorId, rec.recordedBy)) return fail('SOD_VIOLATION', 'You recorded this step, so someone else on site confirms the crew.');
-      if (v.role !== 'qa' && v.role !== 'witness') return fail('FORBIDDEN_ROLE', 'QA or the witness confirms the crew they saw. Switch to QA.');
+      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer confirms the crew he saw. Switch to Site engineer.');
       if (rec) {
         const demo = await this.demoDutyCheck(v, [rec.recordedBy], 'confirm the crew on a step you recorded', c.snag.issueKey, p.demoOverride);
         if (demo) return demo;
@@ -3109,7 +3312,7 @@ export class HandoverService {
       const st = stageStatuses(c).find((s) => s.seq === Number(p?.seq));
       const rec = st?.record;
       if (rec && sameActor(v.actorId, rec.recordedBy)) return fail('SOD_VIOLATION', 'You recorded this step, so someone else on site measures it.');
-      if (v.role !== 'qa' && v.role !== 'witness') return fail('FORBIDDEN_ROLE', 'The site engineer (QA) or the witness measures the quantity. Switch to QA.');
+      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer measures the quantity. Switch to Site engineer.');
       if (rec) {
         const demo = await this.demoDutyCheck(v, [rec.recordedBy], 'measure a step you recorded', c.snag.issueKey, p.demoOverride);
         if (demo) return demo;
@@ -3692,7 +3895,7 @@ export class HandoverService {
       const v = await this.viewer(caller);
       const blockedC = await this.guard(v, c.snag);
       if (blockedC) return blockedC;
-      const g = evaluateGate(c, { now: this.now(), ...(v?.role === 'witness' ? { forSign: v.actorId } : {}) });
+      const g = evaluateGate(c, { now: this.now(), ...(v?.role === 'qa' ? { forSign: v.actorId } : {}) });
       if (!g.allowed && v) {
         // The missing steps go in the audit, so the graph can say which steps a refused close lacked.
         const steps = g.missing.filter((m) => m.seq !== undefined).slice(0, 10).map((m) => ({ no: m.citation?.stepNo ?? m.seq!, ...(m.name ? { name: m.name } : {}) }));
@@ -3746,13 +3949,13 @@ export class HandoverService {
       const g = evaluateGate(c, { forSign: v.actorId, now: this.now() });
       const conflict = g.missing.find((m) => m.code === 'SIGNER_CONFLICT');
       if (conflict) return fail('SOD_VIOLATION', conflict.why, g);
-      if (v.role !== 'witness') return fail('FORBIDDEN_ROLE', 'The QA witness signs and closes. Switch to Witness.', g);
+      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer signs and closes. Switch to Site engineer.', g);
       if (!g.allowed) return fail('GATE_BLOCKED', g.explanationText.split('\n')[0], g);
       const legalHold = await this.legalHold(c);
       if (legalHold) return fail('GATE_BLOCKED', `Can't close ${c.snag.issueKey}: ${legalHold}`, g);
       const demo = await this.demoDutyCheck(
         v,
-        [c.snag.raisedBy, c.rca?.recordedBy, c.plan?.approvedBy, ...[...latestRecords(c.records).values()].map((r) => r.recordedBy)],
+        [c.rca?.recordedBy, c.plan?.approvedBy, ...[...latestRecords(c.records).values()].map((r) => r.recordedBy)],
         'sign off work you took part in',
         c.snag.issueKey,
         p.demoOverride,
@@ -3821,7 +4024,7 @@ export class HandoverService {
       const g = evaluateGate(c, { now: this.now() });
       const signedOrClosed = c.snag.state === 'signed' || c.snag.state === 'closed';
       if (signedOrClosed && g.allowed) return { result: true };
-      if (g.allowed) return { result: false, errorMessage: `${issueKey}: the chain is complete but no witness has signed. Sign it in the SmartSnagFix panel.` };
+      if (g.allowed) return { result: false, errorMessage: `${issueKey}: the chain is complete but no site engineer has signed. Sign it in the SmartSnagFix panel.` };
       return { result: false, errorMessage: shortGateMessage(issueKey, g) };
     } catch {
       return { result: false, errorMessage: 'SmartSnagFix could not check the fix chain, so try again.' };
@@ -4374,7 +4577,7 @@ export class HandoverService {
         const wp = stages.find((x) => x.status === 'witness_pending');
         const working = sn.state === 'plan_approved' || sn.state === 'in_progress';
         const claimWait = working && !open && !wp && stages.some((x) => x.status === 'claim_pending');
-        let next = working && wp && !open ? `Waiting on the witness: hold point at stage ${wp.seq}` : claimWait ? 'Waiting on the engineer to check your claim' : waitingWords(waitFor(sn, !!c.plan));
+        let next = working && wp && !open ? `Wait for the site engineer to check step ${wp.seq}` : claimWait ? 'Waiting on the engineer to check your claim' : waitingWords(waitFor(sn, !!c.plan));
         if (['signed', 'closed', 'no_defect'].includes(sn.state)) {
           bucket = 'done';
           next = sn.state === 'no_defect' ? 'No defect' : `Signed ${fmtDate(sn.signedAt, this.rulesOf(s))}`;
@@ -4549,11 +4752,11 @@ export class HandoverService {
         if (sn.state === 'rca_recorded') approvals.push({ ...base, role: 'qa', what: 'Confirm the root cause', since: c.rca?.recordedAt ?? base.since });
         if (sn.state === 'rca_confirmed' && c.plan?.status === 'proposed') approvals.push({ ...base, role: 'approver', what: 'Approve the fix plan', since: c.rca?.confirmedAt ?? base.since });
         for (const st of stageStatuses(c)) {
-          if (st.status === 'witness_pending') approvals.push({ ...base, role: 'witness', what: `Witness stage ${st.seq}: ${st.step?.name ?? ''}`, since: st.record?.recordedAt ?? base.since });
+          if (st.status === 'witness_pending') approvals.push({ ...base, role: 'qa', what: `Inspect step ${st.seq}: ${st.step?.name ?? ''}`, since: st.record?.recordedAt ?? base.since });
           if (st.status === 'headcount_pending') approvals.push({ ...base, role: 'qa', what: `Confirm the crew on step ${st.seq}`, since: st.record?.recordedAt ?? base.since });
           if (claimPending(st.record) && st.status !== 'rejected') approvals.push({ ...base, role: 'qa', what: `Check the claim on step ${st.seq}`, since: st.record?.recordedAt ?? base.since });
         }
-        if (sn.state === 'chain_complete') approvals.push({ ...base, role: 'witness', what: 'Sign and close', since: base.since });
+        if (sn.state === 'chain_complete') approvals.push({ ...base, role: 'qa', what: 'Sign and close', since: base.since });
       }
       approvals.sort((a, b) => a.since.localeCompare(b.since));
       overdue.sort((a, b) => b.daysLate - a.daysLate);
@@ -4676,7 +4879,7 @@ export class HandoverService {
       if (p.issueTypeName !== undefined) next.issueTypeName = String(p.issueTypeName).trim() || 'Task';
       if (p.demoMode !== undefined) next.demoMode = !!p.demoMode;
       if (p.demoTools !== undefined) next.demoTools = p.demoTools === true;
-      if (p.roleMap !== undefined && typeof p.roleMap === 'object') next.roleMap = p.roleMap;
+      if (p.roleMap !== undefined && typeof p.roleMap === 'object') next.roleMap = readRoleMap(p.roleMap);
       if (p.rulesPack !== undefined) {
         if (!(String(p.rulesPack) in RULES)) return fail('VALIDATION', `Rules must be one of ${Object.keys(RULES).join(', ')}.`);
         next.rulesPack = String(p.rulesPack);
@@ -5588,6 +5791,8 @@ export type SetupPhase = 'project' | 'space' | 'workflow' | 'portal' | 'data' | 
 const SEED_ISSUE_BATCH = 10;
 export type PortalView = {
   issueKey: string; unitId: string; room: string; company: string; done: number; total: number; waitingOnWitness: number[];
+  /** Critical steps recorded and waiting on the site engineer: sent once the video is in. */
+  inspect?: { seq: number; name: string; sent: boolean }[];
   next: { seq: number; name: string; kind: string; evidence?: string; limit: import('../core/types').Step['limit']; retry: boolean; citation?: string; crewMax?: number; material?: Step['material']; sentBack?: string; numbersOnly?: boolean; keptPhoto?: string; /** Rules that bind the contractor or everyone on this step, and the site's work hours (src/service/legalDesk.ts stepLine). */ legal?: Finding[] } | null;
   planApproved: boolean; rules: RulesSummary;
   /** Who pays as drafted from the confirmed cause, and the crew's dispute of it (C1). */
@@ -5698,7 +5903,7 @@ export type Dashboard = {
 };
 
 /** waitingOn, aware of tenant reports waiting for triage. */
-/** "witness: sign" -> "Waiting on the witness to sign" (contractor queue wording). */
+/** "QA: sign" -> "Waiting on QA to sign" (contractor queue wording). */
 export function waitingWords(w: string): string {
   const m = /^(\w+): (.+)$/.exec(w);
   if (!m) return w === 'nobody' ? 'Nothing to wait for' : `Waiting: ${w}`;
@@ -5751,7 +5956,7 @@ export type ComebackView = { of: string; procedureId: string; version?: number; 
 /** "contractor: record step 3" reads "Waiting on AquaSeal Contractors: record step 3." Roles in plain words. */
 export function nextStepWords(wait: string, contractor?: string): string {
   if (!wait || wait === 'nobody') return 'Nothing is waiting.';
-  const who: Record<string, string> = { contractor: contractor ?? 'the contractor', QA: 'QA', approver: 'the approving engineer', witness: 'QA or witness' };
+  const who: Record<string, string> = { contractor: contractor ?? 'the contractor', QA: 'QA', approver: 'the approving engineer' };
   if (!wait.includes(':')) return `${wait.charAt(0).toUpperCase()}${wait.slice(1)}.`;
   const parts = wait.split(';').map((x) => x.trim()).filter((x) => x.includes(':')).map((x) => {
     const i = x.indexOf(':');
@@ -5760,15 +5965,16 @@ export function nextStepWords(wait: string, contractor?: string): string {
   return `Waiting on ${parts.join('; and ')}.`;
 }
 
-function waitingOnDetailed(state: SnagState, hasPlan: boolean, stages: { seq: number; status: string }[]): string {
+function waitingOnDetailed(state: SnagState, hasPlan: boolean, stages: { seq: number; status: string; record?: StageRecord }[]): string {
   if (state === 'plan_approved' || state === 'in_progress') {
     const wp = stages.find((s) => s.status === 'witness_pending');
     const next = stages.find((s) => s.status === 'open' || s.status === 'rejected');
     const cp = stages.find((s) => s.status === 'claim_pending');
     const hp = stages.find((s) => s.status === 'headcount_pending');
-    if (wp && !next) return `witness: hold point at step ${wp.seq}`;
+    // A critical step: the contractor's video first, then the site engineer's check. The next step waits for it.
+    if (wp && !next) return wp.record?.inspection?.frames?.length ? `QA: check the video of step ${wp.seq}` : `contractor: send the video of step ${wp.seq}`;
     if (hp && !next) return `QA: confirm the crew on step ${hp.seq}`;
-    if (next) return `contractor: record step ${next.seq}${wp ? `; witness: step ${wp.seq}` : ''}`;
+    if (next) return `contractor: record step ${next.seq}${wp ? `; QA: check step ${wp.seq}` : ''}`;
     if (cp) return `QA: check the claim on step ${cp.seq}`;
   }
   return waitingOn(state, hasPlan);
@@ -5807,6 +6013,8 @@ const cropBytes = (dataUrl: string) => {
 };
 /** The read's share of a resolver call (Forge stops a resolver at 25 s). */
 const RESOLVER_LOOK_MS = 20_000;
+/** The plan's critical marks: text only, so a short wait; past it the plan is saved with the page's flags alone. */
+const CRITICAL_MS = 8_000;
 const clamp01 = (n: number) => Math.max(0.05, Math.min(0.95, Number(n)));
 
 /** Crew phones stay with the builder's setup screens; every other view gets the work order without them. */

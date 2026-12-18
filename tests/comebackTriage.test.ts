@@ -42,7 +42,7 @@ describe('QA marks the failed step when a comeback is triaged', () => {
     expect(await msg({ failedStep: '4', failedReason: 'no' })).toMatch(/reason/);
     expect(await msg({ failedStep: '4', failedReason: 'x'.repeat(201) })).toMatch(/reason/);
     expect((await store.getSnag(key))!.triage).toBe('pending');
-    await as('witness');
+    await as('qa');
     expect(((await svc.triageSnag(me, { ...accept, failedStep: '4', failedReason: 'Insulation test read low' })) as { error: { code: string } }).error.code).toBe('FORBIDDEN_ROLE');
     // QA: step 4 by number, a short reason. Stored on the comeback, audited, the owner's words untouched.
     await as('qa');
@@ -100,7 +100,7 @@ describe('QA marks the failed step when a comeback is triaged', () => {
     await as('contractor', k);
     expect((await svc.recordStage(me, { issueKey: k, seq: 1, photoKey: await photo(svc, me, k, 'q1') })).ok).toBe(true);
     const qa2 = { accountId: 'qa-2' };
-    await svc.setActingRole(qa2, { role: 'witness' });
+    await svc.setActingRole(qa2, { role: 'qa' });
     expect((await svc.signAndClose(qa2, { issueKey: k })).ok).toBe(true);
     const key = await cameBack(ctx, 'A-12-1202', k, 'Scuffed again');
     await as('qa');

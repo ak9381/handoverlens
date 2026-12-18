@@ -40,7 +40,7 @@ describe('Re-check on a Proven item opens a linked comeback', () => {
     expect(first0).toContain('HL-8');
     expect(status('HL-8')).toMatchObject({ word: 'proven', unitId: 'A-05-0504', room: 'Living', raisedBy: 'akash' });
     const signed = (await store.getSnag('HL-8'))!;
-    await as('witness');
+    await as('qa');
     const r = await ctx.recheck('HL-8', { failedStep: 4, urgent: true });
     if (!r.ok) throw new Error(JSON.stringify(r));
     expect(r.data).toMatchObject({ branch: 'comeback', verdict: 'not_fixed' });
@@ -73,7 +73,7 @@ describe('Re-check on a Proven item opens a linked comeback', () => {
   it('the re-checker cannot sign the comeback, and a second re-check makes no second comeback', async () => {
     const ctx = await setup();
     const { svc, store, as } = ctx;
-    await as('witness');
+    await as('qa');
     const r = await ctx.recheck('HL-8');
     if (!r.ok) throw new Error(JSON.stringify(r));
     const key = r.data.comeback!;
@@ -133,7 +133,7 @@ describe('Re-check on Ready to sign sends the step back in place', () => {
     const ctx = await setup();
     const { svc, store, jira, as, readyToSign } = ctx;
     await readyToSign();
-    await as('witness');
+    await as('qa');
     const r = await ctx.recheck(VARIANCE, { failedStep: 8 });
     if (!r.ok) throw new Error(JSON.stringify(r));
     expect(r.data).toMatchObject({ branch: 'reopened', seq: 8 });
@@ -247,7 +247,7 @@ describe('My reports: handoverlens.status and its JQL', () => {
     const { svc, store, jira, as } = ctx;
     const set = jira.setIssueProperty.bind(jira);
     jira.setIssueProperty = async (k, p, v) => { if (p === STATUS_PROP) throw new Error('503'); return set(k, p, v); };
-    await as('witness');
+    await as('qa');
     const r = await ctx.recheck('HL-8');
     expect(r.ok).toBe(true);
     expect((await store.listMeta('statusRetry:')).map((x) => x.key)).toContain('statusRetry:HL-8');

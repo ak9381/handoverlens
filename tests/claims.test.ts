@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseProcedurePage, renderProcedurePage } from '../src/core/procedure';
 import { PROCEDURES, SEED_SNAGS } from '../src/seed/demodev';
-import { jpeg, makeService, photo } from './helpers';
+import { jpeg, makeService, passVideoCheck, photo, sendVideo } from './helpers';
 
 const me = { accountId: 'akash' };
 const VARIANCE = `HL-${SEED_SNAGS.findIndex((s) => s.claim) + 1}`;
@@ -17,6 +17,8 @@ async function toMembrane() {
   await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
   for (const seq of [3, 4]) expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq, photoKey: await photo(m.svc, me, 'HL-3', `m${seq}`) })).ok).toBe(true);
   expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(m.svc, me, 'HL-3', 'm5'), reading: 0.05 })).ok).toBe(true);
+  // Step 5 is critical: step 6 opens once the site engineer approves its video.
+  await passVideoCheck(m.svc, me, 'HL-3', 5);
   const step6 = (p: { crew?: number; materialQty?: number }, seed = 'm6') =>
     photo(m.svc, me, 'HL-3', seed).then((photoKey) => m.svc.recordStage(me, { issueKey: 'HL-3', seq: 6, photoKey, ...p }));
   return { ...m, step6 };
@@ -120,7 +122,7 @@ describe('the seeded variance and the close gate', () => {
   it('blocks close until an engineer accepts it: above the allowance the reason comes with Accept; send back needs one', async () => {
     const m = makeService();
     await m.svc.seedDemo(me, {});
-    await m.svc.setActingRole(me, { role: 'witness' });
+    await m.svc.setActingRole(me, { role: 'qa' });
     const early = await m.svc.signAndClose(me, { issueKey: VARIANCE });
     expect(!early.ok && early.error.code).toBe('GATE_BLOCKED');
     await m.svc.setActingRole(me, { role: 'qa' });
@@ -143,7 +145,7 @@ describe('the seeded variance and the close gate', () => {
     expect((await m.store.getSnag(VARIANCE))?.state).toBe('chain_complete');
     expect((await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: 'again' })).ok).toBe(false);
     const w2 = { accountId: 'qa-2' };
-    await m.svc.setActingRole(w2, { role: 'witness' });
+    await m.svc.setActingRole(w2, { role: 'qa' });
     expect((await m.svc.signAndClose(w2, { issueKey: VARIANCE })).ok).toBe(true);
   });
 
@@ -195,6 +197,7 @@ describe('a sent-back claim is numbers only', () => {
     const m = await toMembrane();
     expect((await m.step6({ crew: 5, materialQty: 1 })).ok).toBe(true);
     expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 7, photoKey: await photo(m.svc, me, 'HL-3', 'm7'), reading: 0.02 })).ok).toBe(true);
+    await passVideoCheck(m.svc, me, 'HL-3', 7);
     expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 8, photoKey: await photo(m.svc, me, 'HL-3', 'm8'), crew: 2, materialQty: 1 })).ok).toBe(true);
     const qa2 = { accountId: 'qa-2' };
     await m.svc.setActingRole(qa2, { role: 'qa' });
@@ -274,9 +277,6 @@ describe('who may review a claim', () => {
     const self = await m.svc.reviewClaim(me, { issueKey: 'HL-3', seq: 6, decision: 'accept', reason: 'Fine by me' });
     expect(!self.ok && self.error.code).toBe('SOD_VIOLATION');
     expect(!self.ok && (self.error.details as { demoOverride?: boolean }).demoOverride).toBe(true);
-    // Witness is not a reviewer.
-    await m.svc.setActingRole(me, { role: 'witness' });
-    expect((await m.svc.reviewClaim(me, { issueKey: 'HL-3', seq: 6, decision: 'accept', reason: 'x y z', demoOverride: true })).ok).toBe(false);
   });
 
   it('outside demo mode the same account is refused with no override', async () => {
@@ -429,8 +429,9 @@ describe('the witness confirms the headcount', () => {
     for (const seq of [3, 4]) expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq, photoKey: await photo(m.svc, me, 'HL-3', `w${seq}`) })).ok).toBe(true);
     const r5 = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(m.svc, me, 'HL-3', 'w5'), reading: 0.05, crew: 2 });
     expect(r5.ok && r5.data.status, JSON.stringify(r5)).toBe('witness_pending');
+    await sendVideo(m.svc, me, 'HL-3', 5);
     const w = { accountId: 'witness-2' };
-    await m.svc.setActingRole(w, { role: 'witness' });
+    await m.svc.setActingRole(w, { role: 'qa' });
     return { ...m, w };
   }
 
@@ -457,9 +458,9 @@ describe('the witness confirms the headcount', () => {
     const r = await m.svc.witnessStage(m.w, { issueKey: 'HL-3', seq: 5, decision: 'witnessed', crewSeen: 1 });
     expect(r.ok && r.data.status).toBe('claim_pending');
     const rec = await latest(m, 'HL-3', 5);
-    expect(rec).toMatchObject({ witnessDecision: 'witnessed', witnessCrew: 1, crew: 2, claimFlag: 'over', claimReason: 'Witness saw 1 crew, contractor claimed 2' });
+    expect(rec).toMatchObject({ witnessDecision: 'witnessed', witnessCrew: 1, crew: 2, claimFlag: 'over', claimReason: 'Site engineer saw 1 crew, contractor claimed 2' });
     const g = await m.svc.explainBlock(me, { issueKey: 'HL-3' });
-    expect(g.ok && g.data.missing.find((x) => x.seq === 5)).toMatchObject({ code: 'CLAIM_NOT_REVIEWED', why: expect.stringMatching(/^witness saw 1 crew, contractor claimed 2/) });
+    expect(g.ok && g.data.missing.find((x) => x.seq === 5)).toMatchObject({ code: 'CLAIM_NOT_REVIEWED', why: expect.stringMatching(/^site engineer saw 1 crew, contractor claimed 2/) });
     // An engineer decides it, as any claim.
     const qa = { accountId: 'qa-3' };
     await m.svc.setActingRole(qa, { role: 'qa' });

@@ -42,5 +42,5 @@ export function unitLine(flat: string, c: Omit<ToneCounts, 'tone'>, waitingOnYou
 }
 
 /** Whose move an item's waiting line names ("QA: confirm cause" is QA's). The role words are the service's own. */
-const WAIT_ROLE: Record<string, string> = { qa: 'QA', approver: 'approver', witness: 'witness', contractor: 'contractor' };
+const WAIT_ROLE: Record<string, string> = { qa: 'QA', approver: 'approver', contractor: 'contractor' };
 export const waitsOn = (waitingOn: string, role: string | null | undefined) => !!role && !!WAIT_ROLE[role] && waitingOn.startsWith(`${WAIT_ROLE[role]}:`);

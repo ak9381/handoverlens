@@ -109,17 +109,18 @@ export function renderPolicyPage(d: PolicyDraft, status: 'Draft' | 'Approved', n
 const ROLE_WORDS: Record<string, StaffRole> = {
   approver: 'approver', 'approving engineer': 'approver', 'costing engineer': 'approver', 'billing engineer': 'approver',
   qa: 'qa', 'qa engineer': 'qa', 'site engineer': 'qa',
-  witness: 'witness', 'qa witness': 'witness',
+  // Older pages may say witness: that check is the site engineer's now.
+  witness: 'qa', 'qa witness': 'qa',
 };
 
 /**
- * A role cell: one of SmartSnagFix's own roles (qa, approver, witness), or the company's title with the role in
+ * A role cell: one of SmartSnagFix's own roles (qa, approver), or the company's title with the role in
  * brackets, for example "Costing engineer (approver)". Any other title is not guessed at.
  */
 export function policyRole(cell: string): PolicyRole | undefined {
   const text = cell.replace(/\s+/g, ' ').trim();
   const tagged = /\((qa|approver|witness)\)\s*$/i.exec(text);
-  if (tagged) return { title: text.slice(0, tagged.index).trim() || tagged[1].toLowerCase(), role: tagged[1].toLowerCase() as StaffRole };
+  if (tagged) return { title: text.slice(0, tagged.index).trim() || tagged[1].toLowerCase(), role: ROLE_WORDS[tagged[1].toLowerCase()] };
   const role = ROLE_WORDS[text.toLowerCase()];
   return role ? { title: text, role } : undefined;
 }
@@ -213,7 +214,7 @@ export function parsePolicyPage(html: string): PolicyParse {
     const upTo = num(r[1]);
     const approver = policyRole(r[2]);
     const second = blank(r[3]) ? undefined : policyRole(r[3]);
-    const roleHelp = 'is not a SmartSnagFix role. Write qa, approver or witness, or your title with the role in brackets, for example Costing engineer (approver)';
+    const roleHelp = 'is not a SmartSnagFix role. Write qa or approver, or your title with the role in brackets, for example Costing engineer (approver)';
     if (!document) bad('approvals', name, 'the document must be material request, extra PO or back-charge');
     else if (!noLimit && (upTo === undefined || upTo < 0)) bad('approvals', name, 'up to amount must be a number or "no limit"');
     else if (!approver) bad('approvals', name, `approver role "${r[2]}" ${roleHelp}`);

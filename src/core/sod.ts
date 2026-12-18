@@ -29,11 +29,11 @@ export const canApprovePlan = (actor: string, proposedBy: string): SodCheck =>
   sameActor(actor, proposedBy) ? { ok: false, message: 'You proposed this plan, so a different engineer has to approve it.' } : { ok: true };
 
 export const canWitness = (actor: string, recordedBy: string): SodCheck =>
-  sameActor(actor, recordedBy) ? { ok: false, message: 'You recorded this stage, so someone else has to witness it.' } : { ok: true };
+  sameActor(actor, recordedBy) ? { ok: false, message: 'You recorded this step, so another site engineer inspects it.' } : { ok: true };
 
 export function signerConflicts(signer: string, parties: { raisedBy?: string; rcaRecordedBy?: string; planApprovedBy?: string; stageRecorders: string[] }): string[] {
+  // Raising the item is not work on the fix: the site engineer who raised it is the one who checks it is closed.
   const out: string[] = [];
-  if (sameActor(signer, parties.raisedBy)) out.push('you raised this punch item');
   if (sameActor(signer, parties.rcaRecordedBy)) out.push('you recorded the root cause');
   if (sameActor(signer, parties.planApprovedBy)) out.push('you approved the fix plan');
   if (parties.stageRecorders.some((r) => sameActor(signer, r))) out.push('you recorded a stage');

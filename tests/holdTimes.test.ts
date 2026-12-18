@@ -96,7 +96,7 @@ describe('on the service', () => {
       return svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, `s${seq}`), reading: readings[seq], crew: 1, materialQty: 1 });
     };
     const witness = async (seq: number) => {
-      await as('witness');
+      await as('qa');
       expect((await svc.witnessStage(me, { issueKey: key, seq, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
     };
     for (let seq = 1; seq <= 5; seq++) expect((await rec(seq)).ok).toBe(true);
@@ -121,7 +121,7 @@ describe('on the service', () => {
     expect((await store.getSnag(key))?.state).toBe('chain_complete');
 
     // The last step's own 24 h: the witness can't sign and Jira refuses Done, both with the time left.
-    await as('witness');
+    await as('qa');
     const sign = await svc.signAndClose(me, { issueKey: key, demoOverride: true });
     expect(!sign.ok && sign.error).toMatchObject({ code: 'GATE_BLOCKED', message: expect.stringMatching(/^Can't close .*: step 8 on its 24 h hold, 2\d\.\d h left\.$/) });
     const v = await svc.validateClose(key);

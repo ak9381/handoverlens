@@ -1,9 +1,13 @@
 // Shared contracts (doc 06). Pure TypeScript, no Forge imports.
 
 /** vp: the demo's read-only reader (the Rework and Money lenses). It is in no allow list, so every role-gated action refuses it. */
-export type Role = 'qa' | 'contractor' | 'approver' | 'witness' | 'vp';
-/** The roles a site assigns and the server's checks name. */
-export const ROLES: Role[] = ['qa', 'contractor', 'approver', 'witness'];
+export type Role = 'qa' | 'contractor' | 'approver' | 'vp';
+/** The roles a site assigns and the server's checks name. qa is shown as "Site engineer". */
+export const ROLES: Role[] = ['qa', 'contractor', 'approver'];
+/** A role as stored before 18 Dec may be 'witness': that check is the site engineer's (qa) now. */
+export const readRole = (r: unknown): Role | undefined => (r === 'witness' ? 'qa' : (r as Role | undefined));
+export const readRoleMap = (m: Record<string, unknown> | undefined): Record<string, Role> | undefined =>
+  m && Object.fromEntries(Object.entries(m).map(([k, r]) => [k, readRole(r)!]));
 /** The roles the demo's switch offers: the site's own, and the read-only VP. */
 export const DEMO_ROLES: Role[] = [...ROLES, 'vp'];
 
@@ -56,7 +60,10 @@ export type Step = {
   kind: 'inspect' | 'work' | 'test';
   required: boolean;
   beforeClosing: boolean;
+  /** A critical step: the contractor records a video check and the site engineer approves it (the page's Video check column, or the AI's mark on the plan). */
   witness: boolean;
+  /** Why the AI marked it critical on this item's plan (gate.ts planStep sets it). */
+  criticalWhy?: string;
   evidence: string;
   limit: Limit;
   /** Most people the procedure allows on this step. The contractor's claim is checked against it, never a photo. */
@@ -224,7 +231,7 @@ export type Rca = {
   evidence?: { photoKey: string; photoSha?: string };
 };
 
-export type PlanStage = { seq: number; stepId: string; removed?: boolean; removalReason?: string };
+export type PlanStage = { seq: number; stepId: string; removed?: boolean; removalReason?: string; /** The AI marked this step critical (hard to verify once done): its one-line reason. */ critical?: string };
 
 export type FixPlan = {
   issueKey: string;
@@ -274,8 +281,10 @@ export type StageRecord = {
   claimReviewedBy?: string;
   claimReviewedAt?: string;
   claimNote?: string;
-  /** The witness's own count of the crew on a witnessed step with a crew allowance. */
+  /** The site engineer's own count of the crew at the inspection of a step with a crew allowance. */
   witnessCrew?: number;
+  /** The site engineer's inspection of a hold point (witnessBy/witnessDecision keep his decision). */
+  inspection?: Inspection;
   /** When the photo was taken: stamped by the app when the camera returns it (or the photo's EXIF time). Required on new records. */
   capturedAt?: string;
   /** Where capturedAt came from: the photo's own EXIF time (read on the server), the app's stamp, or the WhatsApp message time. */
@@ -306,6 +315,25 @@ export type StageRecord = {
   measuredAt?: string;
   /** The plan area the measured quantity covers (e.g. "bath floor" or a pin), so one area is never counted twice. */
   areaTag?: string;
+};
+
+/** One reason of the AI check, tied to a frame (1-based) or a quote from the contractor's explanation. */
+export type InspectReason = { frame?: number; quote?: string; text: string };
+/**
+ * A critical step's video check: the contractor's 6 frames and spoken explanation (the video never leaves the phone),
+ * the AI check's mark, and the site engineer's visit. The AI only reports; witnessBy/witnessDecision keep his decision.
+ */
+export type Inspection = {
+  frames?: string[];
+  transcript?: string;
+  sentBy?: string;
+  sentAt?: string;
+  /** The AI check. error: no read, he decides on the frames and the explanation alone. */
+  report?: { status: 'ready' | 'error'; mark?: 'green' | 'suspicious'; reasons: InspectReason[]; look?: string; model?: string; at: string; error?: string };
+  /** He chose to visit: he approves or rejects within 24 hours of at (dueAt). Late is worked out when read. */
+  visit?: { by: string; at: string; dueAt: string };
+  /** What he saw on the visit: app camera photos and one line. */
+  findings?: { photos: string[]; note?: string; by: string; at: string };
 };
 
 export type Unit = {

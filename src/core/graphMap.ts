@@ -112,8 +112,8 @@ export function decisionLine(d: Decision): string {
   switch (d.kind) {
     case 'plan_approved': return `Fix plan approved by ${d.by} on ${day(d.at)}.`;
     case 'step_recorded': return `${s} recorded by ${d.by} on ${day(d.at)}.`;
-    case 'step_witnessed': return `${s} witnessed by ${d.by} on ${day(d.at)}.`;
-    case 'step_witness_rejected': return `${s} failed the witness check by ${d.by} on ${day(d.at)}.`;
+    case 'step_witnessed': return `${s} approved by ${d.by} on ${day(d.at)}.`;
+    case 'step_witness_rejected': return `${s} rejected at the video check by ${d.by} on ${day(d.at)}.`;
     case 'claim_accepted': return `${s} claim accepted by ${d.by} on ${day(d.at)}.`;
     case 'claim_sent_back': return `${s} claim sent back by ${d.by} on ${day(d.at)}.`;
     case 'signed': return `QA signed off by ${d.by} on ${day(d.at)}.`;

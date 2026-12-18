@@ -43,7 +43,7 @@ const s = (
 
 /** Crew and material allowance for a work step. Illustrative numbers for the fictional demo, not estimating advice. */
 export type Allowance = { crew?: number; material?: Step['material']; qty?: Step['quantity'] };
-/** The membrane area a repair covers: the contractor enters it on step 6, the witness measures it at the ponding test. */
+/** The membrane area a repair covers: the contractor enters it on step 6, the site engineer measures it at the ponding test. */
 const AREA = { name: 'Membrane area', unit: 'sq ft' };
 const gal = (name: string, max: number) => ({ name, max, unit: 'gal' });
 
@@ -55,7 +55,7 @@ export const PROCEDURES: ProcedureDef[] = [
     defectTypes: ['wet-area leak', 'bathroom seepage', 'ceiling stain below bathroom', 'shower leak', 'water stain'],
     version: '3.2',
     intro:
-      'Procedure for repairing a leak in a wet area (bathroom, shower, balcony drain) in DemoDev Skyline. Find and fix the source before any tile goes back. Hold points need a QA witness.',
+      'Procedure for repairing a leak in a wet area (bathroom, shower, balcony drain) in DemoDev Skyline. Find and fix the source before any tile goes back. Critical steps need a video check by the site engineer.',
     references: [
       'ANSI A118.10, waterproof membranes for thin-set tile installations',
       'ASTM D5957, guide for flood testing horizontal waterproofing installations',
@@ -150,7 +150,7 @@ export const SEED_NAMES: Record<string, string> = {
   'demo:priya:qa': 'Paula Nash (QA)',
   'demo:ravi:contractor': 'Ray Kim (contractor)',
   'demo:meera:approver': 'Megan Shaw (approver)',
-  'demo:arun:witness': 'Aaron Price (witness)',
+  'demo:arun:witness': 'Aaron Price (site engineer)',
   agent: 'SmartSnagFix agent',
 };
 
@@ -244,7 +244,7 @@ export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-09-0903', room: 'Kitchen', discipline: 'electrical', rawText: 'Cooktop outlet needs relocation per kitchen drawing rev D', target: 'closed', daysAgo: 19, pinX: 0.7, pinY: 0.3, photoSet: 'l' },
   // Every step recorded, but step 6 claims 5 crew against an allowance of 2 and the headcount was 3 on site that day:
   // it waits on an engineer's check, and the bill check certifies at most what was seen. The membrane covers 40 sq ft,
-  // and the witness measured 40 sq ft at the ponding test (WO-113's SOV line WP-02).
+  // and the site engineer measured 40 sq ft at the ponding test (WO-113's SOV line WP-02).
   { unitId: 'A-14-1401', room: 'Hall bath', discipline: 'plumbing', rawText: 'Leak at the shower valve inside the wall, wall wet outside the bath', target: 'chain_complete', claim: { seq: 6, crew: 5, seen: 3 },
     // The story's two refused closes: early, with 6 of 8 steps left, then on the claim waiting at step 6.
     refusedCloses: [{ after: 2, steps: [3, 4, 5, 6, 7, 8] }, { after: 8, steps: [6] }], qty: [{ seq: 6, qty: 40 }, { seq: 7, measuredQty: 40 }], daysAgo: 13, pinX: 0.5, pinY: 0.5, photoSet: 'a',

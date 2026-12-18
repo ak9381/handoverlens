@@ -137,3 +137,128 @@ export function modelInput(model: string, i: LookInput) {
 export type LookCount = { day: string; n: number };
 export const underLookCap = (c: LookCount | undefined, today: string, cap: number) => cap > 0 && (!c || c.day !== today || c.n < cap);
 export const addLook = (c: LookCount | undefined, today: string): LookCount => ({ day: today, n: c && c.day === today ? c.n + 1 : 1 });
+
+// ---------- Video check (/look with mode "inspect") ----------
+// A critical step's 6 video frames, the contractor's spoken explanation and what the step asks for. The model marks it
+// green or suspicious with reasons tied to frames or quotes; it never approves or rejects. The site engineer decides.
+export const INSPECT_MAX_FRAMES = 6;
+export const INSPECT_FRAME_CHARS = 240_000;
+export type InspectInput = { frames: string[]; transcript: string; name: string; evidence: string; limit: string; room: string };
+export type InspectOut = { mark: 'green' | 'suspicious'; reasons: { frame?: number; quote?: string; text: string }[]; look?: string };
+
+export function checkInspectInput(b: unknown): InspectInput | string {
+  const r = (b ?? {}) as Record<string, unknown>;
+  const frames = Array.isArray(r.frames) ? r.frames : [];
+  if (!frames.length || frames.length > INSPECT_MAX_FRAMES) return `Send 1 to ${INSPECT_MAX_FRAMES} frames.`;
+  if (frames.some((f) => typeof f !== 'string' || !f.startsWith(JPEG) || f.length > INSPECT_FRAME_CHARS)) return 'Images must be JPEG data URLs under the size limit.';
+  const name = str(r.name, 200);
+  if (!name) return 'Send the step name.';
+  return { frames: frames as string[], transcript: str(r.transcript, 1000), name, evidence: str(r.evidence, 400), limit: str(r.limit, 80), room: str(r.room, 80) };
+}
+
+export const INSPECT_SYSTEM = [
+  'You help a site engineer in the United States check one critical step of a building repair from the contractor\'s phone video, before the work is covered and the next step starts.',
+  'You get numbered frames of the video, what the contractor said while recording, and what the step asks for.',
+  'mark is green when the frames and his words show the evidence the step asks for and nothing looks wrong. mark is suspicious when evidence is missing or unclear, the work looks unfinished or wrong, a gauge or tester reading cannot be read, or what he said does not match the frames.',
+  'Give one to three reasons. Tie each to a frame number, or to a short exact quote of his words. For suspicious, say in look what the engineer should check on site.',
+  'You never approve or reject the step. Never state a size or measurement you cannot read.',
+  'Use plain US English, one short sentence each, with commas and periods only; no dashes, hyphens between words, bullets or middle dots.',
+  'Reply with JSON only: {"mark": "green" or "suspicious", "reasons": [{"frame": a number or null, "quote": his exact words or null, "text": one sentence}], "look": one sentence or null}.',
+].join('\n');
+
+export function inspectMessages(i: InspectInput) {
+  const lines = [
+    `Step: ${i.name}.`,
+    i.evidence ? `The step asks for: ${i.evidence}.` : '',
+    i.limit ? `Limit: ${i.limit}.` : '',
+    `Room: ${i.room || 'not given'}.`,
+    `The contractor said: "${i.transcript || 'nothing'}".`,
+    `The ${i.frames.length} images are frames 1 to ${i.frames.length} of his video, in order.`,
+  ].filter(Boolean);
+  return [
+    { role: 'system', content: INSPECT_SYSTEM },
+    { role: 'user', content: [{ type: 'text', text: lines.join('\n') }, ...i.frames.map((url) => ({ type: 'image_url', image_url: { url } }))] },
+  ];
+}
+
+export function inspectModelInput(model: string, i: InspectInput) {
+  return { messages: inspectMessages(i), max_tokens: 400, temperature: 0.1, ...(model.includes('gemma') ? { chat_template_kwargs: { enable_thinking: false } } : {}) };
+}
+
+const firstSentence = (t: string) => (t.split(/(?<=[.!?])\s/)[0] ?? '').slice(0, 160);
+
+/** The model's mark and reasons, checked and cleaned; undefined when the reply is not usable (then the fallback model runs). */
+export function readInspect(text: string, frames: number): InspectOut | undefined {
+  const m = /\{[\s\S]*\}/.exec(text);
+  if (!m) return undefined;
+  let j: Record<string, unknown>;
+  try {
+    j = JSON.parse(m[0]);
+  } catch {
+    return undefined;
+  }
+  const mark = String(j.mark ?? '').toLowerCase().trim();
+  if (mark !== 'green' && mark !== 'suspicious') return undefined;
+  const reasons: InspectOut['reasons'] = [];
+  for (const x of (Array.isArray(j.reasons) ? j.reasons : []) as Record<string, unknown>[]) {
+    const t = firstSentence(plain(dropInventedMeasures(str(x?.text, 300), '')));
+    if (t.length < 5) continue;
+    const f = Number(x?.frame);
+    const q = str(x?.quote, 120);
+    reasons.push({ text: t, ...(Number.isInteger(f) && f >= 1 && f <= frames ? { frame: f } : {}), ...(q && q.toLowerCase() !== 'null' ? { quote: q } : {}) });
+    if (reasons.length >= 3) break;
+  }
+  const lk = str(j.look, 300);
+  const look = mark === 'suspicious' && lk && lk.toLowerCase() !== 'null' ? firstSentence(plain(dropInventedMeasures(lk, ''))) : undefined;
+  return { mark, reasons, ...(look ? { look } : {}) };
+}
+
+// ---------- Critical steps (/look with mode "critical") ----------
+// When the plan is proposed for an item, the model marks the steps that are very hard to verify once done (covered,
+// buried, tested then closed), each with a one-line reason. Text only. The procedure page's own flag always counts.
+export const CRITICAL_MAX_STEPS = 40;
+export type CriticalInput = { steps: { no: number; name: string; kind: string; evidence: string }[]; room: string };
+export type CriticalOut = { critical: { no: number; reason: string }[] };
+
+export function checkCriticalInput(b: unknown): CriticalInput | string {
+  const r = (b ?? {}) as Record<string, unknown>;
+  const steps = Array.isArray(r.steps) ? r.steps : [];
+  if (!steps.length || steps.length > CRITICAL_MAX_STEPS) return `Send 1 to ${CRITICAL_MAX_STEPS} steps.`;
+  const out = steps.map((x) => ({ no: Number((x as { no?: unknown })?.no), name: str((x as { name?: unknown })?.name, 200), kind: str((x as { kind?: unknown })?.kind, 20), evidence: str((x as { evidence?: unknown })?.evidence, 300) }));
+  if (out.some((x) => !Number.isInteger(x.no) || !x.name)) return 'Each step needs its number and name.';
+  return { steps: out, room: str(r.room, 80) };
+}
+
+export const CRITICAL_SYSTEM = [
+  'You help a site engineer in the United States plan the checks on a building repair.',
+  'Mark only the steps whose work is very hard to verify after the step is done: work that the next step covers, buries or closes up, such as a membrane under tile, a pipe behind drywall, or a test whose evidence is gone once the area is closed.',
+  'Most steps are not critical. Never mark a step only because it is important.',
+  'For each critical step give one short reason that says what gets hidden or lost.',
+  'Use plain US English, commas and periods only; no dashes, hyphens between words, bullets or middle dots.',
+  'Reply with JSON only: {"critical": [{"no": the step number, "reason": one sentence}]}.',
+].join('\n');
+
+export function criticalModelInput(model: string, i: CriticalInput) {
+  const text = [`Room: ${i.room || 'not given'}.`, ...i.steps.map((x) => `Step ${x.no} (${x.kind}): ${x.name}. Evidence: ${x.evidence || 'not given'}.`)].join('\n');
+  return { messages: [{ role: 'system', content: CRITICAL_SYSTEM }, { role: 'user', content: text }], max_tokens: 400, temperature: 0.1, ...(model.includes('gemma') ? { chat_template_kwargs: { enable_thinking: false } } : {}) };
+}
+
+export function readCritical(text: string, nos: number[]): CriticalOut | undefined {
+  const m = /\{[\s\S]*\}/.exec(text);
+  if (!m) return undefined;
+  let j: Record<string, unknown>;
+  try {
+    j = JSON.parse(m[0]);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(j.critical)) return undefined;
+  const critical: CriticalOut['critical'] = [];
+  for (const x of j.critical as Record<string, unknown>[]) {
+    const no = Number(x?.no);
+    const reason = firstSentence(plain(dropInventedMeasures(str(x?.reason, 300), '')));
+    if (!nos.includes(no) || reason.length < 5 || critical.some((c) => c.no === no)) continue;
+    critical.push({ no, reason });
+  }
+  return { critical };
+}

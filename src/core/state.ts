@@ -50,7 +50,7 @@ export function nextState(state: SnagState, action: SnagAction): SnagState | nul
   return NEXT[action] ?? state;
 }
 
-/** After a stage is recorded or witnessed: complete chain -> chain_complete, else in_progress. */
+/** After a stage is recorded or approved: complete chain -> chain_complete, else in_progress. */
 export function afterStageChange(chainComplete: boolean): SnagState {
   return chainComplete ? 'chain_complete' : 'in_progress';
 }
@@ -99,7 +99,7 @@ export function waitingOn(state: SnagState, hasProposal: boolean): string {
     case 'in_progress':
       return 'contractor: record the steps';
     case 'chain_complete':
-      return 'witness: sign';
+      return 'QA: sign';
     case 'signed':
       return 'closing in Jira';
     default:

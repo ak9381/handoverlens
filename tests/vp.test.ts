@@ -190,7 +190,7 @@ describe('access', () => {
   it('a witness who is not a Jira admin is refused the summary', async () => {
     const m = await seeded();
     m.jira.admins = new Set();
-    await m.svc.setActingRole(me, { role: 'witness' });
+    await m.svc.setActingRole(me, { role: 'qa' });
     const r = await m.vp.getVpSummary(me, {});
     expect(!r.ok && r.error.code).toBe('FORBIDDEN_ROLE');
   });

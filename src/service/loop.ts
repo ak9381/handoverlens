@@ -1,9 +1,10 @@
 // The review loop and the decision thread. HandoverService delegates here, the way it does to BillingDesk.
 // After a phone event's commit, the reviewer it waits on gets a Jira comment that mentions them. Notifying never
 // throws, never undoes the event, and never tells the person who did the work (demo mode: the signed-in person, marked).
-import { fail, ok, type AuditEntry, type PayerDraft, type FixPlan, type Procedure, type Rca, type Result, type Role, type Snag, type StageRecord } from '../core/types';
+import { fail, ok, readRole, type AuditEntry, type PayerDraft, type FixPlan, type Procedure, type Rca, type Result, type Role, type Snag, type StageRecord } from '../core/types';
 import type { ThreadRow, WaitingOn } from '../core/vpTypes';
 import { clearsWait, notifyText, pickReviewers, waitingOn, type WaitingProp } from '../core/notify';
+import { markLine } from '../core/inspection';
 import { APP_ACTOR, itemThread } from '../core/thread';
 import { canApprovePlan, canConfirmRca, canWitness, personOf, roleOf, sameActor, signerConflicts, type SodCheck } from '../core/sod';
 import { latestRecords, stageStatuses } from '../core/gate';
@@ -59,7 +60,7 @@ function nextDecision(c: Chain): Next | Next[] | undefined {
   if (DONE_STATES.includes(snag.state) || snag.state === 'signed' || !snag.woId) return undefined;
   if (snag.state === 'chain_complete') {
     const latest = [...latestRecords(c.records).values()].map((r) => r.recordedBy);
-    return { decision: 'sign', roles: ['witness'], refuse: (a) => {
+    return { decision: 'sign', roles: ['qa'], refuse: (a) => {
       const why = signerConflicts(a, { raisedBy: snag.raisedBy, rcaRecordedBy: rca?.recordedBy, planApprovedBy: plan?.approvedBy, stageRecorders: latest });
       return why.length ? `You can't sign: ${why.join(', ')}.` : undefined;
     } };
@@ -74,11 +75,11 @@ function nextDecision(c: Chain): Next | Next[] | undefined {
   const open = st.find((s) => s.status === 'open' || s.status === 'rejected');
   const hp = st.find((s) => s.status === 'headcount_pending');
   const cp = st.find((s) => s.status === 'claim_pending');
-  // A hold point and the next step can wait at once ("contractor: record step 6; witness: step 5"): both are listed.
+  // A hold point and the next step can wait at once (record step 6, inspect step 5): both are listed.
   const all: Next[] = [];
   if (open) all.push({ decision: 'record', roles: ['contractor'], step: open.seq });
-  if (wp) all.push({ decision: 'witness', roles: ['witness'], step: wp.seq, refuse: (a) => msg(canWitness(a, by(wp) ?? '')) });
-  if (hp) all.push({ decision: 'headcount', roles: ['qa', 'witness'], step: hp.seq, refuse: (a) => (sameActor(a, by(hp)) ? 'You recorded this step, so someone else on site confirms the crew.' : undefined) });
+  if (wp) all.push({ decision: 'witness', roles: ['qa'], step: wp.seq, refuse: (a) => msg(canWitness(a, by(wp) ?? '')) });
+  if (hp) all.push({ decision: 'headcount', roles: ['qa'], step: hp.seq, refuse: (a) => (sameActor(a, by(hp)) ? 'You recorded this step, so someone else on site confirms the crew.' : undefined) });
   if (cp) all.push({ decision: 'claim', roles: ['qa', 'approver'], step: cp.seq, refuse: (a) => (sameActor(a, by(cp)) ? 'You recorded this step, so an engineer who did not has to check the claim.' : undefined) });
   return all;
 }
@@ -109,7 +110,7 @@ export class LoopDesk {
       const actor = personOf(entry.actor);
       // Never the actor, and never anyone whose work the decision reviews (signing reviews the whole chain).
       const exclude = new Set([actor]);
-      const workers = w.waitingOn === 'sign' ? [c.snag.raisedBy, c.rca?.recordedBy, c.plan?.approvedBy, ...c.records.map((r) => r.recordedBy)] : c.records.filter((r) => r.seq === seq).map((r) => r.recordedBy);
+      const workers = w.waitingOn === 'sign' ? [c.rca?.recordedBy, c.plan?.approvedBy, ...c.records.map((r) => r.recordedBy)] : c.records.filter((r) => r.seq === seq).map((r) => r.recordedBy);
       for (const a of workers) if (a) exclude.add(personOf(a));
       const acted = (await this.h.store.listAudit(entry.issueKey)).map((a) => personOf(a.actor));
       let { mention, more } = pickReviewers(w.role, s.roleMap ?? {}, exclude, acted);
@@ -219,8 +220,9 @@ export class LoopDesk {
     if (waiting === 'check') return { what: entry.action === 'fixer_done' ? 'finished the work as the picked fixer and added a photo of it' : 'recorded a quick fix' };
     const rec = c.records.filter((r) => r.seq === seq && !r.superseded).at(-1) ?? c.records.filter((r) => r.seq === seq).at(-1);
     const step = rec && c.procedure?.steps.find((x) => x.stepId === rec.stepId);
-    const what = `${entry.action === 'stage_witnessed' ? 'witnessed' : 'recorded'} step ${seq}`;
+    const what = `${entry.action === 'stage_witnessed' ? 'approved' : entry.action === 'inspect_video_sent' ? 'sent the video of' : 'recorded'} step ${seq}`;
     if (!rec || !step) return { what };
+    if (entry.action === 'inspect_video_sent') return { what, evidence: `${step.name}. ${markLine(rec.inspection).replace(/\.$/, '')}` };
     const limit = limitText(c.procedure, rec.stepId);
     const reading = rec.reading !== undefined ? `Reading ${rec.reading} ${rec.readingUnit ?? ''}`.trim() + (limit ? `, limit ${limit}` : '') : '';
     const claim = waiting === 'claim' ? rec.claimReason ?? '' : '';
@@ -260,7 +262,7 @@ export class LoopDesk {
       const signer = personOf(sn.signedBy);
       if (!sn.signedBy || !isAccount(signer) || signer === personOf(p.actor)) return told;
       const text = `${who} re-checked ${sn.issueKey}, which you signed: not fixed. It ${what}. "${p.note.slice(0, 300)}" Someone else signs the fix.`;
-      await this.send({ issueKey: sn.issueKey, text, mentions: [signer], detail: { role: (roleOf(sn.signedBy) as Role | undefined) ?? 'witness', accountIds: [signer], waitingOn: 'sign' } }, true);
+      await this.send({ issueKey: sn.issueKey, text, mentions: [signer], detail: { role: readRole(roleOf(sn.signedBy)) ?? 'qa', accountIds: [signer], waitingOn: 'sign' } }, true);
       // A failed mention is queued for the daily nudge: it is on its way, so the signer counts as told.
       told.signer = true;
     } catch {
@@ -293,8 +295,6 @@ export class LoopDesk {
       if (v || !caller?.accountId || !(await this.h.deps.jira.isAdmin(caller.accountId))) {
         const blocked = await this.h.guard(v, c.snag);
         if (blocked) return blocked;
-        // Outside the demo a witness reads only the items they witnessed.
-        if (v!.role === 'witness' && !v!.demoMode && !c.records.some((r) => r.witnessBy === v!.actorId)) return fail('NOT_FOUND', `${key} is not one you witnessed.`);
       }
       const audit = await this.h.store.listAudit(key);
       const nameOf = (a: string) => this.h.nameOf(a, v);

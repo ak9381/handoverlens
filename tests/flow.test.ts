@@ -142,7 +142,7 @@ describe('Flow A golden journey (doc 05)', () => {
     const reuse = await svc.recordStage(me, { issueKey: key, seq: 8, photoKey: await photo(svc, me, key, '1') });
     expect(reuse.ok).toBe(false);
     // 10 witness
-    await as('witness');
+    await as('qa');
     expect((await svc.witnessStage(me, { issueKey: key, seq: 5, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
     expect((await svc.witnessStage(me, { issueKey: key, seq: 7, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
     for (const seq of [2, 6, 8]) if (sampledForHeadcount(key, seq)) expect((await svc.confirmCrew(me, { issueKey: key, seq, crewSeen: 2, demoOverride: true })).ok).toBe(true);

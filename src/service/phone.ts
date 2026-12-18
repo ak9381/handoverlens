@@ -6,7 +6,7 @@
 import { WhatsAppDesk, phoneText } from './whatsapp';
 import type { Viewer } from './service';
 import { fail, type Result, type Snag } from '../core/types';
-import { parseBlock, type AnswerBlock, type CrewBlock, type PhotoBlock, type StepBlock } from '../core/phoneBlock';
+import { parseBlock, type AnswerBlock, type CrewBlock, type PhotoBlock, type StepBlock, type VideoBlock } from '../core/phoneBlock';
 import { shortDay } from '../core/laborEvidence';
 import { canonUnit } from '../core/spoken';
 import { actorId } from '../core/sod';
@@ -47,7 +47,7 @@ export class PhoneDesk extends WhatsAppDesk {
     if (!(await this.store.claimMeta(seen, { at: this.now(), by: c.author }))) return { done: 'repeat' };
     let out: Done;
     try {
-      out = b.kind === 'step' ? await this.phoneStep(key, c.author, b) : b.kind === 'answer' ? await this.phoneAnswer(key, c.author, b) : b.kind === 'crew' ? await this.phoneCrewEvidence(key, c.author, b) : await this.phonePhoto(key, c.author, b);
+      out = b.kind === 'step' ? await this.phoneStep(key, c.author, b) : b.kind === 'video' ? await this.phoneVideo(key, c.author, b) : b.kind === 'answer' ? await this.phoneAnswer(key, c.author, b) : b.kind === 'crew' ? await this.phoneCrewEvidence(key, c.author, b) : await this.phonePhoto(key, c.author, b);
     } catch (e) {
       await this.store.deleteMeta(seen);
       throw e;
@@ -115,10 +115,30 @@ export class PhoneDesk extends WhatsAppDesk {
     if (!r.ok) return no(`${r.error.message[0].toLowerCase()}${r.error.message.slice(1)}`);
     if (r.data.status === 'rejected') return { ok: true, text: `Step ${b.step} was saved but did not pass: ${(r.data.missing ?? []).map((m) => m.why).join('; ') || 'check the step'}. Take it again.` };
     const parts = [`Step ${b.step} saved.`];
-    if (r.data.status === 'witness_pending') parts.push('The witness will check it.');
+    if (r.data.status === 'witness_pending') parts.push('Record a 30 second video and say what you did.');
     if (r.data.status === 'headcount_pending') parts.push('Someone from the site team will count the crew.');
     if (r.data.claim) parts.push(`${r.data.claim}: over the allowance, an engineer will check it.`);
     return { ok: true, text: parts.join(' ') };
+  }
+
+  /** A hold point's video (SSF1 video): the frames attached with the block, through the same path as the panel and portal. */
+  private async phoneVideo(requestKey: string, author: string, b: VideoBlock): Promise<Done> {
+    const no = (m: string) => ({ ok: false, text: `Video of step ${b.step} not saved: ${m}` });
+    const pc = await this.phoneCrew(author, requestKey);
+    if ('ok' in pc) return no(pc.ok ? '' : pc.error.message);
+    const keys: string[] = [];
+    for (const f of b.frames) {
+      const got = await this.attachedPhoto(requestKey, author, f);
+      if (typeof got !== 'string' || !got.startsWith('data:image/jpeg')) return no(typeof got === 'string' ? 'send camera frames.' : got.error);
+      const sha = await photoSha(got);
+      if (!sha) return no('a frame is not readable.');
+      const photoKey = `${pc.key}/${sha.slice(0, 16)}`;
+      await this.store.putPhoto(photoKey, got);
+      keys.push(photoKey);
+    }
+    const r = await this.inspectVideoFor(pc.v, pc.key, b.step, keys, b.said);
+    if (!r.ok) return no(`${r.error.message[0].toLowerCase()}${r.error.message.slice(1)}`);
+    return { ok: true, text: `Video of step ${b.step} sent. Wait for the site engineer to check step ${b.step}.` };
   }
 
   /**

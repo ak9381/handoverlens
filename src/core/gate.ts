@@ -41,7 +41,14 @@ export function latestRecords(records: StageRecord[]): Map<number, StageRecord> 
 
 export type StageStatus = 'locked' | 'open' | 'recorded' | 'witness_pending' | 'headcount_pending' | 'claim_pending' | 'rejected' | 'verified';
 
-/** Per-stage status for the chain table. Order rule: a stage opens once the previous one is verified or witness-pending. */
+/** A plan stage's step: critical when the page flags it or the AI marked it on this plan (with its reason). */
+export const planStep = (step: Step | undefined, stage: { critical?: string } | undefined): Step | undefined =>
+  step && stage?.critical && !step.witness ? { ...step, witness: true, criticalWhy: stage.critical } : step;
+
+/**
+ * Per-stage status for the chain table. Order rule: a stage opens once the previous one is verified, or waits only on a
+ * headcount or a claim. A critical step's video check holds the next step until the site engineer approves it.
+ */
 export function stageStatuses(input: GateInput): { seq: number; stepId: string; status: StageStatus; record?: StageRecord; step?: Step }[] {
   const plan = input.plan;
   if (!plan) return [];
@@ -50,7 +57,7 @@ export function stageStatuses(input: GateInput): { seq: number; stepId: string; 
   const active = plan.stages.filter((s) => !s.removed).sort((a, b) => a.seq - b.seq);
   let prevDone = plan.status === 'approved';
   return active.map((st) => {
-    const step = steps.get(st.stepId);
+    const step = planStep(steps.get(st.stepId), st);
     const rec = latest.get(st.seq);
     let status: StageStatus;
     if (rec) {
@@ -61,8 +68,8 @@ export function stageStatuses(input: GateInput): { seq: number; stepId: string; 
       else if (claimPending(rec)) status = 'claim_pending';
       else status = 'verified';
     } else status = prevDone ? 'open' : 'locked';
-    // A step waiting on a witness, a headcount or a claim check doesn't hold up the next step.
-    prevDone = !!rec && (status === 'verified' || status === 'witness_pending' || status === 'headcount_pending' || status === 'claim_pending');
+    // A step waiting on a headcount or a claim check doesn't hold up the next step; one waiting on its video check does.
+    prevDone = !!rec && (status === 'verified' || status === 'headcount_pending' || status === 'claim_pending');
     return { seq: st.seq, stepId: st.stepId, status, record: rec, step };
   });
 }
@@ -150,7 +157,7 @@ function chainGate(input: GateInput, opts: { forSign?: string; now?: string }): 
   let beforeClosingMissing = 0;
   let prevAt: string | undefined;
   for (const st of active) {
-    const step = stepsById.get(st.stepId);
+    const step = planStep(stepsById.get(st.stepId), st);
     const rec = latest.get(st.seq);
     const base = { seq: st.seq, stepId: st.stepId, name: step?.name, beforeClosing: step?.beforeClosing, citation: citationFor(procedure, step) };
     // One wording for every step: "before closing" stays a flag on the entry (beforeClosing), not a second phrase.
@@ -166,8 +173,8 @@ function chainGate(input: GateInput, opts: { forSign?: string; now?: string }): 
       const at = workedAt(input.records, rec);
       if (prevAt && at < prevAt) issues.push({ ...base, code: 'ORDER_VIOLATION', why: 'recorded before the previous step' });
       if (step?.witness) {
-        if (rec.witnessBy && sameActor(rec.witnessBy, rec.recordedBy)) issues.push({ ...base, code: 'WITNESS_CONFLICT', why: 'witnessed by the person who recorded it' });
-        else if (rec.witnessDecision !== 'witnessed') issues.push({ ...base, code: 'WITNESS_PENDING', why: rec.witnessDecision === 'rejected' ? 'witness rejected this stage; record it again' : 'witness pending' });
+        if (rec.witnessBy && sameActor(rec.witnessBy, rec.recordedBy)) issues.push({ ...base, code: 'WITNESS_CONFLICT', why: 'approved by the person who recorded it' });
+        else if (rec.witnessDecision !== 'witnessed') issues.push({ ...base, code: 'WITNESS_PENDING', why: rec.witnessDecision === 'rejected' ? 'the site engineer rejected it; record it again' : 'waits for the site engineer to check the video' });
       }
       // Crew seen on site: an over-allowance or sampled crew claim needs someone else's count first.
       if (headcountPending(step, rec)) issues.push({ ...base, code: 'HEADCOUNT_PENDING', why: `claimed ${rec.crew} crew; someone on site who did not record it confirms the crew they saw` });
@@ -255,7 +262,7 @@ function planWords(missing: Missing[]): string {
 
 function explain(issueKey: string, allowed: boolean, missing: Missing[], counts: GateResult['counts']): string {
   const head = gateHeadline(issueKey, allowed, missing, counts);
-  if (allowed) return `${head} A witness can sign.`;
+  if (allowed) return `${head} A site engineer who recorded no step can sign.`;
   // Steps that share a reason sit under one lead line ("Not recorded yet:"), so the reason is said once, not per step.
   const groups = new Map<string, Missing[]>();
   for (const m of missing) groups.set(m.why, [...(groups.get(m.why) || []), m]);

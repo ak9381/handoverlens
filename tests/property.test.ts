@@ -185,11 +185,11 @@ describe('quick fix lane', () => {
     const pk = await photo(svc, admin, key, 'after');
     expect((await svc.recordStage(admin, { issueKey: key, seq: 1, photoKey: pk })).ok).toBe(true);
     // Same person, now as the witness: the server refuses (demo mode offers a logged override instead).
-    await svc.setActingRole(admin, { role: 'witness' });
+    await svc.setActingRole(admin, { role: 'qa' });
     const self = await svc.signAndClose(admin, { issueKey: key });
     expect(!self.ok && self.error.code).toBe('SOD_VIOLATION');
     const other = { accountId: 'qa-2' };
-    await svc.setActingRole(other, { role: 'witness' });
+    await svc.setActingRole(other, { role: 'qa' });
     const signed = await svc.signAndClose(other, { issueKey: key });
     expect(signed.ok, JSON.stringify(signed)).toBe(true);
   });

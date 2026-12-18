@@ -45,7 +45,9 @@ export function parseProcedurePage(
   const rows = tables[1].querySelectorAll('tr');
   if (rows.length < 2) return { ok: false, error: 'Steps table is empty' };
   const header = rows[0].querySelectorAll('th,td').map((c) => cellText(c).toLowerCase());
-  const want = ['step', 'name', 'trade', 'kind', 'required', 'before closing', 'witness', 'evidence', 'limit'];
+  const want = ['step', 'name', 'trade', 'kind', 'required', 'before closing', 'video check', 'evidence', 'limit'];
+  // The critical step column was "Witness", then "Engineer inspects": live pages with either still parse.
+  if (['witness', 'engineer inspects'].includes(header[6])) header[6] = 'video check';
   if (want.some((w, i) => header[i] !== w)) {
     return { ok: false, error: `Steps table header must be: ${want.join(' | ')}` };
   }
@@ -64,7 +66,7 @@ export function parseProcedurePage(
     if (kind !== 'inspect' && kind !== 'work' && kind !== 'test') {
       return { ok: false, error: `Step ${stepNo}: kind must be inspect, work or test` };
     }
-    for (const [label, v] of [['Required', c[4]], ['Before closing', c[5]], ['Witness', c[6]]] as const) {
+    for (const [label, v] of [['Required', c[4]], ['Before closing', c[5]], ['Video check', c[6]]] as const) {
       if (!yes(v) && !no(v)) return { ok: false, error: `Step ${stepNo}: ${label} must be yes or no` };
     }
     const limit = parseLimit(c[8]);
@@ -132,7 +134,7 @@ export function renderProcedurePage(p: {
   // Allowance columns only when a step has one, so older pages keep their exact layout.
   const allowances = p.steps.some((s) => s.crewMax !== undefined || s.material);
   const quantities = p.steps.some((s) => s.quantity);
-  const head = ['Step', 'Name', 'Trade', 'Kind', 'Required', 'Before closing', 'Witness', 'Evidence', 'Limit', ...(allowances ? ['Crew allowance', 'Material allowance'] : []), ...(quantities ? ['Quantity'] : [])]
+  const head = ['Step', 'Name', 'Trade', 'Kind', 'Required', 'Before closing', 'Video check', 'Evidence', 'Limit', ...(allowances ? ['Crew allowance', 'Material allowance'] : []), ...(quantities ? ['Quantity'] : [])]
     .map((h) => `<th>${h}</th>`)
     .join('');
   const rows = p.steps

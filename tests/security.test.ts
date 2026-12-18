@@ -112,7 +112,7 @@ describe('demo mode: the duty check runs on the person, with a logged override',
     await as('contractor');
     for (const seq of [3, 4]) expect((await svc.recordStage(admin, { issueKey: 'HL-3', seq, photoKey: await photo(svc, admin, 'HL-3', `d${seq}`) })).ok).toBe(true);
     expect((await svc.recordStage(admin, { issueKey: 'HL-3', seq: 5, photoKey: await photo(svc, admin, 'HL-3', 'd5'), reading: 0.05 })).ok).toBe(true);
-    await as('witness');
+    await as('qa');
     const refused = await svc.witnessStage(admin, { issueKey: 'HL-3', seq: 5, decision: 'witnessed' });
     expect(!refused.ok && refused.error.code).toBe('SOD_VIOLATION');
     expect(!refused.ok && (refused.error.details as { demoOverride?: boolean }).demoOverride).toBe(true);
@@ -155,7 +155,7 @@ describe('9 Dec review: money on work orders', () => {
   it('a witness who is not a Jira admin sees no rates; QA, the approver and a Jira admin see all', async () => {
     const { svc, jira, as } = await seeded();
     jira.admins = new Set();
-    await as('witness');
+    await as('qa');
     const w = await svc.getPlanView(admin, {});
     expect(w.ok && w.data.workorders.some(hasMoney)).toBe(false);
     jira.admins = new Set(['akash']);

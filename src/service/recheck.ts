@@ -1,4 +1,4 @@
-// Re-check: QA or a witness goes back to an item that was claimed as done and says, with a new photo, whether it is
+// Re-check: the site engineer goes back to an item that was claimed as done and says, with a new photo, whether it is
 // still fixed (docs/planning SCENARIOS-DEEPDIVE-15DEC.md, sections 1 to 3). Rules decide the branch from the item's
 // state on the server, never from what the phone thinks: a signed item opens a linked comeback (the signed record is
 // never edited), an item at Ready to sign or Being fixed goes back in place with the picked step and the steps after
@@ -47,8 +47,8 @@ export type RecheckInput = { issueKey: string; verdict: Verdict; photoKey?: stri
 export type Told = { contractor: boolean; signer: boolean };
 export type RecheckResult = { verdict: Verdict; branch: 'comeback' | 'reopened' | 'passed'; comeback?: string; seq?: number; told?: Told };
 
-/** Re-check, a duplicate, a move: QA or a witness for re-checks, QA for triage changes. Never a contractor or an owner. */
-const CHECKS: Role[] = ['qa', 'witness'];
+/** Re-check, a duplicate, a move: the site engineer (QA). Never a contractor or an owner. */
+const CHECKS: Role[] = ['qa'];
 /** States where something was claimed as done: a re-check has something to look at. */
 const RECHECKABLE = ['signed', 'closed', 'no_defect', 'chain_complete', 'in_progress'];
 /** A meta key per capture issue that was a re-check: the update events after it never run it twice. */
@@ -122,7 +122,7 @@ export class RecheckDesk {
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const blocked = await this.h.guard(v, c.snag);
       if (blocked) return blocked;
-      if (!CHECKS.includes(v.role as Role)) return fail('FORBIDDEN_ROLE', 'QA or a witness re-checks a fix. Switch to QA.');
+      if (!CHECKS.includes(v.role as Role)) return fail('FORBIDDEN_ROLE', 'The site engineer re-checks a fix. Switch to Site engineer.');
       const photo = await this.h.storedPhoto(c.snag.issueKey, p?.photoKey);
       if (!photo) return fail('VALIDATION', 'Take a new photo of the same spot first.');
       // The app stamps the photo when it is taken; the photo's own EXIF time wins when its bytes still carry one.
@@ -231,7 +231,7 @@ export class RecheckDesk {
       if (await this.h.store.getMeta(CAPTURE_DONE + captureKey)) return fail('INVALID_STATE', 'Already a re-check.');
       const s = await this.h.store.getSettings();
       const role = s.demoMode ? 'qa' : s.roleMap?.[accountId];
-      if (!accountId || !role || !CHECKS.includes(role)) return fail('FORBIDDEN_ROLE', 'Only QA or a witness can re-check.');
+      if (!accountId || !role || !CHECKS.includes(role)) return fail('FORBIDDEN_ROLE', 'Only the site engineer can re-check.');
       const key = String(c0.recheckOf ?? '').trim().toUpperCase();
       if (!s.projectKey || !key.startsWith(`${s.projectKey}-`)) return fail('NOT_FOUND', 'Re-check of an item outside this project.');
       const c = await this.h.loadChain(key);
@@ -278,7 +278,7 @@ export class RecheckDesk {
       if (!sn) return fail('NOT_FOUND', 'Unknown punch item');
       const blocked = await this.h.guard(v, sn);
       if (blocked) return blocked;
-      if (!CHECKS.includes(v.role as Role)) return fail('FORBIDDEN_ROLE', 'QA or a witness re-checks a fix. Switch to QA.');
+      if (!CHECKS.includes(v.role as Role)) return fail('FORBIDDEN_ROLE', 'The site engineer re-checks a fix. Switch to Site engineer.');
       if (!RECHECKABLE.includes(sn.state)) return fail('INVALID_STATE', `Nothing has been claimed as done on ${sn.issueKey} yet.`);
       const note = String(p?.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
       // A fact on the trail, never a pause: clocks are rule pack data and only a person changes a date.

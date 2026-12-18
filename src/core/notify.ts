@@ -5,16 +5,19 @@ import type { WaitingOn } from './vpTypes';
 
 /** A step as recorded on a phone or the portal (the audit actions recordStage writes). */
 const RECORDED = new Set(['stage_verified', 'stage_witness_pending', 'stage_headcount_pending']);
-/** Stage decisions that can still leave something to decide (the last witness completes the chain). */
+/** Stage decisions that can still leave something to decide (the last inspection completes the chain). */
 const STAGE_DONE = new Set([...RECORDED, 'stage_witnessed']);
 
 export function waitingOn(e: AuditEntry, stateAfter: string, claimFlag?: 'over'): { role: Role; waitingOn: WaitingOn } | undefined {
   const d = (e.detail ?? {}) as { source?: string; comebackOf?: string; claimFlag?: string; headcountMismatch?: boolean };
   if (e.action === 'raised') return d.comebackOf || d.source === 'tenant' || d.source === 'field' ? { role: 'qa', waitingOn: 'triage' } : undefined;
   if (e.action === 'quick_fix_recorded' || e.action === 'fixer_done') return { role: 'qa', waitingOn: 'check' };
+  // A critical step's video, with the AI check's mark, waits on the site engineer (the wait keeps its stored key,
+  // witness). Recording the step itself tells no one: the video comes first.
+  if (e.action === 'inspect_video_sent') return { role: 'qa', waitingOn: 'witness' };
   if (!STAGE_DONE.has(e.action)) return undefined;
-  if (e.action === 'stage_witness_pending') return { role: 'witness', waitingOn: 'witness' };
-  // An over-allowance claim (or a witness who counted fewer crew) waits on the costing engineer, before any headcount.
+  if (e.action === 'stage_witness_pending') return undefined;
+  // An over-allowance claim (or an inspection that counted fewer crew) waits on the costing engineer, before any headcount.
   if ((RECORDED.has(e.action) && (claimFlag ?? d.claimFlag) === 'over') || d.headcountMismatch) return { role: 'approver', waitingOn: 'claim' };
   if (e.action === 'stage_headcount_pending') return { role: 'qa', waitingOn: 'headcount' };
   if (stateAfter === 'chain_complete') return { role: 'qa', waitingOn: 'sign' };
@@ -33,8 +36,8 @@ export function pickReviewers(role: Role, roleMap: Record<string, Role>, exclude
   return { mention: all.slice(0, max), more: Math.max(0, all.length - max) };
 }
 
-export const ROLE_WORDS: Record<Role, string> = { qa: 'QA', approver: 'approver', witness: 'witness', contractor: 'contractor', vp: 'VP' };
-const WAIT_WORDS: Record<WaitingOn, string> = { witness: 'witness check', headcount: 'headcount check', claim: 'check of the claim', sign: 'sign off', triage: 'triage', check: 'check of the fix' };
+export const ROLE_WORDS: Record<Role, string> = { qa: 'site engineer', approver: 'approver', contractor: 'contractor', vp: 'VP' };
+const WAIT_WORDS: Record<WaitingOn, string> = { witness: 'check of the video', headcount: 'headcount check', claim: 'check of the claim', sign: 'sign off', triage: 'triage', check: 'check of the fix' };
 
 /** The comment's one paragraph after the mentions. mentioned: how many people the comment mentions. */
 export function notifyText(p: { actorName: string; company?: string; issueKey: string; place: string; what: string; evidence?: string; waitingOn: WaitingOn; role: Role; mentioned: number; more: number; demo?: boolean }): string {
@@ -64,7 +67,7 @@ const SETTLES: Record<string, WaitingOn[] | 'all'> = {
   claim_accepted: ['claim'], claim_sent_back: ['claim'],
   crew_confirmed: ['headcount'], quick_fix_rejected: ['check'],
   stage_rejected: 'all', signed: 'all', closed: 'all',
-  // A re-check sends the work back: nothing waits on a sign or a witness any more. A duplicate settles its triage.
+  // A re-check sends the work back: nothing waits on a sign or an inspection any more. A duplicate settles its triage.
   recheck_not_fixed: 'all', closed_duplicate: ['triage'],
 };
 /** True when this decision settles the stored wait (so the property is deleted). */

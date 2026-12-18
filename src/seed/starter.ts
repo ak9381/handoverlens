@@ -28,7 +28,7 @@ export const STARTER_PROCEDURES: ProcedureDef[] = [
     discipline: 'plumbing',
     defectTypes: ['leak', 'water stain', 'wet wall', 'shower leak', 'ceiling stain below bathroom', 'water at baseboard'],
     version: '1.0',
-    intro: `${NOTE} Find and fix the source before anything is covered. Tests need a witness.`,
+    intro: `${NOTE} Find and fix the source before anything is covered. Critical steps need a video check.`,
     references: ['ANSI A118.10, waterproof membranes for thin-set tile', 'ASTM D5957, flood testing of horizontal waterproofing', 'International Plumbing Code (as adopted locally)'],
     steps: [
       s(1, 'Photograph the damage and record a moisture reading', 'Plumbing', 'inspect', {}, 'Photo with the moisture meter in frame'),

@@ -62,7 +62,7 @@ describe('owner reports from the portal', () => {
     await w.svc.setActingRole(admin, { role: 'contractor', issueKey: k });
     await w.svc.recordStage(admin, { issueKey: k, seq: 1, photoKey: await photo(w.svc, admin, k, 'o1') });
     const qa2 = { accountId: 'qa-2' };
-    await w.svc.setActingRole(qa2, { role: 'witness' });
+    await w.svc.setActingRole(qa2, { role: 'qa' });
     expect((await w.svc.signAndClose(qa2, { issueKey: k })).ok).toBe(true);
     expect(w.jira.comments.filter((c) => c.key === 'DCP-20').map((c) => c.body.split('.')[0])).toContain('Proven');
     const v2 = await w.svc.ownerView(owner, { requestKey: 'DCP-20' });

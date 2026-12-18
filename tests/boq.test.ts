@@ -245,7 +245,7 @@ describe('quantities on the record path (server side, with separation of duties)
     const self = await m.svc.measureStep(me, { issueKey: 'HL-3', seq: 7, measuredQty: 28 });
     expect(!self.ok && self.error.code).toBe('SOD_VIOLATION');
     const witness = { accountId: 'witness-9' };
-    await m.svc.setActingRole(witness, { role: 'witness' });
+    await m.svc.setActingRole(witness, { role: 'qa' });
     expect((await m.svc.witnessStage(witness, { issueKey: 'HL-3', seq: 7, decision: 'witnessed', measuredQty: 'x' })).ok).toBe(false);
     expect((await m.svc.witnessStage(witness, { issueKey: 'HL-3', seq: 7, decision: 'witnessed', measuredQty: 28 })).ok).toBe(true);
     expect((await m.store.listRecords('HL-3')).find((x) => x.seq === 7)).toMatchObject({ measuredQty: 28, measuredBy: expect.stringContaining('witness-9') });

@@ -146,7 +146,7 @@ describe('personas are views; roles stay the permissions', () => {
     expect((await svc.witnessStage(me, { issueKey: key, seq: 5, decision: 'witnessed' })).ok).toBe(false);
 
     await persona('developer');
-    await as('witness');
+    await as('qa');
     // gate refuses before the hold points are witnessed
     const blocked = await svc.signAndClose(me, { issueKey: key });
     expect(!blocked.ok && blocked.error.code).toBe('GATE_BLOCKED');

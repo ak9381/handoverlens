@@ -227,6 +227,8 @@ app:
             type: float
           witnessCrew:
             type: integer
+          inspection:
+            type: any
           capturedAt:
             type: string
           capturedSource:
@@ -590,7 +592,7 @@ modules:
     - key: hl-chain-signed
       name: Fix chain complete and signed
       description: Blocks a SmartSnagFix punch item from moving to Done until its fix chain
-        is complete and signed by a witness. Other issues pass.
+        is complete and signed by a site engineer. Other issues pass.
       function: validate-close
   # The Capture app's "Waiting on me": JQL as the signed-in user on the property the review loop writes (account IDs,
   # the role word and a time only). A module, not a scope: no consent again.

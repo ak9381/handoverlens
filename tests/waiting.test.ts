@@ -2,14 +2,14 @@
 // user. The review loop writes it when an event waits on a decision and deletes it when the decision lands. A failed
 // or slow write never blocks or undoes the event: it is audited and the daily nudge writes it again.
 import { describe, expect, it } from 'vitest';
-import { cameBack, jpeg, makeService } from './helpers';
+import { cameBack, jpeg, makeService, sendVideo } from './helpers';
 import { LoopDesk, decisionFor } from '../src/service/loop';
 import { WAITING_PROP, clearsWait, type WaitingProp } from '../src/core/notify';
 import type { Role } from '../src/core/types';
 
 const admin = { accountId: 'akash' };
 const ray = { accountId: 'ray' };
-const ROLES: Record<string, Role> = { akash: 'qa', wit: 'witness', meg: 'approver', ray: 'contractor' };
+const ROLES: Record<string, Role> = { akash: 'approver', wit: 'qa', meg: 'approver', ray: 'contractor' };
 
 async function team() {
   const ctx = makeService();
@@ -20,32 +20,43 @@ async function team() {
 }
 type Ctx = Awaited<ReturnType<typeof team>>;
 const step = (ctx: Ctx, seq: number, extra: Record<string, unknown> = {}) => ctx.svc.portalRecordStep(ray, { requestKey: 'DCP-1', seq, dataUrl: jpeg(`w-${seq}-${Math.random()}`), ...extra });
+/** The crew's video of a critical step from the portal: one frame and what he said. The engineer is told with it. */
+const video = async (ctx: Ctx, seq: number) => {
+  const f = await ctx.svc.portalInspectFrame(ray, { requestKey: 'DCP-1', dataUrl: jpeg(`v-${seq}-${Math.random()}`) });
+  if (!f.ok) throw new Error(f.error.message);
+  return ctx.svc.portalInspectVideo(ray, { requestKey: 'DCP-1', seq, frames: [f.data.photoKey], transcript: 'Gauge held at 100 psi for 15 minutes.' });
+};
 const prop = (ctx: Ctx, key = 'HL-3') => ctx.jira.getIssueProperty(key, WAITING_PROP) as Promise<WaitingProp | undefined>;
 const audit = async (ctx: Ctx, action: string, key = 'HL-3') => (await ctx.store.listAudit(key)).filter((a) => a.action === action);
 
 describe('waiting property', () => {
-  it('a witness hold point: who is the witness (never the actor), the role word, an ISO time and the step; nothing else', async () => {
+  it('a critical step: who is the site engineer (never the actor), the role word, an ISO time and the step; nothing else', async () => {
     const ctx = await team();
     for (const seq of [3, 4]) await step(ctx, seq);
     expect(await prop(ctx)).toBeUndefined();
     expect((await step(ctx, 5, { reading: 0 })).ok).toBe(true);
+    // Recording it tells no one: the video comes first.
+    expect(await prop(ctx)).toBeUndefined();
+    expect((await video(ctx, 5)).ok).toBe(true);
     const p = (await prop(ctx))!;
     expect(p).toEqual({ waitingOn: 'witness', who: ['wit'], since: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/), step: 5 });
     expect(p.who).not.toContain('ray');
   });
 
-  it('witnessing deletes it', async () => {
+  it('approving deletes it', async () => {
     const ctx = await team();
     for (const seq of [3, 4]) await step(ctx, seq);
     await step(ctx, 5, { reading: 0 });
+    await video(ctx, 5);
     expect((await ctx.svc.witnessStage({ accountId: 'wit' }, { issueKey: 'HL-3', seq: 5, decision: 'witnessed' })).ok).toBe(true);
     expect(await prop(ctx)).toBeUndefined();
   });
 
-  it('a rejected witness check deletes it too', async () => {
+  it('a rejected video check deletes it too', async () => {
     const ctx = await team();
     for (const seq of [3, 4]) await step(ctx, seq);
     await step(ctx, 5, { reading: 0 });
+    await video(ctx, 5);
     expect((await ctx.svc.witnessStage({ accountId: 'wit' }, { issueKey: 'HL-3', seq: 5, decision: 'rejected', reason: 'Gauge not shown' })).ok).toBe(true);
     expect(await prop(ctx)).toBeUndefined();
   });
@@ -62,10 +73,11 @@ describe('waiting property', () => {
   it('a failed write is audited waiting_prop_failed, never undoes the step, and the daily nudge writes it', async () => {
     const ctx = await team();
     for (const seq of [3, 4]) await step(ctx, seq);
-    const put = ctx.jira.setWaitingProperty.bind(ctx.jira);
-    ctx.jira.setWaitingProperty = async () => { throw new Error('Jira is down'); };
     const r = await step(ctx, 5, { reading: 0 });
     expect(r.ok && r.data.status).toBe('witness_pending');
+    const put = ctx.jira.setWaitingProperty.bind(ctx.jira);
+    ctx.jira.setWaitingProperty = async () => { throw new Error('Jira is down'); };
+    expect((await video(ctx, 5)).ok).toBe(true);
     expect((await ctx.store.listRecords('HL-3')).some((x) => x.seq === 5)).toBe(true);
     expect(await audit(ctx, 'waiting_prop_failed')).toHaveLength(1);
     // The comment still went out.
@@ -80,6 +92,7 @@ describe('waiting property', () => {
     const ctx = await team();
     for (const seq of [3, 4]) await step(ctx, seq);
     await step(ctx, 5, { reading: 0 });
+    await video(ctx, 5);
     const was = LoopDesk.propMs;
     LoopDesk.propMs = 20;
     const put = ctx.jira.setWaitingProperty.bind(ctx.jira);
@@ -105,6 +118,7 @@ describe('waiting property', () => {
       const ph = (await ctx.svc.uploadPhoto(admin, { issueKey: 'HL-3', dataUrl: jpeg(`d${seq}`) }) as { data: { photoKey: string } }).data.photoKey;
       expect((await ctx.svc.recordStage(admin, { issueKey: 'HL-3', seq, photoKey: ph, ...(seq === 5 ? { reading: 0 } : {}) })).ok).toBe(true);
     }
+    await sendVideo(ctx.svc, admin, 'HL-3', 5);
     expect(await prop(ctx)).toMatchObject({ waitingOn: 'witness', who: [] });
   });
 
@@ -129,6 +143,7 @@ describe('waiting property', () => {
     const ctx = await team();
     for (const seq of [3, 4]) await step(ctx, seq);
     await step(ctx, 5, { reading: 0 });
+    await video(ctx, 5);
     const q = 'project = "HL" AND ssfWaitingWho = currentUser() ORDER BY ssfWaitingSince ASC';
     expect((await ctx.jira.searchJql(q, 'wit')).map((i) => i.key)).toEqual(['HL-3']);
     expect(await ctx.jira.searchJql(q, 'ray')).toEqual([]);
@@ -137,14 +152,16 @@ describe('waiting property', () => {
 });
 
 describe('waitingFor: the decision that waits on the caller, from the existing chain and role checks', () => {
-  it('the witness sees the hold point as theirs; QA sees it waits on someone else', async () => {
+  it('the site engineer sees the critical step as his; the contractor waits, as step 6 stays locked', async () => {
     const ctx = await team();
     for (const seq of [3, 4]) await step(ctx, seq);
     await step(ctx, 5, { reading: 0 });
+    await video(ctx, 5);
     expect(await ctx.svc.waitingFor({ accountId: 'wit' }, { issueKey: 'HL-3' })).toEqual({ ok: true, data: { decision: 'witness', step: 5, mine: true } });
-    // Step 6 can be recorded while step 5 waits on the witness: QA sees the waiting line's first decision, not theirs.
-    expect(await ctx.svc.waitingFor(admin, { issueKey: 'HL-3' })).toEqual({ ok: true, data: { decision: 'record', step: 6, mine: false } });
-    expect(await ctx.svc.waitingFor(ray, { issueKey: 'HL-3' })).toMatchObject({ ok: true, data: { decision: 'record', step: 6, mine: true } });
+    expect(await ctx.svc.waitingFor(admin, { issueKey: 'HL-3' })).toEqual({ ok: true, data: { decision: 'witness', step: 5, mine: false } });
+    expect(await ctx.svc.waitingFor(ray, { issueKey: 'HL-3' })).toMatchObject({ ok: true, data: { decision: 'witness', step: 5, mine: false } });
+    const early = await step(ctx, 6, { crew: 2, materialQty: 1 });
+    expect(!early.ok && early.error.message).toMatch(/locked/);
     await ctx.svc.witnessStage({ accountId: 'wit' }, { issueKey: 'HL-3', seq: 5, decision: 'witnessed' });
     const next = await ctx.svc.waitingFor({ accountId: 'wit' }, { issueKey: 'HL-3' });
     expect(next.ok && next.data).toEqual({ decision: 'record', step: 6, mine: false });

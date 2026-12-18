@@ -189,7 +189,7 @@ describe('crew seen on site', () => {
     for (const seq of [3, 4]) await m.svc.recordStage(me, { issueKey: 'HL-3', seq, photoKey: await photo(m.svc, me, 'HL-3', `x${seq}`) });
     await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(m.svc, me, 'HL-3', 'x5'), reading: 0.05 });
     await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 6, photoKey: await photo(m.svc, me, 'HL-3', 'x6'), crew: 4, materialQty: 1 });
-    await m.svc.setActingRole(qa, { role: 'witness' });
+    await m.svc.setActingRole(qa, { role: 'qa' });
     expect((await m.svc.confirmCrew(qa, { issueKey: 'HL-3', seq: 6, crewSeen: 2 })).ok).toBe(true);
     const rec = (await m.store.listRecords('HL-3')).find((r) => r.seq === 6 && !r.superseded)!;
     expect(rec.claimReason).toMatch(/saw 2 crew, contractor claimed 4/);
