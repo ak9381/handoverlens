@@ -1,25 +1,42 @@
-# Site engineer inspection replaces the witness (18 Dec 2026)
+# Video check on hard-to-verify steps replaces the witness (18 Dec 2026, revised)
 
 ## Why
-Akash (former costing engineer at a residential builder): builders don't have a "witness" person. When an important step is done, the site engineer is told to inspect it. Either he looks at a video the contractor sends, or he visits. The engineer then lets the next step start.
+Akash (former costing engineer at a residential builder): builders don't have a "witness" person. On the few steps that can't be checked once they're covered up (a membrane before tile, a pipe before drywall), the contractor shows the work on video and explains it. The AI checks the video, and the site engineer decides.
 
-## Decisions (Akash, 18 Dec)
-- **No witness role.** Drop it from the role picker, the role map, the UI, Android, the docs and the demo. Independent checks (hold points, the crew headcount check, sign-off by someone who did no step) fall to the site engineer, which is the `qa` role, shown as "Site engineer".
-- **Hold-point steps get an inspection.** When a step marked for inspection is recorded, the site engineer is notified with "Inspect step N on HL-x". He picks one of two routes:
-  1. **Video.** He asks for a video. The contractor records one of up to 30 s on the phone (in the portal, the Android app or the web walk). The phone keeps 6 evenly spaced frames, each 768 px or less and 170 KB or less, with no EXIF, and the video never leaves the phone. The frames and the step's name, evidence text and limit go to the Worker's photo-read engine (remote-agent look.ts models, Workers AI). It returns a short list of issues, each one tied to a frame, or "no issue seen". The engineer sees the frames and the AI's list.
-  2. **Visit.** He schedules a visit (date and time; the contractor is notified). At the visit he records his findings: photos taken in the app camera with the same stamping rules as step photos, an optional measured quantity or reading, and one line of notes. The AI checks the findings against the step: whether the evidence it asks for is missing, whether a reading is outside the limit, and whether the note contradicts the photo. It then lists any issues.
-- **The engineer decides, every time.** He taps Approve or Reject (with a reason). The AI only reports, and the next step never opens on its own. The server keeps the existing separation: he can't inspect a step he recorded.
-- **Third-party inspectors** only receive reports. They're out of scope, so build nothing for them.
+## The flow (Akash, 18 Dec)
+1. **Only critical steps.** The AI marks a step critical when the work is very hard to verify after that step. Examples: covered, buried or tested-then-closed work. Not every step qualifies. The mark and its one-line reason are set when the procedure is read for the item, for example "Membrane is hidden once tile goes on." They show on the plan, so the engineer sees them when he approves the plan. A step the procedure page flags (the old Witness column, now "Video check") is always critical. Internally this reuses `step.witness`, as the OR of the page flag and the AI mark.
+2. **Contractor records a video with an explanation.** When the contractor records a critical step, the app asks for a video of up to 30 s, with him explaining aloud what he did. On the phone, speech-to-text captures his explanation as text (Web Speech on the web, SpeechRecognizer on Android, with a typed fallback). The phone keeps 6 evenly spaced frames, each 768 px or less and 170 KB or less, with no EXIF. The video file never leaves the phone; frames and transcript are uploaded and stored like step photos.
+3. **The AI verifies and sends a note to the site engineer.** It gets the frames, the transcript and the step (name, evidence text, limit). It returns:
+   - a mark, **Green** (looks right) or **Suspicious**;
+   - its reasons, each tied to a frame or a quote from the explanation;
+   - for Suspicious, what to look at on site.
+
+   The engineer is notified with the mark.
+4. **The site engineer decides, always.** On the note he sees the frames, the explanation, the mark and the reasons. Whether the mark is Green or Suspicious, he does one of these:
+   - **Approve.** The next step opens.
+   - **Visit the site.** He commits to inspect in person within 24 hours. The item shows a 24 h clock, and he must approve or reject before it runs out. An overdue visit shows as late to him and his lead. The contractor is not given a date; he just waits. After the visit, the engineer records what he saw: app-camera photos with the usual stamping rules, plus one line. Then he approves or rejects.
+   - **Reject, with a reason.** The contractor redoes the step and sends a new video.
+5. **The contractor waits until approval.** Until then the next step stays locked, and the contractor sees "Wait for the site engineer to check step 5." The server enforces this, not only the UI.
+
+The AI never approves or rejects. If the AI read fails, the engineer decides on the frames and the explanation alone, and the note says the AI could not read it. Third-party inspectors only receive reports, and that is out of scope.
+
+## Honesty about "Rovo"
+The automatic check runs on the photo-read engine on the Worker (remote-agent look.ts, Workers AI). It's the same engine as point and speak, because the check must run on its own when a video arrives. Label it "AI check" in the UI. Rovo can read the note and explain it in Jira chat through an action, if one fits cheaply. Don't call the Worker check "Rovo".
 
 ## Keep the diff small
-- Internal keys stay: `witness`, `witnessBy`, `stage_witness_pending` and the rest. This follows the rename precedent (display text only, internal keys stay, as in the Holdpoint to SmartSnagFix rename). Only the meaning and the words change.
-- Role `witness` in stored role maps is read as `qa`. `ROLES` drops `witness`, and the demo role switcher drops "Witness".
-- Confluence procedure table: the column is titled "Engineer inspects". The parser accepts "Witness" as an alias, so existing and live pages still parse.
-- Store the inspection on the stage record next to the existing witness fields: route, video frames (stored as Jira attachments, like step photos), the AI report, visit time, findings, and the decision.
-- KVS: one extra read at most per inspection screen. No new scheduled triggers.
+- Internal keys stay: `witness`, `witnessBy`, `stage_witness_pending` and the rest. Only the meaning and the words change.
+- The `witness` role is read as `qa` (site engineer). `ROLES` drops `witness`, and the demo role switcher drops "Witness".
+- Procedure column: "Video check". The parser accepts "Witness" and "Engineer inspects" as aliases.
+- The crew headcount confirmation and the sign-off by someone who recorded no step go to the site engineer.
+- One extra KVS read at most per screen. No new scheduled triggers: the 24 h clock is computed when it's read.
 
 ## Words
-Copy rules hold: no dashes, middle dots, "real", eyebrows, pills, emoji or two-word sentences. Keep it short, with one sentence per card. Examples: "Step 5 waits for your inspection." "Ask for a video" / "Plan a visit". "The AI saw no issue in 6 frames." "Approve step 5" / "Reject".
+Keep the copy short: one sentence per card, and the copy rules hold. Examples:
+- "Step 5 is hard to check once covered. Record a 30 second video and say what you did."
+- "AI check: Green. Membrane laps shown at both corners."
+- "AI check: Suspicious. No ponding water is visible in frames 3 to 6."
+- Buttons: "Approve step 5", "Visit within 24 hours", "Reject".
+- "Wait for the site engineer to check step 5."
 
 ## Out of scope
-Third-party inspector access, storing the video itself, and live video calls.
+Third-party inspectors, storing the video file, live video calls, and scheduling with the contractor.
