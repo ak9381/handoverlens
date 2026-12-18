@@ -139,9 +139,10 @@ export interface Store {
 
   /** Small JSON values: persona views, tenant acknowledgements, flat report links. */
   getMeta<T = unknown>(key: string): Promise<T | undefined>;
-  putMeta(key: string, value: unknown): Promise<void>;
+  /** ttlDays: Forge storage deletes the key that many days after this write (KVS ttl). */
+  putMeta(key: string, value: unknown, ttlDays?: number): Promise<void>;
   /** Writes the value only when the key is free (KVS keyPolicy FAIL_IF_EXISTS); true when this call took it. */
-  claimMeta(key: string, value: unknown): Promise<boolean>;
+  claimMeta(key: string, value: unknown, ttlDays?: number): Promise<boolean>;
   deleteMeta(key: string): Promise<void>;
   /** Every meta value whose key starts with the prefix, sorted by key. For small sets (agent activity keeps 200). */
   listMeta<T = unknown>(prefix: string): Promise<{ key: string; value: T }[]>;
@@ -180,6 +181,10 @@ export interface Jira {
   createIssues(projectKey: string, issueTypeName: string, items: { summary: string; description: string; labels?: string[] }[]): Promise<string[]>;
   /** Issues in the project with exactly these summaries, summary to key (demo setup finds a batch a stopped call made). */
   findIssuesBySummary(projectKey: string, summaries: string[]): Promise<Record<string, string>>;
+  /** The issue in the project carrying this label, if any (JQL); a send's id rides on its issue as one. */
+  findIssueByLabel(projectKey: string, label: string): Promise<string | undefined>;
+  /** Takes one label off the issue (the send's label, once its row holds the key). */
+  removeLabel(issueKey: string, label: string): Promise<void>;
   /** Of these keys, the ones Jira no longer has (deleted). Read as the app; a key Jira cannot vouch for is never listed. */
   missingIssues(keys: string[]): Promise<string[]>;
   transition(issueKey: string, toCategory: 'new' | 'indeterminate' | 'done'): Promise<boolean>;

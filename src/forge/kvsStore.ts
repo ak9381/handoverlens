@@ -87,12 +87,12 @@ export class KvsStore implements Store {
   async getMeta<T = unknown>(key: string) {
     return ((await kvs.get(`meta:${key}`)) ?? undefined) as T | undefined;
   }
-  async putMeta(key: string, value: unknown) {
-    await kvs.set(`meta:${key}`, value as any);
+  async putMeta(key: string, value: unknown, ttlDays?: number) {
+    await kvs.set(`meta:${key}`, value as any, ttlDays ? { ttl: { value: ttlDays, unit: 'DAYS' } } : undefined);
   }
-  async claimMeta(key: string, value: unknown) {
+  async claimMeta(key: string, value: unknown, ttlDays?: number) {
     try {
-      await kvs.set(`meta:${key}`, value as any, { keyPolicy: 'FAIL_IF_EXISTS' });
+      await kvs.set(`meta:${key}`, value as any, { keyPolicy: 'FAIL_IF_EXISTS', ...(ttlDays ? { ttl: { value: ttlDays, unit: 'DAYS' as const } } : {}) });
       return true;
     } catch (e) {
       // The refusal's error code is not documented, so a key that now exists means someone holds it.

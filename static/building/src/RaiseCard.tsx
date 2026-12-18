@@ -6,7 +6,11 @@ import { unitWords } from '@app/core/property';
 import type { ScanDraft, ScanResult } from '@app/service/service';
 import { DISCIPLINES } from '@app/core/types';
 import { call } from './api';
-import { preparePhoto } from './photo';
+import { cropAround, preparePhoto } from './photo';
+import LookWatch, { PinPhoto, readLook, type Pin } from './LookWatch';
+import { newSendId, sendOrKeep } from './outbox';
+import OutboxLine from './OutboxLine';
+import type { PhotoLook } from '@app/core/look';
 import WhoCanFix from './WhoCanFix';
 import AskWalk from './AskWalk';
 
@@ -23,7 +27,9 @@ export default function RaiseCard({ units, onRaised, onTower }: { units: string[
   const [room, setRoom] = useState('');
   const [trade, setTrade] = useState('');
   const [text, setText] = useState('');
-  const [photo, setPhoto] = useState<{ dataUrl: string } | null>(null);
+  const [photo, setPhoto] = useState<{ dataUrl: string; file: File } | null>(null);
+  const [spot, setSpot] = useState<Pin | null>(null);
+  const [look, setLook] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
   const [raised, setRaised] = useState('');
@@ -70,7 +76,8 @@ export default function RaiseCard({ units, onRaised, onTower }: { units: string[
     if (!f) return;
     try {
       setMsg(null);
-      setPhoto(await preparePhoto(f));
+      setPhoto({ dataUrl: (await preparePhoto(f)).dataUrl, file: f });
+      setSpot(null);
     } catch {
       setMsg({ kind: 'error', text: 'That file could not be read as a photo.' });
     }
@@ -79,9 +86,18 @@ export default function RaiseCard({ units, onRaised, onTower }: { units: string[
     setBusy(true);
     setMsg(null);
     setRaised('');
-    const r = await call<{ issueKey: string; contractor?: string }>('createSnag', { unitId, room, discipline: trade, rawText: text, ...(photo ? { dataUrl: photo.dataUrl } : {}), ...(pick ? { picked: pick, ...(needsWhy ? { pickReason: why } : {}) } : {}) });
+    const at = spot ?? { x: 0.5, y: 0.5 };
+    const crop = photo ? await cropAround(photo.file, at.x, at.y) : undefined;
+    const sent = await sendOrKeep<{ issueKey: string; contractor?: string; look?: boolean }>('walk-card', 'raiseCapture', { unitId, room, discipline: trade, rawText: text, ...(photo ? { dataUrl: photo.dataUrl, pointX: at.x, pointY: at.y } : {}), ...(crop ? { cropDataUrl: crop } : {}), ...(pick ? { picked: pick, ...(needsWhy ? { pickReason: why } : {}) } : {}), clientId: newSendId() }, `${room}, ${text.slice(0, 40)}`);
     setBusy(false);
+    // Kept: the outbox line says once that it waits.
+    if (sent.kept) {
+      setOpen(false);
+      return setMsg(null);
+    }
+    const r = sent.r;
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
+    setLook(r.data.look ? r.data.issueKey : '');
     await call('clearScanDraft');
     setDraft(null);
     setOpen(false);
@@ -96,6 +112,13 @@ export default function RaiseCard({ units, onRaised, onTower }: { units: string[
       {onTower && <button className="hl-btn primary" data-variant="primary" data-testid="raise-tower" onClick={onTower}>Raise a punch item</button>}
       <button className={onTower ? 'hl-link' : 'hl-btn primary'} data-variant={onTower ? undefined : 'primary'} data-testid="raise-open" onClick={() => setOpen(true)}>{onTower ? 'Search units' : 'Raise a punch item'}</button>
       {msg && <span className={`hl-msg ${msg.kind}`} role="status">{msg.text}</span>}
+      <OutboxLine scope="walk-card" testid="raise-waiting" onSent={(_p, r) => {
+        if (!r.ok) return;
+        const d = r.data as { issueKey: string; look?: boolean };
+        if (d.look) setLook(d.issueKey);
+        onRaised(d.issueKey, unitId);
+      }} />
+      {look && <LookWatch key={look} read={readLook(look)} answer={(a) => call<{ look: PhotoLook }>('answerPhotoRead', { issueKey: look, answer: a })} failText="The photo could not be read. Triage it from the words." />}
       {raised && <AskWalk issueKey={raised} />}
     </div>
   );
@@ -172,7 +195,7 @@ export default function RaiseCard({ units, onRaised, onTower }: { units: string[
           <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; takePhoto(f); }} data-testid="raise-file" />
           <div className="hl-row">
             <button type="button" className="hl-btn" data-testid="raise-photo" onClick={() => file.current?.click()}>{photo ? 'Photo added, tap to change' : 'Add photo'}</button>
-            {photo && <img src={photo.dataUrl} alt="Your photo" style={{ height: 44 }} />}
+            {photo && <PinPhoto src={photo.dataUrl} pin={spot} onPin={setSpot} alt="Your photo" testid="raise-pin" />}
             <span style={{ flex: 1 }} />
             <button className="hl-btn" onClick={() => setOpen(false)}>Cancel</button>
             <button className="hl-btn primary" data-variant="primary" data-testid="raise-submit" disabled={busy || !unitId || !room || !trade || text.trim().length < 5 || (needsWhy && why.trim().length < 3)} onClick={submit}>Raise punch item</button>

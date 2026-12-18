@@ -76,8 +76,10 @@ export class MemoryStore implements Store {
   async deleteWorkOrders(ids: string[]) { for (const id of ids) this.wos.delete(id); }
   async removeSnag(k: string) { await this.clearChain(k); this.snags.delete(k); }
   async getMeta<T = unknown>(k: string) { return clone(this.meta.get(k)) as T | undefined; }
-  async putMeta(k: string, v: unknown) { this.meta.set(k, clone(v)); }
-  async claimMeta(k: string, v: unknown) { if (this.meta.has(k)) return false; this.meta.set(k, clone(v)); return true; }
+  /** The TTL each meta key was last written with, in days (Forge storage deletes it then; tests check it is set). */
+  metaTtl = new Map<string, number>();
+  async putMeta(k: string, v: unknown, ttlDays?: number) { this.meta.set(k, clone(v)); if (ttlDays) this.metaTtl.set(k, ttlDays); else this.metaTtl.delete(k); }
+  async claimMeta(k: string, v: unknown, ttlDays?: number) { if (this.meta.has(k)) return false; this.meta.set(k, clone(v)); if (ttlDays) this.metaTtl.set(k, ttlDays); return true; }
   async deleteMeta(k: string) { this.meta.delete(k); }
   async listMeta<T = unknown>(prefix: string) { return [...this.meta.keys()].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key, value: clone(this.meta.get(key)) as T })); }
   async getSecret(k: string) { return this.meta.get(`secret:${k}`) as string | undefined; }
@@ -224,6 +226,13 @@ export class FakeJira implements Jira {
   async missingIssues(keys: string[]) {
     return keys.filter((k) => !this.issues.has(k));
   }
+  async removeLabel(issueKey: string, label: string) {
+    const i = this.issues.get(issueKey);
+    if (i?.labels) i.labels = i.labels.filter((l) => l !== label);
+  }
+  async findIssueByLabel(projectKey: string, label: string) {
+    return [...this.issues].find(([k, i]) => k.startsWith(`${projectKey}-`) && (i.labels ?? []).includes(label))?.[0];
+  }
   async findIssuesBySummary(projectKey: string, summaries: string[]) {
     return Object.fromEntries([...this.issues].filter(([k, i]) => k.startsWith(`${projectKey}-`) && summaries.includes(i.summary)).map(([k, i]) => [i.summary, k]));
   }
@@ -259,7 +268,17 @@ export class FakeJira implements Jira {
     const issue = this.issues.get(key);
     const cap = this.captures.get(key);
     if (!cap && !issue) return undefined;
-    return { labels: [], ...cap, ...(issue ? { summary: issue.summary, text: issue.description } : {}) };
+    return { labels: [], ...(cap ? {} : this.capturedHere(key)), ...cap, ...(issue ? { summary: issue.summary, text: issue.description } : {}) };
+  }
+  /** A capture made through this fake's own calls (the web walk): its label, its property and its image files, as Jira has them. */
+  private capturedHere(key: string) {
+    const labels = this.issues.get(key)?.labels ?? [];
+    if (!labels.includes('handoverlens-capture')) return {};
+    const files = [...this.attachments.values()].filter((a) => a.issueKey === key && /^image\//.test(a.mimeType));
+    const url = (a?: { mimeType: string; base64: string }) => (a ? `data:${a.mimeType};base64,${a.base64}` : undefined);
+    const crop = url(files.find((a) => a.fileName === 'crop.jpg'));
+    const photo = url(files.find((a) => a.fileName !== 'crop.jpg'));
+    return { labels, capture: this.properties.get(`${key}/handoverlens.capture`), ...(photo ? { photoDataUrl: photo } : {}), ...(crop ? { cropDataUrl: crop } : {}) };
   }
   /** Owner requests customers raised in the portal (tests add them). */
   ownerRequests = new Map<string, { requestTypeId: string; reporterAccountId: string; reporterEmail?: string; summary: string; description: string; photoDataUrl?: string }>();

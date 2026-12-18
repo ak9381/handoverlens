@@ -14,7 +14,8 @@ import type { Jira, LookCall, PhotoLooker } from './ports';
  * and Forge's timeoutSeconds does not apply to it, so a slow read ends as status 'error' (retried once on the item's
  * next event) instead of being killed while 'pending'.
  */
-type Deps = { jira: Jira; looker: PhotoLooker; now?: () => string; log?: (line: string) => void; claim?: (key: string, value: unknown) => Promise<boolean>; deadlineMs?: number; /** Told once per finished round (ready or error): the Agent activity row. Never blocks the read. */ done?: (issueKey: string, look: PhotoLook) => Promise<unknown> };
+type Deps = { jira: Jira; looker: PhotoLooker; now?: () => string; log?: (line: string) => void; claim?: (key: string, value: unknown) => Promise<boolean>; /** Frees a claim whose pending write failed, so the next event can start the read. */ release?: (key: string) => Promise<unknown>; deadlineMs?: number; /** Told once per finished round (ready or error): the Agent activity row. Never blocks the read. */ done?: (issueKey: string, look: PhotoLook) => Promise<unknown> };
+type RoundOne = { crop?: string; frame?: string; pin?: { x: number; y: number }; words: string; room: string };
 type Cap = { text?: string; room?: string; pointX?: number; pointY?: number; recheckOf?: unknown };
 
 const isReply = (r: LookReply | { error: string; status?: number }): r is LookReply => !('error' in r);
@@ -54,6 +55,15 @@ export class PhotoLookDesk {
       clearTimeout(timer);
     }
   }
+  /** The pending write after a claim: when it fails, nothing ran, so the claim is freed for the next try. */
+  private async pending(issueKey: string, l: PhotoLook, claimed: string) {
+    try {
+      await this.write(issueKey, l);
+    } catch (e) {
+      await this.deps.release?.(claimed).catch(() => undefined);
+      throw e;
+    }
+  }
   private async write(issueKey: string, l: PhotoLook) {
     await this.deps.jira.setIssueProperty(issueKey, LOOK_PROPERTY, l);
     if (l.status !== 'pending') await this.deps.done?.(issueKey, l).catch(() => undefined);
@@ -75,23 +85,7 @@ export class PhotoLookDesk {
       // Claimed on the state it starts from: a second run that saw the same state stops here.
       if (this.deps.claim && !(await this.deps.claim(`look:${issueKey}:start:${was?.at ?? 'new'}`, { at: startedAt }))) return undefined;
       const pin = typeof c.pointX === 'number' && typeof c.pointY === 'number' ? { x: c.pointX, y: c.pointY } : undefined;
-      const tries = (was?.status === 'error' ? was.tries ?? 1 : 0) + 1;
-      const from = cap.cropDataUrl ? 'crop' : 'frame';
-      const base: PhotoLook = { round: 1, seen: '', trade: '', hazard: false, question: null, answers: [], status: 'pending', model: '', at: this.now(), tries, from, startedAt };
-      await this.write(issueKey, base);
-      const r = await this.call({
-        ...(cap.cropDataUrl ? { crop: cap.cropDataUrl } : {}),
-        ...(cap.photoDataUrl ? { frame: cap.photoDataUrl } : {}),
-        ...(pin && !cap.cropDataUrl ? { pin } : {}),
-        words: String(c.text ?? cap.text ?? '').slice(0, 2000),
-        room: String(c.room ?? '').slice(0, 80),
-      });
-      const done: PhotoLook = isReply(r)
-        ? { ...base, ...this.fields(r, 1), status: 'ready', at: this.now() }
-        : { ...base, status: 'error', error: r.error, at: this.now() };
-      await this.write(issueKey, done);
-      this.log(`look ${issueKey} round 1: ${done.status}${isReply(r) ? ` ${r.model} ${r.ms ?? ''}ms` : ` ${r.error}`}`);
-      return done;
+      return await this.round1(issueKey, was, startedAt, `look:${issueKey}:start:${was?.at ?? 'new'}`, { crop: cap.cropDataUrl, frame: cap.photoDataUrl, pin, words: String(c.text ?? cap.text ?? ''), room: String(c.room ?? '') });
     } catch (e) {
       // The capture itself is already saved; the look stays as it was and the next event tries again.
       this.log(`look ${issueKey}: ${String(e).slice(0, 160)}`);
@@ -99,33 +93,71 @@ export class PhotoLookDesk {
     }
   }
 
+  /**
+   * Round 1 from pictures handed over directly (a resident's tap on their own photo in the portal), with the same
+   * states, claim and retry rule as a capture. Undefined when a read already ran or is running.
+   */
+  async startWith(issueKey: string, input: RoundOne): Promise<PhotoLook | undefined> {
+    const startedAt = this.now();
+    const was = await this.read(issueKey);
+    if (!shouldStartLook(was, Date.parse(startedAt)) || (!input.crop && !input.frame)) return undefined;
+    if (this.deps.claim && !(await this.deps.claim(`look:${issueKey}:start:${was?.at ?? 'new'}`, { at: startedAt }))) return undefined;
+    return this.round1(issueKey, was, startedAt, `look:${issueKey}:start:${was?.at ?? 'new'}`, input);
+  }
+
+  private async round1(issueKey: string, was: PhotoLook | undefined, startedAt: string, claimed: string, i: RoundOne): Promise<PhotoLook> {
+    const tries = (was?.status === 'error' ? was.tries ?? 1 : 0) + 1;
+    const from = i.crop ? 'crop' : 'frame';
+    const base: PhotoLook = { round: 1, seen: '', trade: '', hazard: false, question: null, answers: [], status: 'pending', model: '', at: this.now(), tries, from, startedAt };
+    await this.pending(issueKey, base, claimed);
+    const r = await this.call({
+      ...(i.crop ? { crop: i.crop } : {}),
+      ...(i.frame ? { frame: i.frame } : {}),
+      ...(i.pin && !i.crop ? { pin: i.pin } : {}),
+      words: i.words.slice(0, 2000),
+      room: i.room.slice(0, 80),
+    });
+    const done: PhotoLook = isReply(r)
+      ? { ...base, ...this.fields(r, 1), status: 'ready', at: this.now() }
+      : { ...base, status: 'error', error: r.error, at: this.now() };
+    await this.write(issueKey, done);
+    this.log(`look ${issueKey} round 1: ${done.status}${isReply(r) ? ` ${r.model} ${r.ms ?? ''}ms` : ` ${r.error}`}`);
+    return done;
+  }
+
   /** A comment on the item: when it starts with "SmartSnagFix answer:" and a question is open, run the next round. */
   async onComment(issueKey: string, commentId: string): Promise<PhotoLook | undefined> {
     try {
-      const startedAt = this.now();
-      const was = await this.read(issueKey);
-      if (!canAnswer(was)) return undefined;
+      if (!canAnswer(await this.read(issueKey))) return undefined;
       const comment = await this.deps.jira.readComment(issueKey, commentId);
       const a = comment ? answerOf(comment.text) : undefined;
-      if (!a) return undefined;
-      if (this.deps.claim && !(await this.deps.claim(`look:${issueKey}:answer:${was.round}`, { at: startedAt, commentId }))) return undefined;
-      const answers = [...was.answers, { q: was.question!, a }];
-      const round = was.round + 1;
-      // The earlier reading stays on screen while the next round runs.
-      await this.write(issueKey, { ...was, round, answers, status: 'pending', at: this.now(), tries: 1, startedAt, modelMs: undefined });
-      const cap = await this.deps.jira.readCapture(issueKey);
-      const c = (cap?.capture ?? {}) as Cap;
-      const r = await this.call({ words: String(c.text ?? cap?.text ?? '').slice(0, 2000), room: String(c.room ?? '').slice(0, 80), seen: was.seen, history: answers });
-      const done: PhotoLook = isReply(r)
-        ? { ...was, ...this.fields(r, round), round, answers, status: 'ready', at: this.now(), tries: 1, startedAt }
-        : { ...was, round, answers, status: 'error', error: r.error, at: this.now(), tries: 1, startedAt, modelMs: undefined };
-      await this.write(issueKey, done);
-      this.log(`look ${issueKey} round ${round}: ${done.status}`);
-      return done;
+      return a ? await this.answer(issueKey, a, { commentId }) : undefined;
     } catch (e) {
       this.log(`look ${issueKey} answer: ${String(e).slice(0, 160)}`);
       return undefined;
     }
+  }
+
+  /** The answer to the open question (a comment, or a person in the panel or the portal): the next round. */
+  async answer(issueKey: string, a: string, note: Record<string, unknown> = {}): Promise<PhotoLook | undefined> {
+    const startedAt = this.now();
+    const was = await this.read(issueKey);
+    const said = String(a ?? '').trim().slice(0, 600);
+    if (!canAnswer(was) || !said) return undefined;
+    if (this.deps.claim && !(await this.deps.claim(`look:${issueKey}:answer:${was.round}`, { at: startedAt, ...note }))) return undefined;
+    const answers = [...was.answers, { q: was.question!, a: said }];
+    const round = was.round + 1;
+    // The earlier reading stays on screen while the next round runs.
+    await this.pending(issueKey, { ...was, round, answers, status: 'pending', at: this.now(), tries: 1, startedAt, modelMs: undefined }, `look:${issueKey}:answer:${was.round}`);
+    const cap = await this.deps.jira.readCapture(issueKey).catch(() => undefined);
+    const c = (cap?.capture ?? {}) as Cap;
+    const r = await this.call({ words: String(c.text ?? cap?.text ?? '').slice(0, 2000), room: String(c.room ?? '').slice(0, 80), seen: was.seen, history: answers });
+    const done: PhotoLook = isReply(r)
+      ? { ...was, ...this.fields(r, round), round, answers, status: 'ready', at: this.now(), tries: 1, startedAt }
+      : { ...was, round, answers, status: 'error', error: r.error, at: this.now(), tries: 1, startedAt, modelMs: undefined };
+    await this.write(issueKey, done);
+    this.log(`look ${issueKey} round ${round}: ${done.status}`);
+    return done;
   }
 
   /** The last round never asks again: the reading then stands as the triage suggestion. */

@@ -17,9 +17,14 @@ import { MiniRail } from './viz';
 import type { PlanUnit, PlanView } from '@app/service/service';
 import { call } from './api';
 import { BUCKET_LABEL, type Bucket } from './colors';
-import { preparePhoto } from './photo';
+import { cropAround, preparePhoto } from './photo';
+import LookWatch, { PinPhoto, readLook, type Pin } from './LookWatch';
+import { newSendId, sendOrKeep } from './outbox';
+import OutboxLine from './OutboxLine';
+import type { PhotoLook } from '@app/core/look';
 import { pinOnImage, usePlanLoad } from './PlanImage';
 import QaWalk from './QaWalk';
+import { speechApi } from './speech';
 import type { WalkView } from '@app/service/qaWalk';
 
 type Draft = { room: string; x: number; y: number; onPlan?: boolean; pick?: boolean };
@@ -48,17 +53,10 @@ const TRADE = TRADE_NAMES;
 /** A touch screen: a tap on the plan opens the camera in the same gesture (no extra screen). */
 const touch = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 
-type Speech = { lang: string; interimResults: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null; start: () => void; stop: () => void };
-/** The browser's own speech recognition (Web Speech API) where it has one; nothing otherwise, and the button stays hidden. */
-function speechApi(): (new () => Speech) | undefined {
-  const w = window as unknown as { SpeechRecognition?: new () => Speech; webkitSpeechRecognition?: new () => Speech };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition;
-}
-
 /** "Say it": one spoken sentence goes into the words field. */
 function VoiceNote({ onText }: { onText: (t: string) => void }) {
   const [on, setOn] = useState(false);
-  const rec = useRef<Speech | null>(null);
+  const rec = useRef<InstanceType<NonNullable<ReturnType<typeof speechApi>>> | null>(null);
   const Api = speechApi();
   if (!Api) return null;
   const toggle = () => {
@@ -159,6 +157,11 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
   const [text, setText] = useState('');
   const [disc, setDisc] = useState<Discipline | ''>('');
   const [photo, setPhoto] = useState<string | null>(null);
+  // The full photo for crop.jpg (the 640 px one is the raise photo), and where it was tapped.
+  const [orig, setOrig] = useState<File | null>(null);
+  const [spot, setSpot] = useState<Pin | null>(null);
+  // The last raise whose photo is being read: "What we see" under the toast.
+  const [watch, setWatch] = useState<string | null>(null);
   const [urgent, setUrgent] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -241,23 +244,32 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
     if (!draft?.room || !disc) return false;
     setBusy(true);
     setErr(null);
-    const r = await call<{ issueKey: string; woId: string; lane: string; contractor?: string; due?: string; planFrom?: string }>('createSnag', { unitId: unit.unitId, room: draft.room, discipline: disc, rawText: text, pinX: draft.x, pinY: draft.y, ...(draft.onPlan ? { onPlan: true } : {}), urgent, ...(photo ? { dataUrl: photo } : {}) });
+    const at = spot ?? { x: 0.5, y: 0.5 };
+    const crop = photo ? await cropAround(orig ?? photo, at.x, at.y) : undefined;
+    const payload = { unitId: unit.unitId, room: draft.room, discipline: disc, rawText: text, pinX: draft.x, pinY: draft.y, ...(draft.onPlan ? { onPlan: true } : {}), urgent, ...(photo ? { dataUrl: photo, pointX: at.x, pointY: at.y } : {}), ...(crop ? { cropDataUrl: crop } : {}), clientId: newSendId() };
+    const sent = await sendOrKeep<{ issueKey: string; woId: string; lane: string; contractor?: string; due?: string; planFrom?: string; look?: boolean }>('walk-plan', 'raiseCapture', payload, `${draft.room}, ${text.slice(0, 40)}`);
     setBusy(false);
+    // Kept: no toast; the outbox line under the card says once that it waits.
+    if (sent.kept) setToast(null);
+    const r = sent.kept ? ({ ok: true, data: null } as const) : sent.r;
     if (!r.ok) {
       setErr(r.error.message);
       return false;
     }
     // No contractor yet is a job for the user, so it reads as a warning, not a success.
-    setToastWarn(!r.data.contractor);
-    setToast(r.data.contractor ? `${r.data.issueKey} went to ${r.data.contractor}, ${r.data.lane === 'quick' ? 'quick fix' : r.data.planFrom ? `plan ready from ${(r.data as { planName?: string }).planName ?? r.data.planFrom}` : 'full procedure'}${r.data.due ? `, ${r.data.due}` : ''}` : `${r.data.issueKey} raised. No ${TRADE[disc].toLowerCase()} contractor yet: add one in Settings.`);
+    if (r.data) setWatch(r.data.look ? r.data.issueKey : null);
+    if (r.data) setToastWarn(!r.data.contractor);
+    if (r.data) setToast(r.data.contractor ? `${r.data.issueKey} went to ${r.data.contractor}, ${r.data.lane === 'quick' ? 'quick fix' : r.data.planFrom ? `plan ready from ${(r.data as { planName?: string }).planName ?? r.data.planFrom}` : 'full procedure'}${r.data.due ? `, ${r.data.due}` : ''}` : `${r.data.issueKey} raised. No ${TRADE[disc].toLowerCase()} contractor yet: add one in Settings.`);
     // Stay in the room for the next photo; the next pin goes beside this one, not on top of it.
     const step = draft.onPlan ? 0.06 : 0.25;
     setDraft({ ...draft, x: draft.x + step > 0.9 ? step : draft.x + step, y: draft.x + step > 0.9 ? Math.min(0.85, draft.y + (draft.onPlan ? 0.04 : 0.2)) : draft.y });
     setText('');
     setPhoto(null);
+    setOrig(null);
+    setSpot(null);
     setDisc('');
     setUrgent(false);
-    onCreated(r.data.issueKey);
+    if (r.data) onCreated(r.data.issueKey);
     return true;
   };
   // Done with words or a photo still in the card raises it first: leaving never drops a punch item without a word.
@@ -418,9 +430,17 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
           )}
         </div>
         <div className="hl-plan-side">
-          <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setPhoto((await preparePhoto(f)).dataUrl); }} data-testid="walk-file" />
+          <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setPhoto((await preparePhoto(f)).dataUrl); setOrig(f); setSpot(null); } }} data-testid="walk-file" />
           {hint && <div className="hl-msg info" role="status">{hint}</div>}
           {toast && <div className={`hl-msg ${toastWarn ? 'warning' : 'success'}`} role="status" data-testid="raise-toast">{toast}</div>}
+          <OutboxLine scope="walk-plan" testid="walk-waiting" onSent={(_p, r) => {
+            if (!r.ok) return;
+            // A raise sent later: its read shows here too.
+            const d = r.data as { issueKey: string; look?: boolean };
+            if (d.look) setWatch(d.issueKey);
+            onCreated(d.issueKey);
+          }} />
+          {watch && <LookWatch key={watch} read={readLook(watch)} answer={(a) => call<{ look: PhotoLook }>('answerPhotoRead', { issueKey: watch, answer: a })} failText="The photo could not be read. Triage it from the words." />}
           {draft ? (
             <section ref={raiseCard} tabIndex={-1} className="hl-card-box hl-plan-raise" aria-label="New punch item" data-testid="new-snag">
               <div className="hl-plan-raise-head">
@@ -429,7 +449,8 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
               </div>
               <div className="hl-plan-shot">
                 <button type="button" className={`hl-btn${photo ? '' : ' primary'}`} data-variant={(photo) ? undefined : 'primary'} data-testid="walk-photo" onClick={() => file.current?.click()}><Icon name="camera" size={16} />{photo ? 'Retake photo' : 'Take photo'}</button>
-                {photo && <img className="hl-photo" src={photo} alt="The photo for this punch item" />}
+                {photo && <PinPhoto src={photo} pin={spot} onPin={setSpot} alt="The photo for this punch item" testid="walk-pin" />}
+                {photo && <span className="hl-helper">{spot ? 'The photo read looks here.' : 'Tap the photo where the problem is.'}</span>}
               </div>
               {(draft.onPlan || draft.pick) && (
                 <div className="hl-chips" role="group" aria-label="Room" data-testid="plan-rooms">

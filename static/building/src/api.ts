@@ -30,7 +30,7 @@ async function mock(): Promise<Mock> {
 }
 
 /** The calls that only read (the mock saves its store after every other call). */
-export const READS = new Set(['getHome', 'getIssuePanel', 'graphStatus', 'propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors', 'readPropertyBook', 'checkPropertyBook', 'agentActivity', 'residentBrief', 'getProcedureChanges', 'getItemTrail', 'getItemThread', 'getItemReplay', 'portalReplay', 'getVpSummary', 'searchJql', 'waitingFor', 'getUnitItems', 'laborEvidence', 'crewMoney', 'portalMoney', 'retainage', 'getLegal']);
+export const READS = new Set(['getHome', 'getIssuePanel', 'graphStatus', 'propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors', 'readPropertyBook', 'checkPropertyBook', 'agentActivity', 'residentBrief', 'getProcedureChanges', 'getItemTrail', 'getItemThread', 'getItemReplay', 'portalReplay', 'getVpSummary', 'searchJql', 'waitingFor', 'getUnitItems', 'laborEvidence', 'crewMoney', 'portalMoney', 'retainage', 'getLegal', 'getPhotoRead']);
 
 /** A legal part of a one-call answer (getHome().legal, getIssuePanel().legal): plain, or wrapped as its own result. */
 export const legalPart = <T>(x: unknown): T | undefined => {
@@ -63,7 +63,8 @@ async function sendCall<T>(name: string, payload: any): Promise<Result<T>> {
     if (st === 'empty' && r?.ok) r = { ok: true, data: emptied(r.data) as T };
     return r?.ok ? afterCall(name, payload, r) : r;
   } catch (e) {
-    return { ok: false, error: { code: 'INTERNAL', message: e instanceof Error ? e.message : String(e) } };
+    // transport: the call never got an answer (fetch or the Forge bridge rejected, or it timed out), so the outbox may send it again.
+    return { ok: false, error: { code: 'INTERNAL', message: e instanceof Error ? e.message : String(e), details: { transport: true } } };
   } finally {
     btn?.removeAttribute('data-pending');
     if (!keeps) writes++;
@@ -279,6 +280,21 @@ export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: st
   // The preview plays Jira's narrow right column with &entry=context.
   if (q.get('entry') === 'context') document.documentElement.dataset.entry = 'context';
   return { kind: v === 'panel' ? 'panel' : v === 'admin' ? 'admin' : v === 'portal' ? 'portal' : v === 'gadget' ? 'gadget' : 'building', issueKey: q.get('issue') ?? undefined };
+}
+
+/**
+ * The portal request this page is on. In Jira's portal the frame's URL has no ?request=: Forge's context says which
+ * request is open (extension.request.key). The preview takes ?ctxrequest= (playing that context, no ?request= in the
+ * URL) or ?request=.
+ */
+export async function portalRequestKey(): Promise<string | undefined> {
+  if (isForge) {
+    const { view } = await import('@forge/bridge');
+    const key = ((await view.getContext()) as { extension?: { request?: { key?: string } } })?.extension?.request?.key;
+    return key ? String(key) : undefined;
+  }
+  const q = new URLSearchParams(location.search);
+  return q.get('ctxrequest') ?? q.get('request') ?? undefined;
 }
 
 /** Opens the SmartSnagFix Rovo agent in Jira; in mock mode the UI shows a simulated agent reply instead. */

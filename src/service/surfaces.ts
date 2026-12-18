@@ -12,7 +12,7 @@ export const PORTAL_CALLS = new Set([
   'getContextIssue',
   'portalView', 'portalDispute', 'portalNeedAccess', 'portalDisputePayer', 'portalRecordStep', 'portalLaborEvidence', 'portalConfirmReceipt', 'portalReplay', 'portalPhoto', 'portalMoney', 'portalListView',
   'fixerPortalView', 'fixerJoinSave', 'fixerJobReply', 'fixerJobPhoto', 'fixerJobDone',
-  'ownerView', 'ownerConfirm',
+  'ownerView', 'ownerConfirm', 'ownerPinLook', 'ownerLookAnswer',
 ]);
 
 export type CallContext = { moduleKey?: unknown; accountType?: unknown };
@@ -22,3 +22,8 @@ export const isPortalCaller = (ctx: CallContext | undefined): boolean => PORTAL_
 
 /** True when this call may run for this context. */
 export const mayCall = (name: string, ctx: CallContext | undefined): boolean => !isPortalCaller(ctx) || PORTAL_CALLS.has(name);
+
+/** A send from the outbox taken on another portal request than the one open: it waits for its own page. */
+export const otherRequest = (opened: unknown, sent: unknown): boolean => !!opened && !!sent && String(opened).toUpperCase() !== String(sent).toUpperCase();
+export const OTHER_REQUEST = 'This step was taken on another request. It is sent from that request.';
+export const NO_REQUEST = 'This step does not say which request it was taken on. Take it again on that request.';

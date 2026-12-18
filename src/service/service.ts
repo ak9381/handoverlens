@@ -45,6 +45,7 @@ import { buildHandoverReport, reportTitle } from '../core/report';
 import { allUnits, fakeSha, FLAT_TYPES, roomsFor, typeFor } from '../core/layout';
 import { demoPlanRoomPoint } from '../seed/demoPlan';
 import { photoBytes, photoSha, sha256Hex } from '../core/photo';
+import { PhotoLookDesk } from './photoLook';
 import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
@@ -64,7 +65,7 @@ import { checkWalk, type Walk, type WalkSaved } from '../core/walk';
 import { bytesToBase64 } from '../core/roomScan';
 import { COMPARE_PROPERTY, compareLine, phasesOf, raiseAndFinal, raiseSpot, type Phase, type PhotoCompare } from '../core/compare';
 import { CompareDesk } from './compare';
-import { LOOK_PROPERTY, LOOK_SOURCE_NOTE, lookDiscipline, lookLine, lookSettled, lookTradeWords, type PhotoLook } from '../core/look';
+import { CROP_FILE, LOOK_PROPERTY, LOOK_SOURCE_NOTE, lookDiscipline, lookLine, lookSettled, lookTradeWords, shouldStartLook, type PhotoLook } from '../core/look';
 import { buildReplay, chainKeys, replayState, type Replay, type ReplayItem } from '../core/replay';
 import { GraphDesk, type GraphSyncStatus } from './graphSync';
 import { BILLING_GROUP } from '../core/graphMap';
@@ -284,13 +285,18 @@ export class HandoverService {
     return { sn };
   }
 
-  async ownerView(caller: Caller, p: { requestKey: string }): Promise<Result<{ issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string }>> {
+  async ownerView(caller: Caller, p: { requestKey: string }): Promise<Result<{ issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string; look?: PhotoLook; pinPhoto?: string }>> {
     return this.safe(async () => {
       const o = await this.ownerOf(caller, p?.requestKey);
       if ('ok' in o) return o;
       const st = await this.ownerStatus(o.sn);
       const comeback = (await this.store.listSnags()).find((x) => x.comebackOf === o.sn.issueKey)?.issueKey;
-      return ok({ issueKey: o.sn.issueKey, room: o.sn.room, label: st.label, detail: st.detail, canConfirm: DONE_STATES.includes(o.sn.state) && o.sn.state !== 'no_defect' && !o.sn.ownerConfirmedAt && !comeback, confirmed: !!o.sn.ownerConfirmedAt, ...(comeback ? { comeback } : {}) });
+      // The photo read: the reading once one ran, or the owner's own photo to tap while the repair is open and none has.
+      const open = !DONE_STATES.includes(o.sn.state);
+      const look = await this.readLook(o.sn.issueKey);
+      const again = !look || shouldStartLook(look, Date.parse(this.now()));
+      const pinPhoto = open && again && o.sn.photoKey ? await this.store.getPhoto(o.sn.photoKey) : undefined;
+      return ok({ issueKey: o.sn.issueKey, room: o.sn.room, label: st.label, detail: st.detail, canConfirm: DONE_STATES.includes(o.sn.state) && o.sn.state !== 'no_defect' && !o.sn.ownerConfirmedAt && !comeback, confirmed: !!o.sn.ownerConfirmedAt, ...(comeback ? { comeback } : {}), ...(look ? { look } : {}), ...(pinPhoto && this.deps.looker ? { pinPhoto } : {}) });
     });
   }
 
@@ -1311,7 +1317,7 @@ export class HandoverService {
    * The raise path. `imp` is the CSV import's hold on one row: `issueKey` when an earlier try already made the Jira
    * issue (it is reused, never made again), `onIssue` to note a new issue's key before anything else can fail.
    */
-  private async raise(caller: Caller, p: RaiseInput, imp?: { issueKey?: string; onIssue?: (issueKey: string) => Promise<void>; extra?: Pick<Snag, 'causedBy' | 'lane'> }): Promise<Result<Raised>> {
+  private async raise(caller: Caller, p: RaiseInput, imp?: { issueKey?: string; onIssue?: (issueKey: string) => Promise<void>; extra?: Pick<Snag, 'causedBy' | 'lane'>; labels?: string[]; /** Right before Jira's create: an issue an earlier run of this send already made. */ findIssue?: () => Promise<string | undefined> }): Promise<Result<Raised>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
@@ -1344,8 +1350,8 @@ export class HandoverService {
         // Their own work order for this trade if they have one; otherwise it waits in "Needs a contractor" with the pick.
         wo = findWorkOrder(theirs, unit, p.discipline) ?? theirs[0];
       }
-      const issueKey = imp?.issueKey ?? (await this.deps.jira.createIssues(settings.projectKey, settings.issueTypeName || 'Task', [
-        { summary: snagSummary(unitWords(unit, unit.unitId, settings.property), p.room, raw), description: snagDescription(unitWords(unit, unit.unitId, settings.property), p.room, p.discipline, wo, raw) },
+      const issueKey = imp?.issueKey ?? (await imp?.findIssue?.()) ?? (await this.deps.jira.createIssues(settings.projectKey, settings.issueTypeName || 'Task', [
+        { summary: snagSummary(unitWords(unit, unit.unitId, settings.property), p.room, raw), description: snagDescription(unitWords(unit, unit.unitId, settings.property), p.room, p.discipline, wo, raw), ...(imp?.labels ? { labels: imp.labels } : {}) },
       ]))[0];
       if (!imp?.issueKey) await imp?.onIssue?.(issueKey);
       const now = this.now();
@@ -1506,7 +1512,8 @@ export class HandoverService {
         c.snag.comebackOf && v?.persona !== 'tenant' ? this.comebackView(c.snag, v) : undefined,
         this.doorView(c.snag.unitId, !!v?.demoMode, v?.role === 'contractor' ? v.accountId : undefined),
         dev ? this.store.getMeta<WalkSaved>(`walk:${key}`) : undefined,
-        dev && c.snag.source === 'field' ? this.readLook(key) : undefined,
+        // Any item may carry a read: the phone's capture, the web walk's raise, or the resident's tap in the portal.
+        dev && c.snag.photoKey ? this.readLook(key) : undefined,
         dev ? this.compareDesk().read(key) : undefined,
       ]);
       const addedAfter = (stepId: string) => learned.find((x) => x.kind !== 'tighten-limit' && `${x.procedureId}#${x.stepNo}` === stepId)?.comebacks.length;
@@ -1667,6 +1674,203 @@ export class HandoverService {
       const compare = cmp ? { compareLine: compareLine(key, cmp) } : {};
       if (!l) return ok({ issueKey: key, status: 'none' as const, line: `${key} has no photo read. Only phone captures with a photo are read.`, note: LOOK_SOURCE_NOTE, ...compare });
       return ok({ issueKey: key, status: l.status, line: lookLine(key, l), note: LOOK_SOURCE_NOTE, look: { ...l, tradeLabel: lookTradeWords(l.trade), ...(lookDiscipline(l.trade) ? { discipline: lookDiscipline(l.trade) } : {}), settled: lookSettled(l) }, ...compare });
+    });
+  }
+
+  // ---------- the photo read from a phone browser (the web walk in Jira, the resident in the portal) ----------
+  /** A read started from a resolver: the model must answer inside the resolver's own 25 s, counted from its entry. */
+  private lookDesk(startedMs: number): PhotoLookDesk | undefined {
+    if (!this.deps.looker) return undefined;
+    return new PhotoLookDesk({ jira: this.deps.jira, looker: this.deps.looker, now: () => this.now(), log: () => undefined, claim: (k, v) => this.store.claimMeta(k, v, SEND_TTL_DAYS), release: (k) => this.store.deleteMeta(k), deadlineMs: startedMs + RESOLVER_LOOK_MS, done: (k, l) => this.store.putMeta(activityKey(l.at), lookActivity(k, l)) });
+  }
+
+  /**
+   * One send runs once, as the phone's block id does (src/service/phone.ts): the browser's outbox sends again when it
+   * never heard back, and a repeat gets the first answer. The row keeps the Jira issue a run made (onIssue, as the CSV
+   * import's hold does), so a rerun reuses it and one id never makes a second issue. A refusal before any issue frees
+   * the id; a run that died or failed after one leaves the row stopped. found: what a dead run already saved (the punch
+   * item, the step record), answered as a success. Otherwise the next send takes the row over once it is stopped or
+   * SEND_STALE_MS old, one taker per row (the :again claim, itself taken over when it is that old too).
+   * Rows live SEND_TTL_DAYS (KVS ttl), so they never pile up.
+   */
+  private async once<T>(key: string | undefined, run: (h: { issueKey?: string; takeover?: boolean; onIssue: (k: string) => Promise<void> }) => Promise<Result<T>>, found?: (was: SendRow<T>) => Promise<Result<T> | undefined>): Promise<Result<T>> {
+    if (!key) return run({ onIssue: async () => undefined });
+    const at = this.now();
+    const row: SendRow<T> = { at };
+    const old = (t?: string) => !t || Date.parse(at) - Date.parse(t) > SEND_STALE_MS;
+    let takeover = false;
+    if (!(await this.store.claimMeta(key, row, SEND_TTL_DAYS))) {
+      takeover = true;
+      const was = await this.store.getMeta<SendRow<T>>(key);
+      if (was?.result) return was.result;
+      const made = was && found ? await found(was) : undefined;
+      if (made) {
+        await this.store.putMeta(key, { ...was!, result: made }, SEND_TTL_DAYS);
+        return made;
+      }
+      const busy = fail<T>('CONFLICT', 'This is still being sent. It goes again shortly.');
+      if (was && !was.stopped && !old(was.at)) return busy;
+      const again = `${key}:again:${was?.at ?? 'gone'}`;
+      if (!(await this.store.claimMeta(again, { at }, SEND_TTL_DAYS))) {
+        // A taker that died before it wrote the row: once its claim is as old, it is deleted and claimed again, so of two
+        // senders only the one whose claim lands takes over.
+        if (!old((await this.store.getMeta<{ at?: string }>(again))?.at)) return busy;
+        await this.store.deleteMeta(again);
+        if (!(await this.store.claimMeta(again, { at }, SEND_TTL_DAYS))) return busy;
+      }
+      if (was?.issueKey) row.issueKey = was.issueKey;
+      try {
+        await this.store.putMeta(key, row, SEND_TTL_DAYS);
+      } catch (e) {
+        await this.store.deleteMeta(again).catch(() => undefined);
+        throw e;
+      }
+    }
+    const onIssue = async (k: string) => {
+      row.issueKey = k;
+      await this.store.putMeta(key, row, SEND_TTL_DAYS);
+    };
+    // Only the server's own refusal frees the id. A failure (a throw, INTERNAL, UNAVAILABLE) may have made something
+    // (Jira's create can succeed with the answer lost), so the row stays, stopped, and the next send takes it over.
+    const stop = (r?: Result<T>) => (!row.issueKey && r && !r.ok && r.error.code !== 'INTERNAL' && r.error.code !== 'UNAVAILABLE' ? this.store.deleteMeta(key) : this.store.putMeta(key, { ...row, stopped: true }, SEND_TTL_DAYS));
+    let r: Result<T>;
+    try {
+      r = await run({ ...(row.issueKey ? { issueKey: row.issueKey } : {}), takeover, onIssue });
+    } catch (e) {
+      await stop();
+      throw e;
+    }
+    if (r.ok) await this.store.putMeta(key, { ...row, result: r }, SEND_TTL_DAYS);
+    else await stop(r);
+    return r;
+  }
+
+  /**
+   * The web walk's raise with the photo read, for a phone browser in Jira. The same raise as createSnag (role, routing,
+   * frozen words), on a Jira issue labelled handoverlens-capture; then, as the user, the handoverlens.capture property,
+   * crop.jpg and the photo. The capture trigger starts the read once crop.jpg lands, as it does for the phone.
+   */
+  async raiseCapture(caller: Caller, p: RaiseInput & { cropDataUrl?: string; pointX?: number; pointY?: number; clientId?: string }): Promise<Result<Raised & { look: boolean }>> {
+    return this.safe(async () => {
+      const send = sendKey('raiseCapture', caller, p?.clientId);
+      if (send === false) return fail('VALIDATION', BAD_SEND);
+      const crop = p?.cropDataUrl ? cropBytes(p.cropDataUrl) : undefined;
+      if (p?.cropDataUrl && !crop) return fail('VALIDATION', 'The crop must be a JPEG up to 170 KB.');
+      const photo = p?.dataUrl ? photoBytes(p.dataUrl) : undefined;
+      // Only this person's own punch item is ever answered or reused for their send, whatever a row or a label says.
+      const mine = (sn: Snag) => personOf(sn.raisedBy) === caller.accountId;
+      const answer = (sn: Snag) => ok({ issueKey: sn.issueKey, woId: sn.woId, lane: sn.lane ?? 'proven', due: '', look: false });
+      // A punch item a dead run already saved: its answer, without a second raise.
+      const found = async (was: SendRow<Raised & { look: boolean }>): Promise<Result<Raised & { look: boolean }> | undefined> => {
+        const sn = was.issueKey ? await this.store.getSnag(was.issueKey) : undefined;
+        return sn && mine(sn) ? answer(sn) : undefined;
+      };
+      // The send rides on its Jira issue as a label bound to this person (a hash of the account and the send id), so a
+      // run that died between Jira's create and the row's write is found by JQL on the takeover. The label comes off
+      // once the row holds the issue key, so labels never pile up in Jira.
+      const label = send ? await sendLabel(caller.accountId, String(p.clientId)) : '';
+      return this.once(send, async (h): Promise<Result<Raised & { look: boolean }>> => {
+        const project = h.takeover ? (await this.store.getSettings()).projectKey : undefined;
+        // shortcut: Jira's search index can lag a few seconds behind a create, so an issue made a moment before a crash
+        // can be missed and made again; an indexed issue property (a manifest change) would close that window.
+        const search = async () => (project && label ? this.deps.jira.findIssueByLabel(project, label) : undefined);
+        const onIssue = async (k: string) => {
+          await h.onIssue(k);
+          if (label) await this.deps.jira.removeLabel(k, label).catch(() => undefined);
+        };
+        let reuse = h.issueKey;
+        if (!reuse) {
+          const lost = await search();
+          const sn = lost ? await this.store.getSnag(lost) : undefined;
+          if (sn && mine(sn)) return answer(sn);
+          if (lost && !sn) {
+            reuse = lost;
+            await onIssue(lost);
+          }
+        } else {
+          const sn = await this.store.getSnag(reuse);
+          // Never another person's item: a fresh raise instead.
+          if (sn) reuse = undefined;
+        }
+        const labels = [...(photo ? ['handoverlens-capture'] : []), ...(label ? [label] : [])];
+        // On a takeover the label is searched once more right before Jira's create (another run may have made it since).
+        const findIssue = project && !reuse ? async () => {
+          const k = await search();
+          return k && !(await this.store.getSnag(k)) ? k : undefined;
+        } : undefined;
+        const r = await this.raise(caller, p, { ...(reuse ? { issueKey: reuse } : {}), onIssue, ...(labels.length ? { labels } : {}), ...(findIssue ? { findIssue } : {}) });
+        if (!r.ok || !photo) return r.ok ? ok({ ...r.data, look: false }) : r;
+        const key = r.data.issueKey;
+        const at = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.5);
+        // The punch item is saved by now: a failure here leaves it raised, and the read is said to be off.
+        try {
+          await this.deps.jira.setIssueProperty(key, CAPTURE_PROPERTY, { unitId: p.unitId, room: p.room, trade: p.discipline, text: p.rawText, pointX: at(p.pointX), pointY: at(p.pointY), pointFound: false });
+          if (crop) await this.deps.jira.addAttachment(key, CROP_FILE, crop, 'image/jpeg');
+          const mime = /^data:(image\/[a-z]+);/.exec(p.dataUrl!)![1];
+          await this.deps.jira.addAttachment(key, `photo.${mime.split('/')[1].replace('jpeg', 'jpg')}`, photo, mime);
+          // The read runs only where the site has it on (PHOTO_LOOK=off turns the trigger's read off too).
+          return ok({ ...r.data, look: !!this.deps.looker });
+        } catch {
+          return ok({ ...r.data, look: false });
+        }
+      }, found);
+    });
+  }
+
+  /** The person's answer to the photo read's open question, from the panel or the web walk: the next round runs now. */
+  async answerPhotoRead(caller: Caller, p: { issueKey: string; answer: string }): Promise<Result<{ look: PhotoLook }>> {
+    const started = Date.now();
+    return this.safe(async () => {
+      const key = String(p?.issueKey ?? '').trim().toUpperCase();
+      const snag = await this.store.getSnag(key);
+      if (!snag) return fail('NOT_FOUND', `${key || 'This issue'} is not a SmartSnagFix punch item.`);
+      const v = await this.viewer(caller);
+      if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The site team answers the photo read.');
+      const blocked = await this.guard(v, snag);
+      if (blocked) return blocked;
+      return this.lookAnswer(key, p?.answer, v.actorId, started);
+    });
+  }
+
+  private async lookAnswer(issueKey: string, answer: unknown, by: string, started: number): Promise<Result<{ look: PhotoLook }>> {
+    const a = String(answer ?? '').trim();
+    if (a.length < 1 || a.length > 600) return fail('VALIDATION', 'Answer in a few words, up to 600 characters.');
+    const desk = this.lookDesk(started);
+    if (!desk) return fail('UNAVAILABLE', 'The photo read is off on this site.');
+    const l = await desk.answer(issueKey, a, { by });
+    return l ? ok({ look: l }) : fail('INVALID_STATE', 'There is no open question on this photo read.');
+  }
+
+  /**
+   * The resident, on their own report in the portal: a tap where the problem is on their photo, then the photo read on
+   * the punch item it became (QA sees it at triage). Read with the app's rights after the same check as ownerView.
+   */
+  async ownerPinLook(caller: Caller, p: { requestKey: string; pointX: number; pointY: number }): Promise<Result<{ look: PhotoLook }>> {
+    const started = Date.now();
+    return this.safe(async () => {
+      const o = await this.ownerOf(caller, p?.requestKey);
+      if ('ok' in o) return o;
+      if (DONE_STATES.includes(o.sn.state)) return fail('INVALID_STATE', 'This repair is already closed.');
+      const x = Number(p?.pointX);
+      const y = Number(p?.pointY);
+      if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return fail('VALIDATION', 'Tap the photo where the problem is.');
+      const frame = o.sn.photoKey ? await this.store.getPhoto(o.sn.photoKey) : undefined;
+      if (!frame) return fail('VALIDATION', 'Your report has no photo to point at.');
+      const desk = this.lookDesk(started);
+      if (!desk) return fail('UNAVAILABLE', 'The photo read is off on this site.');
+      // The stored frame and the pin only: the Worker cuts the square, so no picture from the browser is trusted.
+      const l = await desk.startWith(o.sn.issueKey, { frame, pin: { x, y }, words: o.sn.rawText, room: o.sn.room });
+      return l ? ok({ look: l }) : fail('INVALID_STATE', 'Your photo is already being read.');
+    });
+  }
+
+  async ownerLookAnswer(caller: Caller, p: { requestKey: string; answer: string }): Promise<Result<{ look: PhotoLook }>> {
+    const started = Date.now();
+    return this.safe(async () => {
+      const o = await this.ownerOf(caller, p?.requestKey);
+      if ('ok' in o) return o;
+      if (DONE_STATES.includes(o.sn.state)) return fail('INVALID_STATE', 'This repair is already closed.');
+      return this.lookAnswer(o.sn.issueKey, p?.answer, o.sn.raisedBy, started);
     });
   }
 
@@ -2751,11 +2955,24 @@ export class HandoverService {
   }
 
   /** One step from the portal: photo (fingerprinted here), reading if it's a test. Same checks as the panel. */
-  async portalRecordStep(caller: Caller, p: { requestKey: string; seq: number; dataUrl: string; reading?: number; crew?: number; materialQty?: number; qty?: number; capturedAt?: string; doorCode?: string }): Promise<Result<{ status: RecordStatus; claim?: string }>> {
+  async portalRecordStep(caller: Caller, p: { requestKey: string; seq: number; dataUrl: string; reading?: number; crew?: number; materialQty?: number; qty?: number; capturedAt?: string; doorCode?: string; clientId?: string }): Promise<Result<{ status: RecordStatus; claim?: string }>> {
     return this.safe(async () => {
+      const send = sendKey('portalRecordStep', caller, p?.clientId);
+      if (send === false) return fail('VALIDATION', BAD_SEND);
       const pc = await this.portalContractor(caller, p?.requestKey);
       if ('ok' in pc) return pc;
-      return this.portalRecordResult(await this.portalRecordFor(pc, p));
+      // A step a dead run already recorded (this person, this step, since the send began): its status, as a success.
+      const found = async (was: SendRow<{ status: RecordStatus; claim?: string }>) => {
+        const c = await this.loadChain(pc.key);
+        const st = c ? stageStatuses(c).find((x) => x.seq === Number(p.seq)) : undefined;
+        const rec = st?.record;
+        // The record's photo is this send's own (its hash names the photo): the send's mark on the record. stage_record is
+        // a manifest entity, so the send id itself cannot be stored there without a manifest change.
+        const sha = p.dataUrl ? await photoSha(String(p.dataUrl)) : undefined;
+        const same = !sha || rec?.photoKey === `${pc.key}/${sha.slice(0, 16)}`;
+        return rec && same && rec.recordedBy === pc.v.actorId && Date.parse(rec.recordedAt) >= Date.parse(was.at) && st.status !== 'open' ? ok({ status: st.status as RecordStatus }) : undefined;
+      };
+      return this.once(send, async () => this.portalRecordResult(await this.portalRecordFor(pc, p)), found);
     });
   }
   /**
@@ -3679,7 +3896,7 @@ export class HandoverService {
       const cmp = pair ? await this.compareDesk().read(c.snag.issueKey) : undefined;
       const line = cmp && pair && cmp.before === pair.before.photoKey && cmp.after === pair.after.photoKey ? compareLine(c.snag.issueKey, cmp) : undefined;
       // A phone capture's follow-up questions and answers (handoverlens.look) go on the record with the item.
-      const look = c.snag.source === 'field' ? await this.readLook(c.snag.issueKey) : undefined;
+      const look = await this.readLook(c.snag.issueKey);
       const photoRead = look && (look.seen || look.answers?.length) ? { photoRead: { seen: look.seen ?? '', answers: look.answers ?? [] } } : {};
       const report = (urls?: { before: string; after: string }) => buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel, ...photoRead, ...(urls || line ? { beforeAfter: { ...(urls ? { urls } : {}), ...(line ? { line } : {}) } } : {}) });
       const body = report();
@@ -5570,6 +5787,26 @@ function roomIn(unit: Unit, words: string): string {
   return [...unit.rooms].sort((a, b) => b.length - a.length).find((r) => w.includes(r.toLowerCase())) ?? '';
 }
 
+/** A send's id from the browser's outbox: as the phone's block id, 8 to 32 lower-case letters and digits. */
+const SEND_ID = /^[a-z0-9]{8,32}$/;
+/** How long a send's row is kept: a phone offline for weeks still sends once. */
+const SEND_TTL_DAYS = 30;
+const BAD_SEND = 'The send has no valid id. Send it again.';
+/** The send's claim key per person; undefined when no id came (an older page), false when the id is not valid. */
+const sendKey = (name: string, caller: Caller, id: unknown): string | undefined | false => (id === undefined || id === null || id === '' ? undefined : SEND_ID.test(String(id)) ? `send:${name}:${caller.accountId}:${id}` : false);
+/** A send's row: when its run started, the Jira issue it made, stopped after a failure, and the first answer. */
+type SendRow<T> = { at: string; issueKey?: string; stopped?: boolean; result?: Result<T> };
+/** A run older than this with no answer died (Forge stops a resolver at 25 s): the next send may finish it. */
+const SEND_STALE_MS = 30_000;
+/** The Jira label that carries a send id (Jira labels take letters, digits and dashes). */
+export const sendLabel = async (accountId: string, id: string) => `ssf-send-${(await sha256Hex(new TextEncoder().encode(`${accountId}:${id}`) as Uint8Array<ArrayBuffer>)).slice(0, 16)}`;
+/** crop.jpg from the browser: a JPEG of at most 170 KB, as the phone sends (docs/photo-look-contract.md). */
+const cropBytes = (dataUrl: string) => {
+  const b = String(dataUrl).startsWith('data:image/jpeg;') ? photoBytes(dataUrl) : undefined;
+  return b && b.length <= 170_000 ? b : undefined;
+};
+/** The read's share of a resolver call (Forge stops a resolver at 25 s). */
+const RESOLVER_LOOK_MS = 20_000;
 const clamp01 = (n: number) => Math.max(0.05, Math.min(0.95, Number(n)));
 
 /** Crew phones stay with the builder's setup screens; every other view gets the work order without them. */

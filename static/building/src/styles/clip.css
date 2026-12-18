@@ -25,3 +25,14 @@
 .hl-qa-line { margin: 0; padding: 6px 0; color: var(--hl-text); overflow-wrap: anywhere; }
 .hl-qa .q { color: var(--hl-subtle); }
 .hl-qa .asked { padding: 6px 0; color: var(--hl-subtle); }
+/* Phone browser: tap the photo where the problem is, and the photo read's answer row. */
+.hl-pinphoto { display: block; width: 100%; max-width: 480px; padding: 0; border: 0; background: none; cursor: crosshair; }
+.hl-pinphoto img, .hl-pinphoto img.hl-photo { width: 100%; height: auto; display: block; outline: 0; }
+.hl-look-answer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.hl-look-answer .hl-input { flex: 1 1 180px; min-height: 44px; }
+.hl-look-answer .hl-btn, .hl-say { min-height: 44px; }
+.hl-outbox-line { margin: 8px 0 0; color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+.hl-plan-shot { flex-wrap: wrap; }
+.hl-plan-shot .hl-pinphoto { flex: 1 1 100%; max-width: 320px; }
+.hl-outbox-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hl-outbox-act .hl-btn { min-height: 44px; }

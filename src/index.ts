@@ -24,7 +24,7 @@ import type { Result } from './core/types';
 import { activityEntry, activityKey, lookActivity, recordActivity } from './core/activity';
 import { fail } from './core/types';
 import { contextStatus } from './core/status';
-import { isPortalCaller, mayCall } from './service/surfaces';
+import { isPortalCaller, mayCall, NO_REQUEST, OTHER_REQUEST, otherRequest } from './service/surfaces';
 
 // Resolvers and Rovo actions run as the user; the workflow validator has no user, so it runs as the app.
 /** The app's project page on this site: /jira/software/projects/{key}/apps/{appId}/{environmentId}. */
@@ -65,6 +65,10 @@ resolver.define('setActingRole', async (req: Req) => service().setActingRole(cal
 resolver.define('getPlanView', async (req: Req) => service().getPlanView(caller(req), req.payload));
 resolver.define('getUnit', async (req: Req) => service().getUnit(caller(req), req.payload));
 resolver.define('createSnag', async (req: Req) => service().createSnag(caller(req), req.payload));
+// The web walk on a phone browser: the raise plus the photo read (the capture trigger reads crop.jpg once it lands).
+resolver.define('raiseCapture', async (req: Req) => service().raiseCapture(caller(req), req.payload ?? {}));
+resolver.define('getPhotoRead', async (req: Req) => service().photoRead(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('answerPhotoRead', async (req: Req) => service().answerPhotoRead(caller(req), { answer: req.payload?.answer, issueKey: issueKeyOf(req) }));
 resolver.define('importPunchItems', async (req: Req) => service().importPunchItems(caller(req), { csv: req.payload?.csv, from: req.payload?.from }));
 resolver.define('getSnagChain', async (req: Req) => service().getSnagChain(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('recordRca', async (req: Req) => service().recordRca(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
@@ -168,7 +172,18 @@ resolver.define('listFixers', async (req: Req) => service().listFixers(caller(re
 resolver.define('decideFixer', async (req: Req) => service().decideFixer(caller(req), { fixerId: String(req.payload?.fixerId ?? ''), decision: String(req.payload?.decision ?? '') }));
 resolver.define('ownerView', async (req: Req) => service('app').ownerView(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('ownerConfirm', async (req: Req) => service('app').ownerConfirm(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
-resolver.define('portalRecordStep', async (req: Req) => service('app').portalRecordStep(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
+// A step kept in the browser's outbox carries the request it was taken on: sent from another request's page it is
+// refused as CONFLICT (kept, never recorded on the wrong job or deleted).
+resolver.define('portalRecordStep', async (req: Req) => {
+  const opened = (req.context as { extension?: { request?: { key?: string } } }).extension?.request?.key;
+  if (otherRequest(opened, req.payload?.requestKey)) return fail('CONFLICT', OTHER_REQUEST);
+  // An outbox send always names its request: one without (an older page's) is refused, never recorded on a guess.
+  if (req.payload?.clientId && !req.payload?.requestKey) return fail('VALIDATION', NO_REQUEST);
+  return service('app').portalRecordStep(caller(req), { ...req.payload, requestKey: portalRequestKey(req) });
+});
+// The resident's tap on their own report's photo, then the photo read on its punch item (checked as ownerView is).
+resolver.define('ownerPinLook', async (req: Req) => service('app').ownerPinLook(caller(req), { pointX: req.payload?.pointX, pointY: req.payload?.pointY, requestKey: portalRequestKey(req) }));
+resolver.define('ownerLookAnswer', async (req: Req) => service('app').ownerLookAnswer(caller(req), { answer: req.payload?.answer, requestKey: portalRequestKey(req) }));
 resolver.define('portalLaborEvidence', async (req: Req) => service('app').portalLaborEvidence(caller(req), { ...(req.payload ?? {}), requestKey: portalRequestKey(req) }));
 resolver.define('draftLocalRules', async (req: Req) => service().draftLocalRules(caller(req), req.payload));
 resolver.define('approveLocalRules', async (req: Req) => service().approveLocalRules(caller(req), req.payload ?? {}));
@@ -398,7 +413,7 @@ type IssueEvent = { eventType?: string; issue?: { key?: string; fields?: { label
 // The photo read (Gemma on Workers AI through the chain-auditor remote). The owner can turn it off: PHOTO_LOOK=off.
 // deadlineMs: the trigger runs at most 25 s (timeoutSeconds does not apply to product events); 3 s is kept for the write.
 const LOOK_DEADLINE_MS = 22_000;
-const lookDesk = (startedMs = Date.now()) => (process.env.PHOTO_LOOK === 'off' ? undefined : new PhotoLookDesk({ jira: new ForgeJira('app'), looker: new ForgePhotoLooker(), claim: (k, v) => new KvsStore().claimMeta(k, v), deadlineMs: startedMs + LOOK_DEADLINE_MS,
+const lookDesk = (startedMs = Date.now()) => (process.env.PHOTO_LOOK === 'off' ? undefined : new PhotoLookDesk({ jira: new ForgeJira('app'), looker: new ForgePhotoLooker(), claim: (k, v) => new KvsStore().claimMeta(k, v, 30), release: (k) => new KvsStore().deleteMeta(k), deadlineMs: startedMs + LOOK_DEADLINE_MS,
   // shortcut: one write and no read, so the trigger stays inside its time and its KVS budget; the next Rovo action's row trims the list. Upgrade if photo reads outnumber ACTIVITY_MAX between Rovo calls.
   done: (k, l) => new KvsStore().putMeta(activityKey(l.at), lookActivity(k, l)) }));
 export const captureCreated = async (event: IssueEvent) => {

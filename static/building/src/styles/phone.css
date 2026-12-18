@@ -209,3 +209,19 @@
 /* The demo role switch lives in the app bar, in the flow, so it never covers content on any page. */
 .hl-personabar { position: relative; z-index: 30; }
 .hl-personabar .hl-demo-pill.inline { margin: 0 0 0 auto; float: none; z-index: 40; }
+
+/* ---------- Phone browsers in Jira (17 Dec): 44 px to tap on the global page and the issue panel ---------- */
+/* Fixes only, never a new look: controls get their height, inline links and the small chips a bigger tap area. */
+@media (max-width: 480px) {
+  .hl-chain summary, .hl-dash summary, .hl-chain .hl-btn, .hl-chain .hl-input, .hl-chain select.hl-input, .hl-legal-row { min-height: 44px; }
+  .hl-link, .hl-cite-tag, .hl-ba-stop, .hl-chain .hl-btn.subtle { position: relative; }
+  .hl-link::before, .hl-cite-tag::before { content: ''; position: absolute; inset: -12px -2px; }
+  .hl-ba-stop::before { content: ''; position: absolute; inset: -4px -2px; }
+  .hl-chain .hl-btn.subtle::before { content: ''; position: absolute; inset: -6px 0; }
+  /* The door code, its demo "Use it" and the raise card's Urgent: full height on a phone. */
+  .hl-door-input, .hl-input.hl-door-input { min-height: 44px; }
+  .hl-door-demo { align-items: center; }
+  .hl-door-demo .hl-btn.subtle { min-height: 44px; padding: 0 8px; }
+  .hl-urgent { min-height: 44px; margin-top: 4px; }
+  .hl-urgent input[type="checkbox"] { width: 20px; height: 20px; }
+}
