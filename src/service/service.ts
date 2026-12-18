@@ -18,7 +18,7 @@ import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABE
 import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, overAllowance, witnessHeadcount } from '../core/claim';
 import { formatLimit } from '../core/limit';
-import { appendHops, HOPS_INDEX, hopsKey, type Hop, type HopState, type HopUnit, type HopWho } from '../core/hops';
+import { appendHops, limitWords, HOPS_INDEX, hopsKey, type Hop, type HopState, type HopUnit, type HopWho } from '../core/hops';
 import { contractorAudit, forContractor, rejectReason, usedPhotos, FRAMES, MAX_FINDING_PHOTOS, NOTE_MAX, TRANSCRIPT_MAX, approveBlock, cleanReasons, videoIn, visitClock, visitDue } from '../core/inspection';
 import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
 import { claimLines, type ClaimLine } from '../core/claimLines';
@@ -3185,7 +3185,7 @@ export class HandoverService {
     ]);
     // The Agents lens (src/core/hops.ts): who carried this video, after the commit, so a failed log never loses it.
     const at = this.now();
-    const step = st.step ? { step: `Step ${st.seq}`, ...(st.step.limit ? { limit: formatLimit(st.step.limit) } : {}) } : { step: `Step ${st.seq}` };
+    const step = st.step ? { step: `Step ${st.seq}`, ...(st.step.limit ? { limit: limitWords(st.step.limit) } : {}) } : { step: `Step ${st.seq}` };
     const r = inspection.report!;
     const t1 = Date.now();
     const rule = st.step && c.procedure ? await this.legal.stepRule(st.step, c.procedure.procedureId).catch(() => undefined) : undefined;
@@ -4787,7 +4787,7 @@ export class HandoverService {
       const sentence = check ? `Check the step ${st!.seq} video in Unit ${flat}.` : refused ? `Jira will not close ${key}.` : `${step ? `Step ${step} in ` : ''}Unit ${flat} waits on ${who.name}.`;
       return ok({
         issueKey: key, unitId: c.snag.unitId,
-        ...(st ? { step: { seq: st.seq, name: st.step?.name ?? '', ...(st.step?.limit ? { limit: formatLimit(st.step.limit) } : {}) } } : {}),
+        ...(st ? { step: { seq: st.seq, name: st.step?.name ?? '', ...(st.step?.limit ? { limit: limitWords(st.step.limit) } : {}) } } : {}),
         frames: ins?.frames ?? iris?.in?.frames ?? [], ...(ins?.transcript ?? iris?.in?.said ? { transcript: ins?.transcript ?? iris?.in?.said } : {}),
         ...(st?.step?.evidence ? { evidence: st.step.evidence } : {}),
         hops: hops ?? [], decider: decided ?? who, sentence,

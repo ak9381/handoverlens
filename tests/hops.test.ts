@@ -47,7 +47,7 @@ describe('the hop log, pure', () => {
     expect(h.in!.frames).toHaveLength(6);
     expect(h.out!.reasons).toHaveLength(3);
     expect(h.out!.text!.length).toBeLessThanOrEqual(160);
-    expect(JSON.stringify(clipHop({ agent: 'iris', at: '2026-12-18T09:43:00.000Z', ms: 1800, model: '@cf/google/gemma-4-26b-a4b-it', in: { frames: Array.from({ length: 6 }, (_, i) => `HL-2/abcdef0123456789-${i}`), said: long, step: 'Step 5', limit: '<= 1.5 psi drop / 15 min' }, out: { mark: 'green', reasons: [1, 2, 3].map((frame) => ({ frame, text: long })) } })).length).toBeLessThan(1400);
+    expect(JSON.stringify(clipHop({ agent: 'iris', at: '2026-12-18T09:43:00.000Z', ms: 1800, model: '@cf/google/gemma-4-26b-a4b-it', in: { frames: Array.from({ length: 6 }, (_, i) => `HL-2/abcdef0123456789-${i}`), said: long, step: 'Step 5', limit: 'at most 1.5 psi drop in 15 min' }, out: { mark: 'green', reasons: [1, 2, 3].map((frame) => ({ frame, text: long })) } })).length).toBeLessThan(1400);
   });
   it('names the model plainly and the time to one decimal', () => {
     expect(modelWords('@cf/google/gemma-4-26b-a4b-it')).toBe('Gemma 4 26B, Workers AI');
@@ -86,7 +86,7 @@ describe('the hop writes on the service', () => {
     const log = (await m.store.getMeta<Hop[]>(hopsKey('HL-3')))!;
     expect(log.map((h) => h.agent)).toEqual(['person', 'iris', 'portia']);
     expect(log[0]).toMatchObject({ by: 'Ray Kim, crew', started: { kind: 'tap' } });
-    expect(log[1]).toMatchObject({ started: { kind: 'tap' }, ranOn: 'worker', model: '@cf/google/gemma-4-26b-a4b-it', ms: 1834, in: { frames: v.inspection.frames, step: 'Step 5', limit: '<= 1.5 psi drop / 15 min' }, out: { mark: 'green', reasons: [{ frame: 1 }] } });
+    expect(log[1]).toMatchObject({ started: { kind: 'tap' }, ranOn: 'worker', model: '@cf/google/gemma-4-26b-a4b-it', ms: 1834, in: { frames: v.inspection.frames, step: 'Step 5', limit: 'at most 1.5 psi drop in 15 min' }, out: { mark: 'green', reasons: [{ frame: 1 }] } });
     expect(log[2]).toMatchObject({ agent: 'portia', ranOn: 'forge', in: { step: 'Step 5' } });
     expect(typeof log[2].ms).toBe('number');
     const index = (await m.store.getMeta<HopUnit[]>(HOPS_INDEX))!;

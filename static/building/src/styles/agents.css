@@ -201,7 +201,7 @@ button.hl-aph { cursor: pointer; }
   .hl-astamps .box b { margin-top: 2px; font-size: var(--hl-fs-small); }
   .hl-astamps .box .tag { font-size: 12px; line-height: 16px; }
   /* The action bar is pinned to the bottom edge. */
-  .hl-asheet > .tb { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px 18px; padding: 12px var(--hl-s-200); border-left: 0; border-top: var(--hl-rule-ink); background: var(--hl-bg); overflow: visible; }
+  .hl-asheet > .tb { flex: none; position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px 18px; padding: 12px var(--hl-s-200); border-left: 0; border-top: var(--hl-rule-ink); background: var(--hl-bg); overflow: visible; }
   .hl-asheet > .tb .hl-sentence { grid-column: 1 / -1; max-width: none; font-size: var(--hl-fs-display-s); line-height: var(--hl-lh-display-s); }
   .hl-asheet > .tb > :not(.hl-sentence):not(.hl-btn):not(.hl-link) { grid-column: 1 / -1; }
   .hl-asheet > .tb .hl-sheet-foot { display: none; }

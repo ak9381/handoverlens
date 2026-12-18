@@ -81,7 +81,11 @@ function Riser() {
   useEffect(() => {
     const el = box.current;
     if (!el?.parentElement || typeof ResizeObserver === 'undefined') return;
-    const fit = () => void (el.style.zoom = String(Math.min(1, el.parentElement!.clientWidth / 390)));
+    const fit = () => {
+      const p = el.parentElement!;
+      const cs = getComputedStyle(p);
+      el.style.zoom = String(Math.min(1, (p.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 390));
+    };
     const ro = new ResizeObserver(fit);
     ro.observe(el.parentElement);
     fit();
@@ -98,7 +102,7 @@ function Riser() {
       </svg>
       <span className="zone" style={L(8, 30)}>Phone</span><span className="zone" style={L(92, 30)}>Atlassian Forge</span><span className="zone" style={L(270, 30)}>Cloudflare</span>
       {lab(0, 114, 1, <Person n="Crew" t="sends" />)}{lab(140, 128, 2, <Agent id="carter" />)}
-      {lab(268, 222, 3, <Agent id="iris" more={<span className="mono">Gemma 4 26B</span>} />)}
+      {lab(250, 222, 3, <Agent id="iris" more={<span className="mono">Gemma 4 26B</span>} />)}
       {lab(140, 250, 4, <Agent id="portia" />)}<div className="pl leg" style={L(109, 300)}><Num n={5} /><span className="tag">note</span></div>
       {lab(142, 326, 6, <Agent id="penn" />)}{lab(72, 424, 7, <Person n="Site engineer" t="decides" />)}
     </div>

@@ -64,23 +64,23 @@ for (const [w, h] of SIZES) {
     await page.getByTestId('agents-open').click();
     await page.getByTestId('agent-stamps').waitFor();
     await page.waitForTimeout(1500);
-    await page.screenshot({ path: name('3-job-card'), fullPage: true });
+    await page.screenshot({ path: name('3-job-card'), fullPage: w > 1000 });
     await page.getByTestId('agent-stamp-iris').click();
     await page.getByTestId('agent-wire').waitFor();
     await page.waitForTimeout(800);
-    await page.screenshot({ path: name('4-wiring-iris'), fullPage: true });
+    await page.screenshot({ path: name('4-wiring-iris'), fullPage: w > 1000 });
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.locator('[data-testid="agents-chain-A-12-1204"]').click();
     await page.getByTestId('agent-stamp-janus').click();
     await page.waitForTimeout(500);
-    await page.screenshot({ path: name('5-wiring-janus'), fullPage: true });
+    await page.screenshot({ path: name('5-wiring-janus'), fullPage: w > 1000 });
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.getByTestId('agents-how').click();
     await page.getByTestId('agents-how-view').waitFor();
     await page.waitForTimeout(500);
-    await page.screenshot({ path: name('6-how-it-runs'), fullPage: true });
+    await page.screenshot({ path: name('6-how-it-runs'), fullPage: w > 1000 });
     await ctx.close();
   }
 }

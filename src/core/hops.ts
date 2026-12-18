@@ -92,5 +92,8 @@ export function modelWords(model: string | undefined): string | undefined {
   return model;
 }
 
+/** A step's limit in words for the page: "at most 1.5 psi drop in 15 min" (formatLimit's "<=" is the page's own syntax). */
+export const limitWords = (l: { op: '<=' | '>='; value: number; unit: string; period?: string }) => `${l.op === '<=' ? 'at most' : 'at least'} ${l.value} ${l.unit}${l.period ? ` in ${l.period}` : ''}`;
+
 /** "1.8 s", or "under 0.1 s". */
 export const tookWords = (ms: number) => (ms < 100 ? 'under 0.1 s' : `${(ms / 1000).toFixed(1)} s`);
