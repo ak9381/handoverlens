@@ -103,12 +103,12 @@ describe('graph mapping: decisions and money (owner, 15 Dec)', () => {
     const o = itemObject(decided, NOW) as any;
     const text: string = o['atlassian:document'].content.text;
     expect(text).toContain('Fix plan approved by Megan Shaw on 2026-12-02.');
-    expect(text).toContain('Step 8 failed the witness check by Aaron Price on 2026-12-03.');
+    expect(text).toContain('Step 8 rejected at the video check by Aaron Price on 2026-12-03.');
     expect(text).toContain('Close refused for Paula Nash on 2026-12-03: missing step 8 Flood test.');
     expect(text).toContain('Step 8 claim accepted by Megan Shaw on 2026-12-03.');
     expect(text).toContain('QA signed off by Aaron Price on 2026-12-04.');
     expect(text).toContain('Re-check by Paula Nash on 2026-12-09 found it not fixed, comeback HL-9 raised.');
-    expect(o['atlassian:document'].labels).toEqual(expect.arrayContaining(['approved-by:megan-shaw', 'signed-by:aaron-price', 'witnessed-by:aaron-price', 'refused:close', 'refused:recheck', 'step-8-failed']));
+    expect(o['atlassian:document'].labels).toEqual(expect.arrayContaining(['approved-by:megan-shaw', 'signed-by:aaron-price', 'step-approved-by:aaron-price', 'refused:close', 'refused:recheck', 'step-8-failed']));
     expect(o.permissions).toEqual(WORKSPACE_ACL);
   });
 

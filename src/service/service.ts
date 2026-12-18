@@ -1475,7 +1475,7 @@ export class HandoverService {
     const on = s.crewMusters !== false;
     const dayOf = this.billing.dayOf(s);
     const musters = on && c.snag.woId ? new Map((await this.store.listMusters(c.snag.woId)).map((m) => [m.day, m.headcount])) : new Map<string, number>();
-    const ROLE: Record<string, string> = { qa: 'the site engineer', witness: 'the site engineer', approver: 'the approver' };
+    const ROLE: Record<string, string> = { qa: 'QA', witness: 'QA', approver: 'the approver' };
     return (r) => {
       if (r.crew === undefined) return undefined;
       const by = r.headcountBy ?? r.witnessBy;

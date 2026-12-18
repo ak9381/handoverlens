@@ -1,6 +1,6 @@
 import { sampledForHeadcount } from '../src/core/proof';
 import { describe, expect, it } from 'vitest';
-import { makeService, photo, sha } from './helpers';
+import { makeService, passVideoCheck, photo, sha } from './helpers';
 import type { Persona, Role } from '../src/core/types';
 import type { Viewer } from '../src/service/service';
 import { dueFor, tenantStatus, liabilityEnds, tenantHistoryWords, orderTenantHistory, TENANT_HISTORY_STAGE } from '../src/core/rera';
@@ -138,19 +138,14 @@ describe('personas are views; roles stay the permissions', () => {
     for (let seq = 1; seq <= 8; seq++) {
       const r = await svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, `${seq}f`), reading: readings[seq], crew: 2, materialQty: 1 });
       expect(r.ok, JSON.stringify(r)).toBe(true);
+      if (seq === 5) expect((await svc.witnessStage(me, { issueKey: key, seq: 5, decision: 'witnessed' })).ok).toBe(false);
+      if (seq === 5 || seq === 7) await passVideoCheck(svc, me, key, seq, { crewSeen: 2 });
     }
     q = await svc.contractorQueue(me);
     expect(q.ok && q.data.items.find((i) => i.issueKey === key)?.bucket).toBe('waiting');
 
-    // separation of duties holds across personas: the contractor's work can't be witnessed by the same actor
-    expect((await svc.witnessStage(me, { issueKey: key, seq: 5, decision: 'witnessed' })).ok).toBe(false);
-
     await persona('developer');
     await as('qa');
-    // gate refuses before the hold points are witnessed
-    const blocked = await svc.signAndClose(me, { issueKey: key });
-    expect(!blocked.ok && blocked.error.code).toBe('GATE_BLOCKED');
-    for (const seq of [5, 7]) expect((await svc.witnessStage(me, { issueKey: key, seq, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
     // A crew claim sampled for a headcount: the witness confirms the crew they saw.
     for (const seq of [2, 6, 8]) if (sampledForHeadcount(key, seq)) expect((await svc.confirmCrew(me, { issueKey: key, seq, crewSeen: 2, demoOverride: true })).ok).toBe(true);
     const closed = await svc.signAndClose(me, { issueKey: key, demoOverride: true });
@@ -362,9 +357,9 @@ describe('after closing the owner answers "Is it fixed?", not a punch list signa
 describe('the name shown for the viewer', () => {
   it('demo mode shows the fictional persona for the role acted in; a real site says You', () => {
     const { svc } = makeService();
-    const demo: Viewer = { accountId: 'me', role: 'witness', actorId: 'me:witness', demoMode: true, persona: 'developer' };
+    const demo: Viewer = { accountId: 'me', role: 'qa', actorId: 'me:qa', demoMode: true, persona: 'developer' };
     expect(svc.nameOf('me:contractor', demo)).toBe('Ray Kim (contractor)');
-    expect(svc.nameOf('me:witness', demo)).toBe('Aaron Price (witness)');
+    expect(svc.nameOf('me:witness', demo)).toBe('Aaron Price (site engineer)');
     expect(svc.nameOf('me:qa', demo)).toBe('Paula Nash (QA)');
     expect(svc.nameOf('me:approver', demo)).toBe('Megan Shaw (approver)');
     // Someone else on a demo site is still a teammate, never a persona.

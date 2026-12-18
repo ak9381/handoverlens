@@ -1,6 +1,6 @@
 // Each test proves one bypass found in the 7 Dec audit is closed. They fail if the fix is reverted.
 import { describe, expect, it } from 'vitest';
-import { jpeg, makeService, photo, sha } from './helpers';
+import { jpeg, makeService, photo, sendVideo, sha } from './helpers';
 import type { Role } from '../src/core/types';
 import { renderProcedurePage } from '../src/core/procedure';
 import { PROCEDURES } from '../src/seed/demodev';
@@ -34,7 +34,7 @@ describe('1. setup is for Jira admins only', () => {
   it('a non-admin cannot read setup, give themselves a role, switch demo mode or reseed', async () => {
     const { svc, store } = await seeded();
     const before = await store.getSettings();
-    const grab = await svc.saveSetup(stranger, { roleMap: { mallory: 'witness' }, demoMode: false });
+    const grab = await svc.saveSetup(stranger, { roleMap: { mallory: 'qa' }, demoMode: false });
     expect(!grab.ok && grab.error.code).toBe('FORBIDDEN_ROLE');
     expect(await store.getSettings()).toEqual(before);
     const read = await svc.getSetup(stranger);
@@ -112,6 +112,7 @@ describe('demo mode: the duty check runs on the person, with a logged override',
     await as('contractor');
     for (const seq of [3, 4]) expect((await svc.recordStage(admin, { issueKey: 'HL-3', seq, photoKey: await photo(svc, admin, 'HL-3', `d${seq}`) })).ok).toBe(true);
     expect((await svc.recordStage(admin, { issueKey: 'HL-3', seq: 5, photoKey: await photo(svc, admin, 'HL-3', 'd5'), reading: 0.05 })).ok).toBe(true);
+    await sendVideo(svc, admin, 'HL-3', 5);
     await as('qa');
     const refused = await svc.witnessStage(admin, { issueKey: 'HL-3', seq: 5, decision: 'witnessed' });
     expect(!refused.ok && refused.error.code).toBe('SOD_VIOLATION');
@@ -122,7 +123,7 @@ describe('demo mode: the duty check runs on the person, with a logged override',
 
   it('outside demo mode the override flag does nothing: a different account is required', async () => {
     const { svc, store } = await seeded();
-    await store.putSettings({ ...(await store.getSettings()), demoMode: false, roleMap: { akash: 'witness' } });
+    await store.putSettings({ ...(await store.getSettings()), demoMode: false, roleMap: { akash: 'qa' } });
     const r = await svc.witnessStage(admin, { issueKey: 'HL-3', seq: 1, decision: 'witnessed', demoOverride: true });
     expect(r.ok).toBe(false);
     expect((await store.listAudit('HL-3')).some((a) => a.action === 'demo_override')).toBe(false);
@@ -152,12 +153,9 @@ describe('9 Dec review: money on work orders', () => {
     expect(chain.data.workorders.filter((w) => w.contractorName !== 'AquaSeal Contractors').some(hasMoney)).toBe(false);
   });
 
-  it('a witness who is not a Jira admin sees no rates; QA, the approver and a Jira admin see all', async () => {
+  it('QA, the approver and a Jira admin see all rates', async () => {
     const { svc, jira, as } = await seeded();
-    jira.admins = new Set();
     await as('qa');
-    const w = await svc.getPlanView(admin, {});
-    expect(w.ok && w.data.workorders.some(hasMoney)).toBe(false);
     jira.admins = new Set(['akash']);
     const wa = await svc.getPlanView(admin, {});
     expect(wa.ok && wa.data.workorders.find((x) => x.woId === 'WO-121')?.labourRate).toBe(360);

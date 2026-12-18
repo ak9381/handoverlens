@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeService, photo } from './helpers';
+import { makeService, passVideoCheck, photo } from './helpers';
 import { appendStepToPage, parseProcedurePage } from '../src/core/procedure';
 import { sampledForHeadcount } from '../src/core/proof';
 import { groupComebacks } from '../src/core/comebacks';
@@ -73,9 +73,11 @@ describe('spike: a new procedure version through the Confluence port', () => {
     await as('approver');
     expect((await svc.reviewPlan(me, { issueKey: key, decision: 'approve', demoOverride: true })).ok).toBe(true);
     await as('contractor');
-    for (let seq = 1; seq <= 8; seq++) expect((await svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, `s${seq}`), reading: ({ 5: 0, 7: 0.02 } as Record<number, number>)[seq], crew: 2, materialQty: 1 })).ok).toBe(true);
+    for (let seq = 1; seq <= 8; seq++) {
+      expect((await svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, `s${seq}`), reading: ({ 5: 0, 7: 0.02 } as Record<number, number>)[seq], crew: 2, materialQty: 1 })).ok).toBe(true);
+      if (seq === 5 || seq === 7) await passVideoCheck(svc, me, key, seq, { crewSeen: 2 });
+    }
     await as('qa');
-    for (const seq of [5, 7]) expect((await svc.witnessStage(me, { issueKey: key, seq, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
     for (const seq of [2, 6, 8]) if (sampledForHeadcount(key, seq)) expect((await svc.confirmCrew(me, { issueKey: key, seq, crewSeen: 2, demoOverride: true })).ok).toBe(true);
     const gate = await svc.validateClose(key);
     expect(gate.result).toBe(false);

@@ -1,7 +1,7 @@
 // Every hold or cure time written in a procedure step is timed, not only one a procedure change tightened: the next step
 // can't be recorded until it has run, and a timed last step holds Done (sign-off and Jira's validator) until it has run.
 import { describe, expect, it } from 'vitest';
-import { makeService, photo, procedure } from './helpers';
+import { makeService, photo, procedure, sendVideo } from './helpers';
 import { evaluateGate, holdBefore, shortGateMessage } from '../src/core/gate';
 import { parseProcedurePage, renderProcedurePage } from '../src/core/procedure';
 import { PROCEDURES, SEED_SNAGS } from '../src/seed/demodev';
@@ -96,15 +96,17 @@ describe('on the service', () => {
       return svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, `s${seq}`), reading: readings[seq], crew: 1, materialQty: 1 });
     };
     const witness = async (seq: number) => {
+      await as('contractor', key);
+      await sendVideo(svc, me, key, seq);
       await as('qa');
       expect((await svc.witnessStage(me, { issueKey: key, seq, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
     };
     for (let seq = 1; seq <= 5; seq++) expect((await rec(seq)).ok).toBe(true);
-    // Step 6 inside the 15 min hold of the pressure test is refused, with the time left.
-    const early = await rec(6);
-    expect(!early.ok && early.error).toMatchObject({ code: 'VALIDATION', message: expect.stringMatching(/^Step 6 opens when step 5's 15 min hold has run: \d+ min left\.$/) });
-    wait(15 * 60_000);
+    // Step 6 stays locked until the site engineer approves step 5's video (the hold check has its own tests above).
+    const locked = await rec(6);
+    expect(!locked.ok && locked.error.message).toMatch(/locked/);
     await witness(5);
+    wait(15 * 60_000);
     expect((await rec(6)).ok).toBe(true);
     expect((await rec(7)).ok).toBe(true);
     await witness(7);
@@ -131,7 +133,7 @@ describe('on the service', () => {
     expect(why.ok && why.data.explanationText).toMatch(/Step 8, flood test the finished floor: on its 24 h hold, .* left\. \[MS-WP-03, step 8\]/);
 
     wait(24 * 3_600_000);
-    expect((await svc.validateClose(key)).errorMessage).toMatch(/no witness has signed/);
+    expect((await svc.validateClose(key)).errorMessage).toMatch(/no site engineer has signed/);
     const signed = await svc.signAndClose(me, { issueKey: key, demoOverride: true });
     expect(signed.ok && signed.data.state).toBe('closed');
   });

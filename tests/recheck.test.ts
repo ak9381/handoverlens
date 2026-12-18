@@ -46,7 +46,7 @@ describe('Re-check on a Proven item opens a linked comeback', () => {
     expect(r.data).toMatchObject({ branch: 'comeback', verdict: 'not_fixed' });
     const key = r.data.comeback!;
     const back = (await store.getSnag(key))!;
-    expect(back).toMatchObject({ comebackOf: 'HL-8', raisedBy: 'akash:witness', source: 'field', lane: 'proven', triage: 'accepted', urgent: true, woId: signed.woId });
+    expect(back).toMatchObject({ comebackOf: 'HL-8', raisedBy: 'akash:qa', source: 'field', lane: 'proven', triage: 'accepted', urgent: true, woId: signed.woId });
     expect(back.photoKey?.startsWith(`${key}/`)).toBe(true);
     expect((await store.getSnag('HL-8'))?.cameBackAs).toBe(key);
     expect((await store.getMeta<Record<string, { stepId: string }>>('comebackSteps'))![key]).toMatchObject({ stepId: 'MS-EL-02#4' });
@@ -54,7 +54,7 @@ describe('Re-check on a Proven item opens a linked comeback', () => {
     expect(await store.getSnag('HL-8')).toMatchObject({ state: 'closed', signedBy: signed.signedBy, signedAt: signed.signedAt });
     expect(jira.links.get('HL-8')).toBe(key);
     const audit = (await store.listAudit('HL-8')).find((a) => a.action === 'recheck_not_fixed');
-    expect(audit).toMatchObject({ actor: 'akash:witness', detail: { comeback: key, beforeKey: expect.any(String), reason: 'Grout still cracked at the shower wall joint' } });
+    expect(audit).toMatchObject({ actor: 'akash:qa', detail: { comeback: key, beforeKey: expect.any(String), reason: 'Grout still cracked at the shower wall joint' } });
     expect((await store.listAudit(key)).find((a) => a.action === 'raised')?.detail).toMatchObject({ source: 'field', comebackOf: 'HL-8', recheck: true });
     // My reports: the original came back; the comeback is the re-checker's.
     expect(status('HL-8')).toMatchObject({ word: 'came_back', cameBackAs: key });
@@ -70,7 +70,7 @@ describe('Re-check on a Proven item opens a linked comeback', () => {
     expect(chain.ok && chain.data.cameBackAs).toBe(key);
   });
 
-  it('the re-checker cannot sign the comeback, and a second re-check makes no second comeback', async () => {
+  it('the re-checker cannot sign the comeback before it is fixed, and a second re-check makes no second comeback', async () => {
     const ctx = await setup();
     const { svc, store, as } = ctx;
     await as('qa');
@@ -78,8 +78,8 @@ describe('Re-check on a Proven item opens a linked comeback', () => {
     if (!r.ok) throw new Error(JSON.stringify(r));
     const key = r.data.comeback!;
     const sign = await svc.signAndClose(me, { issueKey: key });
-    expect(!sign.ok && sign.error.code).toBe('SOD_VIOLATION');
-    expect(!sign.ok && sign.error.message).toMatch(/you raised this punch item/);
+    // Raising the comeback is not fix work, so only the gate holds it: nothing is fixed yet.
+    expect(!sign.ok && sign.error.code).toBe('GATE_BLOCKED');
     const again = await ctx.recheck('HL-8', {}, 'second');
     expect(!again.ok && again.error.message).toMatch(new RegExp(`already came back as ${key}`));
     expect((await store.listSnags()).filter((x) => x.comebackOf === 'HL-8')).toHaveLength(1);

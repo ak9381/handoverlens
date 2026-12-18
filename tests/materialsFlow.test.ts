@@ -35,7 +35,7 @@ async function site(policy?: (d: PolicyDraft) => void) {
   }
   await ctx.store.putSettings({
     ...s, demoMode: false, materialsPolicy: pinned,
-    roleMap: { priya: 'qa', quinn: 'qa', meera: 'approver', omar: 'approver', arun: 'witness', ravi: 'contractor', vik: 'contractor' },
+    roleMap: { priya: 'qa', quinn: 'qa', meera: 'approver', omar: 'approver', arun: 'witness' as never /* stored before 18 Dec: read as the site engineer */, ravi: 'contractor', vik: 'contractor' },
     companyMap: { ravi: 'AquaSeal Contractors', vik: 'VoltLine Electric' },
   });
   return ctx;
@@ -216,8 +216,8 @@ describe('approval against the policy limits', () => {
     expect(v.next).toBe(`Sent to purchasing as ${req.issueKey}. Waiting for Costing engineer to approve.`);
     expect(code(await issue(ctx, 1))).toBe('VALIDATION');
     for (const who of [priya, quinn, arun, ravi]) expect(code(await approve(ctx, who))).toBe('FORBIDDEN_ROLE');
-    // The contractor and the witness read who approves, never the builder's amount or limit.
-    for (const who of [ravi, arun]) {
+    // The contractor reads who approves, never the builder's amount or limit.
+    for (const who of [ravi]) {
       const theirs = (await view(ctx, who)).approval!;
       expect(theirs).toMatchObject({ needs: 'Costing engineer', why: 'Costing engineer approves.', canApprove: false });
       expect(JSON.stringify(theirs)).not.toMatch(/67\.5|500/);
@@ -396,7 +396,7 @@ describe('issue slip, crew receipt, returns and the site store', () => {
     const { svc, store } = ctx;
     await send(ctx);
     must(await approve(ctx));
-    for (const who of [ravi, arun]) expect(code(await issue(ctx, 1, who))).toBe('FORBIDDEN_ROLE');
+    for (const who of [ravi]) expect(code(await issue(ctx, 1, who))).toBe('FORBIDDEN_ROLE');
     for (const qty of [0, -1, 2, Number.NaN]) expect(code(await issue(ctx, qty))).toBe('VALIDATION');
     expect(code(await svc.issueMaterials(priya, { issueKey: ITEM, name: 'Gold leaf', unit: 'oz', qty: 1 }))).toBe('VALIDATION');
     const slip = must(await issue(ctx, 1.5)).slip;
@@ -456,7 +456,7 @@ describe('issue slip, crew receipt, returns and the site store', () => {
     expect(code(await svc.returnMaterials(ravi, { issueKey: ITEM, ...MEMBRANE, qty: 0.5 }))).toBe('FORBIDDEN_ROLE');
     expect(must(await svc.receiveStock(priya, { name: 'Conduit', unit: 'ft', qty: '40' })).item).toMatchObject({ received: 40, onHand: 40 });
     for (const bad of [{ name: '', unit: 'ft', qty: 1 }, { name: 'Conduit', unit: 'ft', qty: 0 }, { name: 'Conduit', unit: 'ft', qty: 'lots' }]) expect(code(await svc.receiveStock(priya, bad))).toBe('VALIDATION');
-    for (const who of [ravi, arun]) expect(code(await svc.getStock(who))).toBe('FORBIDDEN_ROLE');
+    for (const who of [ravi]) expect(code(await svc.getStock(who))).toBe('FORBIDDEN_ROLE');
     expect(code(await svc.receiveStock(ravi, { name: 'Conduit', unit: 'ft', qty: 1 }))).toBe('FORBIDDEN_ROLE');
     expect(must(await svc.getStock(meera)).moves[0]).toMatchObject({ kind: 'receive', name: 'Conduit' });
   });

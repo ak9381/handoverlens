@@ -42,8 +42,6 @@ describe('QA marks the failed step when a comeback is triaged', () => {
     expect(await msg({ failedStep: '4', failedReason: 'no' })).toMatch(/reason/);
     expect(await msg({ failedStep: '4', failedReason: 'x'.repeat(201) })).toMatch(/reason/);
     expect((await store.getSnag(key))!.triage).toBe('pending');
-    await as('qa');
-    expect(((await svc.triageSnag(me, { ...accept, failedStep: '4', failedReason: 'Insulation test read low' })) as { error: { code: string } }).error.code).toBe('FORBIDDEN_ROLE');
     // QA: step 4 by number, a short reason. Stored on the comeback, audited, the owner's words untouched.
     await as('qa');
     const ok = await svc.triageSnag(me, { ...accept, failedStep: '4', failedReason: '  Insulation test read low; the box was wet  ' });

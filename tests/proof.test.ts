@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { captureTimeProblem } from '../src/core/exif';
 import { cleanDoorCode, crewLine, doorCode, needsHeadcount, proofFacts, sampleForHeadcount, sampledForHeadcount } from '../src/core/proof';
 import { evaluateGate, stageStatuses } from '../src/core/gate';
-import { jpeg, makeService, photo } from './helpers';
+import { jpeg, makeService, passVideoCheck, photo } from './helpers';
 import { PropertySetup } from '../src/service/propertySetup';
 
 const me = { accountId: 'akash' };
@@ -150,6 +150,7 @@ describe('crew seen on site', () => {
     await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
     for (const seq of [3, 4]) expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq, photoKey: await photo(m.svc, me, 'HL-3', `k${seq}`) })).ok).toBe(true);
     expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(m.svc, me, 'HL-3', 'k5'), reading: 0.05 })).ok).toBe(true);
+    await passVideoCheck(m.svc, me, 'HL-3', 5);
     const six = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 6, photoKey: await photo(m.svc, me, 'HL-3', 'k6'), crew: 2, materialQty: 1 });
     if (!six.ok) throw new Error(JSON.stringify(six));
     // The public hash leaves HL-3 step 6 out; this site's secret puts it in the sample.
@@ -165,6 +166,7 @@ describe('crew seen on site', () => {
     await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
     for (const seq of [3, 4]) expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq, photoKey: await photo(m.svc, me, 'HL-3', `h${seq}`) })).ok).toBe(true);
     expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(m.svc, me, 'HL-3', 'h5'), reading: 0.05 })).ok).toBe(true);
+    await passVideoCheck(m.svc, me, 'HL-3', 5);
     const six = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 6, photoKey: await photo(m.svc, me, 'HL-3', 'h6'), crew: 5, materialQty: 1 });
     expect(six.ok && six.data.status).toBe('headcount_pending');
     const chain = (await m.svc.getSnagChain(me, { issueKey: 'HL-3' }));
@@ -188,6 +190,7 @@ describe('crew seen on site', () => {
     await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
     for (const seq of [3, 4]) await m.svc.recordStage(me, { issueKey: 'HL-3', seq, photoKey: await photo(m.svc, me, 'HL-3', `x${seq}`) });
     await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(m.svc, me, 'HL-3', 'x5'), reading: 0.05 });
+    await passVideoCheck(m.svc, me, 'HL-3', 5);
     await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 6, photoKey: await photo(m.svc, me, 'HL-3', 'x6'), crew: 4, materialQty: 1 });
     await m.svc.setActingRole(qa, { role: 'qa' });
     expect((await m.svc.confirmCrew(qa, { issueKey: 'HL-3', seq: 6, crewSeen: 2 })).ok).toBe(true);
@@ -203,6 +206,7 @@ describe('crew seen on site', () => {
     await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
     for (const seq of [3, 4]) await m.svc.recordStage(me, { issueKey: 'HL-3', seq, photoKey: await photo(m.svc, me, 'HL-3', `w${seq}`) });
     await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(m.svc, me, 'HL-3', 'w5'), reading: 0.05 });
+    await passVideoCheck(m.svc, me, 'HL-3', 5);
     const six = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 6, photoKey: await photo(m.svc, me, 'HL-3', 'w6'), crew: 2, materialQty: 1 });
     expect(six.ok && six.data.status).toBe('verified');
   });

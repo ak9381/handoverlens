@@ -187,14 +187,6 @@ describe('access', () => {
     for (const r of [await m.vp.getVpSummary(me, {}), await m.vp.getItemTrail(me, { issueKey: 'HL-19' }), await m.vp.vpBrief(me, {}), await m.vp.writeVpReport(me)]) expect(!r.ok && r.error.code).toBe('FORBIDDEN_ROLE');
   });
 
-  it('a witness who is not a Jira admin is refused the summary', async () => {
-    const m = await seeded();
-    m.jira.admins = new Set();
-    await m.svc.setActingRole(me, { role: 'qa' });
-    const r = await m.vp.getVpSummary(me, {});
-    expect(!r.ok && r.error.code).toBe('FORBIDDEN_ROLE');
-  });
-
   it('a contractor on a chain that crosses to another company sees no lines, crew, money, payer or thread of the other item', async () => {
     const m = await seeded();
     // HL-19 routed to VoltLine: the VoltLine contractor reads it, but HL-14 is AquaSeal's work.

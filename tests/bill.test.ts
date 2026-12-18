@@ -111,9 +111,6 @@ describe('bill statement', () => {
     expect(!owner.ok && owner.error.code).toBe('FORBIDDEN_ROLE');
     expect(JSON.stringify(owner)).not.toMatch(/crew|allowance/i);
     await m.svc.setPersonaView(me, { persona: 'developer' });
-    await m.svc.setActingRole(me, { role: 'qa' });
-    const witness = await m.svc.billStatement(me, { woId: WO });
-    expect(!witness.ok && witness.error.code).toBe('FORBIDDEN_ROLE');
     m.jira.admins.add('akash');
     expect((await m.svc.billStatement(me, { woId: WO })).ok).toBe(true);
     await m.store.putSettings({ ...(await m.store.getSettings()), demoMode: false, roleMap: {} });

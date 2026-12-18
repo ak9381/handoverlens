@@ -39,9 +39,9 @@ describe('itemThread', () => {
   it('a step row carries the photo, the reading against its limit and the crew from its record', () => {
     expect(rows[3]).toMatchObject({ words: 'Recorded step 5', seq: 5, actor: 'Ray Kim', evidence: { photoKey: 'HL-19/p5', reading: '0 psi drop, limit <= 1.5', crew: '2 crew', cite: 'MS-WP-03, step 5' } });
   });
-  it('the notification, the witness, a demo override and an unknown action', () => {
-    expect(rows[4]).toMatchObject({ words: 'Notified Aaron Price (witness)', role: 'app', actor: 'SmartSnagFix' });
-    expect(rows[5].words).toBe('Witnessed step 5');
+  it('the notification, the approval, a demo override and an unknown action', () => {
+    expect(rows[4]).toMatchObject({ words: 'Notified Aaron Price (site engineer)', role: 'app', actor: 'SmartSnagFix' });
+    expect(rows[5].words).toBe('Approved step 5');
     expect(rows[6]).toMatchObject({ demo: true, words: 'Demo: one person played both roles (sign work you checked)', role: 'qa' });
     expect(rows[7].words).toBe('Something new here');
   });
@@ -53,7 +53,7 @@ describe('itemThread', () => {
   });
   it('nobody notified says so', () => {
     const [r] = itemThread([e('28T15:02', 'smartsnagfix', 'reviewer_notified', { role: 'qa', accountIds: [], waitingOn: 'triage' })], [], nameOf, limitOf);
-    expect(r.words).toBe('No one else to notify (QA)');
+    expect(r.words).toBe('No one else to notify (site engineer)');
   });
 });
 

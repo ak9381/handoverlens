@@ -129,7 +129,7 @@ function decisionLabels(ds: Decision[]): string[] {
     const who = slug(d.by);
     switch (d.kind) {
       case 'plan_approved': return [`approved-by:${who}`];
-      case 'step_witnessed': return [`witnessed-by:${who}`];
+      case 'step_witnessed': return [`step-approved-by:${who}`];
       case 'step_witness_rejected': return [`step-${d.step}-failed`];
       case 'signed': return [`signed-by:${who}`];
       case 'close_refused': return ['refused:close', ...(d.missing ?? []).map((m) => `step-${m.no}-failed`)];

@@ -243,7 +243,7 @@ describe('video story: the live flow still works from each step', () => {
   const priya = { accountId: 'priya' };
   const mike = { accountId: 'mike' };
   const lee = { accountId: 'lee' };
-  const as = async (m: M, who: { accountId: string }, role: 'qa' | 'approver' | 'contractor' | 'witness') =>
+  const as = async (m: M, who: { accountId: string }, role: 'qa' | 'approver' | 'contractor') =>
     m.svc.setActingRole(who, { role, ...(role === 'contractor' ? { company: 'AquaSeal Contractors' } : {}) });
 
   it('from Just raised: a plan is proposed, the cause recorded and confirmed, the plan approved, Jira moves to In Progress', async () => {
@@ -282,8 +282,7 @@ describe('video story: the live flow still works from each step', () => {
 
     await as(m, lee, 'qa');
     expect((await m.svc.reviewClaim(lee, { issueKey: HL10, seq: 6, decision: 'accept', reason: 'Extra hand to carry tiles' })).ok).toBe(true);
-    expect((await m.svc.requestClose(lee, { issueKey: HL10 })).ok && (await headline(m))).toBe(`${HL10} can close: all 8 steps are proven. A witness can sign.`);
-    await as(m, lee, 'witness');
+    expect((await m.svc.requestClose(lee, { issueKey: HL10 })).ok && (await headline(m))).toBe(`${HL10} can close: all 8 steps are proven. A site engineer who recorded no step can sign.`);
     const signed = await m.svc.signAndClose(lee, { issueKey: HL10 });
     expect(signed.ok && signed.data).toMatchObject({ state: 'closed', jiraMoved: true });
     expect(m.jira.issues.get(HL10)?.status).toBe('Done');

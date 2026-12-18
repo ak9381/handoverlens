@@ -1,13 +1,13 @@
 // The review loop: a phone event that waits on a decision tells the reviewer with a Jira comment that mentions them.
 // Notifying is after the commit and never undoes or fails the event. The item's thread reads from the audit log.
 import { describe, expect, it } from 'vitest';
-import { cameBack, jpeg, makeService } from './helpers';
+import { cameBack, jpeg, makeService, portalVideo, sendVideo } from './helpers';
 import { SEED_ACTORS, SEED_NAMES } from '../src/seed/demodev';
 import type { Role } from '../src/core/types';
 
 const admin = { accountId: 'akash' };
 const ray = { accountId: 'ray' };
-const ROLES: Record<string, Role> = { akash: 'qa', qa2: 'qa', wit: 'witness', meg: 'approver', ray: 'contractor' };
+const ROLES: Record<string, Role> = { akash: 'qa', qa2: 'approver', wit: 'qa', meg: 'approver', ray: 'contractor' };
 
 /** A real project: people with their own roles, Ray of AquaSeal on the portal for HL-3. */
 async function team() {
@@ -22,7 +22,7 @@ const step = (ctx: Awaited<ReturnType<typeof team>>, seq: number, extra: Record<
 const audit = async (ctx: Awaited<ReturnType<typeof team>>, key: string, action: string) => (await ctx.store.listAudit(key)).filter((a) => a.action === action);
 
 describe('review loop', () => {
-  it('a portal step with a witness hold point: one comment on the item mentioning the witness, and a notified row', async () => {
+  it('a critical step from the portal: its video, not the record, is one comment mentioning the site engineer, and a notified row', async () => {
     const ctx = await team();
     expect((await step(ctx, 3)).ok).toBe(true);
     expect((await step(ctx, 4)).ok).toBe(true);
@@ -30,25 +30,28 @@ describe('review loop', () => {
     expect(ctx.jira.issueComments).toEqual([]);
     const r = await step(ctx, 5, { reading: 0 });
     expect(r.ok && r.data.status).toBe('witness_pending');
+    expect(ctx.jira.issueComments).toEqual([]);
+    expect((await portalVideo(ctx.svc, ray, 'DCP-1', 5)).ok).toBe(true);
     expect(ctx.jira.issueComments).toHaveLength(1);
     const [c] = ctx.jira.issueComments;
-    expect(c).toMatchObject({ issueKey: 'HL-3', mentions: ['wit'] });
-    expect(c.text).toContain('(AquaSeal Contractors) recorded step 5 on HL-3, Unit');
-    expect(c.text).toContain('Pressure test at 100 psi, held 15 min. Reading 0 psi drop, limit <= 1.5 (MS-WP-03, step 5). It waits on your witness check.');
+    expect(c).toMatchObject({ issueKey: 'HL-3', mentions: ['akash', 'wit'] });
+    expect(c.text).toContain('(AquaSeal Contractors) sent the video of step 5 on HL-3, Unit');
+    expect(c.text).toContain('Pressure test at 100 psi, held 15 min. AI check could not read the video. Decide on the frames and what he said. It waits on your check of the video.');
     expect(c.text).not.toMatch(/[\u2013\u2014]/);
     const [n] = await audit(ctx, 'HL-3', 'reviewer_notified');
-    expect(n.detail).toMatchObject({ role: 'witness', accountIds: ['wit'], waitingOn: 'witness', seq: 5 });
+    expect(n.detail).toMatchObject({ role: 'qa', accountIds: ['akash', 'wit'], waitingOn: 'witness', seq: 5 });
   });
 
   it('a crew claim over the allowance mentions the approver, not QA', async () => {
     const ctx = await team();
     for (const seq of [3, 4]) await step(ctx, seq);
     await step(ctx, 5, { reading: 0 });
+    await portalVideo(ctx.svc, ray, 'DCP-1', 5);
     expect((await ctx.svc.witnessStage({ accountId: 'wit' }, { issueKey: 'HL-3', seq: 5, decision: 'witnessed' })).ok).toBe(true);
     const r = await step(ctx, 6, { crew: 5, materialQty: 1 });
     expect(r.ok).toBe(true);
     const last = ctx.jira.issueComments.at(-1)!;
-    expect(last.mentions).toEqual(['meg']);
+    expect(last.mentions).toEqual(['qa2', 'meg']);
     expect(last.text).toContain('It waits on your check of the claim.');
   });
 
@@ -83,6 +86,7 @@ describe('review loop', () => {
     for (const seq of [3, 4]) await ctx.svc.recordStage(admin, { issueKey: 'HL-3', seq, photoKey: (await ctx.svc.uploadPhoto(admin, { issueKey: 'HL-3', dataUrl: jpeg(`d${seq}`) }) as { data: { photoKey: string } }).data.photoKey });
     const p5 = (await ctx.svc.uploadPhoto(admin, { issueKey: 'HL-3', dataUrl: jpeg('d5') }) as { data: { photoKey: string } }).data.photoKey;
     expect((await ctx.svc.recordStage(admin, { issueKey: 'HL-3', seq: 5, photoKey: p5, reading: 0 })).ok).toBe(true);
+    await sendVideo(ctx.svc, admin, 'HL-3', 5);
     const [c] = ctx.jira.issueComments;
     expect(c.mentions).toEqual(['akash']);
     expect(c.text.startsWith('Demo: ')).toBe(true);
@@ -105,10 +109,11 @@ describe('review loop', () => {
   it('the comment call fails: the step is saved and ok, the audit says so, the daily nudge retries it once', async () => {
     const ctx = await team();
     for (const seq of [3, 4]) await step(ctx, seq);
-    const post = ctx.jira.commentOnIssue.bind(ctx.jira);
-    ctx.jira.commentOnIssue = async () => { throw new Error('Jira is down'); };
     const r = await step(ctx, 5, { reading: 0 });
     expect(r.ok && r.data.status).toBe('witness_pending');
+    const post = ctx.jira.commentOnIssue.bind(ctx.jira);
+    ctx.jira.commentOnIssue = async () => { throw new Error('Jira is down'); };
+    expect((await portalVideo(ctx.svc, ray, 'DCP-1', 5)).ok).toBe(true);
     expect((await ctx.store.listRecords('HL-3')).some((x) => x.seq === 5)).toBe(true);
     expect(await audit(ctx, 'HL-3', 'reviewer_notify_failed')).toHaveLength(1);
     expect(await audit(ctx, 'HL-3', 'reviewer_notified')).toHaveLength(0);
@@ -125,8 +130,9 @@ describe('review loop', () => {
     for (const seq of [3, 4]) await step(ctx, seq);
     const post = ctx.jira.commentOnIssue.bind(ctx.jira);
     const down = async () => { throw new Error('Jira is down'); };
-    ctx.jira.commentOnIssue = down;
     await step(ctx, 5, { reading: 0 });
+    ctx.jira.commentOnIssue = down;
+    await portalVideo(ctx.svc, ray, 'DCP-1', 5);
     ctx.jira.commentOnIssue = post;
     // Right after the nudge reads the queue, another comment fails and is queued.
     let armed = true;
@@ -180,9 +186,10 @@ describe('decision thread', () => {
     const ctx = await team();
     for (const seq of [3, 4]) await step(ctx, seq);
     await step(ctx, 5, { reading: 0 });
+    await portalVideo(ctx.svc, ray, 'DCP-1', 5);
     const r = await ctx.svc.getItemThread(admin, { issueKey: 'HL-3' });
-    expect(r.ok && r.data.notified?.names).toHaveLength(1);
-    expect(r.ok && r.data.rows.at(-1)?.words).toMatch(/^Notified .+ \(witness\)$/);
+    expect(r.ok && r.data.notified?.names).toHaveLength(2);
+    expect(r.ok && r.data.rows.at(-1)?.words).toMatch(/^Notified .+ \(site engineer\)$/);
   });
 
   it('a contractor reading another company\'s item gets NOT_FOUND; an owner is refused', async () => {

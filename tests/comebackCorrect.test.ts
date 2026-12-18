@@ -62,7 +62,7 @@ describe('QA corrects a failed-step mark after triage', () => {
       const r = await svc.correctComebackStep(me, { issueKey: 'HL-25', failedStep: '8', reason: WHY, ...p });
       return r.ok ? 'ok' : `${r.error.code}: ${r.error.message}`;
     };
-    for (const role of ['contractor', 'witness', 'approver'] as Role[]) {
+    for (const role of ['contractor', 'approver'] as Role[]) {
       await as(role, 'HL-25');
       expect(await msg({})).toBe('FORBIDDEN_ROLE: QA corrects the failed step on a comeback. Switch to QA.');
     }

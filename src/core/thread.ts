@@ -1,6 +1,7 @@
 // One item's decision thread from its audit log (the trail in time order). Every row is a stored entry; evidence
 // comes only from the stage record it names, never invented. Pure: names and limits come in as functions.
 import type { AuditEntry, Role, StageRecord } from './types';
+import { readRole } from './types';
 import type { ThreadRow } from './vpTypes';
 import { roleOf } from './sod';
 import { ROLE_WORDS } from './notify';
@@ -46,10 +47,10 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'quick_fix_rejected': return 'Rejected the quick fix';
     case 'fixer_done': return `${d.fixer ?? 'The fixer'} finished the work and added a photo; QA checks and signs`;
     case 'reviewer_notified': {
-      const who = ROLE_WORDS[d.role ?? 'qa'];
+      const who = ROLE_WORDS[readRole(d.role) ?? 'qa'];
       return d.accountIds?.length ? `Notified ${d.accountIds.map(nameOf).join(', ')} (${who})` : `No one else to notify (${who})`;
     }
-    case 'reviewer_notify_failed': return `Could not notify the ${ROLE_WORDS[d.role ?? 'qa']}; the daily nudge tries again`;
+    case 'reviewer_notify_failed': return `Could not notify the ${ROLE_WORDS[readRole(d.role) ?? 'qa']}; the daily nudge tries again`;
     case 'stage_witnessed': return `Approved ${step}`;
     case 'stage_witness_rejected': return `Rejected ${step}${d.reason ? `: ${d.reason}` : ''}`;
     case 'inspect_video_sent': return `Sent the video of ${step}${d.mark ? `. AI check: ${d.mark === 'green' ? 'Green' : 'Suspicious'}` : ''}`;

@@ -8,7 +8,9 @@ const DASH = /[\u2013\u2014]/;
 
 describe('waitingOn', () => {
   it('maps each phone event that needs a decision to its reviewer role', () => {
-    expect(waitingOn(e('stage_witness_pending', { seq: 5 }), 'in_progress')).toEqual({ role: 'witness', waitingOn: 'witness' });
+    // A critical step tells the site engineer when its video arrives, not when it is recorded.
+    expect(waitingOn(e('stage_witness_pending', { seq: 5 }), 'in_progress')).toBeUndefined();
+    expect(waitingOn(e('inspect_video_sent', { seq: 5, mark: 'green' }), 'in_progress')).toEqual({ role: 'qa', waitingOn: 'witness' });
     expect(waitingOn(e('stage_headcount_pending', { seq: 2 }), 'in_progress')).toEqual({ role: 'qa', waitingOn: 'headcount' });
     expect(waitingOn(e('stage_verified', { seq: 6 }), 'in_progress', 'over')).toEqual({ role: 'approver', waitingOn: 'claim' });
     expect(waitingOn(e('stage_headcount_pending', { seq: 6, claimFlag: 'over' }), 'in_progress')).toEqual({ role: 'approver', waitingOn: 'claim' });
@@ -31,7 +33,7 @@ describe('waitingOn', () => {
 });
 
 describe('pickReviewers', () => {
-  const map: Record<string, Role> = { q1: 'qa', q2: 'qa', ray: 'contractor', w1: 'witness', q3: 'qa', q4: 'qa', q5: 'qa', q6: 'qa', q7: 'qa' };
+  const map: Record<string, Role> = { q1: 'qa', q2: 'qa', ray: 'contractor', w1: 'approver', q3: 'qa', q4: 'qa', q5: 'qa', q6: 'qa', q7: 'qa' };
   it('never the actor; all with the role up to 5 in roleMap order, more counts the rest', () => {
     expect(pickReviewers('qa', map, new Set(['q1']), [])).toEqual({ mention: ['q2', 'q3', 'q4', 'q5', 'q6'], more: 1 });
   });
@@ -39,18 +41,18 @@ describe('pickReviewers', () => {
     expect(pickReviewers('qa', map, new Set(['ray']), ['ray', 'q4', 'w1'])).toEqual({ mention: ['q4'], more: 0 });
   });
   it('everyone excluded: nobody', () => {
-    expect(pickReviewers('witness', map, new Set(['w1']), ['w1'])).toEqual({ mention: [], more: 0 });
+    expect(pickReviewers('approver', map, new Set(['w1']), ['w1'])).toEqual({ mention: [], more: 0 });
   });
 });
 
 describe('notifyText', () => {
-  const base = { actorName: 'Ray Kim', company: 'AquaSeal', issueKey: 'HL-50', place: 'Unit 1302, Bath', what: 'recorded step 5', evidence: 'Pressure test at 100 psi, held 15 min. Reading 0 psi drop, limit <= 1.5 (MS-WP-03, step 5)', waitingOn: 'witness' as const, role: 'witness' as const, more: 0 };
+  const base = { actorName: 'Ray Kim', company: 'AquaSeal', issueKey: 'HL-50', place: 'Unit 1302, Bath', what: 'sent the video of step 5', evidence: 'Pressure test at 100 psi, held 15 min. AI check: Green. Gauge reads 100 psi in frames 1 and 6', waitingOn: 'witness' as const, role: 'qa' as const, more: 0 };
   it('one sentence of what happened, what waits and where to decide', () => {
-    expect(notifyText({ ...base, mentioned: 1 })).toBe('Ray Kim (AquaSeal) recorded step 5 on HL-50, Unit 1302, Bath: Pressure test at 100 psi, held 15 min. Reading 0 psi drop, limit <= 1.5 (MS-WP-03, step 5). It waits on your witness check. Open HL-50 in a browser to approve or reject. The Jira mobile app does not show SmartSnagFix.');
+    expect(notifyText({ ...base, mentioned: 1 })).toBe('Ray Kim (AquaSeal) sent the video of step 5 on HL-50, Unit 1302, Bath: Pressure test at 100 psi, held 15 min. AI check: Green. Gauge reads 100 psi in frames 1 and 6. It waits on your check of the video. Open HL-50 in a browser to approve or reject. The Jira mobile app does not show SmartSnagFix.');
   });
   it('no one to mention says so; more says how many; demo says it is a demo', () => {
-    expect(notifyText({ ...base, mentioned: 0 })).toContain('It waits on a witness check. No one else with the witness role to notify.');
-    expect(notifyText({ ...base, role: 'qa', waitingOn: 'triage', mentioned: 5, more: 2 })).toContain('And 2 more QA.');
+    expect(notifyText({ ...base, mentioned: 0 })).toContain('It waits on a check of the video. No one else with the site engineer role to notify.');
+    expect(notifyText({ ...base, role: 'qa', waitingOn: 'triage', mentioned: 5, more: 2 })).toContain('And 2 more site engineer.');
     const demo = notifyText({ ...base, mentioned: 1, demo: true });
     expect(demo.startsWith('Demo: ')).toBe(true);
     for (const t of [demo, notifyText({ ...base, mentioned: 0 })]) expect(t).not.toMatch(DASH);

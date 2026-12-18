@@ -1,6 +1,6 @@
 import { sampledForHeadcount } from '../src/core/proof';
 import { describe, expect, it } from 'vitest';
-import { makeService, photo } from './helpers';
+import { makeService, photo, sendVideo } from './helpers';
 import type { Role } from '../src/core/types';
 import { railOf } from '../src/service/service';
 
@@ -133,9 +133,16 @@ describe('Flow A golden journey (doc 05)', () => {
       // Hold points wait for the witness; a crew claim sampled 1 in 5 waits for someone else's headcount.
       if (r.ok) expect(r.data.status).toBe(seq === 5 || seq === 7 ? 'witness_pending' : sampledForHeadcount(key, seq) && [2, 6, 8].includes(seq) ? 'headcount_pending' : 'verified');
       if (seq === 5) {
-        // contractor can't witness own stage
+        // contractor can't approve own stage
         const w = await svc.witnessStage(me, { issueKey: key, seq: 5, decision: 'witnessed' });
         expect(!w.ok && w.error.code).toBe('SOD_VIOLATION');
+      }
+      // A critical step: the contractor's video, then the site engineer approves before the next step opens.
+      if (seq === 5 || seq === 7) {
+        await sendVideo(svc, me, key, seq);
+        await as('qa');
+        expect((await svc.witnessStage(me, { issueKey: key, seq, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
+        await as('contractor');
       }
     }
     // reused photo refused
@@ -143,8 +150,6 @@ describe('Flow A golden journey (doc 05)', () => {
     expect(reuse.ok).toBe(false);
     // 10 witness
     await as('qa');
-    expect((await svc.witnessStage(me, { issueKey: key, seq: 5, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
-    expect((await svc.witnessStage(me, { issueKey: key, seq: 7, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
     for (const seq of [2, 6, 8]) if (sampledForHeadcount(key, seq)) expect((await svc.confirmCrew(me, { issueKey: key, seq, crewSeen: 2, demoOverride: true })).ok).toBe(true);
     // 11 sign and close: Jira moves to Done through the validator
     const closed = await svc.signAndClose(me, { issueKey: key, demoOverride: true });

@@ -204,7 +204,7 @@ describe('BOQ cards', () => {
 // ---------- service: record path, BOQ items, BOQ status, the demo ----------
 import { SEED_SNAGS } from '../src/seed/demodev';
 import { sheetTotalsLine } from '../src/core/runningBill';
-import { makeService, photo } from './helpers';
+import { makeService, passVideoCheck, photo, sendVideo } from './helpers';
 
 const me = { accountId: 'akash' };
 const HL10 = `HL-${SEED_SNAGS.findIndex((s) => s.qty) + 1}`;
@@ -219,6 +219,7 @@ async function toMembrane() {
   await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
   for (const seq of [3, 4]) expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq, photoKey: await photo(m.svc, me, 'HL-3', `q${seq}`) })).ok).toBe(true);
   expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(m.svc, me, 'HL-3', 'q5'), reading: 0.05 })).ok).toBe(true);
+  await passVideoCheck(m.svc, me, 'HL-3', 5);
   return m;
 }
 
@@ -244,6 +245,8 @@ describe('quantities on the record path (server side, with separation of duties)
     await m.svc.setActingRole(me, { role: 'qa' });
     const self = await m.svc.measureStep(me, { issueKey: 'HL-3', seq: 7, measuredQty: 28 });
     expect(!self.ok && self.error.code).toBe('SOD_VIOLATION');
+    await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
+    await sendVideo(m.svc, me, 'HL-3', 7);
     const witness = { accountId: 'witness-9' };
     await m.svc.setActingRole(witness, { role: 'qa' });
     expect((await m.svc.witnessStage(witness, { issueKey: 'HL-3', seq: 7, decision: 'witnessed', measuredQty: 'x' })).ok).toBe(false);

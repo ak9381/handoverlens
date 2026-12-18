@@ -238,7 +238,8 @@ describe('a sent-back claim is numbers only', () => {
     expect(g.ok && g.data.missing.find((x) => x.seq === 6)?.code).toBe('CLAIM_NOT_REVIEWED');
     expect((await m.svc.reviewClaim(m.qa2, { issueKey: 'HL-3', seq: 6, decision: 'accept', reason: 'Back within the allowance' })).ok).toBe(true);
     const after = await m.svc.explainBlock(me, { issueKey: 'HL-3' });
-    expect(after.ok && after.data.missing.map((x) => x.code)).toEqual(['WITNESS_PENDING', 'WITNESS_PENDING']);
+    // Steps 5 and 7 were approved on the way (the next step waits for that), so nothing else holds the close.
+    expect(after.ok && after.data.missing.map((x) => x.code)).toEqual([]);
   });
 });
 

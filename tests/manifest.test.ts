@@ -111,7 +111,7 @@ describe('manifest', () => {
 
 // Forge custom entities refuse attributes the manifest doesn't declare ("semantic errors" on a live site only).
 import { PropertySetup } from '../src/service/propertySetup';
-import { jpeg, makeService, photo } from './helpers';
+import { jpeg, makeService, photo, sendVideo } from './helpers';
 import { SEED_SNAGS, WORK_ORDERS } from '../src/seed/demodev';
 const entities: Record<string, Set<string>> = Object.fromEntries(
   parse(readFileSync('manifest.yml', 'utf8')).app.storage.entities.map((e: { name: string; attributes: Record<string, unknown> }) => [e.name, new Set(Object.keys(e.attributes))]),
@@ -144,6 +144,7 @@ describe('storage entities declare every field we write', () => {
       const rec = await m.svc.recordStage(admin, { issueKey: 'HL-3', seq, photoKey: await photo(m.svc, admin, 'HL-3', `mf${seq}`), ...(seq === 5 ? { reading: 0.05, crew: 2 } : {}) });
       if (!rec.ok) throw new Error(JSON.stringify(rec));
     }
+    await sendVideo(m.svc, admin, 'HL-3', 5);
     const witness = { accountId: 'witness-9' };
     await m.svc.setActingRole(witness, { role: 'qa' });
     if (!(await m.svc.witnessStage(witness, { issueKey: 'HL-3', seq: 5, decision: 'witnessed', crewSeen: 3 })).ok) throw new Error('witness');

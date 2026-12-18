@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PhoneDesk } from '../src/service/phone';
 import { FakeConfluence, FakeJira, MemoryStore } from '../src/service/memory';
-import { formatBlock, parseBlock, photoName, readCard, type PhoneBlock } from '../src/core/phoneBlock';
+import { formatBlock, frameName, parseBlock, photoName, readCard, type PhoneBlock } from '../src/core/phoneBlock';
 import { doorCode } from '../src/core/proof';
 import { PropertySetup } from '../src/service/propertySetup';
 
@@ -57,6 +57,22 @@ async function send(ctx: Ctx, author: string, requestKey: string, b: Partial<Pho
 }
 
 const taken = (ctx: Ctx) => new Date(ctx.now() - 30_000).toISOString();
+
+/** The phone's video of a critical step: its frames attached, then the SSF1 video line with what he said. */
+async function sendVideoFrames(ctx: Ctx, author: string, requestKey: string, step: number, n = 6, said = 'Gauge held at 100 psi for 15 minutes') {
+  const id = newId();
+  for (let i = 1; i <= n; i++) ctx.jira.attachments.set(String(40_000 + ctx.jira.attachments.size + 1), { issueKey: requestKey, fileName: frameName(id, i), mimeType: 'image/jpeg', base64: Buffer.from(jpegBytes(`${id}-f${i}`)).toString('base64'), author });
+  const commentId = ctx.jira.phonePost(author, requestKey, formatBlock({ kind: 'video', id, step, frames: Array.from({ length: n }, (_, i) => frameName(id, i + 1)), said }));
+  return ctx.desk.phoneComment({ issueKey: requestKey, commentId, atlassianId: author });
+}
+
+/** Another person approves a critical step as the site engineer (demo mode: a second account). */
+async function approve(ctx: Ctx, seq: number) {
+  const eng = { accountId: 'site-engineer-2' };
+  await ctx.desk.setActingRole(eng, { role: 'qa' });
+  const r = await ctx.desk.witnessStage(eng, { issueKey: 'HL-3', seq, decision: 'witnessed' });
+  if (!r.ok) throw new Error(r.error.message);
+}
 
 describe('the SSF1 block', () => {
   it('round-trips a step with every field, and the words said', () => {
@@ -164,7 +180,9 @@ describe('crew steps from the phone', () => {
     const d = await door(ctx, 'HL-3');
     for (const step of [3, 4]) expect((await send(ctx, CREW, 'DCP-1', { kind: 'step', step, taken: taken(ctx), door: d })).out.done).toBe('recorded');
     const five = await send(ctx, CREW, 'DCP-1', { kind: 'step', step: 5, taken: taken(ctx), door: d, reading: 0.5 });
-    expect(five.out.reply).toMatch(/^Step 5 saved\. The witness will check it\./);
+    expect(five.out.reply).toMatch(/^Step 5 saved\. Record a 30 second video and say what you did\./);
+    expect((await sendVideoFrames(ctx, CREW, 'DCP-1', 5)).done).toBe('recorded');
+    await approve(ctx, 5);
     ctx.wait(20 * 60_000);
     const six = await send(ctx, CREW, 'DCP-1', { kind: 'step', step: 6, taken: taken(ctx), door: d, crew: 3, hours: 3, materialQty: 2, materialUnit: 'gal', qty: 40, said: 'three guys three hours two gallons forty square feet' });
     expect(six.out.reply).toMatch(/Step 6 saved\..*over the allowance, an engineer will check it\./);
@@ -275,6 +293,36 @@ describe('the job card the phone reads', () => {
     const file = join(__dirname, '../android/app/src/debug/assets/job-card-sample.txt');
     if (process.env.UPDATE_CARD) writeFileSync(file, `${text}\n`);
     expect(readFileSync(file, 'utf8')).toBe(`${text}\n`);
-    expect(readCard(text)?.job.next).toBe('6');
+    // Step 5 is critical: the card asks the phone for its video, and step 6 waits for the site engineer.
+    expect(readCard(text)?.job.next).toBe('0');
+    expect(readCard(text)?.steps[4].video).toBe('yes');
+  });
+});
+
+describe('a critical step\'s video from the phone', () => {
+  it('the frames and his words go through the same path: stored, checked, the site engineer told; the card says sent', async () => {
+    const ctx = await crewWorld();
+    const d = await door(ctx, 'HL-3');
+    for (const step of [3, 4]) await send(ctx, CREW, 'DCP-1', { kind: 'step', step, taken: taken(ctx), door: d });
+    await send(ctx, CREW, 'DCP-1', { kind: 'step', step: 5, taken: taken(ctx), door: d, reading: 0.5 });
+    // Step 6 is locked while step 5 waits for its check.
+    const six = await send(ctx, CREW, 'DCP-1', { kind: 'step', step: 6, taken: taken(ctx), door: d, crew: 2, materialQty: 1 });
+    expect(six.out.reply).toMatch(/locked/);
+    const v = await sendVideoFrames(ctx, CREW, 'DCP-1', 5);
+    expect(v).toMatchObject({ done: 'recorded', reply: expect.stringMatching(/^Video of step 5 sent\. Wait for the site engineer to check step 5\./) });
+    const rec = (await ctx.store.listRecords('HL-3')).find((r) => r.seq === 5 && !r.superseded)!;
+    expect(rec.inspection).toMatchObject({ transcript: 'Gauge held at 100 psi for 15 minutes', report: { status: 'error' } });
+    expect(rec.inspection?.frames).toHaveLength(6);
+    expect(readCard(ctx.jira.descriptions.get('DCP-1') ?? '')?.steps[4].video).toBe('sent');
+    // A second video for the same step is refused in words.
+    expect((await sendVideoFrames(ctx, CREW, 'DCP-1', 5)).reply).toMatch(/already sent/);
+    // Frames from another crew member, or none, are refused.
+    expect((await sendVideoFrames(ctx, 'crew-volt-1', 'DCP-1', 5)).done).toBe('refused');
+  });
+  it('round-trips the video line and refuses a broken one', () => {
+    const b: PhoneBlock = { kind: 'video', id: 'abc12345', step: 5, frames: [1, 2, 3, 4, 5, 6].map((i) => frameName('abc12345', i)), said: 'held at 100 psi' };
+    expect(parseBlock(formatBlock(b))).toEqual(b);
+    expect(parseBlock('SSF1 video; id abc12345; step 5; frames 0')).toMatch(/no frames/);
+    expect(parseBlock('SSF1 video; id abc12345; step 5; frames 7')).toMatch(/no frames/);
   });
 });

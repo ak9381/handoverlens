@@ -134,7 +134,8 @@ describe('evaluateGate', () => {
     const input = { snag, rca, plan, records: full(), procedure: proc };
     expect(evaluateGate(input, { forSign: 'u:witness' }).allowed).toBe(true);
     expect(codes(evaluateGate(input, { forSign: 'u:approver' }))).toContain('SIGNER_CONFLICT');
-    expect(codes(evaluateGate(input, { forSign: 'u:qa' }))).toContain('SIGNER_CONFLICT');
+    // The site engineer who raised it may sign: raising is not work on the fix.
+    expect(evaluateGate(input, { forSign: 'u:qa' }).allowed).toBe(true);
     expect(codes(evaluateGate(input, { forSign: 'u:contractor' }))).toContain('SIGNER_CONFLICT');
   });
   it('uses the latest non-superseded attempt', () => {

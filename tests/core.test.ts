@@ -16,7 +16,8 @@ describe('separation of duties (person + role)', () => {
     expect(canApprovePlan('a:approver', 'a:approver').ok).toBe(false);
     expect(canWitness('a:contractor', 'a:contractor').ok).toBe(false);
     expect(signerConflicts('a:witness', { raisedBy: 'a:qa', rcaRecordedBy: 'a:contractor', planApprovedBy: 'a:approver', stageRecorders: ['a:contractor'] })).toEqual([]);
-    expect(signerConflicts('a', { raisedBy: 'a', stageRecorders: [] })).toEqual(['you raised this punch item']);
+    // Raising the item is not fix work: the site engineer who raised it may sign it.
+    expect(signerConflicts('a', { raisedBy: 'a', stageRecorders: [] })).toEqual([]);
   });
 });
 
@@ -70,7 +71,7 @@ describe('procedure parser', () => {
     ['test without limit', good.replace('&lt;= 0.08 in / 24 h', '')],
     ['bad limit', good.replace('&lt;= 0.08 in / 24 h', 'about two mm')],
     ['bad kind', good.replace('<td>inspect</td>', '<td>look</td>')],
-    ['bad header', good.replace('<th>Witness</th>', '<th>Witnessed</th>')],
+    ['bad header', good.replace('<th>Video check</th>', '<th>Witnessed</th>')],
     ['one table', '<table><tr><th>Procedure ID</th><td>X</td></tr></table>'],
   ])('rejects %s', (_n, body) => {
     expect(parseProcedurePage(body, meta).ok).toBe(false);

@@ -107,3 +107,10 @@ export async function sendVideo(svc: HandoverService, contractor: { accountId: s
   if (!v.ok) throw new Error(`video of step ${seq}: ${v.error.message}`);
   return v.data;
 }
+
+/** The crew's video of a critical step from the portal: one frame and what he said. */
+export async function portalVideo(svc: HandoverService, crew: { accountId: string }, requestKey: string, seq: number) {
+  const f = await svc.portalInspectFrame(crew, { requestKey, dataUrl: jpeg(`pv-${seq}-${Math.random()}`) });
+  if (!f.ok) throw new Error(f.error.message);
+  return svc.portalInspectVideo(crew, { requestKey, seq, frames: [f.data.photoKey], transcript: 'Gauge held at 100 psi for 15 minutes.' });
+}

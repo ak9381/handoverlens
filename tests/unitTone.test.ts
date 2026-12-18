@@ -36,7 +36,7 @@ describe('the dashboard tower colors each unit by one rule', () => {
   });
   it('an item waits on you when its waiting line names your role', () => {
     expect(waitsOn('QA: confirm cause', 'qa')).toBe(true);
-    expect(waitsOn('witness: sign', 'witness')).toBe(true);
+    expect(waitsOn('QA: sign', 'qa')).toBe(true);
     expect(waitsOn('contractor: record the steps', 'qa')).toBe(false);
     expect(waitsOn('QA: confirm cause', null)).toBe(false);
   });

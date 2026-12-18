@@ -1,7 +1,7 @@
 // Tighten a limit, not only add a step: which way is stricter per limit type, the step and page rewrite, the server's
 // refusals, and the gate on items pinned to the new version (older items keep theirs).
 import { describe, expect, it } from 'vitest';
-import { makeService, photo, procedure } from './helpers';
+import { makeService, passVideoCheck, photo, procedure } from './helpers';
 import { limitsOf, stricterWay, tightenStep } from '../src/core/comebacks';
 import { parseProcedurePage, renderProcedurePage, replaceStepInPage } from '../src/core/procedure';
 import { evaluateGate } from '../src/core/gate';
@@ -213,6 +213,7 @@ describe('approve a tightened limit: the page, the old items, the new items', ()
     expect(chain.ok && chain.data.stages[4]).toMatchObject({ step: { limit: { period: '30 min' } }, tightened: { from: '15 min', to: '30 min', after: 3 } });
     const rec = async (seq: number) => svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, `s${seq}`), reading: ({ 5: 0, 7: 0.02 } as Record<number, number>)[seq], crew: 1, materialQty: 1 });
     for (let seq = 1; seq <= 5; seq++) expect((await rec(seq)).ok).toBe(true);
+    await passVideoCheck(svc, me, key, 5);
     const early = await rec(6);
     expect(!early.ok && early.error.message).toMatch(/^Step 6 opens when step 5's 30 min hold has run: \d+ min left\.$/);
     wait(30 * 60_000);
@@ -296,10 +297,16 @@ describe('approve a tightened limit: the page, the old items, the new items', ()
     if (!d.ok) throw new Error(JSON.stringify(d));
     expect((await svc.decideProcedureChange(other, { id: d.data.id, decision: 'approve' })).ok).toBe(true);
     await as('contractor', 'HL-7');
-    for (let seq = 1; seq <= 5; seq++) expect((await svc.recordStage(me, { issueKey: 'HL-7', seq, photoKey: await photo(svc, me, 'HL-7', `o${seq}`), reading: seq === 4 ? 5 : undefined, crew: 1, materialQty: seq === 5 ? 4 : 1 })).ok).toBe(true);
+    for (let seq = 1; seq <= 5; seq++) {
+      expect((await svc.recordStage(me, { issueKey: 'HL-7', seq, photoKey: await photo(svc, me, 'HL-7', `o${seq}`), reading: seq === 4 ? 5 : undefined, crew: 1, materialQty: seq === 5 ? 4 : 1 })).ok).toBe(true);
+      if (seq === 4) await passVideoCheck(svc, me, 'HL-7', 4);
+    }
     expect((await store.listRecords('HL-7')).find((r) => r.seq === 5)?.claimFlag).toBeUndefined();
     const key = await newItem(ctx, 'A-12-1201', 'Master bedroom', 'electrical', 'Dead outlet in the master bedroom after it was moved to the new wall');
-    for (let seq = 1; seq <= 5; seq++) await svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, `n${seq}`), reading: seq === 4 ? 5 : undefined, crew: 1, materialQty: seq === 5 ? 4 : 1 });
+    for (let seq = 1; seq <= 5; seq++) {
+      await svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, `n${seq}`), reading: seq === 4 ? 5 : undefined, crew: 1, materialQty: seq === 5 ? 4 : 1 });
+      if (seq === 4) await passVideoCheck(svc, me, key, 4);
+    }
     expect((await store.listRecords(key)).find((r) => r.seq === 5)).toMatchObject({ claimFlag: 'over', claimReason: expect.stringContaining('3') });
     const g = await svc.getSnagChain(me, { issueKey: key });
     expect(g.ok && g.data.gate.missing.some((m) => m.code === 'CLAIM_NOT_REVIEWED' && m.stepId === 'MS-EL-02#5')).toBe(true);
