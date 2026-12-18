@@ -45,8 +45,8 @@ import org.json.JSONObject;
  */
 public class PortalActivity extends Activity {
     static final String EXTRA_MODE = "mode", EXTRA_SAMPLE = "sample";
-    private static final int CAMERA = 31, CAM_PERM = 32, MIC_PERM = 33, PICK = 34;
-    enum Screen { JOBS, JOB, STEP, CLAIM, SENT, EVIDENCE, HOME, PIN, WORDS, ASK, DONE }
+    private static final int CAMERA = 31, CAM_PERM = 32, MIC_PERM = 33, PICK = 34, VIDEO = 35, VID_PERM = 36;
+    enum Screen { JOBS, JOB, STEP, CLAIM, SENT, EVIDENCE, HOME, PIN, WORDS, ASK, DONE, VIDEO }
     static final String[] ROOMS = Units.residentRooms(); // the unit list's names, so a report's room matches the site's
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -76,6 +76,10 @@ public class PortalActivity extends Activity {
     private Object[] sheetShot;
     private boolean toSheet;
     private String workerNames = "", crewNote = "";
+    // a critical step's video check: the step, the frames the phone kept (never the video) and what he said
+    private int videoSeq;
+    private List<byte[]> videoFrames;
+    private String videoSaid = "";
 
     // home
     private List<PortalClient.Req> requests = new ArrayList<>();
@@ -240,6 +244,7 @@ public class PortalActivity extends Activity {
         else if (s == Screen.WORDS) showWords();
         else if (s == Screen.ASK) showAsk();
         else if (s == Screen.DONE) showDone();
+        else if (s == Screen.VIDEO) showVideo();
         frame.requestApplyInsets();
     }
 
@@ -353,7 +358,11 @@ public class PortalActivity extends Activity {
         for (Map<String, String> l : c.labor) laborRow(col, l);
         Map<String, String> show = null;
         for (Map<String, String> l : c.labor) if (show == null && PhoneBlock.canShow(l.get("state"))) show = l;
-        if (c.next() > 0) {
+        int ask = PhoneBlock.videoAsk(c);
+        if (ask > 0) {
+            Button go = button(bottom, "Record the video of step " + ask, true);
+            go.setOnClickListener(v -> { videoSeq = ask; videoFrames = null; videoSaid = ""; show(Screen.VIDEO); });
+        } else if (c.next() > 0) {
             Button go = button(bottom, "Record step " + c.next(), true);
             go.setOnClickListener(v -> startStep(c.next()));
         } else if (show != null) {
@@ -601,7 +610,7 @@ public class PortalActivity extends Activity {
         name.setTypeface(Ui.BOLD);
         boolean numbers = s != null && "numbers".equals(s.get("state"));
         text(col, numbers ? "The engineer sent back the numbers only. The first photo stays." : "The photo must show " + mustShow(s == null ? "" : s.getOrDefault("photo", "")) + ".", Ui.TITLE_S, Ui.INK).setPadding(0, dp(Ui.STEP), 0, dp(4));
-        if (s != null && "yes".equals(s.get("witness"))) text(col, "A witness must be there for this step.", Ui.BODY, Ui.SUBTLE);
+        if (s != null && "yes".equals(s.get("witness"))) text(col, "After the photo, record a 30 second video of this step.", Ui.BODY, Ui.SUBTLE);
         if (s != null && "redo".equals(s.get("state"))) Ui.marked(this, col, "This step was sent back. Take it again.", Ui.OPEN, Ui.BODY).setTextColor(Ui.OPEN_TEXT);
         statusView = text(col, "", Ui.BODY, Ui.OPEN_TEXT);
         Button take = button(bottom, numbers ? "Enter the numbers again" : "Take the photo of step " + seq, true);
@@ -781,6 +790,81 @@ public class PortalActivity extends Activity {
             } catch (Exception ignored) { }
             final boolean q = queued;
             runOnUiThread(() -> { sentText = PhoneBlock.sentWords(seq, s, q); show(Screen.SENT); });
+        });
+    }
+
+    // ----- crew: a critical step's video, with what he did said aloud (typed when speech is not there) -----
+    private void showVideo() {
+        LinearLayout bottom = column(0);
+        LinearLayout col = page("Video of step " + videoSeq, bottom);
+        text(col, "Step " + videoSeq + " is hard to check once covered. Record a 30 second video and say what you did.", Ui.TITLE_S, Ui.INK).setPadding(0, 0, 0, dp(Ui.STEP));
+        if (videoFrames != null && !videoFrames.isEmpty()) {
+            LinearLayout row = new LinearLayout(this);
+            int w = (getResources().getDisplayMetrics().widthPixels - dp(2 * Ui.GUTTER)) / PhoneBlock.FRAMES - dp(4);
+            for (byte[] f : videoFrames) {
+                ImageView img = new ImageView(this);
+                img.setImageBitmap(BitmapFactory.decodeByteArray(f, 0, f.length));
+                img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, w * 3 / 4);
+                lp.setMargins(0, 0, dp(4), 0);
+                row.addView(img, lp);
+            }
+            row.setContentDescription(videoFrames.size() + " frames kept from the video");
+            col.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+        EditText note = field(col, "What you did", videoSaid);
+        note.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        note.setMaxLines(4);
+        note.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { videoSaid = s.toString(); }
+            public void afterTextChanged(android.text.Editable e) { }
+        });
+        talk = button(col, "Hold to talk", false);
+        Ui.outline(talk);
+        talk.setContentDescription("Hold to talk. Say what you did on this step. Double tap to start or stop.");
+        holdToTalk(talk, w -> { videoSaid = (note.getText().toString().trim() + " " + w).trim(); show(Screen.VIDEO); });
+        statusView = text(col, "", Ui.BODY, Ui.OPEN_TEXT);
+        boolean have = videoFrames != null && !videoFrames.isEmpty();
+        if (have) {
+            button(bottom, "Send video", true).setOnClickListener(v -> sendVideo());
+            Button again = button(bottom, "Record again", false);
+            again.setOnClickListener(v -> recordVideo());
+        } else button(bottom, "Record video", true).setOnClickListener(v -> recordVideo());
+    }
+
+    /** The phone's own camera app, video, 30 s at most. The file stays on the phone; only its frames are kept here. */
+    private void recordVideo() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) { requestPermissions(new String[]{Manifest.permission.CAMERA}, VID_PERM); return; }
+        Intent i = new Intent(MediaStore.ACTION_VIDEO_CAPTURE).putExtra(MediaStore.EXTRA_DURATION_LIMIT, PhoneBlock.VIDEO_MAX_S).putExtra(MediaStore.EXTRA_VIDEO_QUALITY, 0);
+        try { startActivityForResult(i, VIDEO); } catch (Exception e) { setStatus("No camera app on this phone records video."); }
+    }
+
+    private void sendVideo() {
+        String need = Flow.videoGate(videoFrames == null ? 0 : videoFrames.size(), videoSaid);
+        if (need != null) { setStatus(need); return; }
+        String id = PhoneBlock.newId();
+        String body = PhoneBlock.video(id, videoSeq, videoFrames.size(), videoSaid.trim());
+        Map<String, byte[]> files = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < videoFrames.size(); i++) files.put(PhoneBlock.frameName(id, i + 1), videoFrames.get(i));
+        final PhoneBlock.Card c = cards.get(job.key);
+        final PortalClient.Req j = job;
+        final int n = videoSeq;
+        setStatus("Sending");
+        io.execute(() -> {
+            boolean queued = true;
+            try {
+                outbox.addFiles(Outbox.item(id, "video", j.key, j.serviceDeskId, body, "Video of step " + n + ", " + (c == null ? j.key : c.place())), files);
+                if (!sample) outbox.sendAll(client());
+                queued = outbox.list().stream().anyMatch(x -> id.equals(x.optString("id")));
+            } catch (Exception ignored) { }
+            final boolean q = queued;
+            runOnUiThread(() -> {
+                sentText = q ? "The video of step " + n + " is kept on this phone. It sends when there is signal." : "Video of step " + n + " sent. Wait for the site engineer to check step " + n + ".";
+                bmp = null;
+                videoFrames = null;
+                show(Screen.SENT);
+            });
         });
     }
 
@@ -1155,6 +1239,21 @@ public class PortalActivity extends Activity {
             });
             return;
         }
+        if (req == VIDEO) {
+            final android.net.Uri u = res == RESULT_OK && data != null ? data.getData() : null;
+            if (u == null) return;
+            setStatus("Reading the video");
+            io.execute(() -> {
+                Object got = VideoCheck.frames(this, u);
+                runOnUiThread(() -> {
+                    if (got instanceof String) { setStatus((String) got); return; }
+                    @SuppressWarnings("unchecked") List<byte[]> f = (List<byte[]>) got;
+                    videoFrames = f;
+                    show(Screen.VIDEO);
+                });
+            });
+            return;
+        }
         if (req != CAMERA || res != RESULT_OK) return;
         final String at = java.time.Instant.now().toString();
         io.execute(() -> {
@@ -1191,7 +1290,9 @@ public class PortalActivity extends Activity {
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
         boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
-        if (req == CAM_PERM && ok) camera(afterCamera);
+        if (req == VID_PERM && ok) recordVideo();
+        else if (req == VID_PERM) setStatus("Turn on Camera for this app in Settings to record the video.");
+        else if (req == CAM_PERM && ok) camera(afterCamera);
         else if (req == CAM_PERM) setStatus("Turn on Camera for this app in Settings to take the photo.");
         else if (req == MIC_PERM && !ok) setStatus("No microphone, so set the numbers with Less and More.");
     }

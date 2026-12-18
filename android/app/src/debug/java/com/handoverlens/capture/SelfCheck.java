@@ -89,7 +89,7 @@ public class SelfCheck extends Instrumentation {
             run++; check(Waiting.age(now - 10 * 86400_000L, now).equals("10 d"), "age 10 d");
             run++; check(Waiting.age(now - 5 * 60_000L, now).equals("5 min") && Waiting.age(0, now).isEmpty(), "age minutes and unknown");
             run++; check(Waiting.parseSince("2026-12-14T10:00:00Z") == java.time.Instant.parse("2026-12-14T10:00:00Z").toEpochMilli() && Waiting.parseSince("2026-12-14") > 0 && Waiting.parseSince("soon") == 0, "since parses an ISO time or a date");
-            run++; check(Waiting.word("triage").equals("Triage") && Waiting.word("witness").equals("Witness") && Waiting.word("sign").equals("Sign")
+            run++; check(Waiting.word("triage").equals("Triage") && Waiting.word("witness").equals("Video check") && Waiting.word("sign").equals("Sign")
                     && Waiting.word("claim").equals("Check") && Waiting.word("headcount").equals("Check") && Waiting.word(null).equals("Check"), "decision words");
             run++; check(Waiting.spoken("1 d").equals("1 day") && Waiting.spoken("2 h").equals("2 hours") && Waiting.spoken("5 min").equals("5 minutes"), "age in words for TalkBack");
             run++; check(Waiting.count(3).equals("3") && Waiting.count(30).equals("30+"), "count caps at 30+");
@@ -357,7 +357,7 @@ public class SelfCheck extends Instrumentation {
         rows.add(new Waiting.Row("HL-61", "Triage", "Unit 0101, Hall bath", now - 3 * h, "s2"));
         rows.add(new Waiting.Row("HL-29", "Sign", "Unit 1204, Master bath", now - day, "s3"));
         rows.add(new Waiting.Row("HL-10", "Check", "Unit 1401, Hall bath", now - 2 * day, "s4"));
-        rows.add(new Waiting.Row("HL-3", "Witness", "Unit 1204, Master bath", now - 3 * day, "s5"));
+        rows.add(new Waiting.Row("HL-3", "Video check", "Unit 1204, Master bath", now - 3 * day, "s5"));
         return rows;
     }
 
@@ -625,10 +625,10 @@ public class SelfCheck extends Instrumentation {
 
         // The job card the server writes (the golden file tests/phone.test.ts checks on the server).
         PhoneBlock.Card card = PhoneBlock.readCard(asset(c, "job-card-sample.txt"));
-        run++; check(card != null && "HL-3".equals(card.item()) && "Unit 1204, Master bath".equals(card.place()) && card.next() == 6 && card.total() == 8 && card.door() && card.open() && card.steps.size() == 8, "job card head");
+        run++; check(card != null && "HL-3".equals(card.item()) && "Unit 1204, Master bath".equals(card.place()) && card.next() == 0 && card.total() == 8 && card.door() && card.open() && card.steps.size() == 8, "job card head");
         java.util.Map<String, String> six = card == null ? null : card.step(6);
         String[] m = six == null ? null : PhoneBlock.material(six.get("material"));
-        run++; check(m != null && "Membrane".equals(m[0]) && "1.5".equals(m[1]) && "gal".equals(m[2]) && "work".equals(six.get("kind")) && "next".equals(six.get("state")), "step 6 material from the card");
+        run++; check(m != null && "Membrane".equals(m[0]) && "1.5".equals(m[1]) && "gal".equals(m[2]) && "work".equals(six.get("kind")) && "locked".equals(six.get("state")), "step 6 material from the card, locked while step 5 waits");
         Spoken.Step s6 = six == null ? null : PhoneBlock.spokenStep(six);
         run++; check(s6 != null && s6.crewMax == 2 && "Membrane area".equals(s6.qtyName) && "sq ft".equals(s6.qtyUnit), "step 6 allowances for the parser");
         String[] rd = card == null ? null : PhoneBlock.reading(card.step(5).get("reading"));
@@ -636,12 +636,18 @@ public class SelfCheck extends Instrumentation {
         run++; check(PhoneBlock.readCard("SSF1 job\\; item HL-3; next 2; total 2\nSSF1 card; step 2; state next") != null && PhoneBlock.readCard("no card here") == null, "a card is read with escapes; no card is no job");
         run++; check("both coats with the upturn visible".equals(PortalActivity.mustShow("Photo of both coats with the upturn visible")) && "Tester display photo".equals(PortalActivity.mustShow("Tester display photo")), "what the photo must show, without saying photo twice");
         run++; check(PortalActivity.nextAfter(card, 6) == 7 && PortalActivity.nextAfter(card, 8) == 0, "next step after a send");
-        run++; check("Next: step 6, Apply membrane, two coats, 4 in up the wall".equals(PhoneBlock.nextWords(card)), "next step words");
+        run++; check("Record the video of step 5.".equals(PhoneBlock.nextWords(card)), "next step words: the critical step's video first");
+        // A critical step's video check (server: src/core/inspection.ts and the SSF1 video line).
+        run++; check(PhoneBlock.videoAsk(card) == 5 && PhoneBlock.videoSent(card) == 0, "the card asks for step 5's video");
+        long[] ft = PhoneBlock.frameTimesMs(12_000, PhoneBlock.FRAMES);
+        run++; check(ft.length == 6 && ft[0] == 1000 && ft[5] == 11_000 && PhoneBlock.frameTimesMs(90_000, 6)[5] == 27_500, "six frames from the middle of six parts, 30 s at most");
+        run++; check("ssf-abc12345-f3.jpg".equals(PhoneBlock.frameName("abc12345", 3)) && PhoneBlock.video("abc12345", 5, 6, "held at 100 psi").equals("Video of step 5 sent from the SmartSnagFix phone app.\nSSF1 video; id abc12345; step 5; frames 6\nSaid: held at 100 psi"), "the video line the server reads");
+        run++; check("Record the video first.".equals(Flow.videoGate(0, "did it")) && "Say or type what you did.".equals(Flow.videoGate(6, " ")) && Flow.videoGate(6, "did it") == null, "video gate: frames and his words");
         java.time.LocalDate d = java.time.LocalDate.of(2026, 12, 15);
         run++; check("Due in 3 days".equals(PhoneBlock.dueWords("2026-12-18", d)) && "Due today".equals(PhoneBlock.dueWords("2026-12-15", d)) && "1 day overdue".equals(PhoneBlock.dueWords("2026-12-14", d)) && "".equals(PhoneBlock.dueWords("soon", d)), "due words");
         run++; check("Membrane: 2 gal, over the allowance of 1.5 gal, so an engineer checks it.".equals(PhoneBlock.lineWords("Membrane", 2, "gal", 1.5))
                 && "Crew: 2, within the allowance of 2.".equals(PhoneBlock.lineWords("Crew", 2, "", 2.0)), "a line against its allowance, in words");
-        run++; check("Step 5 sent. The witness will check it.".equals(PhoneBlock.sentWords(5, card.step(5), false)) && "Step 6 sent. The site team will check it.".equals(PhoneBlock.sentWords(6, six, false))
+        run++; check("Step 5 sent. Now record its video.".equals(PhoneBlock.sentWords(5, card.step(5), false)) && "Step 6 sent. The site team will check it.".equals(PhoneBlock.sentWords(6, six, false))
                 && PhoneBlock.sentWords(6, six, true).startsWith("Step 6 is kept on this phone"), "sent words");
 
         // Mode: a request with a card makes a crew; otherwise a resident.

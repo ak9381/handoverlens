@@ -144,7 +144,7 @@ final class Ui {
             case "Proven": case "Done": case "Still fixed": return VERIFIED;
             case "Open": case "Came back": case "Take again": case "Fix the numbers": case "Not fixed": return OPEN;
             case "Being fixed": case "Ready to sign": case "Reported": case "Already reported": case "Being checked": case "Waiting on you":
-            case "Triage": case "Witness": case "Check": case "Sign": case "Next": return FIXING_EDGE;
+            case "Triage": case "Video check": case "Check": case "Sign": case "Next": return FIXING_EDGE;
             default: return 0;
         }
     }

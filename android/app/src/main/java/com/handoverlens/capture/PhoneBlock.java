@@ -48,6 +48,36 @@ final class PhoneBlock {
         return "Step " + step + " sent from the SmartSnagFix phone app.\n" + f + saidLine(said);
     }
 
+    // ---------- a critical step's video check (server: src/core/inspection.ts, phoneBlock.ts VideoBlock) ----------
+
+    static final int FRAMES = 6, VIDEO_MAX_S = 30, FRAME_PX = 768, FRAME_BYTES = 170_000;
+    static String frameName(String id, int n) { return "ssf-" + id + "-f" + n + ".jpg"; }
+
+    /** The video's frames: the plain sentence, the SSF1 line, and what he said. The video itself stays on the phone. */
+    static String video(String id, int step, int frames, String said) {
+        return "Video of step " + step + " sent from the SmartSnagFix phone app.\n" + SSF + " video; id " + id + "; step " + step + "; frames " + frames + saidLine(said);
+    }
+
+    /** Where to take the frames (ms): the middle of each of n equal parts, so none is the black first frame; 30 s at most. */
+    static long[] frameTimesMs(long durationMs, int n) {
+        long d = Math.max(0, Math.min(durationMs, VIDEO_MAX_S * 1000L));
+        long[] t = new long[n];
+        for (int i = 0; i < n; i++) t[i] = Math.round((i + 0.5) * d / n);
+        return t;
+    }
+
+    /** The critical step whose video the site engineer waits for (card "video yes"), or 0. */
+    static int videoAsk(Card c) {
+        for (Map<String, String> s : c.steps) if ("waiting".equals(s.get("state")) && "yes".equals(s.get("video"))) return intOf(s.get("step"));
+        return 0;
+    }
+
+    /** The critical step whose video was sent and waits for the site engineer (card "video sent"), or 0. */
+    static int videoSent(Card c) {
+        for (Map<String, String> s : c.steps) if ("waiting".equals(s.get("state")) && "sent".equals(s.get("video"))) return intOf(s.get("step"));
+        return 0;
+    }
+
     /** A resident's report photo, after the request is made. */
     static String photo(String id, String taken) {
         return "Photo from the SmartSnagFix phone app.\n" + SSF + " photo; id " + id + "; photo " + photoName(id) + (taken == null ? "" : "; taken " + taken);
@@ -266,6 +296,10 @@ final class PhoneBlock {
     /** What the job list says under the place: the next step, or why there is none. */
     static String nextWords(Card c) {
         if (!c.open()) return "Done. The site team has signed it off.";
+        int ask = videoAsk(c);
+        if (ask > 0) return "Record the video of step " + ask + ".";
+        int sent = videoSent(c);
+        if (sent > 0) return "Wait for the site engineer to check step " + sent + ".";
         int n = c.next();
         if (n == 0) return c.total() == 0 ? "The plan is not approved yet." : "Nothing to record now. The site team checks it next.";
         Map<String, String> s = c.step(n);
@@ -275,8 +309,8 @@ final class PhoneBlock {
     /** What the crew sees after Send. Sent, not saved: the server decides and answers on the request. */
     static String sentWords(int step, Map<String, String> s, boolean queued) {
         if (queued) return "Step " + step + " is kept on this phone. It sends when there is signal.";
-        boolean witness = s != null && "yes".equals(s.get("witness"));
-        return "Step " + step + " sent. " + (witness ? "The witness will check it." : "The site team will check it.");
+        boolean critical = s != null && "yes".equals(s.get("witness"));
+        return "Step " + step + " sent. " + (critical ? "Now record its video." : "The site team will check it.");
     }
 
     /** A claimed line against its allowance, one short sentence. */

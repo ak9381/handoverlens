@@ -38,11 +38,11 @@ final class Waiting {
         return projectKey;
     }
 
-    /** The decision word for the property's waitingOn (the web's words: Triage, Witness, Check, Sign). */
+    /** The decision word for the property's waitingOn (the web's words: Triage, Video check, Check, Sign). */
     static String word(String waitingOn) {
         switch (waitingOn == null ? "" : waitingOn) {
             case "triage": return "Triage";
-            case "witness": return "Witness";
+            case "witness": return "Video check";
             case "sign": return "Sign";
             default: return "Check"; // claim, headcount, check
         }

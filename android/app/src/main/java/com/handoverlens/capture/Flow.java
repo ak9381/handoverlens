@@ -31,6 +31,12 @@ final class Flow {
     }
 
     /** A door code is asked only on cards that carry one; asked and empty holds the send. */
+    /** A critical step's video: the frames read from it, and what he did in at least a few words (said or typed). */
+    static String videoGate(int frames, String said) {
+        if (frames == 0) return "Record the video first.";
+        return said == null || said.trim().length() < 3 ? "Say or type what you did." : null;
+    }
+
     static String doorGate(String code) { return code != null && code.isEmpty() ? "Enter the door code from this unit's door." : null; }
 
     /** Show who worked: 0 crew photos, 1 names, 2 sign-in sheet (optional), 3 note (optional) and Send. */
