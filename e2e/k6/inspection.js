@@ -70,7 +70,7 @@ async function contractor() {
     const lead = await text(page, '[data-testid="record-video-5"] .hl-inspect-lead');
     await chk(page, /^Step 5 is hard to check once covered\. Record a 30 second video and say what you did\.$/.test(lead), `contractor: the card asks for a 30 second video ("${lead}")`);
     await chk(page, (await page.locator('[data-testid="video-input-5"]').getAttribute('capture')) === 'environment', 'contractor: the video opens the camera (capture="environment")');
-    await chk(page, (await page.getByTestId('video-send-5').isDisabled()), 'contractor: Send waits for the video and his words');
+    await chk(page, (await count(page, '[data-testid="video-send-5"]')) === 0 && /^Record the video of step 5$/.test((await text(page, '[data-testid="video-pick-5"]')).trim()), 'contractor: the pinned bar holds one live action, Record the video of step 5');
     // Step 6 is locked on the server, not only on screen.
     const six = await asRole(page, KEY, 'contractor', 'recordStage', { seq: 6, photoKey: 'x', capturedAt: await previewNow(page) });
     await chk(page, !six.ok && /locked/.test(six.error.message), `contractor: step 6 is refused while step 5 waits (${six.ok ? 'saved' : six.error.message})`);
