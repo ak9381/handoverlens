@@ -8,8 +8,16 @@ import java.util.List;
  * properties); the built-in DemoDev Skyline list is only a fallback when no SmartSnagFix project is found.
  */
 final class Units {
-    private static final String[] BIG = {"Balcony", "Kitchen", "Living", "Bedroom 2", "Master bedroom", "Master bath", "Common bath"};
+    private static final String[] BIG = {"Balcony", "Kitchen", "Living", "Bedroom 2", "Master bedroom", "Master bath", "Hall bath"};
     private static final String[] SMALL = {"Balcony", "Kitchen", "Living", "Bath", "Bedroom 1", "Bedroom 2"};
+
+    /** Every room name a unit can have, small units first, then "Other": what a resident picks from. */
+    static String[] residentRooms() {
+        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>(java.util.Arrays.asList(SMALL));
+        all.addAll(java.util.Arrays.asList(BIG));
+        all.add("Other");
+        return all.toArray(new String[0]);
+    }
 
     /** One unit: its id (what SmartSnagFix routes by), the label people know it by, and its rooms. */
     static final class Unit {

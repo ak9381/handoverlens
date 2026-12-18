@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The drawing sheet's tokens (ssf-redesign tokens.css, locked 17 Dec): ink on cool paper. The accent is ink.
+     The only hue is a state: held (ochre), refused or open (brick), proven (field green). Dark is in values-night. -->
+<resources>
+    <color name="bg">#E9EDEF</color>
+    <color name="raised">#F3F5F6</color>
+    <color name="sunken">#DEE3E6</color>
+    <color name="ink">#13171A</color>
+    <color name="subtle">#3E474D</color>
+    <color name="subtlest">#566067</color>
+    <color name="on_ink">#F3F5F6</color>
+    <color name="border">#B9C1C6</color>
+    <color name="border_bold">#13171A</color>
+    <color name="selected">#1213171A</color>
+    <color name="stamp">#C713171A</color>
+    <color name="on_stamp">#F3F5F6</color>
+    <color name="fixing">#C98A0B</color>
+    <color name="fixing_edge">#8F6207</color>
+    <color name="fixing_text">#7A4F00</color>
+    <color name="open">#B3261E</color>
+    <color name="open_text">#8E1F18</color>
+    <color name="verified">#2F6B45</color>
+    <color name="verified_text">#24553A</color>
+</resources>

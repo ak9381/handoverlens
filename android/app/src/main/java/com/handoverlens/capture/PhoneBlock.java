@@ -117,7 +117,7 @@ final class PhoneBlock {
 
     /** The ask on a labor line: "2 workers not seen on site on Nov 25. Show who worked." */
     static String askText(int notSeen, String day) {
-        return notSeen + (notSeen == 1 ? " worker" : " workers") + " not seen on site on " + shortDay(day) + ". Show who worked.";
+        return notSeen + (notSeen == 1 ? " worker" : " workers") + " not seen on site on " + shortDay(day) + ".";
     }
 
     /** "$640 withheld." in the line's currency (money in src/core/bill.ts: cents only when there are any); null without an amount. */
@@ -131,16 +131,16 @@ final class PhoneBlock {
             f.setCurrency(java.util.Currency.getInstance(cur));
             f.setMinimumFractionDigits(whole ? 0 : 2);
             f.setMaximumFractionDigits(whole ? 0 : 2);
-            return f.format(v) + " withheld.";
+            return f.format(v) + " is withheld.";
         } catch (Exception e) {
-            return cur + " " + String.format(Locale.US, whole ? "%.0f" : "%.2f", v) + " withheld.";
+            return cur + " " + String.format(Locale.US, whole ? "%.0f" : "%.2f", v) + " is withheld.";
         }
     }
 
     /** The state line under the ask: waiting is being reviewed, rejected says why; open says nothing. */
     static String laborState(String state, String reason) {
         if ("waiting".equals(state)) return "Your evidence is with the site engineer for review.";
-        if ("rejected".equals(state)) return reason == null || reason.isEmpty() ? "Not accepted." : "Not accepted: " + reason;
+        if ("rejected".equals(state)) return reason == null || reason.isEmpty() ? "The site engineer did not accept it." : "The site engineer did not accept it: " + reason.substring(0, 1).toLowerCase(Locale.US) + reason.substring(1) + (reason.endsWith(".") ? "" : ".");
         return null;
     }
 
@@ -282,9 +282,9 @@ final class PhoneBlock {
     /** A claimed line against its allowance, one short sentence. */
     static String lineWords(String what, double value, String unit, Double max) {
         String v = Spoken.fmt(value) + (unit == null || unit.isEmpty() ? "" : " " + unit);
-        if (max == null) return what + ": " + v + ".";
+        if (max == null) return what + " on this step: " + v + ".";
         String allowance = Spoken.fmt(max) + (unit == null || unit.isEmpty() ? "" : " " + unit);
-        return value > max + 1e-9 ? what + ": " + v + ". Over the allowance of " + allowance + ", so an engineer checks it."
+        return value > max + 1e-9 ? what + ": " + v + ", over the allowance of " + allowance + ", so an engineer checks it."
                 : what + ": " + v + ", within the allowance of " + allowance + ".";
     }
 
