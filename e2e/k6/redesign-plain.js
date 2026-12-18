@@ -125,7 +125,7 @@ async function stamp() {
     const { context, page } = await openPage(browser, '?mock&reset&view=panel&issue=HL-10&role=qa', '[data-testid="gate"]', { width: 1440, height: 900, name });
     try {
       if (cpu > 1) await page.throttleCPU({ rate: cpu });
-      await timed(name, () => page.locator('.hl-jobcard .hl-tile button').first().click(), visible(page, '[data-testid="step-detail"] [data-testid="photo-stamp"]'));
+      await timed(name, () => page.locator('[data-testid^="step-row-"] button').first().click(), visible(page, '[data-testid="step-detail"] [data-testid="photo-stamp"]'));
       const lines = (await text(page, '[data-testid="step-detail"] [data-testid="photo-stamp"]')).split('\n').map((s) => s.trim()).filter(Boolean);
       ok(lines.length === 2 && /^HL-10, step 1$/.test(lines[0]), `stamp ${cpu}x: two lines, "HL-10, step 1" first (${lines.join(' / ')})`);
       const title = (await text(page, '.hl-step-detail-title')).trim();

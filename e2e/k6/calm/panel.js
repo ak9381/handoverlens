@@ -1,7 +1,7 @@
 // Calm pass, panel slice: the issue panel shows each decision once, More is a set of folds, the band under a card is
 // the state only, and the journey-map gaps on the panel (G1, G2, G4, G5, G6, G10, G11).
 import { browser } from 'k6/browser';
-import { BASE, openPage, ok, text, count, call, until, asRole } from '../lib.js';
+import { BASE, openPage, ok, text, count, call, until, asRole, claimReason } from '../lib.js';
 import { toHold } from '../features.js';
 import { WIDTHS, openScreen, withinBudget, foldOpens, noShift, onePrimary } from './kit.js';
 
@@ -57,6 +57,7 @@ async function claimOnce() {
       await page.locator('[data-testid="step-row-6"] button').click();
       ok(await until(page, () => !!document.querySelector('[data-testid="step-detail"] [data-testid="photo-stamp"]')), `${w}px HL-10: tapping step 6 shows its photo in the step`);
       // Accept from the card: above the allowance one reason chip first (compete review 17 Dec), then Accept.
+      await claimReason(page);
       await page.locator('[data-testid="decide-claim-why"] button', { hasText: 'Extra area opened' }).click();
       await page.getByTestId('decide-claim').click();
       if (await until(page, () => !!document.querySelector('[data-testid="demo-override"]'), null, 3000)) await page.getByTestId('demo-override').click();

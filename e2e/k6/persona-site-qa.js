@@ -7,7 +7,7 @@
 // Then 390 px. The phone app's captures and the crew's own sends are service calls or the crew's portal, said so.
 // Run: k6 run e2e/k6/persona-site-qa.js (HL_ONLY=day|warranty|phone). HL_SHOTS=<folder> keeps screenshots.
 import { browser } from 'k6/browser';
-import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, pickPhoto, seedPhoto, chk, finding, go, chainOf, screenOk, runGroups, snap, showList, dataUrl, previewNow, shiftSoFar } from './lib.js';
+import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, pickPhoto, seedPhoto, chk, finding, go, chainOf, screenOk, runGroups, snap, showList, dataUrl, previewNow, shiftSoFar, claimWords, claimReason } from './lib.js';
 
 const ACTIONS = ['qa-unit-open', 'qa-muster-save', 'qa-raise', 'qa-severity', 'qa-triage', 'qa-evidence-reject', 'qa-evidence-accept', 'qa-claim-accept', 'qa-sign', 'qa-handover-record', 'qa-recheck-send', 'qa-ba-drag', 'qa-ba-stop'];
 const t = thresholds(ACTIONS);
@@ -183,8 +183,9 @@ async function day() {
     await page.getByTestId('decide-claim').waitFor();
     // Compete review 17 Dec: above the allowance the reason comes first (a chip or a note), and Accept names its dollars.
     // Review B: it says what it pays; here QA accepted the crew evidence earlier in the day, so every worker counts as seen.
-    const label = (await text(page, '[data-testid="decide-claim"]')).trim();
-    await chk(page, /^Accept: pays (\d+ seen, )?\$\d[\d,]* over allowance(; \$\d[\d,]* stays held until crew evidence)?$/.test(label) && (await page.getByTestId('decide-claim').isDisabled()), `site-qa claim: Accept says what it pays and holds, and waits for a reason ("${label}")`);
+    const { label } = await claimWords(page);
+    const asked = await claimReason(page);
+    await chk(page, /^Accept: pays (\d+ seen, )?\$\d[\d,]* over allowance(; \$\d[\d,]* stays held until crew evidence)?$/.test(label) && !asked.sentEarly, `site-qa claim: Accept says what it pays, and waits for a reason (${label}, ${JSON.stringify(asked)})`);
     await page.locator('[data-testid="decide-claim-why"] input').fill('Extra hand needed to carry the tiles up');
     await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted: Extra hand needed/.test(document.body.innerText)));
     await chk(page, (await count(page, '[data-testid="claim-note"]')) === 0, 'site-qa claim: the typed reason is saved with the accept, no box after');

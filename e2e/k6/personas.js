@@ -8,7 +8,7 @@
 // Run: k6 run e2e/k6/personas.js (HL_ONLY=qa runs one: admin, qa, crew, approver, witness, owner, vp, fixer, public,
 // judge, phone, tipBack, lists, refusalKept, labor, laborEdges, oldSeed, severity, walkDrafts, ledger, setupFirstPaint). HL_SHOTS=/some/folder keeps the screenshots.
 import { browser } from 'k6/browser';
-import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, previewWait, pickPhoto, seedPhoto, sideways, bannedMarks, snap } from './lib.js';
+import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, previewWait, pickPhoto, seedPhoto, sideways, bannedMarks, snap, claimWords, claimReason } from './lib.js';
 
 const ACTIONS = ['crew-pay-step', 'crew-pay-record', 'qa-unit-open', 'qa-raise', 'qa-look-open', 'qa-triage', 'qa-recheck-send', 'qa-claim-accept', 'qa-sign', 'crew-open-item', 'crew-record', 'crew-handover', 'approver-plan', 'approver-certify', 'witness-approve', 'owner-report-send', 'owner-not-fixed', 'owner-replay-open', 'vp-trail-open', 'vp-replay-open', 'fixer-send', 'fixer-done', 'public-scan-open', 'judge-open-item', 'judge-refused', 'phone-raise', 'phone-record', 'phone-report-send', 'labor-reject', 'labor-send', 'labor-accept', 'labor-trail-open', 'qa-severity', 'approver-cure-notice', 'approver-issue-charge'];
 const t = thresholds(ACTIONS);
@@ -218,13 +218,16 @@ async function qa() {
     await go(page, '?mock&role=qa&view=panel&issue=HL-10');
     await page.getByTestId('decide-claim').waitFor();
     // Compete review 17 Dec: Accept names its dollars, and above the allowance a reason chip comes first (two taps).
-    const acceptText = (await text(page, '[data-testid="decide-claim"]')).trim();
     // Compete review B 17 Dec: Accept says exactly what it pays and what stays held (beats Procore's bare Approve).
-    await chk(page, /^Accept: pays 3 seen, \$320 over allowance; \$640 stays held until crew evidence$/.test(acceptText) && (await page.getByTestId('decide-claim').isDisabled()), `qa: Accept says what it pays and what stays held, and waits for a reason above the allowance ("${acceptText}")`);
+    // Slice 2: the button names what it pays; what stays held is the line beside it; the reason is asked after the tap.
+    const cw = await claimWords(page);
+    await chk(page, /^Accept: pays 3 seen, \$320 over allowance(; \$640 stays held until crew evidence)?$/.test(cw.label) && /\$640 stays held until crew evidence/.test(cw.block), `qa: Accept says what it pays and the block says what stays held ("${cw.label}")`);
+    const asked = await claimReason(page);
+    await chk(page, !asked.sentEarly && (await page.evaluate(() => !!document.querySelector('[data-testid="decide-claim-why"]')?.getClientRects().length)), `qa: above the allowance Accept waits for a reason (${JSON.stringify(asked)})`);
     const backText = (await text(page, '[data-testid="decide-claim-back"]')).trim();
     await chk(page, /^Send back: \$960 stays held$/.test(backText), `qa: Send back says what stays held ("${backText}")`);
     await page.locator('[data-testid="decide-claim-why"] button', { hasText: 'Extra area opened' }).click();
-    await chk(page, !(await page.getByTestId('decide-claim').isDisabled()), 'qa: one reason chip turns Accept on');
+    await chk(page, !(await page.getByTestId('decide-claim').isDisabled()), 'qa: with one reason chip Accept can go');
     await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted: Extra area opened/.test(document.body.innerText)));
     await chk(page, /\$320 moves to proven on Pay app #1\. \$640 stays held until crew evidence\./.test(await page.evaluate(() => document.body.innerText)), 'qa: the answer says the $320 moved to proven and the $640 stays held');
     await chk(page, (await count(page, '[data-testid="claim-note"]')) === 0, 'qa: no second reason box after an accept that already has one');
