@@ -51,7 +51,9 @@ async function witnessApproves() {
       ok(sh.total < 0.1, `${w}px witness: layout shift ${sh.total.toFixed(4)} as the card and its photo load${sh.big ? ` (${sh.big})` : ''}`);
       const sentence = await text(page, `${CARD} h3`);
       ok(/^Check the video of step \d+\.$/.test(sentence), `${w}px witness: the card's one sentence names the step ("${sentence}")`);
-      ok((await top(page, CARD)) >= 0 && (await top(page, CARD)) < (await top(page, '[data-testid="gate"]')), `${w}px witness: the card is above the band`);
+      // Under his card the band is not drawn (the card holds his one action); where a band shows, it sits under the card.
+      const band = await top(page, '[data-testid="gate"]');
+      ok((await top(page, CARD)) >= 0 && (band < 0 || (await top(page, CARD)) < band), `${w}px witness: the card leads; no band above it`);
       ok((await count(page, `${CARD} [data-testid="decide-frames"] li`)) === 6 && (await count(page, `${CARD} [data-testid="decide-visit"]`)) === 1, `${w}px witness: the card shows the 6 frames and Visit within 24 hours`);
       ok((await count(page, `${CARD} [data-testid="decide-sign"]`)) === 0 && !/Sign and close/.test(await text(page, CARD)), `${w}px witness: the witness card never offers "Sign and close"`);
       ok((await count(page, `[data-testid="gate-go"].primary`)) === 0, `${w}px witness: the card holds the one primary button; the band's is plain`);

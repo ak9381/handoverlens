@@ -208,7 +208,9 @@ async function qa() {
 
     // Compete review B 17 Dec: the locked close says "Every step needs proof first" only while a step has no proof.
     await go(page, '?mock&role=qa&view=panel&issue=HL-10');
-    await page.getByTestId('gate').waitFor();
+    // The site engineer's claim card holds HL-10's one action, so no band is drawn under it.
+    await page.getByTestId('chain').waitFor();
+    await page.getByTestId('decide').waitFor();
     const said10 = await page.evaluate(() => /Every step needs proof first/.test(document.body.innerText));
     await go(page, '?mock&role=qa&view=panel&issue=HL-3');
     await page.getByTestId('close-snag').waitFor();
