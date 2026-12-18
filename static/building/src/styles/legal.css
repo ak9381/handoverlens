@@ -12,17 +12,18 @@ button.hl-legal-row { cursor: pointer; transition: background-color var(--hl-dur
 button.hl-legal-row:hover { background: var(--hl-hover); }
 .hl-legal-row > .hl-ic:first-child { flex: none; margin-top: 2px; color: var(--legal-mark); }
 .hl-legal-row > span { flex: 1 1 auto; min-width: 0; }
-.hl-legal-chev { flex: none; margin-top: 2px; color: var(--hl-subtle); transition: transform var(--hl-dur-1) var(--hl-ease); }
-.hl-legal-row[aria-expanded='true'] .hl-legal-chev { transform: rotate(90deg); }
+/* The whole line is the button: underlined words, no chevron. */
+button.hl-legal-row > span { text-decoration: underline; text-decoration-color: var(--hl-border-bold); text-underline-offset: 3px; }
+button.hl-legal-row[aria-expanded='true'] > span { text-decoration-thickness: 2px; }
 
 /* ---------- the detail behind a tap ---------- */
-.hl-legal-detail { display: grid; gap: var(--hl-s-050); margin: var(--hl-s-050) 0 0; padding: var(--hl-s-100) var(--hl-s-150); border-left: 2px solid var(--legal-mark); background: var(--hl-surface); color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-legal-detail { display: grid; gap: var(--hl-s-050); margin: var(--hl-s-050) 0 0; padding: var(--hl-s-100) var(--hl-s-150); border-left: 2px solid var(--legal-mark); background: none; color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 .hl-legal-detail p { margin: 0; overflow-wrap: anywhere; }
 .hl-legal-detail .hl-legal-sum { color: var(--hl-text); font-weight: 700; }
 .hl-legal-label { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtlest); }
 
 /* ---------- the flag card ---------- */
-.hl-legal-flag { display: grid; gap: var(--hl-s-050); margin: var(--hl-s-100) 0; padding: var(--hl-s-100) var(--hl-s-150); border: 1px solid var(--hl-border); border-left: 3px solid var(--legal-mark); border-radius: var(--hl-r-sm); background: var(--hl-raised); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-legal-flag { display: grid; gap: var(--hl-s-050); margin: var(--hl-s-100) 0; padding: var(--hl-s-100) 0 0; border: 0; border-top: 2px solid var(--legal-mark); border-radius: 0; background: none; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 .hl-legal-flag .hl-legal-row { padding: 0; min-height: 0; font-weight: 700; }
 .hl-legal-status { margin: 0; color: var(--hl-subtle); }
 .hl-legal-more summary { display: inline-flex; align-items: center; min-height: 32px; color: var(--hl-link); cursor: pointer; }
@@ -53,4 +54,4 @@ button.hl-legal-sentence:hover { background: var(--hl-hover); }
 .hl-legal-draft { align-items: flex-end; flex-wrap: wrap; }
 .hl-legal-draft .hl-field { margin-bottom: 0; }
 @media (max-width: 760px) { .hl-legal-pin { grid-template-columns: 16px minmax(0, 1fr); } .hl-legal-pin > .hl-btn { grid-column: 2; justify-self: start; } }
-@media (prefers-reduced-motion: reduce) { .hl-legal-chev, button.hl-legal-cell { transition: none; } button.hl-legal-cell:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { button.hl-legal-cell { transition: none; } button.hl-legal-cell:hover { transform: none; } }

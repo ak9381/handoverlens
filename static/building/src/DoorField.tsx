@@ -95,9 +95,7 @@ export function DoorField({ door, demoCode, idPrefix = '', today }: { door: Retu
         {demoCode && (
           <>
             {' '}
-            <span className="hl-door-demo">
-              Demo code <b>{demoCode}</b> <button type="button" className="hl-btn subtle" data-testid={`${idPrefix}door-demo-use`} onClick={() => door.setCode(demoCode)}>Use it</button>
-            </span>
+            <button type="button" className="hl-btn subtle hl-door-demo" data-testid={`${idPrefix}door-demo-use`} onClick={() => door.setCode(demoCode)}>Use code {demoCode}</button>
           </>
         )}
       </span>

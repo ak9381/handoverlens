@@ -1,7 +1,7 @@
-// The item panel's first line: the next step and who owes it, in one sentence, whoever is reading. The one action
-// (the decision card, the record form or the band's button) sits right under it; the rest of the panel folds behind
-// one tap ("Photos, steps and history"), so the panel fits one screen. The fold stays open for the browser tab once a
-// person opens it.
+// The item panel's first line: the next step and who owes it, in one sentence, whoever is reading. The decision block
+// (the decision, its evidence, the money held, the rule line and the one action) sits right under it; the rest of the
+// panel folds behind one tap ("Steps and history"), so the panel fits one screen. The fold stays open for the browser
+// tab once a person opens it.
 import type { WaitingFor } from './ui';
 
 type Decision = NonNullable<WaitingFor>['decision'];
@@ -23,13 +23,13 @@ const MY_ROLE: Record<string, string> = { qa: 'QA', contractor: 'contractor', ap
 /**
  * The sentence. waits: the server's next decision (who may take it); waitingOn: the server's waiting line
  * ("contractor: record step 3; witness: step 5"), read when no decision is named (no contractor yet, no plan yet).
- * carded: the decision card under the line says what, so the line says who only.
+ * carded: the decision card's own sentence is the first line, so this one says nothing ('').
  */
 export function nextLine(a: { done: boolean; noDefect?: boolean; waits?: WaitingFor; waitingOn: string; role?: string; contractor?: string; carded?: boolean }): string {
   if (a.done) return a.noDefect ? 'Not a defect, so nothing is owed.' : 'Proven and signed, so nothing is owed.';
   const w = a.waits;
   if (w) {
-    if (w.mine && a.carded) return 'You owe the next step.';
+    if (w.mine && a.carded) return '';
     const who = w.mine ? 'You owe' : `${w.decision === 'record' && a.contractor ? a.contractor : WHO[w.decision]} owes`;
     return `${who} the next step: ${WHAT[w.decision](w.step)}.`;
   }
@@ -41,7 +41,8 @@ export function nextLine(a: { done: boolean; noDefect?: boolean; waits?: Waiting
 }
 
 export function NextStep(p: Parameters<typeof nextLine>[0]) {
-  return <p className="hl-lead" data-testid="next-step">{nextLine(p)}</p>;
+  const line = nextLine(p);
+  return line ? <p className="hl-lead" data-testid="next-step">{line}</p> : null;
 }
 
 const KEY = 'hl-rest';
@@ -62,11 +63,11 @@ export function keepRest(open: boolean) {
   }
 }
 
-/** The one tap to the rest of the panel. It sits under the job card, so the rest opens right below it. */
+/** The one tap to the rest of the panel. It sits under the decision block, so the rest opens right below it. */
 export function RestToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
     <button type="button" className="hl-btn subtle hl-rest-toggle" aria-expanded={open} data-testid="rest-toggle" onClick={onToggle}>
-      {open ? 'Hide photos, steps and history' : 'Photos, steps and history'}
+      {open ? 'Hide steps and history' : 'Steps and history'}
     </button>
   );
 }

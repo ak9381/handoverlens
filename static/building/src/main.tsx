@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 // One partial per surface, after the foundation so their rules win. Each is owned by one redesign slice.
-import './styles/panel.css';
+import './styles/item.css';
 import './styles/global.css';
 import './styles/dash.css';
 import './styles/bills.css';

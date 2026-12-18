@@ -36,7 +36,8 @@ async function open(q, { w = 760, h = 1000, wait = 2500 } = {}) {
 }
 /** The room in 3D sits under the punch item's More: open it. */
 async function openMore(page) {
-  const d = page.getByTestId('more').first();
+  // Slice 2 fix: More is a row of links in the fold; Room in 3D is one of them.
+  const d = page.getByTestId('more-room3d').first();
   if ((await d.count()) && (await d.getAttribute('open')) === null) await d.locator(':scope > summary').click();
   await page.waitForTimeout(300);
 }
