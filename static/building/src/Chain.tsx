@@ -291,7 +291,8 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
   // Under a decision card the band is the state only: the card holds the action, so no second button, Ask or proof
   // list. The site engineer keeps the locked close (pressing it is the refused close) unless the card itself offers the close.
   const quiet = !!carded && !isRefused;
-  const closeHere = signs && !(quiet && cardKind === 'sign');
+  // The site engineer signs and also takes most cards: under any card the card holds his one action, so no locked close here.
+  const closeHere = signs && !quiet;
   // Under a card with no close to offer, the band says nothing the card and the Mono line do not: it is not drawn.
   if (quiet && !closeHere) return null;
   // The steps as frames: on the refused close, and at rest for the site staff, on a full repair with photos missing.
@@ -778,7 +779,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="inline" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
       <NextStep done={done} noDefect={snag.state === 'no_defect'} waits={waits} waitingOn={data.waitingOn} role={role} contractor={workorder?.contractorName} carded={!!card} />
       {/* Under a card the band is not drawn, so the item's key rides here. */}
-      <p className="hl-item-meta" data-testid="item-meta">{card && showGate && !(role === 'qa' && waits?.decision !== 'sign') ? `${snag.issueKey}, ` : ''}{place}.{strip && stages.length && !done ? ` ${proven} of ${stages.length} steps proven.` : ''}</p>
+      <p className="hl-item-meta" data-testid="item-meta">{card && showGate ? `${snag.issueKey}, ` : ''}{place}.{strip && stages.length && !done ? ` ${proven} of ${stages.length} steps proven.` : ''}</p>
       {/* The decision block: the decision and its evidence, the money held, the rule line, the one action. */}
       <section className={`hl-jobcard hl-decision${neutral ? ' neutral' : ''}`} data-state={jobState} data-testid="decision" aria-label="The next decision">
         {card}

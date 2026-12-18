@@ -255,10 +255,10 @@ async function edges() {
     ok(side.scroll <= 0, `edge: 390 px, no sideways scroll (${side.scroll} px ${side.wide.join(', ')})`);
     const shift = await shiftSoFar(page);
     ok(shift.total === 0, `edge: layout shift 0 through the re-check (${shift.total.toFixed(3)} ${shift.big})`);
-    // The re-checker cannot sign the comeback.
+    // The re-checker cannot sign the comeback before it is fixed: raising it is not fix work, so the gate holds it.
     await call(page, 'setActingRole', { role: 'qa', issueKey: c.cameBackAs });
     const sign = await call(page, 'signAndClose', { issueKey: c.cameBackAs, demoOverride: true });
-    ok(!sign.ok && sign.error.code === 'SOD_VIOLATION' && /you raised this punch item/.test(sign.error.message), `edge: the re-checker cannot sign the comeback (${sign.ok ? 'signed' : sign.error.message})`);
+    ok(!sign.ok && sign.error.code === 'GATE_BLOCKED', `edge: the re-checker cannot sign the comeback before it is fixed (${sign.ok ? 'signed' : sign.error.message})`);
     const e = await errors();
     ok(e.length === 0, `edge: no console errors (${e.join(' | ')})`);
   } finally {

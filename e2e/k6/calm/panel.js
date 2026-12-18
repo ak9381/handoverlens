@@ -217,7 +217,7 @@ const STATES = [
   { name: 'comeback', key: 'HL-19', role: 'qa', line: /^AquaSeal Contractors owes the next step: record step 6\.$/, keeps: '[data-testid="comeback-mark"]' },
   // Someone else's turn: the line names who, and no action is offered to the reader.
   { name: 'claim seen by the crew', key: 'HL-10', role: 'contractor', line: /^The site engineer owes the next step: check the claim on step 6\.$/ },
-  { name: 'no plan yet', key: 'HL-4', role: 'approver', line: /^QA owes the next step: propose a fix plan\.$/ },
+  { name: 'no plan yet', key: 'HL-4', role: 'approver', line: /^The site engineer owes the next step: propose a fix plan\.$/ },
 ];
 async function oneScreen() {
   for (const st of STATES) {
