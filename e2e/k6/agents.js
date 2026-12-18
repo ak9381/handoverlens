@@ -39,6 +39,7 @@ async function engineer() {
     await chk(page, /^Unit 1204, HL-3: Janus, Done gate; Penn, Rovo agent; then AquaSeal Contractors crew, owes step 3$/.test(label), `engineer: a chain at rest is marks only, its accessible name reads it ("${label}")`);
     await chk(page, (await text(page, '[data-testid="agents-chain-A-12-1204"]')).trim() === '1204', 'engineer: at rest no agent name shows beside the tower');
     await chk(page, (await n(page, 'getAgentsLens')) === 1, `engineer: the lens makes one read on open (${await n(page, 'getAgentsLens')})`);
+    await until(page, () => !!document.querySelector('[data-testid="tower-canvas"]')?.getAttribute('data-solid'), null, 10000);
     const solid = await page.evaluate(() => document.querySelector('[data-testid="tower-canvas"]')?.getAttribute('data-solid') ?? '');
     await chk(page, solid === 'A-12-1204 A-14-1401', `engineer: only the units agents touched are solid ("${solid}")`);
     await screenOk(page, errors, 'engineer lens', { shift: true });
@@ -84,11 +85,13 @@ async function engineer() {
     await chk(page, (await text(page, '[data-testid="agent-wire-close"]')).trim() === 'Close', 'engineer: the top button reads Close');
     const wire = await text(page, '[data-testid="agent-wire"]');
     await chk(page, (await count(page, '[data-testid^="agent-wire-frame-"]')) === 6 && /Done as the procedure says/.test(wire), 'engineer: In holds the 6 frames and his words');
-    await chk(page, /Started by\s+A person's tap/.test(wire) && /Ran on\s+Cloudflare Worker/.test(wire) && /Model\s+A sample, no model ran/.test(wire) && /May never\s+approve, sign or close/.test(wire), `engineer: the harness, as logged ("${wire.replace(/\s+/g, ' ').slice(0, 300)}")`);
+    await chk(page, /Started by\s+A person's tap/.test(wire) && !/Ran on/.test(wire) && /Model\s+A sample, no model ran/.test(wire) && /May never\s+approve, sign or close/.test(wire), `engineer: the harness, as logged; the preview's sample reader ran nowhere, so no Ran on ("${wire.replace(/\s+/g, ' ').slice(0, 300)}")`);
     await chk(page, (await count(page, '[data-testid="agent-wire-took"]')) === 0, 'engineer: no time was logged, so no Took is drawn');
     await chk(page, /Green/.test(await text(page, '[data-testid="agent-wire-out"]')), 'engineer: Out is Green with its reason');
     await chk(page, !ROVO.test(wire), 'engineer: the AI check is never called Rovo');
-    await chk(page, (await callsMade(page)).length === calls, 'engineer: the wiring view makes no call');
+    // Frame pictures load through the photo path the strip uses; the view itself reads nothing.
+    const after = (await callsMade(page)).slice(calls).filter((c) => c !== 'getPhoto');
+    await chk(page, after.length === 0, `engineer: the wiring view makes no call (${after.join(' ')})`);
     await snap(page, 'wire-iris');
     await timed('wire-close', () => page.keyboard.press('Escape'), () => until(page, () => !document.querySelector('[data-testid="agent-wire"]') && document.activeElement?.getAttribute('data-testid') === 'agent-stamp-iris'));
     await chk(page, (await count(page, '[data-testid="agent-wire"]')) === 0, 'engineer: Escape closes the wiring view, focus back on its box');

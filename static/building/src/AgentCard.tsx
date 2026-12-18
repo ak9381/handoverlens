@@ -86,6 +86,7 @@ function Wiring({ h, card, hops }: { h: Hop; card: Card; hops: Hop[] }) {
       <div className="col col-unit">
         <span className="name">{id ? <Mark id={id} /> : <Glyph g="person" />}<b>{id ? AGENTS[id].name : personName(h)[0]}</b><span className="tag">{id ? AGENTS[id].tag : personName(h)[1]}</span></span>
         {tally ? <p className="is">{AGENTS.tally.is}</p> : <Started h={h} hops={hops} />}
+        {h.sample && <p className="is" data-testid="agent-wire-sample">A sample from Reset the demo. Nothing ran.</p>}
         {!tally && h.ranOn && <div data-testid="agent-wire-ran"><span className="lab">Ran on</span><p>{RAN[h.ranOn]}</p></div>}
         {!tally && model && <div data-testid="agent-wire-model"><span className="lab">Model</span><p>{model}</p></div>}
         {!tally && h.ms !== undefined && <div data-testid="agent-wire-took"><span className="lab">Took</span><p className="dim"><i /><span className="mono">{tookWords(h.ms)}</span><i /></p></div>}
@@ -107,7 +108,7 @@ function Wiring({ h, card, hops }: { h: Hop; card: Card; hops: Hop[] }) {
   );
 }
 
-export default function AgentCard({ issueKey, onBack, onOpenItem, foot }: { issueKey: string; onBack: () => void; onOpenItem: (issueKey: string, unitId: string) => void; foot?: ReactNode }) {
+export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: { issueKey: string; onBack: () => void; onOpenItem: (issueKey: string, unitId: string) => void; foot?: ReactNode; demo: boolean }) {
   const [card, setCard] = useState<Card | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [frame, setFrame] = useState<number | null>(null);
@@ -182,7 +183,7 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot }: { issu
         <div className="top">
           <button ref={top} type="button" className="hl-link" data-testid={open ? 'agent-wire-close' : 'agent-card-back'} onClick={open ? closeWire : onBack}>{open ? 'Close' : 'Tower'}</button>
           <span className="mono">{card.issueKey}</span>
-          <span className="demo">Fictional DemoDev data.</span>
+          {demo && <span className="demo">Fictional DemoDev data.</span>}
         </div>
         {wire ? <Wiring h={wire} card={card} hops={card.hops} /> : (
           <div className="view">
@@ -210,14 +211,14 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot }: { issu
                 <button type="button" className="box" style={style} data-box={b.key} aria-pressed={open === b.key} aria-label={`${person ? `${name}, ${role}` : said(h.agent as AgentId)}, ${clockTime(h.at)}${h.sample ? ', a sample' : ''}`}
                   data-testid={person ? 'agent-stamp-person' : `agent-stamp-${h.agent}`} onClick={() => (open === b.key ? closeWire() : setOpen(b.key))}>
                   {person ? <Glyph g="person" /> : <Mark id={h.agent as AgentId} />}<b>{name}</b><span className="tag">{role}</span>
-                  <span className="mono">{h.agent === 'iris' && (h.out?.mark === 'green' || h.out?.mark === 'suspicious') && <i className={`hl-asq out ${h.out.mark}`} />}{h.agent === 'janus' && h.out?.mark === 'refused' && <i className="hl-asq open" />}{clockTime(h.at)}</span>
+                  <span className="mono">{h.agent === 'iris' && (h.out?.mark === 'green' || h.out?.mark === 'suspicious') && <i className={`hl-asq out ${h.out.mark}`} />}{h.agent === 'janus' && h.out?.mark === 'refused' && <i className="hl-asq open" />}{clockTime(h.at)}{h.sample ? ', sample' : ''}</span>
                 </button>
               </span>
             );
           })}
         </div>
       </div>
-      <aside className="tb" aria-label={card.sentence}>
+      <aside className="tb" aria-label="Decision">
         <h1 className="hl-sentence" data-testid="agent-card-sentence">{card.sentence}</h1>
         {approve ? (
           <>
@@ -230,7 +231,7 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot }: { issu
               </div>
             )}
             {rejecting && (
-              <form className="hl-decide-reject" data-testid="decide-reject-form" onSubmit={(e) => { e.preventDefault(); if (!notYet) void act('witnessStage', { seq, decision: 'rejected', reason: reason === 'Other' ? note.trim() : note.trim() ? `${reason}. ${note.trim()}` : reason }, `Step ${seq} rejected.`); }}>
+              <form className="hl-decide-reject" data-testid="decide-reject-form" onSubmit={(e) => { e.preventDefault(); if (!notYet && !busy) void act('witnessStage', { seq, decision: 'rejected', reason: reason === 'Other' ? note.trim() : note.trim() ? `${reason}. ${note.trim()}` : reason }, `Step ${seq} rejected.`); }}>
                 <fieldset>
                   <legend>Reject: why?</legend>
                   {REJECT_REASONS.map((r, i) => <label key={r} className="hl-decide-reason"><input type="radio" name="agent-reason" value={r} checked={reason === r} onChange={() => setReason(r)} data-testid={`decide-reject-reason-${i}`} /><span>{r}</span></label>)}

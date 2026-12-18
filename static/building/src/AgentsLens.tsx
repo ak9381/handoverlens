@@ -11,9 +11,9 @@ import './styles/agents.css';
 const AgentCard = lazy(() => import('./AgentCard'));
 const HowItRuns = lazy(() => import('./HowItRuns'));
 
-/** Seconds between reads while the lens is open; it stops after 15 minutes on screen (one person's demo). */
+/** Seconds between reads while the lens is open; it stops after 3 minutes (long enough for a video sent from a phone). */
 const POLL_MS = 5000;
-const POLL_FOR_MS = 15 * 60_000;
+const POLL_FOR_MS = 3 * 60_000;
 /** shortcut: the 6 newest units get a chain beside the tower (all of them count in the sentence); more would not fit the stage. */
 const CHAINS = 6;
 /** A node's width in an opened chain at 1100 px and wider (agents.css .hl-achain.lit .n). */
@@ -33,7 +33,11 @@ export function useAgentsLens(on: boolean) {
     setErr(null);
     const top = r.data.units[0];
     // A hop newer than any seen on this screen: that unit lights and its chain draws.
-    if (newest.current !== null && top && top.at > newest.current) setArrived(top.issueKey);
+    if (newest.current !== null && top && top.at > newest.current) {
+      setArrived(top.issueKey);
+      // Lit for a while, then the lens is at rest again.
+      window.setTimeout(() => setArrived((k) => (k === top.issueKey ? null : k)), 20_000);
+    }
     newest.current = top?.at ?? newest.current ?? '';
     setUnits(r.data.units);
   }, []);
@@ -140,7 +144,7 @@ export function AgentChains({ units, lit, arrived, onLit, onOpen, flat, setPlace
             onMouseEnter={() => onLit(u.issueKey)} onMouseLeave={() => onLit(null)} onFocus={() => onLit(u.issueKey)} onBlur={() => onLit(null)} onClick={() => onOpen(u)}>
             {on ? (
               <>
-                <span className="head mono"><Square state={u.state} />{u.issueKey}, Unit {unitNo(u.unitId)}</span>
+                <span className="head mono"><Square state={u.state} />{u.issueKey}, Unit {unitNo(u.unitId)}{u.sample ? ', a sample' : ''}</span>
                 <span className="row">
                   {u.chain.map((a, i) => (
                     <span key={a} className="n" style={{ ['--i' as string]: i }}>
@@ -176,7 +180,7 @@ export function lensSentence(units: HopUnit[], lit: HopUnit | undefined): string
  * The job card or How it runs, over the whole sheet (stage and title block), with the tower paused under it so the
  * canvas is never remounted. Escape goes back one level.
  */
-export function AgentsSheet({ view, units, onView, onOpenItem, foot }: { view: { card: string } | { how: true }; units: HopUnit[]; onView: (v: { card: string } | { how: true } | null) => void; onOpenItem: (issueKey: string, unitId: string) => void; foot?: ReactNode }) {
+export function AgentsSheet({ view, units, onView, onOpenItem, foot, demo }: { view: { card: string } | { how: true }; units: HopUnit[]; onView: (v: { card: string } | { how: true } | null) => void; onOpenItem: (issueKey: string, unitId: string) => void; foot?: ReactNode; demo: boolean }) {
   useEffect(() => {
     // On a phone the sheet covers the app bar: its role menu leaves the tab order until the sheet closes.
     const bar = document.querySelector<HTMLElement>('.hl-personabar');
@@ -188,7 +192,7 @@ export function AgentsSheet({ view, units, onView, onOpenItem, foot }: { view: {
   return (
     <div className={`hl-asheet${card ? ' card' : ' how'}`} data-testid={card ? 'agent-card' : 'agents-how-view'} role="region" aria-label={card ? `Job card ${view.card}` : 'How it runs'}>
       <Suspense fallback={<div className="hl-asheet-wait" role="status">Reading the job card.</div>}>
-        {card ? <AgentCard key={view.card} issueKey={view.card} onBack={() => onView(null)} onOpenItem={onOpenItem} foot={foot} /> : <HowItRuns open={units[0]} onBack={() => onView(null)} onOpen={(k) => onView({ card: k })} foot={foot} />}
+        {card ? <AgentCard key={view.card} issueKey={view.card} onBack={() => onView(null)} onOpenItem={onOpenItem} foot={foot} demo={demo} /> : <HowItRuns open={units[0]} onBack={() => onView(null)} onOpen={(k) => onView({ card: k })} foot={foot} />}
       </Suspense>
     </div>
   );

@@ -75,7 +75,7 @@ async function opensOnTower() {
     }, red);
     ok(!!red && turned.off < 0.5, `the tower opens with the red unit (${red}) turned to the camera (turn ${Number(turned.y).toFixed(2)}, wanted ${Number(turned.want).toFixed(2)})`);
     const lensRow = await page.evaluate(() => [...document.querySelectorAll('[data-testid="lenses"] button')].map((b) => b.textContent.trim()).join(' '));
-    ok((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && lensRow === 'Items Money Rework Rules Schedule Crew Owners', `one row of lenses along the stage, Items pressed (${lensRow})`);
+    ok((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && lensRow === 'Items Money Rework Rules Agents Schedule Crew Owners', `one row of lenses along the stage, Items pressed (${lensRow})`);
     const legend = (await text(page, '[data-testid="tone-legend"]')).replace(/\s+/g, ' ');
     ok(/Many open \d+ Some open \d+ All fixed \d+ No punch items \d+/.test(legend), `the legend names the four colors with counts ("${legend}")`);
     const e = await errs(page);

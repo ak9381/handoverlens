@@ -162,7 +162,7 @@ async function lenses() {
     try {
       await page.waitForTimeout(800);
       const row = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="lenses"] button')].map((b) => `${b.textContent.trim().replace(/\d.*$/, '')}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`).join(' '));
-      ok((await row()) === 'Items* Money Rework Rules Schedule Crew Owners', `${w}px lenses: the tower opens on Items (${await row()})`);
+      ok((await row()) === 'Items* Money Rework Rules Agents Schedule Crew Owners', `${w}px lenses: the tower opens on Items (${await row()})`);
       ok((await count(page, '[data-testid="list-tabs"] [role="tab"]')) === 0, `${w}px lenses: no tab row over the tower`);
       await page.evaluate(() => document.querySelector('[data-testid="dash-tab-bills"]')?.focus());
       await page.keyboard.press('Enter');

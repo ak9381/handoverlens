@@ -332,7 +332,7 @@ async function out<T>(t0: number, action: string, p: ActionPayload, ctx: ActionC
   const key = actionIssueKey(p);
   const e = activityEntry(action, KEY_RE.test(key) ? key : undefined, actionCaller(ctx).accountId, r, new Date().toISOString(), Date.now() - t0, actionInput(p));
   // The row, and Penn's hop on the Agents lens when the call names an item (src/core/hops.ts). Neither changes the answer.
-  await Promise.all([recordActivity(new KvsStore(), e).catch(() => undefined), service('app').notePenn(e)]);
+  await Promise.all([recordActivity(new KvsStore(), e).catch(() => undefined), Promise.resolve().then(() => service('app').notePenn(e)).catch(() => undefined)]);
   return r;
 }
 

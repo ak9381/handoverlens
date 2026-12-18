@@ -30,7 +30,7 @@ async function day() {
   try {
     // 1. The landing: the VP opens on the Rework lens, and the role switch says VP. Items is the tower, one tap away.
     await page.waitForTimeout(800);
-    await chk(page, (await lensRow(page)) === 'Items Money Rework* Rules Schedule Owners' && /acting as VP/.test(await text(page, '[data-testid="demo-pill"]')), `vp land: the VP lands on the Rework lens, acting as VP (${await lensRow(page)}; "${(await text(page, '[data-testid="demo-pill"]')).replace(/\s+/g, ' ').trim()}")`);
+    await chk(page, (await lensRow(page)) === 'Items Money Rework* Rules Agents Schedule Owners' && /acting as VP/.test(await text(page, '[data-testid="demo-pill"]')), `vp land: the VP lands on the Rework lens, acting as VP (${await lensRow(page)}; "${(await text(page, '[data-testid="demo-pill"]')).replace(/\s+/g, ' ').trim()}")`);
     await page.getByTestId('lens-items').click();
     await page.locator('[data-testid="dashboard"][data-view="tower"]').waitFor();
     await chk(page, (await count(page, '[data-testid="tower-canvas"] canvas, [data-testid="flat-grid"]')) >= 1, 'vp land: the building is on screen');

@@ -476,7 +476,7 @@ export default function Sheet(p: SheetProps) {
   return (
     <div ref={sheetRef} className={`hl-sheet${unitId ? ' is-unit' : floor ? ' is-floor' : ''}${inside ? ' inside' : ''}`} data-testid="dashboard" data-view="tower" data-tab={lens === 'items' ? 'site' : lens} data-lens={lens} data-leader={calloutUnit ?? undefined}>
       <svg className="hl-leader" aria-hidden="true" visibility={p.drawerOpen ? 'hidden' : undefined}><polyline ref={leaderRef} visibility="hidden" /></svg>
-      {agentsOn && agentView && <AgentsSheet view={agentView} units={agentUnits} onView={closeAgents} onOpenItem={(k, u) => p.onOpenSnag(k, u)} foot={p.foot} />}
+      {agentsOn && agentView && <AgentsSheet view={agentView} units={agentUnits} onView={closeAgents} onOpenItem={(k, u) => p.onOpenSnag(k, u)} foot={p.foot} demo={p.isDemo} />}
       <div ref={bodyRef} className="hl-sheet-body" inert={(agentsOn && !!agentView) || undefined} data-testid={unitId ? 'unit-view' : undefined} role={unitId ? 'region' : undefined} aria-label={unitId ? `Unit ${flatOf(unitId)}` : undefined} tabIndex={unitId ? -1 : undefined}>
         {/* Left: the unit's or the floor's context (spec 7). */}
         {/* On a phone this row is always there (the floor menu and Filter at rest), so picking a floor moves nothing. */}
@@ -625,7 +625,7 @@ export default function Sheet(p: SheetProps) {
                 </>
               ) : (
                 <>
-                  <h1 ref={sentenceRef} className="hl-sentence" data-testid="agents-sentence" aria-live="polite">{agents.units ? agentsSentence(agents.units, litUnit) : ' '}</h1>
+                  <h1 ref={sentenceRef} className="hl-sentence" data-testid="agents-sentence">{agents.units ? agentsSentence(agents.units, litUnit) : ' '}</h1>
                   {agents.units?.[0] && ((u) => <button type="button" className="hl-btn primary" data-variant="primary" data-testid="agents-open" onClick={() => setAgentView({ card: u.issueKey })}>Open Unit {agentUnitNo(u.unitId)}</button>)(litUnit ?? agents.units[0])}
                 </>
               )}

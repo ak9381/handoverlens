@@ -1866,7 +1866,7 @@ if (!ONLY || ONLY === 'wave2b') {
   // unit finder (a search box, results on demand), Rework (the VP headline over the building), and a phone capture's
   // ring, question thread and clip on the item and on its list row.
   const page = await open('?mock&reset&role=qa', { wait: 4000 });
-  check((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && (await page.locator('[data-testid="lenses"] button').count()) === 7, 'wave 2B: one row of lenses along the stage, Items pressed');
+  check((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && (await page.locator('[data-testid="lenses"] button').count()) === 8, 'wave 2B: one row of lenses along the stage, Items pressed');
   check((await page.locator('table.hl-flats').count()) === 0 && (await page.getByTestId('find-unit').isVisible()), 'wave 2B: a unit finder beside the tower, no ticket list');
   await shot(page, '70-tower-lenses');
   await page.getByTestId('find-unit').fill('13');

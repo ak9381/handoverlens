@@ -3192,9 +3192,9 @@ export class HandoverService {
     const hops: Hop[] = [
       { agent: 'person', at: sent.inspection!.sentAt!, by: `${this.plainName(v.actorId, v)}, crew`, started: { kind: 'tap' } },
       ...(event ? [{ agent: 'carter' as const, at: sent.inspection!.sentAt!, started: { kind: 'trigger' as const, ref: event.type }, ranOn: 'forge' as const, ms: filed - event.t0, out: { text: `Filed the video on ${c.snag.issueKey}` } }] : []),
-      { agent: 'iris', at: r.at, started: event ? { kind: 'agent', agent: 'carter' } : { kind: 'tap' }, ranOn: 'worker', ...(r.model ? { model: r.model } : {}), ...(r.ms !== undefined ? { ms: r.ms } : {}),
+      { agent: 'iris', at: r.at, started: event ? { kind: 'agent', agent: 'carter' } : { kind: 'tap' }, ...(r.model && !/^sample/i.test(r.model) ? { ranOn: 'worker' as const, model: r.model } : r.model ? { model: r.model } : {}), ...(r.ms !== undefined ? { ms: r.ms } : {}),
         in: { frames: keys, said, ...step }, out: r.status === 'ready' ? { mark: r.mark, reasons: r.reasons } : { text: r.error ?? 'The AI check did not answer.' } },
-      { agent: 'portia', at, started: { kind: 'agent', agent: 'iris' }, ranOn: 'forge', ms: Date.now() - t1, in: step, out: rule ? { ...(rule.status === 'deviates' ? {} : { mark: 'ok' as const }), text: `${rule.cite}, ${rule.status === 'deviates' ? 'off' : 'met'}` } : { text: 'No checked rule names this step.' } },
+      { agent: 'portia', at, ranOn: 'forge', ms: Date.now() - t1, in: step, out: rule ? { ...(rule.status === 'deviates' ? {} : { mark: 'ok' as const }), text: `${rule.cite}, ${rule.status === 'deviates' ? 'off' : 'met'}` } : { text: 'No checked rule names this step.' } },
     ];
     await this.noteHops(c, hops, { who: await this.engineerWho(), step: st.seq });
     return ok({ inspection });
@@ -4744,7 +4744,7 @@ export class HandoverService {
       // An item no agent has lit yet keeps the hop in its own log only: working out who it waits on would load the chain.
       const prev = ((await this.store.getMeta<HopUnit[]>(HOPS_INDEX)) ?? []).find((r) => r.issueKey === e.issueKey);
       const head = prev ? { who: prev.who, ...(prev.step ? { step: prev.step } : {}) } : {};
-      const hop: Hop = { agent: 'penn', at: e.at, started: { kind: 'tap' }, ranOn: 'forge', ...(e.ms !== undefined && !e.sample ? { ms: e.ms } : {}), in: { params: e.input ?? `action: ${e.action}` }, out: { ...(e.kind === 'ok' ? {} : { mark: 'refused' as const }), text: `${e.action}: ${e.summary}` }, ...(e.sample ? { sample: true } : {}) };
+      const hop: Hop = { agent: 'penn', at: e.at, ranOn: 'forge', ...(e.ms !== undefined && !e.sample ? { ms: e.ms } : {}), in: { params: e.input ?? `action: ${e.action}` }, out: { ...(e.kind === 'ok' ? {} : { mark: 'refused' as const }), text: `${e.action}: ${e.summary}` }, ...(e.sample ? { sample: true } : {}) };
       await appendHops(this.store, e.issueKey, [hop], { unitId: snag.unitId, state: HOP_STATE[statusBucket(snag.state)], ...head });
     } catch {
       /* the lens misses one hop */
@@ -4808,9 +4808,10 @@ export class HandoverService {
       if (!c) continue;
       const g = evaluateGate(c, { now: this.now() });
       if (g.allowed && (c.snag.state === 'signed' || c.snag.state === 'closed')) continue;
-      const janus = { ...this.janusHop(c, g, { kind: 'transition' }), sample: true };
+      // A sample: no transition ran and nothing was timed, so neither is drawn.
+      const { started: _s, ranOn: _r, ...janus } = { ...this.janusHop(c, g, { kind: 'transition' }), sample: true };
       // As the explain-block action answers it (src/core/activity.ts summarize), from the same gate.
-      const penn: Hop = { agent: 'penn', at: this.now(), started: { kind: 'tap' }, ranOn: 'forge', in: { params: `issueKey: ${key}` }, out: { text: `explain-block: ${g.allowed ? 'Can close: every step is proven' : `Can't close yet: ${g.missing.length} ${g.missing.length === 1 ? 'step' : 'steps'} missing`}` }, sample: true };
+      const penn: Hop = { agent: 'penn', at: this.now(), in: { params: `issueKey: ${key}` }, out: { text: `explain-block: ${g.allowed ? 'Can close: every step is proven' : `Can't close yet: ${g.missing.length} ${g.missing.length === 1 ? 'step' : 'steps'} missing`}` }, sample: true };
       await this.noteHops(c, [janus, penn]);
     }
   }
