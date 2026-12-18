@@ -97,12 +97,12 @@ async function ownerPair() {
 async function moneyTags() {
   const { context, page } = await openPage(browser, '?mock&reset&role=approver&tab=bills', '[data-testid="money-tower"]', { name: 'bills' });
   try {
-    await page.getByTestId('money-piece-1302-proof_missing').waitFor({ timeout: 20000 });
-    await page.getByTestId('money-piece-1302-proof_missing').click();
+    await page.getByTestId('money-reason-proof_missing').waitFor({ timeout: 20000 });
+    await page.getByTestId('money-reason-proof_missing').click();
     await page.getByTestId('money-detail').waitFor();
     // The camera eases to the floor; then every tag sits wholly inside the tower's frame.
     const inside = () => {
-      const f = document.querySelector('[data-testid="money-tower"]')?.getBoundingClientRect();
+      const f = document.querySelector('[data-testid="money-board"]')?.getBoundingClientRect();
       const tags = [...document.querySelectorAll('[data-testid^="money-tag-"]')].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0);
       return !!f && tags.length > 0 && tags.every((b) => b.left >= f.left - 1 && b.right <= f.right + 1 && b.top >= f.top - 1 && b.bottom <= f.bottom + 1);
     };

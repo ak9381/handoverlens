@@ -26,7 +26,8 @@ export async function openScreen(name, width) {
     await a.page.waitForTimeout(600);
   }
   // k6 keeps the module's `export` in a function's source: send it as a plain expression.
-  a.counts = await a.page.evaluate((src) => (0, eval)(`(${src})()`), calmCounts.toString().replace(/^export\s+/, ''));
+  // A screen in a drawer (the pay app lines) is counted inside the drawer: the sheet under it is not on show.
+  a.counts = await a.page.evaluate(([src, root]) => (0, eval)(`(${src})`)(root), [calmCounts.toString().replace(/^export\s+/, ''), s.root ?? '']);
   // The checks after the count look at the whole panel.
   await openRest();
   return a;

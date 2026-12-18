@@ -3,7 +3,7 @@
 // proved, and the engineer certifies the sheet. It is the work order's headline on the Bills tab: three numbers and a
 // bar, then the lines with something withheld (the rest fold), each with an Override on tap. A line certified above
 // the recommendation needs a reason. State, CSV and Certify sit in one bar at the foot. Certified sheets are read only.
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { RunningBillList, RunningBillSheet } from '@app/service/service';
 import { billLabel, billNoFromFileName, cumulativeLine, guessMapping, linesFromCsv, parseCsv, RA_FIELDS, sheetCsv, type Cumulative, type RaField, type RaMapping, type ReconLine, withheldLabel } from '@app/core/runningBill';
 import { money, type BillRow } from '@app/core/bill';
@@ -194,14 +194,14 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides, clai
             <summary aria-label={`Line ${l.no}, ${l.description}`}>
             <div className="hl-ra-line-top" aria-hidden="true">
               {/* Counted as shown (folded lines leave no gap); the bill's own line number is in the title and the screen reader line. */}
-              <span className="hl-ra-no" title={`Bill line ${l.no}`}>{i + 1}</span>
+              <span className="hl-ra-no" data-testid={`ra-no-${l.no}`} title={`Bill line ${l.no}`}>{i + 1}</span>
               <span className="hl-ra-what" title={`${l.description}${where ? `, ${where}` : ''}`}><b>{l.description}</b><small>{where}</small></span>
               <span className="hl-ra-amts">
                 <b className="ok">{m(l.certifiedAmount)}<small> {okWord}</small></b>
                 {l.holdAmount > 0 && <b className="hold">{m(l.holdAmount)}<small> withheld</small></b>}
               </span>
             </div>
-            <div className="hl-ra-line-bar" aria-hidden="true" title={`Billed ${trim(l.quantity)} ${l.unit} (${m(l.amount)}), proven ${trim(l.proven)}, certifiable ${trim(l.certified)}`}>
+            <div className="hl-ra-line-bar" data-testid={`ra-line-bar-${l.no}`} aria-hidden="true" title={`Billed ${trim(l.quantity)} ${l.unit} (${m(l.amount)}), proven ${trim(l.proven)}, certifiable ${trim(l.certified)}`}>
               <ProgressBar fill={l.certified} outline={l.quantity} scale={Math.max(l.quantity, l.certified, 1e-9)} held={l.certified < l.quantity} label="" />
               <span className="hl-boqbar-n"><b>{trim(l.certified)}</b> of {trim(l.quantity)} {unitWord(l.quantity, l.unit)}</span>
             </div>
@@ -340,18 +340,25 @@ export type DateRules = Pick<RulesPack, 'locale' | 'timeZone'>;
  * loaded (or failed), so what the bill check puts under this card can appear without being pushed down. */
 /** ratesNote: the demo's fictional rates label, merged into the sheet's own tag. onNote: how the sheet is worked out,
  * said once at the foot of the bill check. */
-export default function RunningBill({ woId, refreshKey, onChanged, onShown, onReady, onNote, ratesNote, rules, claims, trail, onClaimDecided }: { woId: string; refreshKey: number; onChanged?: () => void; onShown?: (billNo: string | null) => void; onReady?: () => void; onNote?: (note: string | null) => void; ratesNote?: string; rules?: DateRules; claims?: BillRow[]; trail?: (day: string) => ReactNode; onClaimDecided?: () => void }) {
-  const [list, setList] = useState<RunningBillList | null>(null);
-  const [pick, setPick] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<RunningBillSheet | null>(null);
+export type BillSeed = { list: RunningBillList; sheet: RunningBillSheet | null };
+
+/** seed: the pay app list and sheet the Money lens already read for this work order: shown at once, not read again. */
+export default function RunningBill({ woId, refreshKey, onChanged, onShown, onReady, onNote, ratesNote, rules, claims, trail, onClaimDecided, seed }: { seed?: BillSeed | null; woId: string; refreshKey: number; onChanged?: () => void; onShown?: (billNo: string | null) => void; onReady?: () => void; onNote?: (note: string | null) => void; ratesNote?: string; rules?: DateRules; claims?: BillRow[]; trail?: (day: string) => ReactNode; onClaimDecided?: () => void }) {
+  const seeded = seed && seed.list.woId === woId ? seed : null;
+  const [list, setList] = useState<RunningBillList | null>(seeded?.list ?? null);
+  const [pick, setPick] = useState<string | null>(seeded?.sheet?.sheet.billNo ?? null);
+  const [sheet, setSheet] = useState<RunningBillSheet | null>(seeded?.sheet ?? null);
+  const skipList = useRef(!!seeded);
+  const skipSheet = useRef(!!seeded?.sheet);
   const [overrides, setOverrides] = useState<Record<number, Override>>({});
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [mapping, setMapping] = useState(false);
-  const [listDone, setListDone] = useState(false);
-  const [sheetFor, setSheetFor] = useState<string | null>(null);
+  const [listDone, setListDone] = useState(!!seeded);
+  const [sheetFor, setSheetFor] = useState<string | null>(seeded?.sheet?.sheet.billNo ?? null);
   useEffect(() => {
+    if (skipList.current) return void (skipList.current = false);
     call<RunningBillList>('runningBills', { woId }).then((r) => {
       setListDone(true);
       if (!r.ok) return setList(null);
@@ -362,6 +369,7 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, onRe
   }, [woId, refreshKey, tick]);
   useEffect(() => {
     if (!pick) return setSheet(null);
+    if (skipSheet.current) return void (skipSheet.current = false);
     call<RunningBillSheet>('runningBillSheet', { woId, billNo: pick }).then((r) => {
       setSheet(r.ok ? r.data : null);
       setSheetFor(pick);
@@ -431,7 +439,6 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, onRe
                 {sheet.status === 'certified' ? <><Icon name="lock" size={14} /> Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt, rules)}. Read only.{' '}{sheet.pageUrl ? <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="ra-page">Confluence page</a> : <button className="hl-btn subtle" onClick={writePage}>Write the Confluence page</button>}</> : <>Not certified,<small title={`Imported by ${sheet.importedBy} on ${fmtDate(sheet.importedAt, rules)}`}>imported by {sheet.importedBy}, {fmtDate(sheet.importedAt, rules)}</small></>}
                 <span aria-hidden="true"> </span><button className="hl-link" data-testid="ra-csv" onClick={() => download(`${s.billNo}-certification-${s.woId}.csv`, sheetCsv(s))}>Download CSV</button>
               </span>
-              {sheet.canCertify && <small className="hl-ra-note" title="SmartSnagFix recommends; you certify. A line certified above the recommendation needs a reason.">You certify, and an override needs a reason.</small>}
             </span>
           </div>
         </div>

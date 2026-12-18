@@ -262,6 +262,13 @@ async function door(page, prefix = '') {
 }
 /** The builder dashboard's tabs: Site (QA), Bills (approver), Overview. */
 async function tab(page, t) {
+  // Money is a lens (slice 3): its line table is the drawer behind Pay app lines.
+  if (t === 'bills') {
+    await page.getByTestId('dash-tab-bills').click();
+    await page.getByTestId('bills-lines').click({ timeout: 20000 });
+    await page.getByTestId('bill-check').waitFor();
+    return;
+  }
   // Every load opens on the tower (owner's rule, 15 Dec): a reload in between puts the lists one List tap away again.
   await page.locator('[data-testid="dashboard"]').first().waitFor({ timeout: 15000 }).catch(() => {});
   if (await page.locator('[data-testid="dashboard"][data-view="tower"]').count()) await showList(page, 400);
@@ -897,22 +904,23 @@ if (!ONLY || ONLY === 'views' || ONLY === 'money') {
   let page = await open('?mock&reset&role=approver&tab=bills', { wait: 3000 });
   await page.getByTestId('money-certify').waitFor({ timeout: 20000 });
   check((await page.getByTestId('money-tower').isVisible()) && (await page.getByTestId('bill-check').count()) === 0, 'money: Bills opens on the tower with money on it, not the table');
-  check(/Pay app #1 bills \$2,754\. \$694 is proven and \$2,060 is held at 2 units/.test((await text(page, '[data-testid="money-headline"]')).replace(/\s+/g, ' ')), 'money: the headline says billed, proven and held');
-  const reasons = await page.locator('[data-testid="money-reasons"] button').evaluateAll((l) => l.map((b) => `${b.querySelector('b').innerText} ${b.querySelector('span').innerText}`));
-  check(JSON.stringify(reasons) === JSON.stringify(['$640 Workers not seen', '$320 Over allowance', '$450 Came back', '$650 Proof missing']) && reasons.reduce((n, r) => n + usd(r.split(' ')[0]), 0) === 2060, `money: the four reasons with dollars sum to $2,060 (${reasons.join(', ')})`);
+  check(/\$2,060 is withheld of \$2,754 billed on pay app 1\./.test((await text(page, '[data-testid="money-headline"]')).replace(/\s+/g, ' ')), 'money: the sentence says withheld of billed');
+  const reasons = await page.locator('[data-testid="money-reasons"] [data-reason]').evaluateAll((l) => l.filter((b) => b.dataset.reason !== 'proven').map((b) => b.getAttribute('aria-label')));
+  check(JSON.stringify(reasons) === JSON.stringify(['$640 held, workers not seen', '$320 held, over allowance', '$450 held, came back', '$650 held, proof missing']) && reasons.reduce((n, r) => n + usd(r.split(' ')[0]), 0) === 2060, `money: the bar's four held reasons with dollars sum to $2,060 (${reasons.join(', ')})`);
   check((await text(page, '[data-testid="money-certify"]')).trim() === 'Certify $694' && (await inView(page, 'money-certify')), 'money: Certify $694 is in view at 1440');
   await page.waitForTimeout(2500);
   await shot(page, '48-bills-money-tower');
-  await page.getByTestId('money-piece-1302-proof_missing').click();
-  check(/HL-19 step 6 has no proof yet/.test(await text(page, '[data-testid="money-detail"]')) && (await text(page, '[data-testid="money-slot"]')).replace(/\s+/g, ' ').trim() === 'Step 6 photo', 'money: a tap on a held piece shows the step that owes the proof and an empty slot for its photo');
+  await page.getByTestId('money-reason-proof_missing').click();
+  check(/until HL-19 step 6 has a photo/.test(await text(page, '[data-testid="money-detail"]')) && (await text(page, '[data-testid="money-slot"]')).replace(/\s+/g, ' ').trim() === 'Step 6 photo', 'money: a tap on a held piece shows the step that owes the proof and an empty slot for its photo');
   await page.waitForTimeout(2500);
   await shot(page, '48b-bills-money-piece');
+  await page.getByTestId('money-detail-close').click();
   await page.getByTestId('bills-lines').click();
-  check(await page.getByTestId('ra-lines').waitFor({ timeout: 8000 }).then(() => true, () => false), 'money: Lines shows the line table');
+  check(await page.locator('[data-testid="drawer"] [data-testid="ra-lines"]').waitFor({ timeout: 8000 }).then(() => true, () => false), 'money: Pay app lines shows the line table in the drawer');
   await page.close();
   page = await open('?mock&reset&role=approver&tab=bills', { w: 390, h: 844, wait: 3000 });
   await page.getByTestId('money-certify').waitFor({ timeout: 20000 });
-  check((await inView(page, 'money-certify')) && (await page.getByTestId('money-foot').evaluate((e) => getComputedStyle(e).position)) === 'fixed', 'money: at 390 the decision is in a bottom sheet, in view');
+  check((await inView(page, 'money-certify')) && (await page.getByTestId('money-foot').evaluate((e) => getComputedStyle(e).position)) === 'fixed', 'money: at 390 the decision is pinned to the bottom edge, in view');
   check(await page.evaluate(() => document.scrollingElement.scrollWidth <= document.documentElement.clientWidth), 'money: no sideways scroll at 390');
   await page.waitForTimeout(2000);
   await shot(page, '48c-mobile-bills-money-tower');
@@ -923,10 +931,10 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   // The contractor's running bill: the billing engineer (approver) reads the demo RA-1 sheet, imports RA-3 from a CSV
   // with a column mapping, then certifies RA-1 with one override that needs a reason. The sheet is then read only.
   let page = await open('?mock&reset&role=approver&lines', { wait: 3000 });
-  // Every visit opens on the tower; Money (the Bills tab until wave 2B) is one tap from it.
+  // Every visit opens on the tower; the Money lens is one tap from it.
   await page.getByTestId('dash-tab-bills').click({ timeout: 30000 });
-  await page.getByTestId('bill-check').waitFor();
-  check((await page.getByTestId('dash-tab-bills').getAttribute('aria-pressed')) === 'true' && (await page.getByTestId('bill-check').isVisible()), 'the approver (billing engineer) opens Money from the tower in one tap');
+  await page.getByTestId('money-tower').waitFor();
+  check((await page.getByTestId('dash-tab-bills').getAttribute('aria-pressed')) === 'true' && (await page.getByTestId('money-headline').isVisible()), 'the approver (billing engineer) opens Money from the tower in one tap');
   await demoRole(page, 'qa');
   check((await page.getByTestId('dash-tab-site').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('crew-today').isVisible()), 'switching the demo pill to QA opens the Site tab');
   await demoRole(page, 'approver');

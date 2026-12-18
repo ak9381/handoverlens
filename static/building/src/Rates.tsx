@@ -186,7 +186,7 @@ export default function Rates() {
               </div>
             ) : (
               <>
-                <span className="hl-rate-sum">{summary(w, d.currency, d.retainageDefault)}</span>
+                <span className="hl-rate-sum" data-testid="rate-sum">{summary(w, d.currency, d.retainageDefault)}</span>
                 {d.canEdit && <button type="button" className="hl-btn subtle" data-testid={`rates-edit-${w.woId}`} aria-label={`Edit rates for ${w.contractor}, ${w.trade}`} onClick={() => open(w)}>Edit rates</button>}
                 {flagsOf(w).map((f) => <AckFlag key={f.id} flag={f} onDone={load} />)}
               </>

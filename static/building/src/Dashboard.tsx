@@ -1,5 +1,5 @@
 // The builder's dashboard, one job per tab. Site (QA): what waits on your team, what is late as one line, then the
-// daily headcount as one line. Bills (approver, billing engineer): the bill check. Overview: four counts, one chart
+// daily headcount as one line. Overview: four counts, one chart
 // (by contractor, or by trade) whose rows open the contractor's record, and the units ready for a handover record.
 import { Suspense, lazy, useCallback, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { TRADE_NAMES } from '@app/core/scope';
@@ -10,8 +10,6 @@ import { zoneOf } from './clock';
 import { call, useAfterWrite } from './api';
 import { HoldTag, Skeleton, StatusGlyph, type StatusShape } from './ui';
 import RaiseCard from './RaiseCard';
-export const loadBills = () => import('./MoneyTower');
-const Bills = lazy(loadBills);
 import { ContractorRecord, cardsOf, useScorecards } from './Scorecards';
 import CrewToday from './CrewToday';
 import AgentActivity from './AgentActivity';
@@ -23,12 +21,11 @@ import { ClipRow } from './Clip';
 import type { FlagView } from '@app/core/legalTypes';
 import { LensRow, type SheetLens } from './Sheet';
 
-export type DashTab = 'site' | 'bills' | 'overview' | 'agent';
+export type DashTab = 'site' | 'overview' | 'agent';
 /** getHome's legal part with the floors each work order covers, for the Rules lens. Absent: no lens. */
 export type HomeLegal = { flags: FlagView[]; woFloors: Record<string, { from: number; to: number }> };
-// The lists behind "See all". Money is a lens (the pay app page); Rework, Rules and the rest are on the sheet.
+// The lists behind "See all". Money, Rework, Rules and the rest are lenses on the sheet.
 const TABS: { id: DashTab; label: string }[] = [{ id: 'site', label: 'Site' }, { id: 'overview', label: 'Overview' }, { id: 'agent', label: 'Agent activity' }];
-const isListTab = (t: DashTab) => t !== 'bills';
 
 // The one trade name per discipline, shared with the server (HVAC, never Mechanical).
 const TRADE_LABEL = TRADE_NAMES;
@@ -308,7 +305,7 @@ function Loading() {
 }
 
 /**
- * The lists behind "See all" (and the Money page, until it joins the sheet in slice 3): Site, Overview and Agent
+ * The lists behind "See all": Site, Overview and Agent
  * activity as tabs, with the sheet's lens row over them so any lens is one tap back to the building.
  * `onRaised`: a punch item was raised here, so the tower's units reload too.
  */
@@ -322,14 +319,11 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
   const root = useRef<HTMLDivElement>(null);
   const tabRow = useRef<HTMLDivElement>(null);
   const tabs = TABS;
-  // "See all" opens the list last looked at (Site at first); Money is a lens, never behind it.
-  const lastList = useRef<DashTab>(isListTab(tab) ? tab : 'site');
-  if (isListTab(tab)) lastList.current = tab;
   const lenses = () => (
     <div className="hl-listbar">
       {/* Over the lists only the way back to the building and the two pages the lists sit beside; the other lenses are on the tower. */}
-      <LensRow lens={tab === 'bills' ? 'money' : null} roles={{ rework: true, rules: false, schedule: false, crew: false }} tower={false} onLens={onLens} onMoney={() => setTab('bills')} />
-      <button type="button" className="hl-link hl-seeall" aria-pressed={isListTab(tab)} data-testid="view-list" onClick={() => (isListTab(tab) ? onTower() : setTab(lastList.current))}>{isListTab(tab) ? 'Back to the tower' : 'See the lists'}</button>
+      <LensRow lens={null} roles={{ rework: true, rules: false, schedule: false, crew: false }} tower={false} onLens={onLens} />
+      <button type="button" className="hl-link hl-seeall" aria-pressed="true" data-testid="view-list" onClick={onTower}>Back to the tower</button>
     </div>
   );
   // On a phone the tab row scrolls inside itself: the selected tab is always brought fully into it (the row only,
@@ -401,7 +395,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
         </header>
         {/* A lens has no tabs: the empty row keeps the head beside it and the page under it in place. Its name is for
             screen readers only: the pressed lens button already says it, and a small heading read as an eyebrow (live 17 Dec). */}
-        {!isListTab(tab) ? <div className="hl-dash-tabs lens"><h2 className="hl-sr" data-sr>Money</h2></div> : <div className="hl-dash-tabs" role="tablist" aria-label="Lists" data-testid="list-tabs" data-scroll-x ref={tabRow} onKeyDown={(e) => {
+        {<div className="hl-dash-tabs" role="tablist" aria-label="Lists" data-testid="list-tabs" data-scroll-x ref={tabRow} onKeyDown={(e) => {
           // Arrow keys move along the tabs (one tab stop for the row), as a tab list does.
           const i = tabs.findIndex((t) => t.id === tab);
           const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null;
@@ -415,7 +409,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
             <button key={t.id} role="tab" id={`dash-tab-${t.id}`} aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1} aria-controls="dash-panel" data-testid={`dash-tab-${t.id}`} onClick={() => setTab(t.id)}>
               {t.label}
               {/* The same number as "Waiting on your team": late items wait on contractors and have their own line. */}
-              {t.id === 'site' && d.approvals.length > 0 && <span className="hl-dash-count">{d.approvals.length}</span>}
+              {t.id === 'site' && d.approvals.length > 0 && <span className="hl-dash-count" data-testid={`tab-count-${t.id}`}>{d.approvals.length}</span>}
             </button>
           ))}
         </div>}
@@ -437,10 +431,6 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
           <CrewToday refreshKey={refreshKey} initial={crew} timeZone={zoneOf(d.rules)} onSaved={() => undefined} />
         </>)}
 
-        <Suspense fallback={<Skeleton lines={6} />}>
-        {tab === 'bills' && <Bills refreshKey={refreshKey} rules={d.rules} units={units} role={role} can3d={can3d} onOpenSnag={(k, u) => onOpenSnag(k, u)} onReview={() => setTab('site')} />}
-
-        </Suspense>
 
         {tab === 'agent' && <AgentActivity refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />}
 

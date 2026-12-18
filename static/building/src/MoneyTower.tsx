@@ -1,10 +1,11 @@
-// Bills: money on the tower. One pay application is unrolled onto the building: every billed dollar sits on the unit
-// where the work was done, green when it is proven, hatched amber while it waits for proof, hatched red when the repair
-// came back. Beside the tower, the reasons that explain the withheld total with their dollars, and one bar per unit on
-// one scale. A tap on a held piece flies to its unit and shows what is missing. One decision: Certify.
+// The Money lens (docs/DESIGN_SPEC.md 5): one pay app on the sheet's own tower. The building carries the dollars (each
+// unit in its money color with a dollar tag); the title block says what is withheld of what was billed, one bar splits
+// it by reason, and the one decision is Certify. A tap on a unit or a bar segment puts that held piece in the title
+// block: the proof photo or the empty slot it waits for, one sentence, who was asked, and the one action. Every line
+// of the pay app, its CSV and retainage by floor are in the drawer behind "Pay app lines".
 // The amounts are the sheet's own (src/core/moneyMap.ts only re-reads what the bill rules produced); nothing is worked
-// out here. Certify is the same server call as on the line table, with the same checks. The table is one tap away.
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+// out here. Certify is the same server call as on the line table, with the same checks.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BillStatements, PlanUnit, RetainageView, RunningBillList, RunningBillSheet } from '@app/service/service';
 import { blockerWords, floorWords, type RetainFloor } from '@app/core/retention';
 import { money } from '@app/core/bill';
@@ -15,17 +16,14 @@ import { fmtDate } from '@app/core/rera';
 import type { Role } from '@app/core/types';
 import { call } from './api';
 import BillCheck, { billOrder, woClear } from './BillCheck';
+import type { DateRules } from './RunningBill';
 import { Icon } from './icons';
 import { LaborTrail } from './LaborEvidence';
-import RowThumb, { usePhone } from './Rows';
-import type { DateRules } from './RunningBill';
-import { CanvasWait, preload3D } from './TowerBoard';
+import RowThumb from './Rows';
 import type { MoneyKind, MoneyLens, MoneyPaint } from './Tower3D';
-import { MONEY_TURN } from './tone';
 import { billWords, payApp, plural } from './words';
 import './styles/money.css';
 
-const Tower3D = lazy(preload3D);
 
 const REASON: Record<MoneyReason, { label: string; kind: MoneyKind }> = {
   proven: { label: 'Proven', kind: 'proven' },
@@ -46,27 +44,6 @@ type Pick = { unit: string; reason: MoneyReason };
 
 const flatOf = (unitId: string | undefined, units: Map<string, PlanUnit>) => (unitId ? units.get(unitId)?.flat ?? unitId.split('-').pop() ?? unitId : '');
 
-/** What the piece is missing (or what proves it), in one or two short sentences. trail: the crew evidence trail under it says where the evidence stands. */
-function words(s: Seg, m: (n: number) => string, trail = false): string {
-  const p = s.piece;
-  const step = p.seq ? `step ${p.seq}` : 'its step';
-  const n = p.qty ?? 0;
-  switch (s.reason) {
-    case 'proven':
-      return `${m(s.amount)} is proven on ${p.issueKey ? `${p.issueKey} ${step}` : 'this unit'}.`;
-    case 'not_seen':
-      return `${plural(n, 'worker')} claimed${p.day ? ` on ${shortDay(p.day)}` : ''} ${n === 1 ? 'was' : 'were'} not counted on site.${trail ? '' : ` ${p.evidence === 'waiting' ? "The contractor's crew evidence waits on QA's review." : p.evidence === 'rejected' ? 'QA rejected the crew evidence, so the contractor can send more.' : 'The contractor has sent no crew evidence yet.'}`}`;
-    case 'over_allowance':
-      return `${n || 'Some'} claimed on ${step} is over the procedure allowance. An engineer accepts it or sends it back.`;
-    case 'came_back':
-      return `${p.issueKey} came back as ${p.opens}. It is held until ${p.opens} is proven.`;
-    case 'proof_missing':
-      return p.issueKey ? `${p.issueKey} ${step} has no proof yet.${p.stepsDone !== undefined ? ` ${plural(p.stepsDone, 'step')} proven so far.` : ''}` : `${n || 'Some'} of the billed quantity is not inspected yet.`;
-    default:
-      return `${m(s.amount)} is held on line ${p.lineNo}. Lines has the reason.`;
-  }
-}
-
 /** The dashed empty slot names the proof that is owed. */
 const slotWords = (s: Seg) => (s.reason === 'came_back' ? `${s.piece.opens} proof` : s.reason === 'not_seen' ? 'Crew evidence' : s.piece.seq ? `Step ${s.piece.seq} photo` : 'Proof');
 
@@ -80,13 +57,13 @@ export function MoneyGrid({ units, lens, onPick }: { units: PlanUnit[]; lens: Mo
     <div className="hl-mgrid" data-testid="money-grid" style={{ gridTemplateColumns: `24px repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: floors.map((f) => (units.some((u) => u.floor === f && lens.units[u.unitId]) ? 'var(--hl-paid-row, 1.5fr)' : '1fr')).join(' ') }}>
       {floors.map((f) => (
         <div key={f} style={{ display: 'contents' }}>
-          <span className={`hl-mgrid-floor${band(f) ? ` retain ${band(f)}` : ''}`} aria-hidden="true" data-testid={band(f) ? `money-grid-retain-${f}` : undefined}>{f === 0 ? 'C' : f}</span>
+          <span className={`hl-mgrid-floor${band(f) ? ` retain ${band(f)}` : ''}`} aria-hidden="true" data-testid={band(f) ? `money-grid-retain-${f}` : undefined} data-retain={band(f) || undefined}>{f === 0 ? 'C' : f}</span>
           {units.filter((u) => u.floor === f).sort((a, b) => a.flat.localeCompare(b.flat)).map((u) => {
             const paid = lens.units[u.unitId];
-            if (!paid) return <span key={u.unitId} className="hl-mgrid-cell" title={`Unit ${u.flat}`}>{u.flat}</span>;
+            if (!paid) return <span key={u.unitId} className="hl-mgrid-cell" data-testid={`money-cell-${u.flat}`} title={`Unit ${u.flat}`}>{u.flat}</span>;
             return (
               <button key={u.unitId} type="button" className={`hl-mgrid-cell paid${lens.picked === u.unitId ? ' on' : ''}`} data-testid={`money-cell-${u.flat}`} aria-label={paid.line} title={paid.line} onClick={() => onPick(u.unitId)}>
-                <span className="hl-mgrid-band" aria-hidden="true">{paid.parts.map((p, i) => <i key={i} className={p.kind} style={{ flexGrow: p.amount }} />)}</span>
+                <span className="hl-mgrid-band" aria-hidden="true">{paid.parts.map((p, i) => <i key={i} className={p.kind} data-kind={p.kind} style={{ flexGrow: p.amount }} />)}</span>
                 <b>{u.flat}</b>
                 <em>{paid.tag}</em>
               </button>
@@ -98,22 +75,56 @@ export function MoneyGrid({ units, lens, onPick }: { units: PlanUnit[]; lens: Mo
   );
 }
 
-const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** "pay app 1" inside a sentence (the switch and the line table say "Pay app #1"). */
+/** The statement the lens read last: the lines drawer opens on it instead of reading it again. */
+let lastStatements: BillStatements | null = null;
+let lastBill: { list: RunningBillList; sheet: RunningBillSheet | null } | null = null;
+const payAppIn = (billNo: string) => payApp(billNo).replace(/^Pay app #/, 'pay app ');
 
-type Props = {
+/** The held piece in one sentence, then one short line of what stands behind it. */
+function pieceWords(s: Seg, m: (n: number) => string, flat: string): [string, string] {
+  const p = s.piece;
+  const on = flat ? ` on Unit ${flat}` : '';
+  const step = p.seq ? `step ${p.seq}` : 'its step';
+  const n = p.qty ?? 0;
+  switch (s.reason) {
+    case 'proven':
+      return [`${m(s.amount)} is proven${on}.`, p.issueKey ? `${p.issueKey} ${step} has its photo.` : ''];
+    case 'not_seen':
+      return [`${m(s.amount)} is held${on}: ${plural(n, 'worker')} claimed${p.day ? ` on ${shortDay(p.day)}` : ''} ${n === 1 ? 'was' : 'were'} not counted on site.`,
+        p.evidence === 'waiting' ? "The contractor's crew evidence waits on QA's review." : p.evidence === 'rejected' ? 'QA rejected the crew evidence, so the contractor can send more.' : 'The contractor has sent no crew evidence yet.'];
+    case 'over_allowance':
+      return [`${m(s.amount)} is held${on}: ${n || 'some'} claimed on ${step} is over the allowance.`, 'An engineer accepts it or sends it back.'];
+    case 'came_back':
+      return [`${m(s.amount)} is held${on} until ${p.opens} is proven.`, `${p.issueKey} came back as ${p.opens}.`];
+    case 'proof_missing':
+      return p.issueKey
+        ? [`${m(s.amount)} is held${on} until ${p.issueKey} ${step} has a photo.`, p.stepsDone !== undefined ? `${plural(p.stepsDone, 'step')} proven so far.` : '']
+        : [`${m(s.amount)} is held${on} until the billed quantity is inspected.`, ''];
+    default:
+      return [`${m(s.amount)} is held on line ${p.lineNo}.`, 'Pay app lines has the reason.'];
+  }
+}
+
+export type MoneyBlockProps = {
   refreshKey: number;
   rules?: DateRules;
-  /** The building's units (the tower page already has them). */
+  /** The building's units (the sheet already has them). */
   units: PlanUnit[];
   role?: Role | null;
-  /** The 3D tower can be drawn: the demo tower, with WebGL, on a device that keeps up. */
-  can3d: boolean;
+  /** A unit tapped on the tower or the grid; n changes on every tap, so a second tap on the same unit reopens it. */
+  tap: { unitId: string; n: number } | null;
+  /** The tower's coloring and tags for this pay app, or null while it loads. */
+  onPaint: (lens: MoneyLens | null) => void;
   onOpenSnag: (issueKey: string, unitId: string) => void;
-  /** QA: go to the crew evidence review (the Site tab). */
+  /** QA: go to the crew evidence review (the Site list). */
   onReview?: () => void;
+  /** Open every line of the pay app in the drawer. */
+  onLines: () => void;
 };
 
-function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onReview, onLines }: Props & { onLines: () => void }) {
+/** The Money lens's title block: the pay app at rest, or one held piece. */
+export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOpenSnag, onReview, onLines }: MoneyBlockProps) {
   const [st, setSt] = useState<BillStatements | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [woPick, setWoPick] = useState<string | null>(null);
@@ -122,21 +133,22 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
   const [sheet, setSheet] = useState<RunningBillSheet | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [pick, setPick] = useState<Pick | null>(null);
-  const [grid, setGrid] = useState(false);
-  const [hover, setHover] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
   const [tick, setTick] = useState(0);
   const [kept, setKept] = useState<RetainageView | null>(null);
+  // What opened a piece, by its test id: the rest view is drawn again on Close, so the element itself is gone.
+  const restFocus = useRef<string | null>(null);
   const detailRef = useRef<HTMLDivElement>(null);
-  const dragState = useRef({ moved: false });
-  const rotation = useRef({ target: MONEY_TURN.front as number, idleSince: performance.now() });
-  const phone = usePhone();
 
   useEffect(() => {
-    call<BillStatements>('billStatement', {}).then((r) => (r.ok ? setSt(r.data) : setErr(r.error.message)));
-    // Retainage is on every floor of the building, whichever work order the lens shows.
+    call<BillStatements>('billStatement', {}).then((r) => {
+      if (!r.ok) return setErr(r.error.message);
+      lastStatements = r.data;
+      setSt(r.data);
+    });
+    // Retainage is on every floor of the building, whichever work order the lens shows: its bands go on the tower.
     call<RetainageView>('retainage', {}).then((r) => setKept(r.ok ? r.data : null));
   }, [refreshKey, tick]);
   const wos = useMemo(() => billOrder(st?.statements ?? []), [st]);
@@ -144,10 +156,7 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
   const [noBills, setNoBills] = useState<Set<string>>(() => new Set());
   const woId = woPick ?? wos.find((w) => !noBills.has(w.woId))?.woId ?? wos[0]?.woId ?? null;
   const statement = wos.find((s) => s.woId === woId);
-  // Work orders seen to have a pay application: one stays on the switch once its step claims are clear (it can still hold money).
   const [hasBills, setHasBills] = useState<Set<string>>(() => new Set());
-  // The switch offers the work orders that need a look and every one known to have a pay application; on a work order
-  // with none, every other one that may have one.
   const bare = !!list && list.woId === woId && !list.bills.length;
   const offered = wos.filter((w) => w.woId === woId || hasBills.has(w.woId) || ((bare || !woClear(w)) && !noBills.has(w.woId)));
   useEffect(() => {
@@ -177,6 +186,10 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
     });
   }, [woId, billPick, st, tick]);
 
+  // The drawer opens on what the lens has read (the first pay app of the work order the line table leads with).
+  useEffect(() => {
+    if (list && (!sheet || sheet.sheet.woId === list.woId)) lastBill = { list, sheet };
+  }, [list, sheet]);
   const byId = useMemo(() => new Map(units.map((u) => [u.unitId, u])), [units]);
   const s = sheet?.sheet;
   const mm = sheet?.money;
@@ -189,37 +202,60 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
     return { ...(u.unitId ? { unitId: u.unitId } : {}), flat: flatOf(u.unitId, byId), room: u.pieces.find((p) => p.room)?.room, floor: u.unitId ? byId.get(u.unitId)?.floor : undefined, total: u.proven + u.held, segs };
   }), [mm, byId]);
   const scale = Math.max(1, ...bars.map((b) => b.total));
-  const heldUnits = bars.filter((b) => b.segs.some((x) => x.reason !== 'proven')).length;
-  const lens: MoneyLens = useMemo(() => ({
+  const lens: MoneyLens | null = useMemo(() => (!mm ? null : {
     max: scale,
     picked: pick?.unit || null,
     floors: retainFloors(kept),
     units: Object.fromEntries(bars.filter((b) => b.unitId).map((b): [string, MoneyPaint] => {
       const held = b.segs.filter((x) => x.reason !== 'proven').reduce((n, x) => n + x.amount, 0);
-      const proven = b.total - held;
-      return [b.unitId!, { tag: m(b.total), line: `Unit ${b.flat}: ${m(proven)} proven, ${m(held)} held.`, parts: b.segs.map((x) => ({ amount: x.amount, kind: REASON[x.reason].kind })) }];
+      return [b.unitId!, { tag: m(b.total), line: `Unit ${b.flat}: ${m(b.total - held)} proven, ${m(held)} held.`, parts: b.segs.map((x) => ({ amount: x.amount, kind: REASON[x.reason].kind })) }];
     })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [bars, scale, pick?.unit, s?.currency, kept]);
-  // The tower turns the side that holds more of the bill toward you (units 01 and 02 share one face, 03 and 04 the other).
-  const front = bars.reduce((n, b) => n + (b.unitId ? (/0[12]$/.test(b.unitId) ? b.total : -b.total) : 0), 0) >= 0;
-  useEffect(() => {
-    rotation.current.target = front ? MONEY_TURN.front : MONEY_TURN.back;
-  }, [front, s?.billNo]);
+  }), [mm, bars, scale, pick?.unit, s?.currency, kept]);
+  useEffect(() => onPaint(lens), [lens]);
+  useEffect(() => () => onPaint(null), []);
+
   const picked = pick ? bars.find((b) => (b.unitId ?? '') === pick.unit)?.segs.find((x) => x.reason === pick.reason) : undefined;
   const pickedBar = pick ? bars.find((b) => (b.unitId ?? '') === pick.unit) : undefined;
   // A pay app switch or a reload that no longer has the piece closes it.
   useEffect(() => {
     if (pick && !picked) setPick(null);
   }, [pick, picked]);
-  /** A tap on a unit (tower, grid or tag) opens its first held piece, or what proves it when nothing is held. */
-  const pickUnit = (unitId: string) => {
-    const b = bars.find((x) => x.unitId === unitId);
-    const seg = b?.segs.find((x) => x.reason !== 'proven') ?? b?.segs[0];
-    if (seg) setPick({ unit: unitId, reason: seg.reason });
+  /** Open a piece; focus goes to it, and Close brings focus back to what opened it. */
+  const open = (p: Pick) => {
+    if (!pick) restFocus.current = (document.activeElement as HTMLElement | null)?.dataset?.testid ?? null;
+    setPick(p);
+    setMsg(null);
   };
-  const flat = grid || !can3d || reduced();
-  const tower = units.filter((u) => u.typeId !== 'common' && u.floor >= 1);
+  const close = () => {
+    setPick(null);
+    setMsg(null);
+    const back = restFocus.current;
+    setTimeout(() => (document.querySelector<HTMLElement>(`.hl-money [data-testid="${back}"], [data-testid="${back}"]`) ?? document.querySelector<HTMLElement>('[data-testid="money-headline"]'))?.focus?.({ preventScroll: true }), 0);
+  };
+  useEffect(() => {
+    if (pick) detailRef.current?.focus({ preventScroll: true });
+  }, [pick?.unit, pick?.reason]);
+  // A tap on a unit (tower, grid or tag) opens the piece a person can act on first (the missing photo), else its first
+  // held piece, else what proves it.
+  useEffect(() => {
+    if (!tap) return;
+    const b = bars.find((x) => x.unitId === tap.unitId);
+    const seg = b?.segs.find((x) => x.reason === 'proof_missing') ?? b?.segs.find((x) => x.reason !== 'proven') ?? b?.segs[0];
+    if (seg) open({ unit: tap.unitId, reason: seg.reason });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tap?.n]);
+  // Escape puts the piece away (the sheet's own Escape is for a unit or a floor).
+  useEffect(() => {
+    if (!pick) return;
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.('dialog, .hl-drawer, .hl-demo-pill')) return;
+      e.preventDefault();
+      close();
+    };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  });
 
   const certify = async () => {
     if (!s || !sheet || busyRef.current) return;
@@ -233,7 +269,6 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
     setMsg(r.data.pageError ? { kind: 'warning', text: `Certified. ${r.data.pageError}` } : { kind: 'success', text: `${payApp(s.billNo)} certified and written to Confluence.` });
     setTick((t) => t + 1);
   };
-
   // Held money ends in an action: ask the contractor for the missing step photo (once a day; no money moves).
   const ask = async (p: MoneyPiece) => {
     if (!s || busyRef.current) return;
@@ -247,41 +282,92 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
     setMsg({ kind: 'success', text: r.data.sent ? `Asked ${s.contractor} for the step ${p.seq} photo. No money moved.` : `${s.contractor} was already asked today.` });
     setTick((t) => t + 1);
   };
-  useEffect(() => {
-    if (phone && pick) detailRef.current?.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
-  }, [phone, pick?.unit, pick?.reason]);
-  const canAsk = (role === 'qa' || role === 'approver') && picked?.reason === 'proof_missing' && !!picked.piece.issueKey && !!picked.piece.seq;
-  const day = picked?.reason === 'not_seen' && picked.piece.day ? statement?.labour?.days.find((d) => d.day === picked.piece.day) : undefined;
-  const opens = picked ? picked.piece.opens ?? picked.piece.issueKey : undefined;
-  const detail = picked && pickedBar && (
-    <div className={`hl-money-detail ${REASON[picked.reason].kind}`} data-testid="money-detail" role="region" aria-label={`${REASON[picked.reason].label}, ${pickedBar.flat ? `unit ${pickedBar.flat}` : 'not tied to a unit'}`}>
-      {picked.piece.photoKey
-        ? <RowThumb photo={{ key: picked.piece.photoKey, hint: picked.piece.photoHint ?? REASON[picked.reason].label }} size={64} />
-        : <span className="hl-money-slot" data-testid="money-slot">{slotWords(picked)}</span>}
-      <div className="hl-money-detail-body">
-        <b>{m(picked.amount)} <span>{REASON[picked.reason].label}{pickedBar.flat ? `, unit ${pickedBar.flat}` : ''}</span></b>
-        <p data-testid="money-detail-words">{words(picked, m, !!day?.evidence?.length)}</p>
-        {picked.piece.askedOn && <p className={`hl-money-asked${picked.piece.askLate ? ' late' : ''}`} data-testid="money-asked">{picked.piece.askLate && <Icon name="clock" size={14} />}{askLine({ ...picked.piece, askedOn: picked.piece.askedOn }, s?.contractor.split(' ')[0] ?? 'the contractor')}</p>}
-        {day && <LaborTrail d={day} timeZone={rules?.timeZone} testid="money-trail" />}
-        <div className="hl-money-detail-acts">
-          {picked.reason === 'not_seen' && picked.piece.evidence === 'waiting' && role === 'qa' && onReview && <button type="button" className="hl-btn" data-testid="money-review" onClick={onReview}>Review crew evidence</button>}
-          {canAsk && <button type="button" className="hl-btn" data-testid="money-ask" disabled={busy} onClick={() => ask(picked.piece)}>{picked.piece.askedOn ? 'Ask again' : `Ask ${s?.contractor.split(' ')[0] ?? 'the contractor'} for the step ${picked.piece.seq} photo`}</button>}
-          {opens && pickedBar.unitId && <button type="button" className="hl-btn" data-testid="money-open" onClick={() => onOpenSnag(opens, pickedBar.unitId!)}>Open {opens}</button>}
-          <button type="button" className="hl-btn subtle" data-testid="money-detail-close" onClick={() => setPick(null)}>Close</button>
-        </div>
-      </div>
-    </div>
-  );
 
-  const ok = s ? (s.overrides ? s.totals.certified : s.totals.certifiable) : 0;
+  const company = s?.contractor.split(' ')[0] ?? 'the contractor';
   const certified = sheet?.status === 'certified';
+  const ok = s ? (s.overrides ? s.totals.certified : s.totals.certifiable) : 0;
+  const note = msg && <div className={`hl-msg ${msg.kind}`} role="status" data-testid="money-msg">{msg.text}</div>;
+  const segTitle = (r: MoneyReason, amount: number) => (r === 'proven' ? `${m(amount)} proven` : `${m(amount)} held, ${REASON[r].label.toLowerCase()}`);
+
+  if (picked && pickedBar) {
+    const [said, behind] = pieceWords(picked, m, pickedBar.flat);
+    const canAsk = (role === 'qa' || role === 'approver') && picked.reason === 'proof_missing' && !!picked.piece.issueKey && !!picked.piece.seq;
+    const day = picked.reason === 'not_seen' && picked.piece.day ? statement?.labour?.days.find((d) => d.day === picked.piece.day) : undefined;
+    const opens = picked.piece.opens ?? picked.piece.issueKey;
+    const review = picked.reason === 'not_seen' && picked.piece.evidence === 'waiting' && role === 'qa' && !!onReview;
+    // One filled button: the ask, else the crew review, else opening the item that owes the proof.
+    const lead = canAsk ? 'ask' : review ? 'review' : opens && pickedBar.unitId ? 'open' : null;
+    const openBtn = opens && pickedBar.unitId && <button type="button" className={lead === 'open' ? 'hl-btn primary' : 'hl-link'} data-variant={lead === 'open' ? 'primary' : undefined} data-testid="money-open" onClick={() => onOpenSnag(opens, pickedBar.unitId!)}>Open {opens}</button>;
+    return (
+      <section className="hl-money" data-testid="money-tower" data-state="piece">
+        <div ref={detailRef} tabIndex={-1} className={`hl-money-detail ${REASON[picked.reason].kind}`} data-testid="money-detail" data-reason={picked.reason} role="region" aria-label={`${REASON[picked.reason].label}, ${pickedBar.flat ? `unit ${pickedBar.flat}` : 'not tied to a unit'}`}>
+          <button type="button" className="hl-link hl-money-close" data-testid="money-detail-close" onClick={close}>Close</button>
+          <div className="hl-money-proof">
+            {picked.piece.photoKey
+              ? <RowThumb photo={{ key: picked.piece.photoKey, hint: picked.piece.photoHint ?? REASON[picked.reason].label }} size={64} />
+              : <span className="hl-money-slot" data-testid="money-slot" data-empty="true">{slotWords(picked)}</span>}
+          </div>
+          <h2 className="hl-sentence hl-money-said" data-testid="money-detail-words">{said}</h2>
+          {behind && <p className="hl-support">{behind}</p>}
+          {picked.piece.askedOn && <p className="hl-money-asked" data-testid="money-asked" data-late={picked.piece.askLate || undefined}><i className="hl-sq" aria-hidden="true" />{askLine({ ...picked.piece, askedOn: picked.piece.askedOn }, company)}</p>}
+          {day && <LaborTrail d={day} timeZone={undefined} testid="money-trail" />}
+          {pickedBar.segs.length > 1 && (
+            <div className="hl-money-bar small" role="group" aria-label={`Unit ${pickedBar.flat || 'none'}, ${m(pickedBar.total)}`}>
+              {pickedBar.segs.map((x) => (
+                <button key={x.reason} type="button" className={`hl-money-seg ${REASON[x.reason].kind}`} style={{ flexGrow: x.amount }} data-testid={`money-piece-${pickedBar.flat || 'none'}-${x.reason}`} data-reason={x.reason}
+                  aria-pressed={picked.reason === x.reason} aria-label={`${segTitle(x.reason, x.amount)}${pickedBar.flat ? `, unit ${pickedBar.flat}` : ''}`} title={segTitle(x.reason, x.amount)} onClick={() => open({ unit: pickedBar.unitId ?? '', reason: x.reason })}>
+                  <i aria-hidden="true" /><b aria-hidden="true">{m(x.amount)}</b>
+                </button>
+              ))}
+            </div>
+          )}
+          {note}
+          <div className="hl-money-act" data-testid="money-foot">
+            {lead === 'ask' && <button type="button" className="hl-btn primary" data-variant="primary" data-testid="money-ask" disabled={busy} onClick={() => ask(picked.piece)}>{picked.piece.askedOn ? 'Ask again' : `Ask ${company} for the step ${picked.piece.seq} photo`}</button>}
+            {lead === 'review' && <button type="button" className="hl-btn primary" data-variant="primary" data-testid="money-review" onClick={onReview}>Review crew evidence</button>}
+            {openBtn}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const nBill = s ? payAppIn(s.billNo) : '';
+  const head = s && mm
+    ? certified ? `${m(s.totals.certified)} of ${m(mm.billed)} is certified on ${nBill}.`
+      : mm.hold > 0 ? `${m(mm.hold)} is withheld of ${m(mm.billed)} billed on ${nBill}.` : `${m(mm.billed)} billed on ${nBill} is proven.`
+    : loaded ? (err ?? (woId ? `No pay application imported for ${woId} yet.` : 'No pay application to check yet.')) : ' ';
+  const total = mm ? Math.max(1, mm.billed) : 1;
   return (
-    <section className="hl-money" data-testid="money-tower" aria-busy={!loaded || undefined}>
-      <header className="hl-money-head">
-        <h2 data-testid="money-headline">
-          {s && mm ? <>{payApp(s.billNo)} bills {m(mm.billed)}. <b className="proven"><span>{m(ok)}</span> is {sheet?.status === 'certified' ? 'certified' : 'proven'}</b>{mm.hold > 0 ? <> and <b className="held"><span>{m(mm.hold)}</span> is held at {plural(heldUnits, 'unit')}</b> until the proof arrives.</> : '.'}</>
-            : loaded ? (err ?? (woId ? `No pay application imported for ${woId} yet.` : 'No pay application to check yet.')) : <span className="hl-sr" data-sr>Working out the bills</span>}
-        </h2>
+    <section className="hl-money" data-testid="money-tower" data-state="rest" aria-busy={!loaded || undefined}>
+      <h1 className="hl-sentence" data-testid="money-headline" tabIndex={-1}>{head}</h1>
+      {/* One bar for the pay app: proven solid, each held reason hatched. A segment is a button to its first piece. */}
+      {mm ? (
+        <div className="hl-money-bar" data-testid="money-reasons" role="group" aria-label={`${m(ok)} proven, ${m(mm.hold)} held`}>
+          {ORDER.filter((r) => mm.byReason[r] > 0).map((r) => {
+            const at = bars.find((b) => b.segs.some((x) => x.reason === r));
+            return (
+              <button key={r} type="button" className={`hl-money-seg ${REASON[r].kind}`} style={{ flexGrow: mm.byReason[r] / total }} data-testid={`money-reason-${r}`} data-reason={r} data-amount={mm.byReason[r]}
+                aria-label={segTitle(r, mm.byReason[r])} title={segTitle(r, mm.byReason[r])} onClick={() => at && open({ unit: at.unitId ?? '', reason: r })}>
+                <i aria-hidden="true" />
+              </button>
+            );
+          })}
+        </div>
+      ) : <div className="hl-money-bar wait" aria-hidden="true" />}
+      {certified && mm && mm.hold > 0 && s && <Owed mm={mm} company={company} currency={s.currency} />}
+      {note}
+      {loaded && <div className="hl-money-act" data-testid="money-foot">
+        {sheet?.canCertify && s && <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy} data-testid="money-certify" aria-label={`Certify ${m(ok)} on ${payApp(s.billNo)}`} onClick={certify}>Certify {m(ok)}</button>}
+        <button type="button" className="hl-link" data-testid="bills-lines" onClick={onLines}>Pay app lines</button>
+      </div>}
+      {sheet && s && (certified || !sheet.canCertify) && (
+        <p className="hl-money-status" data-testid="money-status">
+          {certified ? <>Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt)}.{sheet.pageUrl && <> <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="money-page">Confluence page</a></>}</> : 'The billing engineer certifies.'}
+        </p>
+      )}
+      {/* With the sheet, not before it: the sentence above it grows when the sheet arrives. */}
+      {mm && (offered.length > 1 || (list?.bills.length ?? 0) > 1) && (
         <div className="hl-money-switch">
           {offered.length > 1 && (
             <select className="hl-select" aria-label="Work order" data-testid="money-wo" value={woId ?? ''} onChange={(e) => { setWoPick(e.target.value); setBillPick(null); setPick(null); setMsg(null); }}>
@@ -289,85 +375,31 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
             </select>
           )}
           {(list?.bills.length ?? 0) > 1 && (
-            <div className="hl-chips" role="group" aria-label="Pay applications">
-              {list!.bills.map((b) => <button key={b.billNo} type="button" aria-pressed={billPick === b.billNo} data-testid={`money-${b.billNo}`} title={b.status === 'certified' ? 'Certified' : 'To certify'} onClick={() => { setBillPick(b.billNo); setPick(null); setMsg(null); }}>{b.status === 'certified' && <Icon name="lock" size={12} />}{payApp(b.billNo)}</button>)}
-            </div>
-          )}
-          <LinesToggle on={false} onClick={onLines} />
-        </div>
-        <p className="hl-money-sub">{statement ? `${statement.contractor}, ${statement.woId}.` : ''}{sheet?.sample ? ` ${st?.ratesNote ? 'Fictional bill and rates.' : 'Fictional sample bill.'}` : st?.ratesNote ? ` ${st.ratesNote}.` : ''}</p>
-      </header>
-
-      <div className="hl-money-body">
-        <div className={`hl-money-board${flat ? ' flat' : ''}`} data-testid="money-board" data-view={flat ? 'grid' : '3d'}>
-          {flat ? <MoneyGrid units={units} lens={lens} onPick={pickUnit} /> : (
-            <Suspense fallback={<CanvasWait />}>
-              <Tower3D units={tower} role={role} money={lens} selectedFloor={pickedBar?.floor ?? null} selectedUnit={pickedBar?.unitId ?? null} hoverUnit={hover} onHover={setHover} onPickUnit={pickUnit} onOpenPlan={pickUnit} onSlow={() => setGrid(true)} dragState={dragState} rotation={rotation} />
-            </Suspense>
-          )}
-          <div className="hl-money-key">
-            <span><i className="proven" aria-hidden="true" />Proven</span>
-            <span><i className="held" aria-hidden="true" />Held until proof</span>
-            <span><i className="back" aria-hidden="true" />Held, came back</span>
-            {lens.floors && <span data-testid="money-key-retain"><i className="band" aria-hidden="true" />Retainage on the floor</span>}
-            {can3d && !reduced() && <button type="button" className="hl-link" data-testid="money-grid-toggle" onClick={() => setGrid(!grid)}>{grid ? '3D view' : 'Grid view'}</button>}
-          </div>
-        </div>
-
-        <div className="hl-money-side">
-          {/* While the bill loads the reasons keep their place, so nothing under them moves when they arrive. */}
-          {!loaded && <ul className="hl-money-reasons wait" aria-hidden="true" />}
-          {mm && mm.hold > 0 && (
-            <ul className="hl-money-reasons" data-testid="money-reasons" aria-label={`Why ${m(mm.hold)} is held`}>
-              {HELD.filter((r) => mm.byReason[r] > 0).map((r) => {
-                const at = bars.find((b) => b.segs.some((x) => x.reason === r));
-                return (
-                  <li key={r}>
-                    <button type="button" className={REASON[r].kind} data-testid={`money-reason-${r}`} aria-pressed={pick?.reason === r} onClick={() => at && setPick({ unit: at.unitId ?? '', reason: r })}>
-                      <i aria-hidden="true" /><b>{m(mm.byReason[r])}</b><span>{REASON[r].label}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {bars.map((b) => (
-            <section key={b.unitId ?? 'none'} className="hl-money-unit" data-testid={`money-unit-${b.flat || 'none'}`} aria-label={b.flat ? `Unit ${b.flat}` : 'Not tied to a unit'}>
-              <h3>{b.flat ? `Unit ${b.flat}` : 'Not tied to a unit'}{b.room && <small>{b.room}</small>}<span>{m(b.total)}</span></h3>
-              {/* One scale for every unit: the bar's width is the unit's dollars against the largest unit's. */}
-              <div className="hl-money-bar" style={{ width: `${Math.max(30, (b.total / scale) * 100)}%` }}>
-                {b.segs.map((x) => (
-                  <button key={x.reason} type="button" className={`hl-money-seg ${REASON[x.reason].kind}`} style={{ flexGrow: x.amount }} data-testid={`money-piece-${b.flat || 'none'}-${x.reason}`} aria-pressed={pick?.unit === (b.unitId ?? '') && pick.reason === x.reason}
-                    aria-label={`${m(x.amount)} ${x.reason === 'proven' ? 'proven' : `held, ${REASON[x.reason].label.toLowerCase()}`}${b.flat ? `, unit ${b.flat}` : ''}`} onClick={() => setPick({ unit: b.unitId ?? '', reason: x.reason })}>
-                    <i aria-hidden="true" />
-                    <b>{m(x.amount)}</b>
-                    <span>{REASON[x.reason].label}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          ))}
-          {/* The tapped piece sits under the unit bars (on a phone too), never over them. */}
-          {detail && <div ref={detailRef} className="hl-money-detail-wrap">{detail}</div>}
-          {certified && mm && mm.hold > 0 && s && <Owed mm={mm} company={s.contractor.split(' ')[0]} currency={s.currency} />}
-          {loaded && kept && <Retainage view={kept} onOpenSnag={onOpenSnag} onDone={() => setTick((t) => t + 1)} />}
-        </div>
-      </div>
-
-      <footer className={`hl-money-foot${sheet ? '' : ' wait'}`} data-testid="money-foot">
-        {msg && <div className={`hl-msg ${msg.kind}`} role="status" data-testid="money-msg">{msg.text}</div>}
-        <div className="hl-money-decide">
-          {sheet?.canCertify && s && <button type="button" className="hl-btn primary big" data-variant="primary" disabled={busy} data-testid="money-certify" aria-label={`Certify ${m(ok)} on ${payApp(s.billNo)}`} onClick={certify}>Certify {m(ok)}</button>}
-          {sheet && s && (
-            <span className="hl-money-status" data-testid="money-status">
-              {certified ? <><Icon name="lock" size={14} /> Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt, rules)}.{sheet.pageUrl && <> <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="money-page">Confluence page</a></>}</>
-                : sheet.canCertify ? `You certify ${payApp(s.billNo)}. Held money stays held.` : 'The billing engineer certifies.'}
-            </span>
+            <select className="hl-select" aria-label="Pay app" data-testid="money-bill" value={billPick ?? ''} onChange={(e) => { setBillPick(e.target.value); setPick(null); setMsg(null); }}>
+              {list!.bills.map((b) => <option key={b.billNo} value={b.billNo} data-testid={`money-${b.billNo}`}>{payAppIn(b.billNo).replace(/^p/, 'P')}{b.status === 'certified' ? ', certified' : ''}</option>)}
+            </select>
           )}
         </div>
-      </footer>
-      {sheet && <span className="hl-sr" data-sr data-testid="money-note">{billWords(sheet.note)}</span>}
+      )}
+      {sheet && <span className="hl-sr" data-sr data-testid="money-note">{statement ? `${statement.contractor}, ${statement.woId}. ` : ''}{sheet.sample ? (st?.ratesNote ? 'Fictional bill and rates. ' : 'Fictional sample bill. ') : ''}{billWords(sheet.note)}</span>}
     </section>
+  );
+}
+
+/** The drawer behind "Pay app lines": every line of the pay app with overrides, import and CSV, then retainage by floor. */
+export function MoneyLines({ refreshKey, rules, onOpenSnag }: { refreshKey: number; rules?: DateRules; onOpenSnag: (issueKey: string, unitId: string) => void }) {
+  const [kept, setKept] = useState<RetainageView | null>(null);
+  const [tick, setTick] = useState(0);
+  // Retainage sits under the lines: it shows once they are in, so nothing above it pushes it down.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    call<RetainageView>('retainage', {}).then((r) => setKept(r.ok ? r.data : null));
+  }, [refreshKey, tick]);
+  return (
+    <div className="hl-money-lines">
+      <BillCheck refreshKey={refreshKey + tick} rules={rules} initial={tick ? null : lastStatements} seed={tick ? null : lastBill} onReady={() => setReady(true)} />
+      {kept && ready && <Retainage view={kept} onOpenSnag={onOpenSnag} onDone={() => setTick((t) => t + 1)} />}
+    </div>
   );
 }
 
@@ -442,23 +474,3 @@ function Retainage({ view, onOpenSnag, onDone }: { view: RetainageView; onOpenSn
   );
 }
 
-function LinesToggle({ on, onClick }: { on: boolean; onClick: () => void }) {
-  return (
-    <button type="button" className="hl-viewtoggle" aria-pressed={on} data-testid="bills-lines" title="Every line of the pay application, with overrides and CSV" onClick={onClick}>
-      <Icon name="list" size={16} />
-      Lines
-    </button>
-  );
-}
-
-/** The Bills tab: the tower with the money on it; Lines is the line table (overrides, import, CSV). ?lines links to it. */
-export default function Bills(p: Props) {
-  const [lines, setLines] = useState(() => new URLSearchParams(location.search).has('lines'));
-  if (!lines) return <MoneyTower {...p} onLines={() => setLines(true)} />;
-  return (
-    <>
-      <div className="hl-money-lines"><LinesToggle on onClick={() => setLines(false)} /></div>
-      <BillCheck refreshKey={p.refreshKey} rules={p.rules} />
-    </>
-  );
-}

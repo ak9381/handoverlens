@@ -40,7 +40,7 @@ export const SCREENS = [
   { name: 'dashboard', q: '?mock&reset&role=qa', ready: '[data-testid="dashboard"]', open: '[data-testid="view-list"]' },
   { name: 'site', q: '?mock&reset&role=qa&tab=site', ready: '[data-testid="dashboard"]' },
   { name: 'vp', q: '?mock&reset&role=qa&tab=vp', ready: '[data-testid="dashboard"]' },
-  { name: 'bills', q: '?mock&reset&role=approver&tab=bills&lines', ready: '[data-testid="dashboard"]' },
+  { name: 'bills', q: '?mock&reset&role=approver&tab=bills&lines', ready: '[data-testid="drawer"] [data-testid="ra-lines"]', root: '[data-testid="drawer"]' },
   { name: 'agent', q: '?mock&reset&tab=agent', ready: '[data-testid="dashboard"]' },
   { name: 'settings-contractors', q: '?mock&reset&role=qa', ready: '[data-testid="dashboard"]', open: ['[data-testid="view-list"]', '[data-testid="open-settings"]', '[data-testid="tab-contractors"]'] },
   { name: 'approver-plan', q: '?mock&reset&view=panel&issue=HL-17&role=approver', ready: '[data-testid="chain"]' },

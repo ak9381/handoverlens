@@ -22,7 +22,9 @@ const BUDGET = {
   // Texts at 390 go from 18 to 21: the headline the VP asked for is one sentence with its two numbers large (three
   // blocks), and nothing else was added (the tower's key is said in the headline, the lens name is the pressed button).
   vp: { 390: [35, 21], 1440: [36, 28] },
-  bills: { 390: [22, 25], 1440: [26, 29] },
+  // 18 Dec, slice 3: the pay app lines are a drawer over the Money lens and are counted inside it (calm/measure.js
+  // root); the lens under it is not on show. Same first sight at both widths.
+  bills: { 390: [18, 33], 1440: [18, 33] },
   // 16 Dec: +1 control, the sixth row (the seeded phone capture's photo read is listed with the agent's calls).
   agent: { 390: [16, 6], 1440: [21, 10] },
   'settings-contractors': { 390: [58, 55], 1440: [63, 59] },
@@ -85,7 +87,7 @@ async function calmBills() {
       await page.locator('[data-testid="ra-line-1"]').waitFor();
       withinBudget('bills', w, counts, BUDGET.bills, BEFORE.bills);
       const line = await drawnText(page, '[data-testid="ra-line-1"]');
-      ok(/\$640/.test(line) && /certifiable/.test(line) && /withheld/.test(line) && (await count(page, '[data-testid="ra-line-1"] .hl-ra-line-bar')) === 1, `${w}px bills: line 1 shows its amount, state and one bar (${line.replace(/\s+/g, ' ').slice(0, 120)})`);
+      ok(/\$640/.test(line) && /certifiable/.test(line) && /withheld/.test(line) && (await count(page, '[data-testid="ra-line-1"] [data-testid="ra-line-bar-1"]')) === 1, `${w}px bills: line 1 shows its amount, state and one bar (${line.replace(/\s+/g, ' ').slice(0, 120)})`);
       ok(!/not seen|Override|Accept/.test(line), `${w}px bills: reasons, Override and the claim are folded at first sight`);
       await foldOpens(page, `${w}px bills line 1`, '[data-testid="ra-fold-1"] > summary', '[data-testid="ra-ov-open-1"]');
       const open = await drawnText(page, '[data-testid="ra-line-1"]');
@@ -109,8 +111,8 @@ async function calmRates() {
       const folds = await count(page, '[data-testid^="rates-fold-"]');
       ok(folds >= 5 && (await count(page, '[data-testid^="rates-fold-"][open]')) === 0, `${w}px settings: ${folds} contractors' rates, each folded`);
       ok(!/Labor \$/.test(await drawnText(page, '[data-testid="rates"]')), `${w}px settings: no rate lines at first sight`);
-      await foldOpens(page, `${w}px settings rates`, '[data-testid="rates-fold-WO-113"] > summary', '[data-testid="rates-fold-WO-113"] .hl-rate-sum');
-      ok(/Labor/.test(await drawnText(page, '[data-testid="rates-fold-WO-113"] .hl-rate-sum')) && (await count(page, '[data-testid="rates-edit-WO-113"]')) === 1, `${w}px settings: the open fold shows the rates and Edit rates`);
+      await foldOpens(page, `${w}px settings rates`, '[data-testid="rates-fold-WO-113"] > summary', '[data-testid="rates-fold-WO-113"] [data-testid="rate-sum"]');
+      ok(/Labor/.test(await drawnText(page, '[data-testid="rates-fold-WO-113"] [data-testid="rate-sum"]')) && (await count(page, '[data-testid="rates-edit-WO-113"]')) === 1, `${w}px settings: the open fold shows the rates and Edit rates`);
       await noShift(page, `${w}px settings`);
       const e = await errors();
       ok(e.length === 0, `${w}px settings: no console errors (${e.join(' | ')})`);

@@ -58,12 +58,12 @@ export async function siteManager() {
   }
 }
 
-/** The bill check (approver): the Bills tab, the exceptions first, the folded rows on demand. */
+/** The bill check (approver): the Money lens's Pay app lines drawer, the exceptions first, the folded rows on demand. */
 export async function billCheck() {
-  // &lines: the line table under the Bills tab's Lines switch (the tower with the money on it is e2e/k6/money.js).
-  const { context, page, errors } = await openPage(browser, '?mock&reset&lines', '[data-testid="dashboard"]', { list: true, name: 'bills' });
+  // The line table is in the drawer behind Pay app lines (the lens itself is e2e/k6/money.js).
+  const { context, page, errors } = await openPage(browser, '?mock&reset&tab=bills', '[data-testid="bills-lines"]', { name: 'bills' });
   try {
-    await timed('tab-bills', () => page.getByTestId('dash-tab-bills').click(), visible(page, '[data-testid="ra-totals"]'));
+    await timed('tab-bills', () => page.getByTestId('bills-lines').click(), visible(page, '[data-testid="drawer"] [data-testid="ra-totals"]'));
     const totals = await text(page, '[data-testid="ra-totals"]');
     ok(/Billed \$2,754; Certifiable \$694; (Pay app #1 )?[Ww]ithheld \$2,060/.test(totals), `bills: the pay app is the one money headline (${totals})`);
     await page.getByTestId('bill-wo-totals').waitFor();
@@ -79,18 +79,20 @@ export async function billCheck() {
     await page.getByTestId('ra-RA-1').click();
     await page.getByTestId('ra-certify').waitFor();
     // Live 15 Dec: the shown lines read 1, 3, 4 (line 2 folded) and the status "Not certified , imported by".
-    const nos = await page.evaluate(() => [...document.querySelectorAll('[data-testid="ra-lines"] .hl-ra-no')].map((e) => e.textContent.trim()));
+    const nos = await page.evaluate(() => [...document.querySelectorAll('[data-testid="ra-lines"] [data-testid^="ra-no-"]')].map((e) => e.textContent.trim()));
     ok(nos.length > 1 && nos.every((n, i) => n === String(i + 1)), `bills: the shown lines are numbered in order with no gap (${nos.join(', ')})`);
     const st = (await text(page, '[data-testid="ra-status"]')).replace(/\s+/g, ' ');
     ok(/^Not certified, imported by /.test(st) && !/\s,/.test(st), `bills: the status reads "Not certified, imported by", no space before the comma ("${st}")`);
     await timed('certify', () => page.getByTestId('ra-certify').click(), visible(page, '[data-testid="ra-page"]'));
     ok(/Certified by .* Read only\./.test(await text(page, '[data-testid="ra-status"]')), `bills: Pay app #1 certified, read only (${await text(page, '[data-testid="ra-status"]')})`);
     // Money is a lens, not a list: List holds Site, Overview and Agent activity.
+    await page.getByTestId('drawer-close').click();
+    await page.getByTestId('lens-items').click();
     await page.getByTestId('view-list').click();
     await page.getByTestId('dash-tab-overview').waitFor();
     await timed('tab-overview', () => page.getByTestId('dash-tab-overview').click(), visible(page, '[data-testid="kpi-open"]'));
     // No count badge on a lens (spec 3): the one claim over the allowance is counted on its contractor's line.
-    ok((await count(page, '[data-testid="dash-tab-bills"] .hl-dash-count')) === 0 && /1 claim over allowance: 1 waiting/.test(await text(page, '[data-testid="score-WO-114"]')), 'bills: the Overview counts the one claim over allowance on its contractor, not on the Money lens');
+    ok((await count(page, '[data-testid="tab-count-bills"]')) === 0 && /1 claim over allowance: 1 waiting/.test(await text(page, '[data-testid="score-WO-114"]')), 'bills: the Overview counts the one claim over allowance on its contractor, not on the Money lens');
     const errs = await errors();
     ok(errs.length === 0, `bills: no console errors (${errs.join(' | ')})`);
   } finally {

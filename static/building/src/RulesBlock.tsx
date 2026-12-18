@@ -14,7 +14,8 @@ export default function RulesBlock({ legal, units, grid, onChanged }: { legal: H
   const live = legal.flags.filter((f) => !f.closed);
   // A flag with no floors (a procedure step, the Local rules page) opens by itself: the sentence names it.
   const floorless = live.find((f) => !f.ack && !(f.scope.kind === 'wo' && legal.woFloors[f.scope.woId]));
-  const [picked, setPicked] = useState<string | null>(floorless?.id ?? null);
+  // The lens opens on its flag card (the open one first): the reason is the point of the lens.
+  const [picked, setPicked] = useState<string | null>(floorless?.id ?? (live.find((f) => !f.ack) ?? live[0])?.id ?? null);
   const sentence = lensSentence(legal.flags, legal.woFloors);
   const tone = (f: FlagView): RuleTone => (f.ack ? 'acknowledged' : 'open');
   const card = live.find((f) => f.id === picked);

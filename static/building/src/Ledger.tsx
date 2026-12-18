@@ -34,7 +34,7 @@ export function LedgerLine({ row, role, busy, act }: { row: LedgerRow; role?: Ro
   return (
     <div className="hl-ledger" data-testid="ledger" data-status={row.status}>
       {row.status !== 'cured' && (
-        <ol className="hl-ledger-steps" aria-label="Back-charge steps">
+        <ol className="hl-ledger-steps" data-testid="ledger-steps" aria-label="Back-charge steps">
           {steps.map((s) => <li key={s.label} data-done={s.done}>{s.label}</li>)}
         </ol>
       )}

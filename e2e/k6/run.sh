@@ -16,7 +16,7 @@ if ! curl -fs -o /dev/null "$HL_URL"; then
 fi
 status=0
 for s in journeys edges features feature-edges photo-look graph qa-walk damage-dispute phone personas money sendlist \
-  persona-contractor persona-vp persona-costing persona-site-qa persona-resident persona-public legal live9 live10 phone-browser inspection agents; do
+  persona-contractor persona-vp persona-costing persona-site-qa persona-resident persona-public legal live9 live10 phone-browser inspection agents demo-beats; do
   echo "== k6 $s"
   k6 run -q "e2e/k6/$s.js" || status=1
 done

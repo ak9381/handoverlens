@@ -115,7 +115,7 @@ async function towerTags() {
     try {
       const board = '[data-testid="money-board"]';
       tagRules(await settled(page, board), `${where} overview`, ['1302', '1401']);
-      await page.getByTestId('money-piece-1302-proof_missing').click();
+      await page.getByTestId('money-reason-proof_missing').click();
       await page.getByTestId('money-detail').waitFor();
       // The camera eases to the floor; then the rules hold on the zoomed view, and 1302 is wholly in the frame.
       await page.waitForTimeout(3000);

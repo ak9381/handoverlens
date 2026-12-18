@@ -8,7 +8,7 @@ import './styles/legal.css';
 /** The status sentence under the flag's line: who can acknowledge, who did, or why it closed. */
 function status(f: FlagView) {
   if (f.closed) return f.closed.why === 'restored' ? 'The value was restored, so this flag is closed.' : 'The rule changed, so this flag is closed.';
-  if (f.ack) return `Acknowledged by ${f.ackName ?? 'a second person'}.`;
+  if (f.ack) return `Acknowledged by ${f.ackName ?? 'a second person'}: ${f.ack.reason.replace(/\.?$/, '.')}`;
   return `${f.who} can acknowledge it.`;
 }
 
@@ -34,12 +34,11 @@ export default function LegalFlagCard({ flag, onAck }: { flag: FlagView; onAck: 
   return (
     <section className={`hl-legal-flag tone-${tone}`} data-testid="legal-flag" aria-label={`Legal flag, ${flag.cite}`}>
       <p className="hl-legal-row"><Icon name="scale" size={16} /><span>{flag.line}</span></p>
-      <p className="hl-legal-status">{status(flag)}</p>
+      <p className="hl-legal-status" data-testid="legal-status"><i className={`hl-sq tone-${tone}`} aria-hidden="true" />{status(flag)}</p>
       <details className="hl-legal-more">
         <summary>Read the reasons</summary>
         <div className="hl-legal-detail">
           {flag.reason && <p>{flag.byName} wrote: {flag.reason}</p>}
-          {flag.ack && <p>{flag.ackName ?? 'The acknowledger'} wrote: {flag.ack.reason}</p>}
           <p>{flag.url ? <a href={flag.url} target="_blank" rel="noreferrer">{flag.cite}</a> : flag.cite}</p>
           <p className="hl-legal-label">{LEGAL_LABEL}</p>
         </div>

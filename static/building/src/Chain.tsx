@@ -1619,9 +1619,9 @@ function ClaimBars({ row, stage }: { row: ReturnType<typeof claimRows>[number]; 
   const confirmed = stage.crew?.confirmed;
   const by = stage.crew?.confirmedBy ?? 'an engineer';
   const bar = (k: string, v: number, parts: { n: number; cls: string }[], note?: React.ReactNode, testId?: string) => (
-    <div className="hl-hb" data-testid={testId}>
+    <div className="hl-hb" data-testid={testId} data-bar={k}>
       <span className="k">{k}</span>
-      <span className="track" aria-hidden="true">{parts.filter((p) => p.n > 0).map((p) => <i key={p.cls} className={p.cls} style={w(p.n)} />)}</span>
+      <span className="track" data-track aria-hidden="true">{parts.filter((p) => p.n > 0).map((p) => <i key={p.cls} className={p.cls} data-kind={p.cls} style={w(p.n)} />)}</span>
       <span className="v">{num(v)} {row.unit}</span>
       <span className="n">{note}</span>
     </div>

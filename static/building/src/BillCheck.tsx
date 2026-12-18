@@ -8,7 +8,7 @@
 // Rows with nothing withheld fold into one line, and so do the schedule of values cards. CSV is built here in the browser.
 // Materials to recover (issued, over the allowance, never returned) sit in a block of their own under the claims:
 // they are never part of claimed, certifiable or withheld, and they are decided on the punch item, not here.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BillStatements } from '@app/service/service';
 import { amountsLine, billCsv, billStatusText, billSummary, money, type BillAmounts, type BillRow, type BillStatement } from '@app/core/bill';
 import { labourDayLine, type LabourDay } from '@app/core/muster';
@@ -19,7 +19,7 @@ import type { DateRules } from './RunningBill';
 import { call, isForge, openIssue } from './api';
 import { download } from './download';
 import { billWords, payApp, wastageWords } from './words';
-import RunningBill, { HeldClaim } from './RunningBill';
+import RunningBill, { HeldClaim, type BillSeed } from './RunningBill';
 import { BoqCards, FoldLine, heldWords } from './BoqCards';
 import { Icon, type IconName } from './icons';
 import { IconCount, ProgressBar, ReasonChip, ReasonChips } from './viz';
@@ -318,8 +318,10 @@ function Recovery({ r, woId, currency }: { r: RecoveryTotals; woId: string; curr
 }
 
 /** rules: the property's locale and zone, for the dates the running bill shows. */
-export default function BillCheck({ refreshKey, rules }: { refreshKey: number; rules?: DateRules }) {
-  const [data, setData] = useState<BillStatements | null>(null);
+export default function BillCheck({ refreshKey, rules, initial, seed, onReady }: { refreshKey: number; rules?: DateRules; initial?: BillStatements | null; seed?: BillSeed | null; /** The statement and its open pay app are on screen. */ onReady?: () => void }) {
+  // initial: the statement the Money lens already read, so the drawer opens on it with no second read.
+  const [data, setData] = useState<BillStatements | null>(initial ?? null);
+  const skip = useRef(!!initial);
   const [err, setErr] = useState<string | null>(null);
   // undefined until someone picks: the first work order (the one that needs most attention) opens by itself, so the
   // tab never opens on a bare list. null: closed on purpose.
@@ -342,6 +344,7 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
     setBillBump((n) => n + 1);
   };
   useEffect(() => {
+    if (skip.current) return void (skip.current = false);
     call<BillStatements>('billStatement', {}).then((r) => (r.ok ? setData(r.data) : setErr(r.error.message)));
   }, [refreshKey, decided]);
   // Work orders with claims to check or sent back come first: that's where the engineer's attention goes.
@@ -351,10 +354,14 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
   const clear = list.filter(woClear).length;
   // The demo's rates are fictional: the label rides on the pay application's own tag, and sits here only when no pay
   // application is on screen to carry it.
+  const settled = !!data && (!shown || raReady === shown.woId);
+  useEffect(() => {
+    if (settled) onReady?.();
+  }, [settled, onReady]);
   const ratesHere = !!data?.ratesNote && !(shown && raReady === shown.woId && raShown);
   return (
     <section className="hl-dcard wide" data-testid="bill-check">
-      <h2 title={data?.musters ? 'Your rates times what was seen on site and accepted' : 'Your rates times what an engineer accepted'}>Bill check {ratesHere && <span className="hl-tag none" data-testid="rates-note">{data?.ratesNote}</span>}</h2>
+      <h2 title={data?.musters ? 'Your rates times what was seen on site and accepted' : 'Your rates times what an engineer accepted'}>Pay app lines {ratesHere && <span className="hl-tag none" data-testid="rates-note">{data?.ratesNote}</span>}</h2>
       {err && <div className="hl-cq-empty">{err}</div>}
       {!data && !err && <div className="hl-cq-empty" data-testid="bill-loading">Working out the bills…</div>}
       {data && !list.length && <div className="hl-cq-empty">No crew or material claims recorded yet.</div>}
@@ -382,7 +389,7 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
       {shown && (
         <div className="hl-bill" data-testid="bill-open">
           {/* One headline per work order: the contractor's pay application. Everything under it is one line until tapped. */}
-          <RunningBill key={`r-${shown.woId}`} woId={shown.woId} refreshKey={refreshKey} rules={rules} ratesNote={data?.ratesNote} onShown={setRaShown} onNote={setRaNote} onReady={() => setRaReady(shown.woId)} onChanged={() => setBillBump((n) => n + 1)} claims={shown.rows} trail={(day) => { const d = shown.labour?.days.find((x) => x.day === day && x.evidence?.length); return d ? <LaborTrail d={d} timeZone={rules?.timeZone} testid={`ra-trail-${day}`} /> : null; }} onClaimDecided={onDecided} />
+          <RunningBill key={`r-${shown.woId}`} seed={seed} woId={shown.woId} refreshKey={refreshKey} rules={rules} ratesNote={data?.ratesNote} onShown={setRaShown} onNote={setRaNote} onReady={() => setRaReady(shown.woId)} onChanged={() => setBillBump((n) => n + 1)} claims={shown.rows} trail={(day) => { const d = shown.labour?.days.find((x) => x.day === day && x.evidence?.length); return d ? <LaborTrail d={d} timeZone={rules?.timeZone} testid={`ra-trail-${day}`} /> : null; }} onClaimDecided={onDecided} />
           {raReady === shown.woId && (<>
           <section className="hl-bill-claims" aria-label={`Step claims on ${shown.woId}`} data-testid="bill-claims">
             <FoldLine what="Step claims" amount={heldWords(shown.amounts.withheld, shown.amounts.priced > 0, shown.currency)} open={claimsOpen === shown.woId} onToggle={() => setClaimsOpen(claimsOpen === shown.woId ? null : shown.woId)} controls={`claims-${shown.woId}`} testid="bill-wo-totals" />

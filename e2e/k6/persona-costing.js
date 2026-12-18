@@ -18,7 +18,13 @@ const DAY = 86_400_000;
 const BILLS = '?mock&role=approver&tab=bills';
 const CERTIFY = '[data-testid="money-certify"]';
 const usd = (s) => Number(String(s).replace(/[^0-9.]/g, ''));
-const reasons = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="money-reasons"] button')].map((b) => [b.querySelector('span').innerText.trim(), b.querySelector('b').innerText.trim()]));
+/** The Money lens's bar: its held segments as [reason, dollars]. */
+const reasons = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="money-reasons"] [data-reason]')].filter((b) => b.dataset.reason !== 'proven').map((b) => [b.dataset.reason, Number(b.dataset.amount)]));
+/** A tap on a unit on the building: its dollar tag in 3D, or its cell on the grid. */
+const tapUnit = async (page, flat) => {
+  await until(page, (f) => !!document.querySelector(`[data-testid="money-tag-${f}"], [data-testid="money-cell-${f}"]`), flat, 15000);
+  await page.evaluate((f) => document.querySelector(`[data-testid="money-tag-${f}"], [data-testid="money-cell-${f}"]`).click(), flat);
+};
 const detail = async (page) => (await text(page, '[data-testid="money-detail"]')).replace(/\s+/g, ' ');
 const sheet = async (page, billNo = 'RA-1') => {
   const r = await call(page, 'runningBillSheet', { woId: 'WO-113', billNo });
@@ -32,7 +38,7 @@ const laborDay = async (page) => {
 async function towerOn113(page) {
   await go(page, BILLS);
   await page.locator('[data-testid="money-tower"]').waitFor({ timeout: 20000 });
-  return until(page, () => /WO-113/.test(document.querySelector('[data-testid="money-tower"]')?.innerText ?? '') && !!document.querySelector('[data-testid="money-certify"], [data-testid="money-page"]'), null, 8000);
+  return until(page, () => /WO-113/.test(document.querySelector('[data-testid="money-tower"]')?.textContent ?? '') && !!document.querySelector('[data-testid="money-certify"], [data-testid="money-page"]'), null, 8000);
 }
 /** Lines: WO-113's Pay app #1 sheet, from the folded list when nothing on WO-113 is left to check. */
 async function linesSheet(page) {
@@ -51,23 +57,24 @@ async function day() {
     // 1. The Money lens: billed, proven and held in one sentence; four reasons with dollars; one decision.
     await page.locator(CERTIFY).waitFor({ timeout: 20000 });
     const head = (await text(page, '[data-testid="money-headline"]')).replace(/\s+/g, ' ');
-    await chk(page, /Pay app #1 bills \$2,754\. \$694 is proven and \$2,060 is held at 2 units/.test(head), `costing money: the headline says billed, proven and held ("${head}")`);
+    await chk(page, /^\$2,060 is withheld of \$2,754 billed on pay app 1\.$/.test(head.trim()), `costing money: the sentence says withheld of billed ("${head}")`);
     const rs = await reasons(page);
-    await chk(page, JSON.stringify(rs) === JSON.stringify([['Workers not seen', '$640'], ['Over allowance', '$320'], ['Came back', '$450'], ['Proof missing', '$650']]), `costing money: the four reasons, each in dollars (${JSON.stringify(rs)})`);
-    await chk(page, rs.reduce((n, r) => n + usd(r[1]), 0) === 2060, 'costing money: the reasons add up to the $2,060 held');
+    await chk(page, JSON.stringify(rs) === JSON.stringify([['not_seen', 640], ['over_allowance', 320], ['came_back', 450], ['proof_missing', 650]]), `costing money: the four held reasons on the bar, each in dollars (${JSON.stringify(rs)})`);
+    await chk(page, rs.reduce((n, r) => n + r[1], 0) === 2060, 'costing money: the reasons add up to the $2,060 held');
     await chk(page, (await text(page, CERTIFY)).trim() === 'Certify $694', `costing money: Certify offers the proven amount only ("${(await text(page, CERTIFY)).trim()}")`);
     await screenOk(page, errors, 'costing money', { shift: true });
 
     // 2. Each held piece, down to what is missing.
-    await timed('cost-piece', () => page.getByTestId('money-piece-1302-proof_missing').click(), visible(page, '[data-testid="money-detail"]'));
-    await chk(page, /\$650 Proof missing, unit 1302/.test(await detail(page)) && /HL-19 step 6 has no proof yet/.test(await detail(page)), `costing piece: proof missing names HL-19 step 6 ("${(await detail(page)).slice(0, 120)}")`);
+    await timed('cost-piece', () => tapUnit(page, '1302'), visible(page, '[data-testid="money-detail"]'));
+    await chk(page, /\$650 is held on Unit 1302 until HL-19 step 6 has a photo\./.test(await detail(page)), `costing piece: a tap on Unit 1302 names HL-19 step 6 ("${(await detail(page)).slice(0, 120)}")`);
     await chk(page, (await text(page, '[data-testid="money-slot"]')).replace(/\s+/g, ' ').trim() === 'Step 6 photo', 'costing piece: the missing proof is an empty slot named Step 6 photo');
     await page.getByTestId('money-piece-1302-came_back').click();
-    await chk(page, /HL-14 came back as HL-19\. It is held until HL-19 is proven\./.test(await detail(page)), 'costing piece: came back names the item that holds it');
-    await page.getByTestId('money-piece-1401-over_allowance').click();
-    await chk(page, /\$320 Over allowance, unit 1401/.test(await detail(page)), `costing piece: over allowance on unit 1401 ("${(await detail(page)).slice(0, 120)}")`);
+    await chk(page, /until HL-19 is proven\./.test(await detail(page)) && /HL-14 came back as HL-19\./.test(await detail(page)), 'costing piece: came back names the item that holds it');
+    await page.getByTestId('money-detail-close').click();
+    await page.getByTestId('money-reason-over_allowance').click();
+    await chk(page, /\$320 is held on Unit 1401: 1 claimed on step 6 is over the allowance\./.test(await detail(page)), `costing piece: over allowance on unit 1401 ("${(await detail(page)).slice(0, 120)}")`);
     await page.getByTestId('money-piece-1401-not_seen').click();
-    await chk(page, /\$640 Workers not seen, unit 1401/.test(await detail(page)) && /waiting on QA's review/.test(await detail(page)), 'costing piece: workers not seen says the crew evidence waits on QA');
+    await chk(page, /\$640 is held on Unit 1401/.test(await detail(page)) && /waits on QA's review/.test(await detail(page)), 'costing piece: workers not seen says the crew evidence waits on QA');
     await chk(page, (await count(page, '[data-testid="money-review"]')) === 0, 'costing piece: the billing role reads the evidence and cannot review it');
     // The labor trail: what the crew sent for the day.
     await timed('cost-trail', () => page.getByTestId('money-trail').click(), () => until(page, () => document.querySelectorAll('[data-testid="money-detail"] [data-testid="labor-trail-photo"]').length > 0));
@@ -77,7 +84,7 @@ async function day() {
     await screenOk(page, errors, 'costing pieces');
 
     // 3. Lines: the table for auditors, with its CSV.
-    await timed('cost-lines', () => page.getByTestId('bills-lines').click(), visible(page, '[data-testid="ra-lines"]'));
+    await timed('cost-lines', () => page.getByTestId('bills-lines').click(), visible(page, '[data-testid="drawer"] [data-testid="ra-lines"]'));
     const lines = await count(page, '[data-testid^="ra-line-"]');
     await chk(page, lines >= 3, `costing lines: the line table lists the pay app's lines (${lines})`);
     await page.evaluate(() => {
@@ -103,7 +110,7 @@ async function day() {
     await chk(page, body.length === all && col('Certified amount') > 0 && col('Withheld amount') > 0, `costing csv: the download has a header and one row per line, folded ones too (${rows.length - 1} rows for ${all} lines, ${lines} shown)`);
     await chk(page, sum('Certified amount') === 694 && sum('Withheld amount') === 2060, `costing csv: its amounts add up to the screen, $694 certifiable and $2,060 withheld (${sum('Certified amount')}, ${sum('Withheld amount')})`);
     await screenOk(page, errors, 'costing lines');
-    await page.getByTestId('bills-lines').click();
+    await page.getByTestId('drawer-close').click();
     await page.locator(CERTIFY).waitFor();
 
     // 4. The back-charge ledger on HL-10 (before its repair is cured): who pays confirmed, then the notice, the cure period, the charge.
@@ -116,7 +123,7 @@ async function day() {
     const early = await call(page, 'draftCharge', { issueKey: 'HL-10' });
     await chk(page, !early.ok && /^No notice on record/.test(early.error.message), `costing ledger: no charge without a notice ("${early.ok ? 'drafted' : early.error.message}")`);
     await timed('cost-notice', () => page.getByTestId('ledger-notice').click(), () => until(page, () => /has until/.test(document.querySelector('[data-testid="ledger-line"]')?.innerText ?? '')));
-    const steps = (await text(page, '.hl-ledger-steps')).replace(/\s+/g, ' ');
+    const steps = (await text(page, '[data-testid="ledger-steps"]')).replace(/\s+/g, ' ');
     await chk(page, /Notice \w{3} \d+/.test(steps) && /Cure by \w{3} \d+/.test(steps), `costing ledger: the notice date and cure deadline show ("${steps}")`);
     const before = await call(page, 'draftCharge', { issueKey: 'HL-10' });
     await chk(page, !before.ok && /A charge can be drafted after that\.$/.test(before.error.message), `costing ledger: a draft before the cure deadline is refused ("${before.ok ? 'drafted' : before.error.message}")`);
@@ -161,7 +168,7 @@ async function day() {
     await chk(page, first && onTower, `costing release: once QA accepts HL-10's crew evidence and claim, the Money lens still opens WO-113, whose Pay app #1 holds $1,100, never a work order with no pay app (evidence alone: ${first ? 'WO-113' : 'other'}, both: ${onTower ? 'WO-113' : 'other'})`);
     if (onTower) {
       const rs2 = await reasons(page);
-      await chk(page, JSON.stringify(rs2) === JSON.stringify([['Came back', '$450'], ['Proof missing', '$650']]), `costing release: two reasons are left on the tower (${JSON.stringify(rs2)})`);
+      await chk(page, JSON.stringify(rs2) === JSON.stringify([['came_back', 450], ['proof_missing', 650]]), `costing release: two held reasons are left on the bar (${JSON.stringify(rs2)})`);
     }
     // The labor line's trail on Lines says who accepted what.
     await linesSheet(page);
@@ -191,16 +198,19 @@ async function day() {
   }
 }
 
-/** 390 px: the Money lens as a strip with a bottom sheet, a held piece, the ledger. */
+/** 390 px: the Money lens with its pinned bar, a held piece, retainage in the lines drawer, the ledger. */
 async function phone() {
   const { context, page, errors } = await openPage(browser, `${BILLS}&reset`, '[data-testid="money-tower"]', { width: 390, height: 844, name: 'cost-390' });
   try {
     await page.locator(CERTIFY).waitFor({ timeout: 20000 });
     const inView = await page.evaluate(() => { const b = document.querySelector('[data-testid="money-certify"]').getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; });
     await chk(page, inView, 'costing 390: Certify is on the first screen');
-    await page.getByTestId('money-piece-1302-proof_missing').click();
-    await chk(page, await until(page, () => { const d = document.querySelector('[data-testid="money-detail"] [data-testid="money-slot"]'); const bars = [...document.querySelectorAll('[data-testid^="money-unit-"]')]; return !!d && bars.every((b) => d.getBoundingClientRect().top >= b.getBoundingClientRect().bottom - 1); }), 'costing 390: a held piece opens under the unit bars, not over them');
-    // Retainage on a phone: the releasable floor's one button and the held floor's blocker, nothing off the screen.
+    await tapUnit(page, '1302');
+    await chk(page, await until(page, () => { const d = document.querySelector('[data-testid="money-detail"] [data-testid="money-slot"]'); const f = document.querySelector('[data-testid="money-foot"]'); return !!d && !!f && d.getBoundingClientRect().top < f.getBoundingClientRect().top; }), 'costing 390: a held piece shows its empty slot above the pinned bar');
+    await page.getByTestId('money-detail-close').click();
+    // Retainage on a phone, in the lines drawer: the releasable floor's one button and the held floor's blocker.
+    await page.getByTestId('bills-lines').click();
+    await page.getByTestId('retain-release-20').waitFor({ timeout: 15000 });
     await page.evaluate(() => document.querySelector('[data-testid="retain-release-20"]').scrollIntoView({ block: 'center' }));
     const r = await page.evaluate(() => { const b = document.querySelector('[data-testid="retain-release-20"]').getBoundingClientRect(); return { h: Math.round(b.height), right: Math.round(b.right), w: innerWidth, blk: document.querySelector('[data-testid="retain-blockers-11"]')?.innerText.trim() }; });
     await chk(page, r.h >= 44 && r.right <= r.w && /^Held: HL-\d+ is open\.$/.test(r.blk ?? ''), `costing 390: Release $135 on floor 20 is a full tap target and floor 11 names its blocker (${JSON.stringify(r)})`);
@@ -223,6 +233,8 @@ async function phone() {
 async function retainage() {
   const { context, page, errors } = await openPage(browser, `${BILLS}&reset`, '[data-testid="money-tower"]', { name: 'cost-retain' });
   try {
+    await page.locator(CERTIFY).waitFor({ timeout: 20000 });
+    await page.getByTestId('bills-lines').click();
     await page.getByTestId('retainage').waitFor({ timeout: 20000 });
     await chk(page, (await text(page, '[data-testid="retain-release-20"]')).trim() === 'Release $135 on floor 20', 'costing retainage: the releasable floor shows Release $135 on floor 20');
     const blk = (await text(page, '[data-testid="retain-blockers-11"]')).replace(/\s+/g, ' ').trim();

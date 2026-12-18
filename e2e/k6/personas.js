@@ -1128,7 +1128,7 @@ async function ledger() {
   try {
     const line = await text(page, '[data-testid="ledger-line"]');
     await chk(page, /^Charge drafted: \$[\d,]+(\.\d\d)? to Finecraft Interiors\.$/.test(line), `ledger: HL-21 shows the drafted charge at the rule price ("${line}")`);
-    const steps = await text(page, '.hl-ledger-steps');
+    const steps = await text(page, '[data-testid="ledger-steps"]');
     await chk(page, /Notice \w{3} \d+/.test(steps) && /Cure by \w{3} \d+/.test(steps), `ledger: the notice date and cure deadline show ("${steps.replace(/\n/g, ' ')}")`);
     const sc = await call(page, 'contractorScorecard', { contractor: 'Finecraft' });
     const cl = sc.ok ? (sc.data.cards.find((c) => c.chargeLine) || {}).chargeLine : '';

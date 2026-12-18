@@ -532,9 +532,9 @@ export async function demoBack() {
 }
 
 /** Width of each bar part as a percent of its track: [[class, %], ...] per bar row. */
-const barParts = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(`${s} .hl-hb`)].map((row) => {
-  const track = row.querySelector('.track').getBoundingClientRect().width;
-  return [row.querySelector('.k').textContent, [...row.querySelectorAll('.track i')].map((i) => [i.className, Math.round((i.getBoundingClientRect().width / track) * 100)])];
+const barParts = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(`${s} [data-bar]`)].map((row) => {
+  const track = row.querySelector('[data-track]').getBoundingClientRect().width;
+  return [row.dataset.bar, [...row.querySelectorAll('[data-kind]')].map((i) => [i.dataset.kind, Math.round((i.getBoundingClientRect().width / track) * 100)])];
 }), sel);
 
 /** 8. The distilled screens: the three claim bars, the Bills money headline with Override on a tap, and no layout shift. */
@@ -545,21 +545,21 @@ export async function distilled() {
     const dash = await shiftSoFar(page);
     ok(dash.total < 0.001, `distilled: the dashboard does not move while it loads (layout shift ${dash.total.toFixed(4)}${dash.big ? `: ${dash.big}` : ''})`);
     await showWaiting(page);
-    await timed('claim-open', () => page.locator('[data-testid="approval-HL-10"]', { hasText: /claim/i }).first().click(), visible(page, '[data-testid="claim-6"]'));
+    await timed('claim-open', () => page.locator('[data-testid="approvals"] [data-testid="approval-HL-10"]', { hasText: /claim/i }).click(), visible(page, '[data-testid="claim-6"]'));
     const bars = await barParts(page, '[data-testid="claim-6"]');
     // HL-10 step 6: claimed 5 (2 proven, 3 held), seen on site 3, allowed 2, all on one scale of 5.
     const want = JSON.stringify([['Claimed', [['ok', 40], ['held', 60]]], ['Seen on site', [['seen', 60]]], ['Allowed', [['allow', 40]]]]);
     ok(JSON.stringify(bars) === want, `distilled: three claim bars on one scale, 2 of 5 proven, 3 held, 3 seen, 2 allowed (${JSON.stringify(bars)})`);
     await context.close();
 
-    const b = await openPage(browser, '?mock&reset&role=approver&tab=bills&lines', '[data-testid="bill-check"]', { name: 'bills' });
+    const b = await openPage(browser, '?mock&reset&role=approver&tab=bills&lines', '[data-testid="drawer"] [data-testid="bill-check"]', { name: 'bills' });
     const bp = b.page;
     if ((await bp.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await bp.getByTestId('bill-WO-113').click();
     await bp.getByTestId('ra-sheet').waitFor();
     await bp.waitForTimeout(1500);
     const bills = await shiftSoFar(bp);
     ok(bills.total < 0.001, `distilled: the Bills tab does not move while it loads (layout shift ${bills.total.toFixed(4)}${bills.big ? `: ${bills.big}` : ''})`);
-    const bigs = await bp.evaluate(() => [...document.querySelectorAll('[data-testid="ra-sheet"] .hl-bignum')].map((n) => n.innerText.replace(/\s+/g, ' ')));
+    const bigs = await bp.evaluate(() => ['ra-big-billed', 'ra-big-ok', 'ra-big-hold'].map((id) => document.querySelector(`[data-testid="ra-sheet"] [data-testid="${id}"]`)).filter(Boolean).map((n) => n.innerText.replace(/\s+/g, ' ')));
     ok((await count(bp, '[data-testid="ra-totals"]')) === 1 && bigs.length === 3 && /Billed/.test(bigs[0]) && /Certifiable/.test(bigs[1]) && /Withheld/.test(bigs[2]), `distilled: Bills has one money headline, Billed, Certifiable, Withheld (${bigs.join(' | ')})`);
     ok((await count(bp, '[data-testid^="ra-ov-"]:not([data-testid^="ra-ov-open"])')) === 0 && (await count(bp, '[data-testid="ra-ov-open-1"]')) === 1, 'distilled: the override boxes are folded behind Override');
     // Override sits behind a tap on its line (calm pass): the line opens first, then Override.

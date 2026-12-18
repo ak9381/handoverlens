@@ -274,3 +274,6 @@
   .hl-seeall, .hl-sheet-context .hl-link, .hl-stage-views .hl-link { min-height: 44px; }
 }
 .hl-filterrow-wait { min-height: 32px; }
+
+/* The Money and Rules lenses: their floors are their colors and bands, so the floor rail steps aside (as on Agents). */
+.hl-sheet[data-lens='money'] .hl-floorrail, .hl-sheet[data-lens='rules'] .hl-floorrail { display: none; }
