@@ -97,6 +97,8 @@
   .hl-money { padding-bottom: 76px; }
   .hl-money-act { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; flex-wrap: nowrap; min-height: 68px; padding: 12px var(--hl-s-200) calc(12px + env(safe-area-inset-bottom, 0px)); border-top: var(--hl-rule-ink); background: var(--hl-bg); }
   .hl-money-act .hl-btn.primary { flex: none; }
+  /* A drawer over the lens holds its own decision: the lens's pinned bar steps away. */
+  .hl-app:has(> .hl-drawer) .hl-money-act { display: none; }
   .hl-money-act .hl-link { min-height: 44px; display: inline-flex; align-items: center; }
   .hl-money-seg { min-height: 44px; }
   .hl-money-seg > i { height: 44px; }

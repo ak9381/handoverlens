@@ -228,7 +228,8 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 @media (max-width: 760px) {
   .hl-app { flex-direction: column-reverse; height: auto; min-height: 100vh; overflow: visible; }
   .hl-legend { font-size: var(--hl-fs-caption); max-width: calc(100% - 16px); }
-  .hl-drawer { position: fixed; width: 100%; }
+  /* The whole screen, over the app bar too, so its Close is never under the bar. */
+  .hl-drawer { position: fixed; width: 100%; z-index: 35; }
   .hl-scrim { position: fixed; padding: 8px; }
   .hl-plan h1 { font-size: var(--hl-fs-title-l); }
 }
