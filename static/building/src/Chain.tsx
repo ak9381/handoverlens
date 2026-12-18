@@ -281,11 +281,12 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
           ))}
         </ul>
       )}
-      {!closed && !quiet && ((next && !isRefused && !/^Waiting on /.test(next)) || cite) && (
+      {!closed && !quiet && ((next && !isRefused && !/^Waiting on /.test(next)) || (cite && !isRefused)) && (
         <div className="hl-gate-wait">
           {/* "Waiting on ..." is the panel's first line already (NextStep): the band does not say it twice. */}
           {next && !isRefused && !/^Waiting on /.test(next) && <p className="hl-gate-next">{next}</p>}
-          {cite && <span className="hl-gate-cite">{isRefused && <span className="hl-gate-cite-label">Procedure</span>}<Cite m={cite} /></span>}
+          {/* Refused, each rule above carries its own citation. */}
+          {cite && !isRefused && <span className="hl-gate-cite"><Cite m={cite} /></span>}
         </div>
       )}
       {!closed && !quiet && full && gate.allowed && (role === 'witness' || role === 'qa') && <ProofStrip data={data} />}
@@ -738,7 +739,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     <div className="hl-chain" data-testid="chain" data-rest={rest ? 'open' : 'closed'} data-card={card ? '' : undefined} onClickCapture={(e) => { if (refusal && !(e.target as Element).closest('[data-testid="close-snag"], [data-testid="gate-ask"]')) setRefusal(0); if (!rest && (e.target as Element).closest('[data-testid="steps"]')) setRest(true); }}>
       {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="inline" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
       <NextStep done={done} noDefect={snag.state === 'no_defect'} waits={waits} waitingOn={data.waitingOn} role={role} contractor={workorder?.contractorName} carded={!!card} />
-      <p className="hl-item-meta" data-testid="item-meta">{place}.{strip && stages.length ? ` ${proven} of ${stages.length} steps proven.` : ''}</p>
+      <p className="hl-item-meta" data-testid="item-meta">{place}.{strip && stages.length && !done ? ` ${proven} of ${stages.length} steps proven.` : ''}</p>
       {/* The decision block: the decision and its evidence, the money held, the rule line, the one action. */}
       <section className={`hl-jobcard hl-decision${neutral ? ' neutral' : ''}`} data-state={jobState} data-testid="decision" aria-label="The next decision">
         {card}

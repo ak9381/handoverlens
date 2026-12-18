@@ -126,7 +126,7 @@
 .hl-proofstrip li { padding: var(--hl-s-050) 0; border-bottom: var(--hl-rule); }
 /* A proven item: before and after, square photos in 112 px frames, each named under it. */
 .hl-decision .hl-beforeafter.big { display: flex; flex-wrap: wrap; gap: var(--hl-s-150); margin: 0; }
-.hl-decision .hl-beforeafter.big figure { margin: 0; color: var(--hl-text); font-size: var(--hl-fs-small); }
+.hl-decision .hl-beforeafter.big figure { flex: none; margin: 0; color: var(--hl-text); font-size: var(--hl-fs-small); }
 .hl-decision .hl-beforeafter.big .hl-illus { position: relative; display: block; width: fit-content; }
 .hl-decision .hl-beforeafter.big figure, .hl-beforeafter:not(.big) figure { text-align: left; }
 .hl-decision .hl-beforeafter.big .hl-photo { display: block; width: auto; height: 112px; max-width: 200px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 0; }
