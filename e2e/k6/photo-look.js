@@ -64,9 +64,11 @@ async function look() {
       const b = document.querySelector('[data-testid="look-qa-0"]');
       const d = document.querySelector('[data-testid="decide"]');
       const img = d?.querySelector('figure img');
-      return { h: Math.round(b.getBoundingClientRect().height), under: !!img && d.contains(b) && b.getBoundingClientRect().top >= img.getBoundingClientRect().bottom, n: document.querySelectorAll('[data-testid^="look-qa-"]').length };
+      // Slice 2: on a wide card the photo is the left column and the thread sits beside it; on a narrow card, under it.
+      const bb = b.getBoundingClientRect(), ib = img?.getBoundingClientRect();
+      return { h: Math.round(bb.height), under: !!img && d.contains(b) && (bb.top >= ib.bottom || bb.left >= ib.right), n: document.querySelectorAll('[data-testid^="look-qa-"]').length };
     });
-    ok(line.n === 1 && line.h <= 48 && line.under, `thread: one line for the question and answer, under the raise photo on the card (${JSON.stringify(line)})`);
+    ok(line.n === 1 && line.h <= 48 && line.under, `thread: one line for the question and answer, beside or under the raise photo on the card (${JSON.stringify(line)})`);
     // Live 16 Dec: an answer showed cut with an ellipsis. Each line is its full words, with nothing to open.
     ok((await page.getByTestId('look-qa-0').getAttribute('aria-expanded')) === null && !thread.includes('...') && !thread.includes('\u2026'), 'thread: the line is the whole question and answer, no ellipsis and nothing to open');
     ok(!/[\u2013\u2014\u00b7]/.test(thread), 'thread: no dashes or middle dots');

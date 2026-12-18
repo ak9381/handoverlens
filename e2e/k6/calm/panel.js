@@ -22,7 +22,9 @@ const MORE_BEFORE = { 390: [28, 116], 1440: [28, 116] };
 // Wave 2B: 28 and 30, the same +1 control and +6 texts of the slider above More (it showed 38 and 35).
 // 16 Dec: 29 and 31. More is reached through the panel's fold, so its own toggle (+1 control) and the next step line
 // (+1 text) are on screen with it.
-const MORE_BUDGET = { 390: [29, 31], 1440: [29, 31] }; // after: 29 and 31
+// 18 Dec, slice 2 (the decision block): +3 texts that DESIGN_SPEC 9 puts in the block (the Mono line with the steps
+// proven, the money line with its pay app, what Accept leaves held); the step strip's 8 tiles moved into the fold (27 controls).
+const MORE_BUDGET = { 390: [29, 34], 1440: [29, 34] }; // after: 27 and 34
 // HL-17 as the approver: the card, then the band repeating Review the fix plan and Ask, then More open with the plan.
 const PLAN_BEFORE = { 390: [21, 73], 1440: [21, 73] };
 const PLAN_BUDGET = { 390: [12, 18], 1440: [12, 18] }; // after: 12 and 18
@@ -246,13 +248,14 @@ async function oneScreen() {
       const e = await errors();
       ok(e.length === 0, `${st.name}: no console errors (${e.join(' | ')})`);
       if (st.name === 'comeback') {
-        // A tap on a step opens the rest on that step; the tab then keeps the fold open on the next item.
-        await page.getByTestId('rest-toggle').click();
+        // Slice 2: the step strip lives in the fold. With the fold open a tap on a step shows that step; a fold the
+        // person closes again stays closed on the next item, and one they open stays open.
         await page.locator('[data-testid="step-row-2"] button').click();
-        ok(await until(page, () => /Step 2/.test(document.querySelector('[data-testid="step-detail"]')?.innerText ?? '') && document.querySelector('[data-testid="step-detail"]').getClientRects().length > 0), 'comeback: a tap on a step tile opens the rest on that step');
+        ok(await until(page, () => /Step 2/.test(document.querySelector('[data-testid="step-detail"]')?.innerText ?? '') && document.querySelector('[data-testid="step-detail"]').getClientRects().length > 0), 'comeback: a tap on a step tile in the fold shows that step');
+        await page.getByTestId('rest-toggle').click();
         await page.goto(BASE + '?mock&view=panel&issue=HL-1&role=qa', { waitUntil: 'load' });
         await page.locator('[data-testid="chain"]').waitFor();
-        ok((await page.getByTestId('chain').getAttribute('data-rest')) === 'closed', 'comeback: a step tap alone does not keep the fold open on the next item');
+        ok((await page.getByTestId('chain').getAttribute('data-rest')) === 'closed', 'comeback: a fold closed again stays closed on the next item');
         await page.getByTestId('rest-toggle').click();
         await page.goto(BASE + '?mock&view=panel&issue=HL-19&role=qa', { waitUntil: 'load' });
         await page.locator('[data-testid="chain"]').waitFor();
