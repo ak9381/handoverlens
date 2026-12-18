@@ -309,75 +309,71 @@ async function phone() {
   }
 }
 
-/** The review set: each screen at 1440, 390 and 360 px, light and dark, into HL_SHOTS. */
+/** The review set: each screen at 1440, 390 and 360 px, light and dark, into HL_SHOTS (one browser per theme, so the state stays). */
 async function shots() {
   if (!__ENV.HL_SHOTS) return;
   const sizes = [[1440, 900], [390, 844], [360, 573]];
-  const shoot = async (name, prep, query, ready, after) => {
-    for (const theme of ['light', 'dark']) {
+  for (const theme of ['light', 'dark']) {
+    const { context, page } = await openPage(browser, `?mock&reset&role=qa&theme=${theme}`, '[data-testid="building"]', { name: `shots-${theme}` });
+    const at = (q) => `${q}&theme=${theme}`;
+    const shotAll = async (name, url, ready, after) => {
       for (const [w, h] of sizes) {
-        const { context, page } = await openPage(browser, `${prep}&theme=${theme}`, '[data-testid="building"]', { width: w, height: h, name: `shot-${name}` });
         try {
-          await page.waitForFunction(() => !!window.__hlTest, { timeout: 20000 });
-          await go(page, `${typeof query === 'function' ? await query(page) : query}&theme=${theme}`);
+          await page.setViewportSize({ width: w, height: h });
+          await go(page, at(url));
           await page.locator(ready).first().waitFor({ timeout: 15000 });
           if (after) await after(page);
-          await page.waitForTimeout(400);
-          await page.screenshot({ path: `${__ENV.HL_SHOTS}/${name}-${w}x${h}-${theme}.png`, fullPage: false });
+          await page.waitForTimeout(500);
+          await page.screenshot({ path: `${__ENV.HL_SHOTS}/${name}-${w}x${h}-${theme}.png` });
         } catch (e) {
-          console.log(`shot ${name} ${w} ${theme}: ${e && e.message}`);
-        } finally {
-          await context.close();
+          console.log(`shot ${name} ${w} ${theme}: ${String(e)}`);
         }
       }
-    }
-  };
-  const scroll = (sel) => async (page) => page.locator(sel).first().scrollIntoViewIfNeeded();
-  // Each state is made once, on a reset page; the shots reuse the stored preview state.
-  const made = async (query, fn) => {
-    const { context, page } = await openPage(browser, query, '[data-testid="building"]', { name: 'shot-prep' });
+    };
+    const into = (sel) => async (p) => p.evaluate((q) => document.querySelector(q)?.scrollIntoView({ block: 'start' }), sel);
+    const reason = async (p) => {
+      await p.evaluate(() => document.querySelector('[data-testid="inspect-5"]')?.scrollIntoView({ block: 'start' }));
+      const r = await p.evaluate(() => [...document.querySelectorAll('[data-testid="reject-reason-5"] option')].map((o) => o.value).find((x) => x && x !== 'Other'));
+      await p.getByTestId('reject-reason-5').selectOption(r);
+    };
     try {
-      await fn(page);
+      // The contractor's video screen, then the engineer notified (his card) and the video with the AI's Green, then approved.
+      await recordStep5(page);
+      const crew = await crewPanel(page);
+      await shotAll('contractor-video', crew, '[data-testid="record-video-5"]', into('[data-testid="record-video-5"]'));
+      await sendVideo(page);
+      await shotAll('engineer-notified', ENG, '[data-testid="decide-witness"]');
+      await shotAll('video-ai-green', ENG, '[data-testid="inspect-5"]', into('[data-testid="inspect-5"]'));
+      await shotAll('contractor-waits', crew, '[data-testid="inspect-wait-5"]', into('[data-testid="inspect-wait-5"]'));
+      await go(page, at(ENG));
+      await page.getByTestId('decide-witness').waitFor();
+      await call(page, 'witnessStage', { issueKey: KEY, seq: 5, decision: 'witnessed' });
+      await shotAll('approved', ENG, '[data-testid="steps"]');
+      // Reject with a reason, then the contractor's redo.
+      await go(page, at('?mock&reset&role=qa'));
+      await page.getByTestId('building').waitFor();
+      await recordStep5(page);
+      await sendVideo(page);
+      await shotAll('reject', ENG, '[data-testid="inspect-5"]', reason);
+      await call(page, 'witnessStage', { issueKey: KEY, seq: 5, decision: 'rejected', reason: 'The gauge is not readable at the end.' });
+      await shotAll('rejected-contractor', crew, '[data-testid="record-form"]', into('[data-testid="record-form"]'));
+      // Suspicious, then the visit route: the 24 hour clock, then the findings.
+      await go(page, at('?mock&reset&inspect=suspicious&role=qa'));
+      await page.getByTestId('building').waitFor();
+      await recordStep5(page);
+      await sendVideo(page);
+      await shotAll('video-ai-suspicious', ENG, '[data-testid="inspect-5"]', into('[data-testid="inspect-5"]'));
+      await go(page, at(ENG));
+      await page.getByTestId('inspect-5').waitFor();
+      await call(page, 'inspectVisit', { issueKey: KEY, seq: 5 });
+      await shotAll('visit-clock', ENG, '[data-testid="inspect-findings-form-5"]', into('[data-testid="inspect-clock-5"]'));
+      const up = await call(page, 'uploadPhoto', { issueKey: KEY, dataUrl: dataUrl(VISIT) });
+      await call(page, 'inspectFindings', { issueKey: KEY, seq: 5, photos: [up.data.photoKey], note: 'Gauge read 100 psi after 15 minutes.' });
+      await shotAll('visit-findings', ENG, '[data-testid="inspect-findings-5"]', into('[data-testid="inspect-findings-5"]'));
     } finally {
       await context.close();
     }
-  };
-  const openEng = async (page) => {
-    await page.getByTestId('inspect-5').waitFor();
-    await scroll('[data-testid="inspect-5"]')(page);
-  };
-  // The contractor's video screen.
-  await made('?mock&reset&role=qa', recordStep5);
-  await shoot('contractor-video', '?mock&role=qa', crewPanel, '[data-testid="record-video-5"]', scroll('[data-testid="record-video-5"]'));
-  // Engineer notified: his decision card, and the video route with the AI's Green.
-  await made('?mock&role=qa', sendVideo);
-  await shoot('engineer-notified', '?mock&role=qa', ENG, '[data-testid="decide-witness"]');
-  await shoot('video-ai-green', '?mock&role=qa', ENG, '[data-testid="decide-witness"]', openEng);
-  // Suspicious, then the visit with findings.
-  await made('?mock&reset&inspect=suspicious&role=qa', async (page) => { await recordStep5(page); await sendVideo(page); });
-  await shoot('video-ai-suspicious', '?mock&role=qa', ENG, '[data-testid="decide-witness"]', openEng);
-  await made('?mock&role=qa', async (page) => {
-    await asRole(page, KEY, 'qa', 'inspectVisit', { seq: 5 });
-  });
-  await shoot('visit-clock', '?mock&as=sam-engineer&role=qa', ENG, '[data-testid="decide-witness"]', openEng);
-  await made(`${ENG}`, async (page) => {
-    const up = await call(page, 'uploadPhoto', { issueKey: KEY, dataUrl: dataUrl(VISIT) });
-    await call(page, 'inspectFindings', { issueKey: KEY, seq: 5, photos: [up.data.photoKey], note: 'Gauge read 100 psi after 15 minutes.' });
-  });
-  await shoot('visit-findings', '?mock&as=sam-engineer&role=qa', ENG, '[data-testid="decide-witness"]', openEng);
-  // Approve, then Reject (on a fresh video).
-  await made(`${ENG}`, async (page) => { await call(page, 'witnessStage', { issueKey: KEY, seq: 5, decision: 'witnessed' }); });
-  await shoot('approved', '?mock&role=qa', ENG, '[data-testid="steps"]', async (page) => {
-    await page.getByTestId('steps').scrollIntoViewIfNeeded();
-  });
-  await made('?mock&reset&role=qa', async (page) => { await recordStep5(page); await sendVideo(page); });
-  await shoot('reject', '?mock&role=qa', ENG, '[data-testid="decide-witness"]', async (page) => {
-    await openEng(page);
-    const reason = await page.evaluate(() => [...document.querySelectorAll('[data-testid="reject-reason-5"] option')].map((o) => o.value).find((x) => x && x !== 'Other'));
-    await page.getByTestId('reject-reason-5').selectOption(reason);
-  });
-  await made(`${ENG}`, async (page) => { await call(page, 'witnessStage', { issueKey: KEY, seq: 5, decision: 'rejected', reason: 'The gauge is not readable at the end.' }); });
-  await shoot('rejected-contractor', '?mock&role=qa', crewPanel, '[data-testid="record-form"]', scroll('[data-testid="record-form"]'));
+  }
 }
 
 export default async function () {

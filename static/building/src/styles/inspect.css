@@ -39,3 +39,4 @@
 
 /* The plan: a critical step's reason under its name, so the approver sees it. */
 .hl-plan-critical { display: flex; align-items: center; gap: 4px; margin-top: 2px; color: var(--hl-subtle); font-size: var(--hl-fs-small); font-weight: 400; text-wrap: pretty; }
+.hl-inspect[data-mark='green'] .hl-inspect-frame.marked { border-color: var(--hl-verified); }
