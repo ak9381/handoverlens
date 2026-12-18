@@ -6,6 +6,7 @@
 // The amounts are the sheet's own (src/core/moneyMap.ts only re-reads what the bill rules produced); nothing is worked
 // out here. Certify is the same server call as on the line table, with the same checks.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { BillStatements, PlanUnit, RetainageView, RunningBillList, RunningBillSheet } from '@app/service/service';
 import { blockerWords, floorWords, type RetainFloor } from '@app/core/retention';
 import { money } from '@app/core/bill';
@@ -20,6 +21,7 @@ import type { DateRules } from './RunningBill';
 import { Icon } from './icons';
 import { LaborTrail } from './LaborEvidence';
 import RowThumb from './Rows';
+import { Drawer } from './Prims';
 import type { MoneyKind, MoneyLens, MoneyPaint } from './Tower3D';
 import { billWords, payApp, plural } from './words';
 import './styles/money.css';
@@ -112,10 +114,12 @@ export type MoneyBlockProps = {
   /** The building's units (the sheet already has them). */
   units: PlanUnit[];
   role?: Role | null;
-  /** A unit tapped on the tower or the grid; n changes on every tap, so a second tap on the same unit reopens it. */
-  tap: { unitId: string; n: number } | null;
+  /** The sheet calls it with a unit tapped on the tower. */
+  tap: { current?: (unitId: string) => void };
   /** The tower's coloring and tags for this pay app, or null while it loads. */
   onPaint: (lens: MoneyLens | null) => void;
+  /** No 3D: the stage's slot where the money grid stands. */
+  grid?: HTMLElement | null;
   onOpenSnag: (issueKey: string, unitId: string) => void;
   /** QA: go to the crew evidence review (the Site list). */
   onReview?: () => void;
@@ -124,7 +128,7 @@ export type MoneyBlockProps = {
 };
 
 /** The Money lens's title block: the pay app at rest, or one held piece. */
-export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOpenSnag, onReview, onLines }: MoneyBlockProps) {
+export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOpenSnag, onReview, onLines, grid }: MoneyBlockProps) {
   const [st, setSt] = useState<BillStatements | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [woPick, setWoPick] = useState<string | null>(null);
@@ -202,7 +206,9 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
     return { ...(u.unitId ? { unitId: u.unitId } : {}), flat: flatOf(u.unitId, byId), room: u.pieces.find((p) => p.room)?.room, floor: u.unitId ? byId.get(u.unitId)?.floor : undefined, total: u.proven + u.held, segs };
   }), [mm, byId]);
   const scale = Math.max(1, ...bars.map((b) => b.total));
+  // inPlace: the sheet's tower keeps its camera; the units take their colors where they stand.
   const lens: MoneyLens | null = useMemo(() => (!mm ? null : {
+    inPlace: true,
     max: scale,
     picked: pick?.unit || null,
     floors: retainFloors(kept),
@@ -238,13 +244,12 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
   }, [pick?.unit, pick?.reason]);
   // A tap on a unit (tower, grid or tag) opens the piece a person can act on first (the missing photo), else its first
   // held piece, else what proves it.
-  useEffect(() => {
-    if (!tap) return;
-    const b = bars.find((x) => x.unitId === tap.unitId);
+  const pickUnit = (unitId: string) => {
+    const b = bars.find((x) => x.unitId === unitId);
     const seg = b?.segs.find((x) => x.reason === 'proof_missing') ?? b?.segs.find((x) => x.reason !== 'proven') ?? b?.segs[0];
-    if (seg) open({ unit: tap.unitId, reason: seg.reason });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tap?.n]);
+    if (seg) open({ unit: unitId, reason: seg.reason });
+  };
+  tap.current = pickUnit;
   // Escape puts the piece away (the sheet's own Escape is for a unit or a floor).
   useEffect(() => {
     if (!pick) return;
@@ -289,6 +294,8 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
   const note = msg && <div className={`hl-msg ${msg.kind}`} role="status" data-testid="money-msg">{msg.text}</div>;
   const segTitle = (r: MoneyReason, amount: number) => (r === 'proven' ? `${m(amount)} proven` : `${m(amount)} held, ${REASON[r].label.toLowerCase()}`);
 
+  const gridEl = grid && lens ? createPortal(<MoneyGrid units={units.filter((u) => u.typeId !== 'common' && u.floor >= 1)} lens={lens} onPick={pickUnit} />, grid) : null;
+
   if (picked && pickedBar) {
     const [said, behind] = pieceWords(picked, m, pickedBar.flat);
     const canAsk = (role === 'qa' || role === 'approver') && picked.reason === 'proof_missing' && !!picked.piece.issueKey && !!picked.piece.seq;
@@ -300,6 +307,7 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
     const openBtn = opens && pickedBar.unitId && <button type="button" className={lead === 'open' ? 'hl-btn primary' : 'hl-link'} data-variant={lead === 'open' ? 'primary' : undefined} data-testid="money-open" onClick={() => onOpenSnag(opens, pickedBar.unitId!)}>Open {opens}</button>;
     return (
       <section className="hl-money" data-testid="money-tower" data-state="piece">
+        {gridEl}
         <div ref={detailRef} tabIndex={-1} className={`hl-money-detail ${REASON[picked.reason].kind}`} data-testid="money-detail" data-reason={picked.reason} role="region" aria-label={`${REASON[picked.reason].label}, ${pickedBar.flat ? `unit ${pickedBar.flat}` : 'not tied to a unit'}`}>
           <button type="button" className="hl-link hl-money-close" data-testid="money-detail-close" onClick={close}>Close</button>
           <div className="hl-money-proof">
@@ -340,6 +348,7 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
   const total = mm ? Math.max(1, mm.billed) : 1;
   return (
     <section className="hl-money" data-testid="money-tower" data-state="rest" aria-busy={!loaded || undefined}>
+      {gridEl}
       <h1 className="hl-sentence" data-testid="money-headline" tabIndex={-1}>{head}</h1>
       {/* One bar for the pay app: proven solid, each held reason hatched. A segment is a button to its first piece. */}
       {mm ? (
@@ -386,8 +395,24 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
   );
 }
 
-/** The drawer behind "Pay app lines": every line of the pay app with overrides, import and CSV, then retainage by floor. */
-export function MoneyLines({ refreshKey, rules, onOpenSnag }: { refreshKey: number; rules?: DateRules; onOpenSnag: (issueKey: string, unitId: string) => void }) {
+/**
+ * The drawer behind "Pay app lines": every line of the pay app with overrides, import and CSV, then retainage by floor.
+ * Close and Escape put it away and focus goes back to the link that opened it.
+ */
+export function MoneyLines({ refreshKey, rules, onOpenSnag, onClose }: { refreshKey: number; rules?: DateRules; onOpenSnag: (issueKey: string, unitId: string) => void; onClose: () => void }) {
+  const close = () => {
+    onClose();
+    setTimeout(() => document.querySelector<HTMLElement>('[data-testid="bills-lines"]')?.focus(), 0);
+  };
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      close();
+    };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  });
   const [kept, setKept] = useState<RetainageView | null>(null);
   const [tick, setTick] = useState(0);
   // Retainage sits under the lines: it shows once they are in, so nothing above it pushes it down.
@@ -396,10 +421,12 @@ export function MoneyLines({ refreshKey, rules, onOpenSnag }: { refreshKey: numb
     call<RetainageView>('retainage', {}).then((r) => setKept(r.ok ? r.data : null));
   }, [refreshKey, tick]);
   return (
+    <Drawer label="Pay app lines" onClose={close} close="Close">
     <div className="hl-money-lines">
       <BillCheck refreshKey={refreshKey + tick} rules={rules} initial={tick ? null : lastStatements} seed={tick ? null : lastBill} onReady={() => setReady(true)} />
       {kept && ready && <Retainage view={kept} onOpenSnag={onOpenSnag} onDone={() => setTick((t) => t + 1)} />}
     </div>
+    </Drawer>
   );
 }
 

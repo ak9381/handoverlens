@@ -62,8 +62,6 @@ export default function Building() {
   const [role, setRole] = useState<Role | null>(null);
   // The lens on the sheet, and the list (or the Money page) behind "See all".
   const [lens, setLens] = useState<SheetLens>(() => lensOf(linked()) ?? 'items');
-  const lensNow = useRef(lens);
-  lensNow.current = lens;
   // Every line of the pay app, in the drawer over the sheet (?lines links to it).
   const [lines, setLines] = useState(() => new URLSearchParams(location.search).has('lines') && linked() === 'bills');
   const [listTab, setListTab] = useState<DashTab>(() => {
@@ -78,8 +76,6 @@ export default function Building() {
     return 'site';
   });
   const [dashView, setDashView] = useState<DashView>(() => (LIST_TABS.includes(linked() as DashTab) ? 'list' : 'tower'));
-  const dashNow = useRef(dashView);
-  dashNow.current = dashView;
   // The unit on the stage: the sheet fills around it (context, detail, proof).
   // A link to a unit (?flat=, without &plan) opens on the unit from the first paint, so nothing moves into place.
   const [unitView, setUnitView] = useState<string | null>(() => { const q = new URLSearchParams(location.search); return q.get('plan') ? null : q.get('flat'); });
@@ -145,12 +141,6 @@ export default function Building() {
     const h = (e: Event) => {
       const r = (e as CustomEvent<Role>).detail;
       setListTab('site');
-      // On the lists (where Money was until slice 3) the approver's switch opens the Money lens; leaving Money as QA
-      // opens the Site list, where QA works. On the tower the lens stays as it is.
-      if (r === 'approver' && dashNow.current === 'list') {
-        setLens('money');
-        setDashView('tower');
-      } else if (r === 'qa' && lensNow.current === 'money') setDashView('list');
       if (r === 'vp') {
         setLens('vp');
         setDashView('tower');
@@ -237,21 +227,6 @@ export default function Building() {
     setDashView('tower');
     setLens('items');
   };
-  /** The lines drawer closes back to the link that opened it. */
-  const closeLines = () => {
-    setLines(false);
-    setTimeout(() => document.querySelector<HTMLElement>('[data-testid="bills-lines"]')?.focus(), 0);
-  };
-  useEffect(() => {
-    if (!lines) return;
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      e.preventDefault();
-      closeLines();
-    };
-    window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
-  }, [lines]);
   const changeRole = async (r: Role) => {
     if (await actAs(r)) setRole(r);
   };
@@ -386,7 +361,7 @@ export default function Building() {
         </Suspense>
       ) : (
         <Sheet units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} isDemo={isDemo} legal={legal} onLegal={load} projectName={projectName} refreshKey={dashKey}
-          lens={lens} onLens={(l) => { setLens(l); setFloor(null); }} onList={() => { setListTab(lastList.current); setDashView('list'); }} onReview={() => { setListTab('site'); setDashView('list'); }} onLines={() => { setSnag(null); setLines(true); }}
+          lens={lens} onLens={(l) => { setLens(l); setFloor(null); }} onList={() => { setListTab(lastList.current); setDashView('list'); }} onReview={() => { setListTab('site'); setDashView('list'); }} onLines={() => setLines(true)}
           floor={floor} onFloor={(f) => { setUnitView(null); setFloor(f); }} unitId={unitView} unitFocus={unitFocus} onOpenUnit={openUnit} onCloseUnit={closeUnit}
           onOpenItem={(k, u) => openFromUnit(k, { unitId: u, model: true, item: k })} onOpenSnag={(k, u) => void openSnagFrom(k, u)} onFlatPlan={(id) => { setUnitView(null); unitKey(id)?.focus?.({ preventScroll: true }); openFlat(id); }}
           hover={hover} onHover={setHover} onSlow={() => setGrid(true)} dragState={dragState} rotation={rotation} paused={!!planUnit} tools={tools} tip={tip} foot={foot} raising={raising} vp={vp} onVp={setVp} drawerOpen={!!snag} />
@@ -415,11 +390,9 @@ export default function Building() {
         </div>
       )}
       {lines && !snag && dashView === 'tower' && (
-        <Drawer label="Pay app lines" onClose={closeLines} close="Close">
-          <Suspense fallback={<Skeleton lines={6} />}>
-            <MoneyLines refreshKey={dashKey} onOpenSnag={(k, u) => { setLines(false); void openSnagFrom(k, u); }} />
-          </Suspense>
-        </Drawer>
+        <Suspense fallback={null}>
+          <MoneyLines refreshKey={dashKey} onClose={() => setLines(false)} onOpenSnag={(k, u) => { setLines(false); void openSnagFrom(k, u); }} />
+        </Suspense>
       )}
       {snag && (
         <Drawer label="Punch item" onClose={() => setSnag(null)} close={backTo ? <>Back to {((f) => (/^\d/.test(f) ? `unit ${f}` : f))(byId.get(backTo.unitId)?.flat ?? 'the unit')}</> : 'Close'}>

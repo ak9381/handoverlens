@@ -180,7 +180,8 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .hl-vp-headline { margin: 0; max-width: 60ch; font-size: var(--hl-fs-display-s); line-height: var(--hl-lh-display-s); font-weight: 800; text-wrap: pretty; }
 .hl-vp-headline b { font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); font-variant-numeric: tabular-nums; }
 /* Rework on the building: the money lens's board at a height that leaves the numbers on the first screen. */
-.hl-vp-tower.hl-money-board { height: clamp(300px, 46vh, 460px); }
+.hl-vp-tower.hl-money-board { position: relative; height: clamp(300px, 46vh, 460px); border: 1px solid var(--hl-border); background: var(--hl-bg); overflow: hidden; }
+.hl-vp-tower.hl-money-board .hl-canvas-wait { position: absolute; inset: var(--hl-s-200); }
 .hl-vp-tower.hl-money-board .hl-canvas { inset: 0; }
 .hl-vp-tower .hl-mgrid { inset: var(--hl-s-150); }
 @media (max-width: 760px) { .hl-vp-tower.hl-money-board { height: 260px; } }

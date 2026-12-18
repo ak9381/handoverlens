@@ -935,10 +935,9 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.getByTestId('dash-tab-bills').click({ timeout: 30000 });
   await page.getByTestId('money-tower').waitFor();
   check((await page.getByTestId('dash-tab-bills').getAttribute('aria-pressed')) === 'true' && (await page.getByTestId('money-headline').isVisible()), 'the approver (billing engineer) opens Money from the tower in one tap');
+  await showList(page, 400);
   await demoRole(page, 'qa');
-  check((await page.getByTestId('dash-tab-site').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('crew-today').isVisible()), 'switching the demo pill to QA opens the Site tab');
-  await demoRole(page, 'approver');
-  check((await page.getByTestId('dash-tab-bills').getAttribute('aria-pressed')) === 'true', 'switching back to Approver opens Money');
+  check((await page.getByTestId('dash-tab-site').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('crew-today').isVisible()), 'switching the demo pill to QA on the lists opens the Site tab');
   await page.goto(BASE + '?mock&tab=overview&lines');
   await page.getByTestId('kpis').waitFor();
   check((await page.getByTestId('dash-tab-overview').getAttribute('aria-selected')) === 'true', 'a deep link (?tab=overview) opens that tab');

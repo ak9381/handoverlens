@@ -53,6 +53,7 @@
 .hl-money-lines .hl-bill-strip .hl-bignum + .hl-bignum { border-left: 0; }
 .hl-money-lines .hl-bill-strip .hl-bignum b { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
 
+.hl-money-gridslot { position: absolute; inset: 0; }
 /* The flat tower: floors as rows. A unit with money is a button with its number, its dollars and a band in its colors. */
 .hl-mgrid { position: absolute; inset: var(--hl-s-150) var(--hl-s-150) 48px; display: grid; gap: 2px; align-items: stretch; }
 .hl-mgrid-floor { align-self: center; padding-right: var(--hl-s-050); font-size: var(--hl-fs-micro); line-height: 1; color: var(--hl-subtlest); text-align: right; font-variant-numeric: tabular-nums; }
