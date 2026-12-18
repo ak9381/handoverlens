@@ -22,7 +22,7 @@ export function LegalDetail({ finding, id }: { finding: Finding; id?: string }) 
   );
 }
 
-/** One line under a step or a field: the worst finding first. A tap opens the rule behind it. */
+/** One line under a step or a field: the worst finding first. The whole line is the button to the rule behind it. */
 export default function LegalLine({ findings, ack, open: start = false }: { findings: Finding[]; ack?: string; /** Opens the detail on first render. */ open?: boolean }) {
   const [open, setOpen] = useState(start);
   const id = useId();
@@ -34,7 +34,6 @@ export default function LegalLine({ findings, ack, open: start = false }: { find
         <button type="button" className="hl-legal-row" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
           <Icon name="scale" size={16} />
           <span>{text}</span>
-          <Icon name="chevron" size={16} className="hl-legal-chev" />
         </button>
       ) : (
         <p className="hl-legal-row"><Icon name="scale" size={16} /><span>{text}</span></p>

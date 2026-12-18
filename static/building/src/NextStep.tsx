@@ -1,7 +1,7 @@
-// The item panel's first line: the next step and who owes it, in one sentence, whoever is reading. The one action
-// (the decision card, the record form or the band's button) sits right under it; the rest of the panel folds behind
-// one tap ("Photos, steps and history"), so the panel fits one screen. The fold stays open for the browser tab once a
-// person opens it.
+// The item panel's first line: the next step and who owes it, in one sentence, whoever is reading. The decision block
+// (the decision, its evidence, the money held, the rule line and the one action) sits right under it; the rest of the
+// panel folds behind one tap ("Steps and history"), so the panel fits one screen. The fold stays open for the browser
+// tab once a person opens it.
 import type { WaitingFor } from './ui';
 
 type Decision = NonNullable<WaitingFor>['decision'];
@@ -62,11 +62,11 @@ export function keepRest(open: boolean) {
   }
 }
 
-/** The one tap to the rest of the panel. It sits under the job card, so the rest opens right below it. */
+/** The one tap to the rest of the panel. It sits under the decision block, so the rest opens right below it. */
 export function RestToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
     <button type="button" className="hl-btn subtle hl-rest-toggle" aria-expanded={open} data-testid="rest-toggle" onClick={onToggle}>
-      {open ? 'Hide photos, steps and history' : 'Photos, steps and history'}
+      {open ? 'Hide steps and history' : 'Steps and history'}
     </button>
   );
 }

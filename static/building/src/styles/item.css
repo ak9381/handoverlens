@@ -1,0 +1,408 @@
+/* SmartSnagFix: the item panel and the punch item drawer (Chain.tsx), docs/DESIGN_SPEC.md 9. One decision block, then
+   one fold. The block is the sentence, its evidence, the money held, the rule line and the one action; the fold holds
+   the steps, the thread and the rest. Ink on paper, hairlines for structure, state color only on a state. Tokens only. */
+
+/* ---------- Frame ---------- */
+/* Inside Jira's issue view the panel is one sheet with a hairline frame. */
+.hl-panel { padding: var(--hl-s-200); border: var(--hl-rule); }
+.hl-panel > .hl-chain { max-width: 760px; }
+.hl-chain { position: relative; container: item / inline-size; }
+/* The demo's role menu sits top right, in the line's row. */
+.hl-chain > .hl-demo-pill.inline { position: absolute; top: 0; right: 0; float: none; margin: 0; z-index: 3; }
+.hl-chain:has(> .hl-demo-pill.inline) > .hl-lead { padding-right: 200px; }
+
+/* ---------- The first line and the Mono line ---------- */
+/* No card: the line is the sentence, at display size. With a card: it says who owes the step and the card says what. */
+.hl-lead { margin: 0; max-width: 760px; font-size: var(--hl-fs-display-s); line-height: var(--hl-lh-display-s); font-weight: var(--hl-fw-display); letter-spacing: -0.01em; color: var(--hl-text); text-wrap: balance; }
+.hl-chain[data-card] > .hl-lead { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: var(--hl-fw-strong); letter-spacing: 0; }
+.hl-item-meta { margin: var(--hl-s-050) 0 var(--hl-s-200); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+@container item (min-width: 680px) {
+  .hl-chain:not([data-card]) > .hl-lead { font-size: var(--hl-fs-display); line-height: var(--hl-lh-display); }
+}
+
+/* ---------- The decision block ---------- */
+/* No box: a full ink rule above and below. A refused close is the one block with a fill, brick soft. */
+.hl-decision {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hl-s-200);
+  margin: 0 0 var(--hl-s-100);
+  padding: var(--hl-s-200) 0;
+  border-top: var(--hl-rule-ink);
+  border-bottom: var(--hl-rule);
+  background: transparent;
+  transition: background-color var(--hl-dur-state) var(--hl-ease);
+}
+.hl-decision[data-state='refused'] { padding-left: var(--hl-s-200); padding-right: var(--hl-s-200); border-top-color: var(--hl-open); background: var(--hl-open-soft); }
+.hl-decision[data-state='back'] .hl-cameback { color: var(--hl-open-text); }
+.hl-decision > * { margin: 0; min-width: 0; }
+
+/* The card: sentence, then the photo, then the decision. Wide: the photo on the left, the rest on the right. */
+.hl-decide { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--hl-s-150); max-width: none; margin: 0; padding: 0; border: 0; background: none; }
+.hl-decide-sentence { margin: 0; font-size: var(--hl-fs-display-s); line-height: var(--hl-lh-display-s); font-weight: var(--hl-fw-display); letter-spacing: -0.01em; color: var(--hl-text); text-wrap: balance; }
+.hl-decide-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--hl-s-150); min-width: 0; }
+.hl-decide-main > * { margin: 0; }
+.hl-decide-photo { position: relative; display: block; width: 100%; max-width: 320px; margin: 0; overflow: hidden; }
+.hl-decide-photo img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: var(--hl-sunken); outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; }
+.hl-decide-photo .hl-decide-wait { display: block; width: 100%; aspect-ratio: 4 / 3; background: var(--hl-sunken); }
+.hl-decide-photo .hl-stamp { position: absolute; left: 0; right: 0; bottom: 0; padding: var(--hl-s-050) var(--hl-s-100); white-space: pre-line; font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: var(--hl-fw-strong); color: var(--hl-on-stamp); background: var(--hl-stamp); }
+.hl-decide-sample { position: absolute; left: var(--hl-s-050); top: var(--hl-s-050); padding: 0 var(--hl-s-050); font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: var(--hl-fw-strong); color: var(--hl-on-stamp); background: var(--hl-stamp); }
+@container item (min-width: 640px) {
+  .hl-decide.has-photo { grid-template-columns: 240px minmax(0, 1fr); column-gap: var(--hl-s-300); align-items: start; }
+  .hl-decide.has-photo > .hl-decide-sentence { grid-column: 2; grid-row: 1; }
+  .hl-decide.has-photo > .hl-decide-photo { grid-column: 1; grid-row: 1 / span 2; }
+  .hl-decide.has-photo > .hl-decide-main { grid-column: 2; grid-row: 2; }
+}
+@container item (min-width: 680px) {
+  .hl-decide-sentence { font-size: var(--hl-fs-display); line-height: var(--hl-lh-display); }
+}
+.hl-decide-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hl-s-050) var(--hl-s-200); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
+.hl-decide-who { text-wrap: pretty; }
+.hl-decide-hazard { display: flex; align-items: center; gap: var(--hl-s-075); font-weight: var(--hl-fw-strong); color: var(--hl-text); }
+.hl-decide-steps { margin: 0; padding-left: 1.4em; display: grid; gap: var(--hl-s-025); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
+.hl-decide .raw { margin: 0; padding: 0; background: none; color: var(--hl-text); quotes: '\201C' '\201D'; }
+.hl-decide .raw::before { content: open-quote; }
+.hl-decide .raw::after { content: close-quote; }
+.hl-decide .hl-agent { margin: 0; }
+/* The buttons: one solid ink button, the other choice a text button beside it. */
+.hl-decide-actions, .hl-claim-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-200); }
+.hl-decision .hl-btn { min-height: 40px; }
+.hl-decision .hl-btn.primary { padding: var(--hl-s-075) var(--hl-s-200); font-weight: var(--hl-fw-strong); text-align: left; text-wrap: balance; }
+.hl-decision .hl-btn.subtle { padding-left: 0; padding-right: 0; text-decoration: underline; text-underline-offset: 3px; font-weight: var(--hl-fw-regular); }
+.hl-decision .hl-btn.subtle:hover:not(:disabled) { background: none; text-decoration-thickness: 2px; }
+.hl-decide-why { flex-basis: 100%; }
+.hl-decide-why .hl-why { margin-top: 0; }
+.hl-decide .hl-btn[aria-disabled='true'], .hl-decide .hl-btn[aria-disabled='true']:hover { cursor: not-allowed; background: var(--hl-neutral-soft); border-color: transparent; color: var(--hl-disabled); transform: none; }
+/* What the filled button leaves undone: one sentence under it. */
+.hl-decide-undone { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); text-wrap: pretty; }
+.hl-decide-reject { display: grid; gap: var(--hl-s-100); }
+.hl-decide-reject fieldset { display: grid; gap: var(--hl-s-050); margin: 0; padding: 0; border: 0; }
+.hl-decide-reject legend { margin-bottom: var(--hl-s-050); font-weight: var(--hl-fw-strong); }
+.hl-decide-reason { display: flex; align-items: center; gap: var(--hl-s-100); min-height: 32px; }
+.hl-decide-notelabel { font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+.hl-decide-more > summary { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; color: var(--hl-link); text-decoration: underline; text-underline-offset: 3px; }
+
+/* The money line: a square ochre mark, the dollars held in Mono with the pay app as the baseline. */
+.hl-money-line { display: flex; align-items: baseline; gap: var(--hl-s-100); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-text); text-wrap: pretty; }
+.hl-money-line::before { content: ''; flex: none; width: var(--hl-mark); height: var(--hl-mark); background: var(--hl-fixing-edge); transform: translateY(-1px); }
+.hl-money-line b { font-family: var(--hl-mono); font-weight: var(--hl-fw-display); font-variant-numeric: tabular-nums; }
+/* The rule line inside the block sits on the block's left edge. */
+.hl-decision .hl-legal { margin: 0; }
+.hl-decision .hl-legal-row { padding-left: 0; padding-right: 0; }
+
+/* The band: the item's state, the gate's sentence and the close. Under a card it is one plain line. */
+.hl-decision .hl-gate { display: grid; gap: var(--hl-s-100); margin: 0; padding: 0; border: 0; border-radius: 0; background: none; animation: none; transition: none; }
+.hl-gate-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-150); }
+.hl-gate-top > h3 { flex: 1 1 18em; min-width: 0; }
+.hl-job-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); min-height: 32px; }
+.hl-job-head h2 { margin: 0; line-height: 0; }
+.hl-job-place { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-text); }
+.hl-decision .hl-gate h3 { margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: var(--hl-fw-regular); color: var(--hl-text); text-wrap: pretty; }
+/* The refusal is the sentence: brick, at title size, then each rule with who acts and its procedure step. */
+.hl-decision[data-state='refused'] .hl-gate h3 { flex-basis: 100%; font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); font-weight: var(--hl-fw-display); color: var(--hl-open-text); text-wrap: balance; }
+.hl-decision[data-state='refused'] { animation: hl-refuse-in 320ms var(--hl-ease); }
+@keyframes hl-refuse-in { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 60% { transform: translateX(4px); } }
+.hl-decision .hl-gate-rules { list-style: none; margin: 0; padding: 0; display: grid; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
+.hl-decision .hl-gate-rules li { display: grid; grid-template-columns: var(--hl-mark) minmax(0, 1fr) auto; align-items: baseline; gap: var(--hl-s-025) var(--hl-s-150); padding: var(--hl-s-075) 0; border-top: 1px solid var(--hl-border); color: var(--hl-text); }
+.hl-decision .hl-gate-rules li:last-child { border-bottom: 1px solid var(--hl-border); }
+.hl-gate-mark { width: var(--hl-mark); height: var(--hl-mark); background: var(--hl-open); transform: translateY(-1px); }
+.hl-gate-who { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+.hl-gate-rulecite { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); white-space: nowrap; }
+@container item (max-width: 460px) {
+  .hl-decision .hl-gate-rules li { grid-template-columns: var(--hl-mark) minmax(0, 1fr); }
+  .hl-gate-rulecite { grid-column: 2; white-space: normal; }
+}
+.hl-gate-wait { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050) var(--hl-s-100); }
+.hl-decision .hl-gate-next { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-text); }
+.hl-decision .hl-gate-cite { margin: 0; display: inline-flex; align-items: center; gap: var(--hl-s-100); font-size: var(--hl-fs-small); }
+.hl-gate-cite-label { color: var(--hl-subtle); }
+.hl-decision .hl-gate-sealed { margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-text); text-wrap: pretty; }
+.hl-decision .hl-gate-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-200); margin: 0; }
+.hl-decision .hl-gate-actions .hl-btn:not(.primary):not(.subtle):not([aria-disabled='true']) { background: none; border-color: var(--hl-border-bold); }
+.hl-decision .hl-btn[aria-disabled='true'] { background: var(--hl-neutral-soft); border-color: transparent; color: var(--hl-subtle); cursor: default; }
+.hl-decision .hl-btn[aria-disabled='true']:active { transform: none; }
+/* What the signer reads before signing: ruled rows of counted facts. */
+.hl-proofstrip { list-style: none; display: grid; max-width: 480px; margin: 0; padding: 0; border-top: var(--hl-rule-ink); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-proofstrip li { padding: var(--hl-s-050) 0; border-bottom: var(--hl-rule); }
+/* A proven item: before and after, square photos in 112 px frames, each named under it. */
+.hl-decision .hl-beforeafter.big { display: flex; flex-wrap: wrap; gap: var(--hl-s-150); margin: 0; }
+.hl-decision .hl-beforeafter.big figure { margin: 0; color: var(--hl-text); font-size: var(--hl-fs-small); }
+.hl-decision .hl-beforeafter.big .hl-illus { position: relative; display: block; width: fit-content; }
+.hl-decision .hl-beforeafter.big figure, .hl-beforeafter:not(.big) figure { text-align: left; }
+.hl-decision .hl-beforeafter.big .hl-photo { display: block; width: auto; height: 112px; max-width: 200px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 0; }
+.hl-decision .hl-beforeafter.big figcaption { margin-top: var(--hl-s-050); }
+.hl-cameback { display: flex; align-items: center; gap: var(--hl-s-075); margin: 0; font-weight: var(--hl-fw-strong); }
+/* No approved plan yet: one ruled row where the steps will be. */
+.hl-decision .hl-no-steps { display: grid; gap: var(--hl-s-100); justify-items: start; padding: 0; border: 0; background: none; color: var(--hl-text); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
+.hl-decision .hl-no-steps p { margin: 0; }
+.hl-decision > .hl-empty { padding: 0; color: var(--hl-subtle); font-size: var(--hl-fs-body); }
+/* Who was told this waits on them. */
+.hl-notified { display: flex; align-items: center; gap: var(--hl-s-075); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
+.hl-demo-caveat { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); text-wrap: pretty; }
+.hl-decision .hl-msg { margin: 0; }
+.hl-msg-override { margin-top: var(--hl-s-100); }
+.hl-msg-note { margin-top: var(--hl-s-050); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
+.hl-assign-why { margin: calc(var(--hl-s-100) * -1) 0 var(--hl-s-150); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); text-wrap: pretty; }
+
+/* The citation: the step's words as an ink link; the page and step in its title. */
+.hl-chain .hl-cite-tag { display: inline-flex; align-items: baseline; gap: var(--hl-s-050); padding: 0; border: 0; background: none; color: var(--hl-link); font-family: var(--hl-font); font-size: inherit; line-height: inherit; letter-spacing: 0; white-space: normal; text-decoration: underline; text-underline-offset: 3px; }
+.hl-gate-rulecite .hl-cite-tag { font-family: var(--hl-mono); font-size: var(--hl-fs-caption); }
+.hl-chain span.hl-cite-tag { color: var(--hl-subtle); text-decoration: none; }
+.hl-chain .hl-cite-tag .hl-ic { flex: none; align-self: center; }
+
+/* ---------- Claim check ---------- */
+/* Three bars on one scale: claimed (the part past what was seen hatched in brick), seen on site, allowed. */
+.hl-claim { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--hl-s-150); margin: 0; padding: 0; border: 0; background: none; }
+.hl-chain .hl-claim-bars { display: grid; gap: var(--hl-s-100); max-width: 560px; }
+.hl-chain .hl-claim-bars .hl-hb { display: grid; grid-template-columns: 96px minmax(48px, 1fr) 5.5em 8.5em; align-items: center; gap: var(--hl-s-150); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-text); }
+.hl-chain .hl-claim-bars .hl-hb .track { height: 12px; border-radius: 0; }
+.hl-chain .hl-claim-bars .hl-hb .v { font-family: var(--hl-mono); font-weight: var(--hl-fw-strong); white-space: nowrap; }
+.hl-chain .hl-claim-bars .hl-hb .n { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
+.hl-chain .hl-claim-bars .hl-hb .n .over { display: inline-flex; align-items: center; gap: var(--hl-s-050); color: var(--hl-open-text); font-weight: var(--hl-fw-strong); font-variant-numeric: tabular-nums; }
+@container item (max-width: 480px) {
+  .hl-chain .hl-claim-bars .hl-hb { grid-template-columns: 88px minmax(40px, 1fr) 4.5em; }
+  .hl-chain .hl-claim-bars .hl-hb .n { grid-column: 2 / -1; margin-top: calc(var(--hl-s-075) * -1); }
+  .hl-chain .hl-claim-bars .hl-hb .n:empty { display: none; }
+}
+/* The reason, asked after the tap on Accept: one sentence, the quick reasons as plain bordered buttons, a field. */
+.hl-claim-why { display: grid; gap: var(--hl-s-100); max-width: 480px; }
+.hl-claim-ask { margin: 0; font-weight: var(--hl-fw-strong); color: var(--hl-text); }
+.hl-claim-reasons { display: flex; flex-wrap: wrap; gap: var(--hl-s-100); margin: 0; }
+.hl-claim-reasons button { min-height: 36px; padding: var(--hl-s-050) var(--hl-s-150); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-sm); background: none; color: var(--hl-text); font: inherit; cursor: pointer; transition: background-color var(--hl-dur-1) var(--hl-ease); }
+.hl-claim-reasons button:hover:not(:disabled) { background: var(--hl-hover); }
+.hl-claim-reasons button[aria-pressed='true'] { background: var(--hl-accent); border-color: var(--hl-accent); color: var(--hl-on-primary); }
+.hl-claim-back { display: grid; gap: var(--hl-s-100); }
+.hl-claim-back .hl-input, .hl-claim-note .hl-input, .hl-claim-why .hl-input { max-width: 480px; }
+/* After a one-tap accept below the allowance: the reason, optional, under the message. */
+.hl-claim-note { display: grid; gap: var(--hl-s-100); margin-top: var(--hl-s-100); }
+.hl-claim-note label { font-weight: var(--hl-fw-strong); }
+.hl-claim-note .hl-btn { justify-self: start; }
+
+/* ---------- The fold ---------- */
+.hl-chain > .hl-rest-toggle { min-height: 40px; margin: 0; padding-left: 0; padding-right: 0; text-decoration: underline; text-underline-offset: 3px; }
+.hl-chain > .hl-activity-link { display: inline-flex; align-items: center; min-height: 40px; margin: 0 0 0 var(--hl-s-300); font-weight: var(--hl-fw-regular); text-decoration: underline; text-underline-offset: 3px; }
+.hl-chain[data-rest='closed'] .hl-decision .hl-rail { display: none; }
+.hl-fold { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--hl-s-200); margin-top: var(--hl-s-100); padding-top: var(--hl-s-200); border-top: var(--hl-rule); }
+.hl-fold > * { margin: 0; min-width: 0; }
+
+/* The steps: a strip of 112 px photo frames that scrolls sideways inside itself, each with a square mark and its number. */
+.hl-rail { min-width: 0; }
+.hl-rail .hl-step-list.hl-strip { position: relative; display: flex; gap: var(--hl-s-100); margin: 0; padding: 0 0 var(--hl-s-050); border: 0; list-style: none; overflow-x: auto; scrollbar-width: thin; }
+.hl-rail .hl-tile { position: relative; flex: none; width: 112px; border: 0; }
+.hl-rail .hl-tile > button { display: grid; gap: var(--hl-s-050); width: 100%; padding: 0; border: 0; border-radius: 0; background: none; outline: 0; text-align: left; cursor: pointer; }
+.hl-rail .hl-tile-pic { position: relative; display: block; width: 112px; height: 112px; aspect-ratio: auto; border: 1px solid var(--hl-border); border-radius: 0; background: var(--hl-sunken); overflow: hidden; }
+.hl-rail .hl-tile.done .hl-tile-pic { border-color: var(--hl-photo-edge); }
+.hl-rail .hl-tile.wait .hl-tile-pic { border: 2px solid var(--hl-fixing-edge); }
+.hl-rail .hl-tile.rejected .hl-tile-pic { border: 2px solid var(--hl-open); }
+/* A missing step: an empty frame in outline with its number. */
+.hl-rail .hl-tile.next .hl-tile-pic, .hl-rail .hl-tile.locked .hl-tile-pic { border: 1px solid var(--hl-border-bold); background: none; }
+.hl-rail .hl-tile.sel .hl-tile-pic { outline: 2px solid var(--hl-border-bold); outline-offset: 2px; }
+.hl-rail .hl-tile > button:focus-visible .hl-tile-pic { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-rail .hl-tile-ph { color: var(--hl-subtle); }
+.hl-rail .hl-tile.next .hl-tile-ph { color: var(--hl-text); }
+.hl-rail .hl-tile-badge:not(:focus-visible) { left: var(--hl-s-050); top: var(--hl-s-050); width: var(--hl-mark); height: var(--hl-mark); outline: 1.5px solid var(--hl-raised); }
+.hl-rail .hl-tile-badge.done { background: var(--hl-verified); }
+.hl-rail .hl-tile-badge.wait { background: var(--hl-fixing); }
+.hl-rail .hl-tile-badge.rejected { background: var(--hl-open); }
+.hl-rail .hl-tile-pic:has(.hl-tile-ph) .hl-tile-badge { display: none; }
+.hl-rail .hl-tile.fresh .hl-tile-badge { animation: hl-badge-in var(--hl-dur-2) var(--hl-ease) both; }
+@keyframes hl-badge-in { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+.hl-rail .hl-tile-hold { right: var(--hl-s-050); top: var(--hl-s-050); padding: 0 3px; font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: var(--hl-fw-strong); border: 1px solid var(--hl-border-bold); border-radius: 0; background: var(--hl-raised); color: var(--hl-text); }
+.hl-rail .hl-tile-pic .hl-illus:not(.ai) .hl-photo { object-position: 0 0; transform: scale(1.2); transform-origin: 0 0; }
+.hl-rail .hl-tile-name { display: block; font-family: var(--hl-mono); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+.hl-rail .hl-tile-name b { font-weight: var(--hl-fw-strong); color: inherit; }
+.hl-rail .hl-tile.sel .hl-tile-name, .hl-rail .hl-tile.current .hl-tile-name { color: var(--hl-text); }
+.hl-sample-note { margin: var(--hl-s-050) 0 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); text-wrap: pretty; }
+
+/* The step under the strip: its name, its photo stamped in Mono, who checked it, its proof and its rule line. */
+.hl-chain .hl-step-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--hl-s-100); margin: 0; padding: 0; border: 0; background: none; }
+.hl-chain .hl-card-box { margin: 0; padding: var(--hl-s-150) 0 0; border: 0; border-top: var(--hl-rule); border-radius: 0; background: none; }
+.hl-decision .hl-claim.hl-card-box { padding: 0; border: 0; }
+.hl-chain .hl-step-detail-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--hl-s-050) var(--hl-s-200); }
+.hl-chain .hl-step-detail-head > div:first-child { flex: 1 1 280px; min-width: 0; }
+.hl-chain .hl-step-detail-title { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: var(--hl-fw-strong); text-wrap: balance; }
+.hl-chain .hl-step-detail .hl-step-meta { display: flex; flex-wrap: wrap; align-items: center; margin-top: var(--hl-s-050); gap: var(--hl-s-050) var(--hl-s-100); font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+.hl-chain .hl-step-detail .hl-step-meta:empty { display: none; }
+.hl-chain .hl-step-detail .hl-step-meta b { color: var(--hl-text); font-variant-numeric: tabular-nums; }
+.hl-step-detail.picked .hl-stamped { animation: hl-stage-in var(--hl-dur-1) var(--hl-ease); }
+@keyframes hl-stage-in { from { opacity: 0; } to { opacity: 1; } }
+.hl-who-row { display: flex; flex-wrap: wrap; gap: var(--hl-s-050) var(--hl-s-200); }
+.hl-who { display: inline-flex; align-items: center; gap: var(--hl-s-075); min-height: 24px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-text); }
+.hl-who-dot { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; background: var(--hl-neutral-soft); color: var(--hl-subtle); font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: 1; font-weight: var(--hl-fw-strong); }
+.hl-who.none { color: var(--hl-subtle); }
+.hl-who.none .hl-who-dot:not(:focus-visible) { background: none; outline: 1px solid var(--hl-border-bold); outline-offset: -1px; }
+/* The step's photo and its stamp are one block. */
+.hl-chain .hl-step-detail .hl-stamped { position: relative; display: block; width: 100%; max-width: 480px; margin: 0; overflow: hidden; }
+.hl-chain .hl-step-detail .hl-stamped::after { content: ''; position: absolute; inset: 0; outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; pointer-events: none; }
+.hl-chain .hl-step-detail .hl-stamped .hl-illus.big { display: block; max-width: none; margin: 0; }
+.hl-chain .hl-step-detail .hl-stamped .hl-photo.big { display: block; width: 100%; max-width: none; height: auto; max-height: none; aspect-ratio: 4 / 3; object-fit: cover; margin: 0; border-radius: 0; outline: 0; }
+.hl-chain .hl-step-detail .hl-stamp { padding: var(--hl-s-050) var(--hl-s-150); }
+.hl-chain .hl-step-detail .hl-illus.ai.big .hl-illus-tag { left: var(--hl-s-100); top: var(--hl-s-100); right: auto; bottom: auto; line-height: var(--hl-lh-micro); }
+.hl-chain .hl-step-detail .hl-stamped:has(.hl-illus:not(.ai)) .hl-stamp { position: static; background: var(--hl-stamp); }
+.hl-chain .hl-step-detail .hl-stamped.drawn { max-width: 240px; }
+html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightness(0.8); }
+/* No photo yet: an outlined frame that says what proof the step needs. */
+.hl-stage-empty { display: flex; align-items: center; gap: var(--hl-s-100); min-height: 48px; max-width: 480px; padding: 0 var(--hl-s-150); border: 1px solid var(--hl-border-bold); color: var(--hl-subtle); }
+.hl-stage-empty .hl-ic { flex: none; }
+.hl-stage-empty p { margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
+.hl-stage-empty b { font-weight: var(--hl-fw-strong); color: var(--hl-text); }
+.hl-chain .hl-step-detail .hl-step-inline > .hl-card-box { margin: 0; padding: var(--hl-s-150) 0 0; border: 0; border-top: var(--hl-rule); background: none; }
+.hl-witness-line { margin: 0 0 var(--hl-s-100); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
+.hl-proof-more { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-proof-more > summary { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; color: var(--hl-link); text-decoration: underline; text-underline-offset: 3px; }
+.hl-proof-more > summary:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-proof-more .hl-proof { margin: 0 0 var(--hl-s-050); }
+.hl-chain .hl-step-detail .hl-step-reading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050) var(--hl-s-150); margin-top: var(--hl-s-100); }
+.hl-chain .hl-step-detail .hl-step-reading .hl-readbar { flex: 1 1 260px; }
+.hl-step-period { font-family: var(--hl-mono); font-size: var(--hl-fs-caption); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+
+/* ---------- Record form (the crew's step) ---------- */
+.hl-chain .hl-step-detail .hl-step-card { gap: var(--hl-s-150); }
+.hl-chain .hl-step-card .hl-step-count { font-family: var(--hl-mono); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; }
+.hl-chain .hl-step-card > .hl-msg { margin: 0; }
+/* The camera frame is where the photo will be: an outlined frame with the one button, then the photo itself. */
+.hl-camframe { position: relative; display: grid; place-items: center; max-width: 480px; min-height: 80px; padding: var(--hl-s-150); border: 1px solid var(--hl-border-bold); background: none; overflow: hidden; }
+.hl-chain .hl-camframe .hl-camera-btn { width: auto; min-width: 200px; min-height: 56px; padding: 0 var(--hl-s-300); }
+.hl-camframe.has:not(:focus-visible) { min-height: 0; padding: 0; border: 0; aspect-ratio: 4 / 3; outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; }
+.hl-chain .hl-camframe.has .hl-photo.big { position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; margin: 0; border-radius: 0; }
+.hl-chain .hl-camframe.has .hl-camera-btn { position: absolute; bottom: 32px; right: var(--hl-s-100); min-width: 0; min-height: 32px; padding: var(--hl-s-050) var(--hl-s-150); border-color: var(--hl-border-bold); background: var(--hl-raised); font-size: var(--hl-fs-body); }
+.hl-camframe.has .hl-camera-btn .hl-ic { width: 16px; height: 16px; }
+.hl-cam-stamp { position: absolute; left: 0; right: 0; bottom: 0; padding: var(--hl-s-050) var(--hl-s-150); font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: var(--hl-fw-strong); font-variant-numeric: tabular-nums; color: var(--hl-on-stamp); background: var(--hl-stamp); }
+.hl-kept { display: grid; gap: var(--hl-s-100); }
+.hl-chain .hl-kept .hl-illus.big, .hl-chain .hl-kept .hl-photo.big { max-width: 480px; margin: 0; }
+.hl-record-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: var(--hl-s-150) var(--hl-s-200); align-items: start; }
+.hl-record-fields:empty { display: none; }
+.hl-record-fields > .hl-msg, .hl-record-fields > .hl-helper { grid-column: 1 / -1; margin: 0; }
+.hl-record-fields .hl-door-input { max-width: none; }
+.hl-savebar { display: grid; gap: var(--hl-s-050); justify-items: start; }
+.hl-savebar-why:empty { display: none; }
+.hl-savebar-why .hl-why { margin: 0; }
+.hl-chain .hl-savebar .hl-btn.big { width: auto; min-width: 200px; min-height: 40px; font-size: var(--hl-fs-body); }
+/* A step waiting on the hold before it: an ochre mark and the time it opens. Nothing has failed. */
+.hl-hold-wait { display: flex; align-items: flex-start; gap: var(--hl-s-100); margin: 0; padding: var(--hl-s-100) 0; border-top: 2px solid var(--hl-fixing-edge); color: var(--hl-text); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); text-wrap: pretty; }
+.hl-hold-wait .hl-ic { flex: none; margin-top: 2px; color: var(--hl-fixing-text); }
+.hl-hold-wait b { font-family: var(--hl-mono); font-variant-numeric: tabular-nums; }
+
+/* ---------- Replies, triage, reported words ---------- */
+.hl-chain .hl-agent { margin: 0; }
+.hl-chain .hl-agent .who { display: flex; flex-wrap: wrap; gap: var(--hl-s-050) var(--hl-s-100); margin-bottom: var(--hl-s-100); font-weight: var(--hl-fw-regular); }
+.hl-chain .hl-agent .who b { font-weight: var(--hl-fw-strong); }
+.hl-agent-from { color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+/* Who wrote a line (Rovo, a rule, the photo read): plain words in the line's own type. */
+.hl-agent-label { display: inline-flex; align-items: center; gap: var(--hl-s-050); color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: var(--hl-fw-strong); }
+.hl-agent-label.rovo { color: var(--hl-rovo-text); }
+.hl-plan-marks { flex-wrap: nowrap; gap: var(--hl-s-075); }
+.hl-brief { margin: var(--hl-s-150) 0 var(--hl-s-200); }
+.hl-brief-words { margin: 0 0 var(--hl-s-150); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); white-space: pre-wrap; text-wrap: pretty; }
+.hl-triage .hl-brief .hl-agent { margin: 0; padding: var(--hl-s-150) 0 0; border: 0; border-top: var(--hl-rule); border-radius: 0; background: none; }
+.hl-triage .hl-brief .hl-agent.rovo { margin-top: var(--hl-s-150); }
+.hl-brief-rows { display: grid; gap: var(--hl-s-075); margin: 0; }
+.hl-brief-rows > div { display: grid; grid-template-columns: 88px 1fr; gap: var(--hl-s-100); align-items: baseline; }
+.hl-brief-rows dd > b { font-variant-numeric: tabular-nums; }
+.hl-brief-rows dt { color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-brief-rows dd { margin: 0; display: flex; flex-wrap: wrap; gap: var(--hl-s-050) var(--hl-s-100); align-items: baseline; }
+.hl-brief-why { color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-brief-doubts { list-style: none; margin: var(--hl-s-100) 0 0; padding: 0; display: grid; gap: var(--hl-s-050); }
+.hl-brief-doubts li { display: flex; gap: var(--hl-s-075); align-items: flex-start; }
+.hl-brief-doubts svg { flex: none; margin-top: 3px; color: var(--hl-fixing-text); }
+.hl-brief-change { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--hl-s-100); align-items: center; padding: var(--hl-s-075) 0; border-top: var(--hl-rule); }
+.hl-brief > .hl-row { margin-top: var(--hl-s-150); }
+.hl-tri-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-300); margin-top: var(--hl-s-150); }
+.hl-tri-reject { display: flex; flex: 1 1 280px; gap: var(--hl-s-100); min-width: 0; }
+.hl-tri-reject .hl-input { flex: 1; min-width: 0; }
+.hl-triage .hl-picker + .hl-picker, .hl-triage [data-testid='failed-step'] { margin-top: var(--hl-s-150); }
+.hl-triage .hl-agent[data-testid='walk-card'] { margin: var(--hl-s-150) 0; }
+.hl-walk-qa { list-style: none; margin: var(--hl-s-075) 0; padding: 0; display: grid; gap: var(--hl-s-050); }
+.hl-walk-qa li { overflow-wrap: anywhere; }
+.hl-walk-qa span { color: var(--hl-subtle); }
+.hl-ask-walk { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); min-width: 0; max-width: 100%; }
+.hl-ask-walk .hl-msg { overflow-wrap: anywhere; }
+.hl-look .hl-look-src { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+.hl-look[data-status='pending'] [data-testid='look-pending'] { color: var(--hl-subtle); }
+.hl-facts { display: flow-root; }
+.hl-facts .hl-planthumb { float: right; margin: 0 0 var(--hl-s-050) var(--hl-s-200); text-align: center; }
+.hl-facts .hl-planthumb img { max-height: 112px; }
+.hl-reported { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--hl-s-100); align-items: baseline; }
+.hl-reported-label { font-size: var(--hl-fs-small); line-height: var(--hl-lh-body); color: var(--hl-subtle); }
+.hl-chain .hl-reported .raw { margin: 0; padding: 0; background: none; border-radius: 0; max-width: 68ch; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-text); text-wrap: pretty; quotes: '\201C' '\201D'; }
+.hl-reported .raw::before { content: open-quote; }
+.hl-reported .raw::after { content: close-quote; }
+.hl-chain .hl-facts-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--hl-s-075); margin: var(--hl-s-050) 0 0 96px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
+.hl-facts-line > span + span::before { content: ''; display: inline-block; width: 1px; height: 12px; margin-right: var(--hl-s-075); vertical-align: -1px; background: var(--hl-border-bold); }
+.hl-beforeafter:not(.big) { display: flex; flex-wrap: wrap; gap: var(--hl-s-150); }
+.hl-beforeafter:not(.big) .hl-illus { position: relative; display: block; width: fit-content; }
+.hl-beforeafter:not(.big) figure { margin: 0; font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+.hl-beforeafter:not(.big) .hl-photo { height: 112px; width: auto; max-width: 200px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 0; }
+/* Who pays: a heading in words, the payer's line with a square mark for its state. */
+.hl-payer-title { margin: 0 0 var(--hl-s-050); font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: var(--hl-fw-strong); }
+.hl-payer-line { display: flex; align-items: baseline; gap: var(--hl-s-100); margin: 0 0 var(--hl-s-100); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; }
+.hl-payer-mark { flex: none; width: var(--hl-mark); height: var(--hl-mark); background: var(--hl-fixing-edge); }
+.hl-payer-mark.proven { background: var(--hl-verified); }
+.hl-subtle { color: var(--hl-subtle); }
+/* More: each part its own fold, named in words. */
+.hl-more > summary { display: list-item; min-height: 32px; cursor: pointer; color: var(--hl-link); font-weight: var(--hl-fw-strong); }
+.hl-more-fold > summary { cursor: pointer; display: list-item; padding: var(--hl-s-100) 0; color: var(--hl-link); }
+.hl-more-fold > summary h4 { display: inline; margin: 0; font-size: var(--hl-fs-body); }
+.hl-plan-list { list-style: none; margin: var(--hl-s-100) 0 0; padding: 0; }
+.hl-plan-list > li { border-top: var(--hl-rule); }
+.hl-plan-row > summary { cursor: pointer; display: flex; align-items: center; gap: var(--hl-s-100); min-height: 36px; }
+.hl-plan-row > summary .hl-plan-name { flex: 1; min-width: 0; }
+.hl-plan-row > div { padding: 0 0 var(--hl-s-100) 1.6em; display: flex; flex-wrap: wrap; gap: var(--hl-s-075); align-items: center; }
+.hl-audit-all { margin-top: var(--hl-s-075); }
+
+/* ---------- Loading and error ---------- */
+.hl-chain-loading { display: grid; gap: var(--hl-s-150); }
+.hl-skel-card { display: grid; gap: var(--hl-s-150); padding: var(--hl-s-150) 0; border-top: var(--hl-rule-ink); }
+.hl-skel-rail { display: flex; gap: var(--hl-s-100); overflow: hidden; }
+.hl-skel-rail .hl-skel { flex: none; width: 112px; height: 112px; border-radius: 0; }
+.hl-skel-stage { aspect-ratio: 4 / 3; max-width: 480px; border-radius: 0; }
+.hl-chain-error { display: grid; gap: var(--hl-s-150); justify-items: start; }
+.hl-chain-error .hl-msg { margin: 0; justify-self: stretch; }
+/* A photo still loading pulses like the other skeletons; one that is not there says so in words. */
+.hl-photo.hl-photo-wait { animation: hl-skel 1.2s ease-in-out infinite alternate; }
+.hl-photo.hl-photo-none { flex-direction: column; gap: var(--hl-s-050); padding: var(--hl-s-050); text-align: center; color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); text-wrap: balance; }
+.hl-photo.mini.hl-photo-none > span, .hl-photo.tile.hl-photo-none > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- Phone and the Jira right column ---------- */
+@media (max-width: 520px) {
+  .hl-chain > .hl-demo-pill.inline { position: relative; display: flex; justify-content: flex-end; margin: 0 0 var(--hl-s-100); }
+  .hl-chain:has(> .hl-demo-pill.inline) > .hl-lead { padding-right: 0; }
+  .hl-decision .hl-btn { min-height: 48px; }
+  .hl-decision .hl-btn.primary { flex: 1 1 100%; justify-content: center; text-align: center; font-size: var(--hl-fs-title-s); }
+  .hl-decide-photo { max-width: 280px; }
+  .hl-claim-reasons button { min-height: 44px; }
+  .hl-chain .hl-step-detail .hl-stamped, .hl-stage-empty, .hl-camframe, .hl-claim-why .hl-input { max-width: none; }
+  .hl-chain .hl-step-detail-title { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); text-wrap: pretty; }
+  .hl-camframe { aspect-ratio: 4 / 3; min-height: 0; }
+  .hl-camframe:not(.has) { aspect-ratio: auto; padding: var(--hl-s-150); }
+  .hl-chain .hl-camframe.has .hl-camera-btn { min-height: 44px; }
+  .hl-record-fields { grid-template-columns: minmax(0, 1fr); }
+  /* Save stays in reach: a bar on the bottom edge of the screen, clear of the home indicator. */
+  .hl-savebar { position: sticky; bottom: 0; z-index: 2; justify-items: stretch; gap: var(--hl-s-100); margin: 0 calc(var(--hl-s-150) * -1); padding: var(--hl-s-100) var(--hl-s-150) calc(var(--hl-s-150) + env(safe-area-inset-bottom, 0px)); border-top: var(--hl-rule); background: var(--hl-bg); }
+  .hl-chain .hl-savebar .hl-btn.big { width: 100%; min-height: 48px; font-size: var(--hl-fs-title-s); }
+  .hl-reported { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .hl-chain .hl-facts-line { margin-left: 0; }
+  .hl-brief-rows > div { grid-template-columns: 64px minmax(0, 1fr); }
+  .hl-tri-actions > .hl-btn { flex: 1 1 100%; }
+  .hl-chain > .hl-activity-link { margin-left: var(--hl-s-200); }
+}
+/* Jira's right column (issueContext, 262 to 360 px): the sentence, the rule line and a pinned bar with the one action
+   on the first screen. The card's photo and who recorded it wait in the fold, where the step shows them. */
+html[data-entry='context'] .hl-chain[data-rest='closed'] .hl-decide :is(.hl-decide-photo, .hl-decide-meta) { display: none; }
+html[data-entry='context'] .hl-chain .hl-decide-sentence { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); }
+html[data-entry='context'] .hl-chain[data-card] > .hl-lead { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
+html[data-entry='context'] .hl-chain:not([data-card]) > .hl-lead { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
+html[data-entry='context'] .hl-decision { gap: var(--hl-s-150); padding-top: var(--hl-s-150); }
+html[data-entry='context'] .hl-decision .hl-btn { min-height: 36px; font-size: var(--hl-fs-body); }
+html[data-entry='context'] .hl-decision .hl-btn.primary { flex: 0 1 auto; }
+html[data-entry='context'] .hl-claim-reasons button { min-height: 32px; }
+html[data-entry='context'] .hl-item-meta { margin-bottom: var(--hl-s-100); }
+/* The pinned action bar: in the right column and on a phone, the buttons stay on the bottom edge while the block scrolls. */
+html[data-entry='context'] .hl-decision :is(.hl-decide-actions, .hl-claim-actions) { position: sticky; bottom: 0; z-index: 2; padding: var(--hl-s-100) 0; background: var(--hl-bg); }
+@media (max-width: 520px) { .hl-decision :is(.hl-decide-actions, .hl-claim-actions) { position: sticky; bottom: 0; z-index: 2; padding: var(--hl-s-100) 0; background: var(--hl-bg); } }
+.hl-decision[data-state='refused'] :is(.hl-decide-actions, .hl-claim-actions) { background: var(--hl-open-soft); }
+
+@media (prefers-reduced-motion: reduce) {
+  .hl-decision, .hl-rail .hl-tile-pic { transition: none; }
+  .hl-decision[data-state='refused'], .hl-rail .hl-tile.fresh .hl-tile-badge, .hl-step-detail.picked .hl-stamped, .hl-photo.hl-photo-wait { animation: none; }
+}

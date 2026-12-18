@@ -10,8 +10,8 @@ import { createPortal } from 'react-dom';
 export function Drawer({ label, close, onClose, children }: { label: string; close: ReactNode; onClose: () => void; children: ReactNode }) {
   return (
     <aside className="hl-drawer" aria-label={label} data-testid="drawer">
-      <div className="hl-spread hl-drawer-head">
-        <span className="hl-label">{label}</span>
+      {/* The drawer is named for assistive tech only: its content's first sentence names what it holds. */}
+      <div className="hl-drawer-head">
         <button type="button" className="hl-btn subtle" data-testid="drawer-close" onClick={onClose}>{close}</button>
       </div>
       <div className="hl-drawer-body">{children}</div>
