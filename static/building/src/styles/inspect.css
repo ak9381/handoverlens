@@ -45,3 +45,4 @@
 /* In the decision card: the 6 frames in one row, at every width, so the buttons stay on the first screen. */
 .hl-inspect-frames.in-card { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
 .hl-decide .hl-inspect-mark { margin-bottom: 8px; }
+.hl-inspect-mark[data-mark='green'] + .hl-inspect-frames .hl-inspect-frame.marked { border-color: var(--hl-verified); }

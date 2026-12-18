@@ -86,7 +86,11 @@ async function contractor() {
     await chk(page, /^Wait for the site engineer to check step 5\.$/.test(wait.trim()), `contractor: he waits, with no date given ("${wait.trim()}")`);
     const s5 = await step(page, 5);
     const ins = s5 && s5.record && s5.record.inspection;
-    await chk(page, ins && ins.frames.length === 6 && ins.transcript === SAID && ins.report && ins.report.mark === 'green', `contractor: the server keeps 6 frames, his words and the AI check's mark (${ins ? `${ins.frames.length} frames, ${ins.report && ins.report.mark}` : 'none'})`);
+    await chk(page, ins && ins.frames.length === 6 && ins.transcript === SAID && !ins.report, `contractor: he reads his 6 frames and his words, never the AI check's report (${ins ? `${ins.frames.length} frames, report ${ins.report ? 'shown' : 'hidden'}` : 'none'})`);
+    const eng = await asRole(page, KEY, 'qa', 'getSnagChain', {});
+    const mark = eng.ok ? eng.data.stages.find((x) => x.seq === 5).record.inspection.report.mark : '';
+    await chk(page, mark === 'green', `contractor: the site engineer reads the AI check's mark (${mark})`);
+    await call(page, 'setActingRole', { role: 'contractor', issueKey: KEY });
     const again = await sendVideo(page);
     await chk(page, !again.ok && /already sent/.test(again.error.message), `contractor: a second video is refused (${again.ok ? 'saved' : again.error.message})`);
     const self = await asRole(page, KEY, 'contractor', 'witnessStage', { seq: 5, decision: 'witnessed' });
@@ -144,7 +148,7 @@ async function suspicious() {
     await openCheck(page);
     const mark = await text(page, '[data-testid="inspect-mark-5"]');
     await chk(page, /^AI check: Suspicious\. /.test(mark), `suspicious: the mark and its reason ("${mark}")`);
-    await chk(page, (await count(page, '.hl-inspect-frame.marked')) === 1, 'suspicious: the frame the reason names is marked');
+    await chk(page, (await count(page, '[data-testid="inspect-5"] .hl-inspect-frame.marked')) === 1 && (await count(page, '[data-testid="decide-frames"] .hl-inspect-frame.marked')) === 1, 'suspicious: the frame the reason names is marked, on the card and in the step');
     await timed('eng-visit', () => page.getByTestId('inspect-visit-5').click(), visible(page, '[data-testid="inspect-clock-5"]'));
     const clock = await text(page, '[data-testid="inspect-clock-5"]');
     await chk(page, /^Visit due in 2[34] h\.$/.test(clock.trim()), `suspicious: a 24 hour clock shows ("${clock.trim()}")`);
