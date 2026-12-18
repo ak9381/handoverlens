@@ -1,7 +1,7 @@
 // Calm pass, panel slice: the issue panel shows each decision once, More is a set of folds, the band under a card is
 // the state only, and the journey-map gaps on the panel (G1, G2, G4, G5, G6, G10, G11).
 import { browser } from 'k6/browser';
-import { BASE, openPage, ok, text, count, call, until, asRole } from '../lib.js';
+import { BASE, openPage, ok, text, count, call, until, asRole, claimReason } from '../lib.js';
 import { toHold } from '../features.js';
 import { WIDTHS, openScreen, withinBudget, foldOpens, noShift, onePrimary } from './kit.js';
 
@@ -22,7 +22,9 @@ const MORE_BEFORE = { 390: [28, 116], 1440: [28, 116] };
 // Wave 2B: 28 and 30, the same +1 control and +6 texts of the slider above More (it showed 38 and 35).
 // 16 Dec: 29 and 31. More is reached through the panel's fold, so its own toggle (+1 control) and the next step line
 // (+1 text) are on screen with it.
-const MORE_BUDGET = { 390: [29, 31], 1440: [29, 31] }; // after: 29 and 31
+// 18 Dec, slice 2 (the decision block): +3 texts that DESIGN_SPEC 9 puts in the block (the Mono line with the steps
+// proven, the money line with its pay app, what Accept leaves held); the step strip's 8 tiles moved into the fold (27 controls).
+const MORE_BUDGET = { 390: [29, 34], 1440: [29, 34] }; // after: 27 and 34
 // HL-17 as the approver: the card, then the band repeating Review the fix plan and Ask, then More open with the plan.
 const PLAN_BEFORE = { 390: [21, 73], 1440: [21, 73] };
 const PLAN_BUDGET = { 390: [12, 18], 1440: [12, 18] }; // after: 12 and 18
@@ -57,6 +59,7 @@ async function claimOnce() {
       await page.locator('[data-testid="step-row-6"] button').click();
       ok(await until(page, () => !!document.querySelector('[data-testid="step-detail"] [data-testid="photo-stamp"]')), `${w}px HL-10: tapping step 6 shows its photo in the step`);
       // Accept from the card: above the allowance one reason chip first (compete review 17 Dec), then Accept.
+      await claimReason(page);
       await page.locator('[data-testid="decide-claim-why"] button', { hasText: 'Extra area opened' }).click();
       await page.getByTestId('decide-claim').click();
       if (await until(page, () => !!document.querySelector('[data-testid="demo-override"]'), null, 3000)) await page.getByTestId('demo-override').click();
@@ -80,9 +83,11 @@ async function moreFolds() {
       const closed = await page.evaluate(() => ['more-cause', 'more-plan', 'more-history', 'more-trail'].map((id) => document.querySelector(`[data-testid="${id}"]`)?.open));
       ok(closed.every((o) => o === false), `${w}px More: cause, plan, history and trail start closed (${closed.join(', ')})`);
       await foldOpens(page, `${w}px More plan`, '[data-testid="more-plan"] > summary', '[data-testid="plan-row-1"]');
-      const row = (await text(page, '[data-testid="plan-row-1"] > summary')).replace(/\s+/g, ' ').trim();
+      const row = (await text(page, '[data-testid="plan-row-1"]')).replace(/\s+/g, ' ').trim();
       ok(/^1 Photograph stain/.test(row) && (await drawn(page, '[data-testid="more-plan"] .hl-flag')) === 0, `${w}px More plan: a row shows its step name and state, no tags ("${row}")`);
-      await foldOpens(page, `${w}px More plan row 1`, '[data-testid="plan-row-1"] > summary', '[data-testid="plan-row-1"] .hl-flag');
+      // Slice 2 fix M5: two levels at most under the fold; no plan row folds, no More wrapper.
+      const depth = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('[data-testid="fold"] *')].map((e) => { let d = 0; for (let x = e.closest('details'); x; x = x.parentElement && x.parentElement.closest('details')) d++; return d; })));
+      ok(depth <= 2 && (await count(page, '[data-testid="plan-row-1"] details, [data-testid="more"] > summary')) === 0, `${w}px fold: at most two levels of folds (${depth}), plan rows flat`);
       await foldOpens(page, `${w}px More history`, '[data-testid="more-history"] > summary', '[data-testid="more-history"] .hl-audit > div');
       const shown = await drawn(page, '[data-testid="more-history"] .hl-audit > div');
       const all = (await text(page, '[data-testid="history-all"]')).match(/\d+/)?.[0];
@@ -196,16 +201,18 @@ async function comebacks() {
 
 /**
  * 16 Dec (beats Procore's item page, three screens long and led by a refusal): every state of the panel fits one
- * 1440 x 900 screen and leads with the next step and who owes it, one sentence, then the one action. The rest (photos,
+ * 1440 x 900 screen and leads with the next step and who owes it, one sentence, then the one action. Slice 2 fix (18
+ * Dec): when the decision is the reader's, the card's sentence is that line, so no next-step line is drawn (line: null)
+ * and the Mono line with the item's key leads. The rest (photos,
  * steps, history) is one tap away, reached by the keyboard too, and stays open for the tab once opened.
  */
 const STATES = [
-  { name: 'triage', key: 'HL-27', role: 'qa', line: /^You owe the next step\.$/, action: '[data-testid="decide-triage-accept"]' },
-  { name: 'plan approval', key: 'HL-17', role: 'approver', line: /^You owe the next step\.$/, action: '[data-testid="decide-plan"]' },
+  { name: 'triage', key: 'HL-27', role: 'qa', line: null, action: '[data-testid="decide-triage-accept"]' },
+  { name: 'plan approval', key: 'HL-17', role: 'approver', line: null, action: '[data-testid="decide-plan"]' },
   { name: 'recording', key: 'HL-3', role: 'contractor', line: /^You owe the next step: record step 3\.$/, action: '[data-testid="record-form"]' },
-  { name: 'claim check', key: 'HL-10', role: 'qa', line: /^You owe the next step\.$/, action: '[data-testid="decide-claim"]' },
-  { name: 'witness', key: 'HL-3', role: 'qa', line: /^You owe the next step\.$/, action: '[data-testid="decide-witness"]', setup: (page) => toHold(page) },
-  { name: 'ready to sign', key: 'HL-10', role: 'qa', line: /^You owe the next step\.$/, action: '[data-testid="decide-sign"]', setup: (page) => asRole(page, 'HL-10', 'approver', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra area opened behind the tub' }) },
+  { name: 'claim check', key: 'HL-10', role: 'qa', line: null, action: '[data-testid="decide-claim"]' },
+  { name: 'witness', key: 'HL-3', role: 'qa', line: null, action: '[data-testid="decide-witness"]', setup: (page) => toHold(page) },
+  { name: 'ready to sign', key: 'HL-10', role: 'qa', line: null, action: '[data-testid="decide-sign"]', setup: (page) => asRole(page, 'HL-10', 'approver', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra area opened behind the tub' }) },
   { name: 'closed', key: 'HL-1', role: 'qa', line: /^Proven and signed, so nothing is owed\.$/, action: '.hl-handover button, .hl-handover a' },
   { name: 'comeback', key: 'HL-19', role: 'qa', line: /^AquaSeal Contractors owes the next step: record step 6\.$/, keeps: '[data-testid="comeback-mark"]' },
   // Someone else's turn: the line names who, and no action is offered to the reader.
@@ -223,14 +230,16 @@ async function oneScreen() {
       }
       await page.waitForTimeout(1500);
       const line = (await text(page, '[data-testid="next-step"]')).trim();
-      ok(st.line.test(line) && line.split(/[.!?](\s|$)/).filter((x) => x && x.trim()).length === 1, `${st.name}: the panel leads with the next step and who owes it, one sentence ("${line}")`);
+      const card = (await text(page, '[data-testid="decide"] h3')).trim();
+      if (st.line) ok(st.line.test(line) && line.split(/[.!?](\s|$)/).filter((x) => x && x.trim()).length === 1, `${st.name}: the panel leads with the next step and who owes it, one sentence ("${line}")`);
+      else ok(line === '' && card.split(/[.!?](\s|$)/).filter((x) => x && x.trim()).length >= 1 && (/^HL-\d+, /.test((await text(page, '[data-testid="item-meta"]')).trim()) || (await count(page, '[data-testid="gate"]')) === 1), `${st.name}: the card's sentence is the first line, the key is in the Mono line or on the band that holds the close, no second "You owe" line ("${card}")`);
       const m = await page.evaluate((keep) => {
         const drawn = (s) => [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length && e.getBoundingClientRect().height > 1);
         const chain = document.querySelector('[data-testid="chain"]');
         const first = [...chain.children].filter((e) => e.getClientRects().length && !e.matches('.hl-demo-pill'))[0];
         return {
           bottom: Math.round(document.querySelector('.hl-panel').getBoundingClientRect().bottom), scroll: document.scrollingElement.scrollHeight - innerHeight,
-          leadFirst: first?.getAttribute('data-testid') === 'next-step',
+          leadFirst: ['next-step', 'item-meta'].includes(first?.getAttribute('data-testid')),
           folded: chain.getAttribute('data-rest') === 'closed' && drawn('[data-testid="more"], [data-testid="ba-card"], .hl-facts, [data-testid="details"], [data-testid="replay-open"], [data-testid="payer"]').length === 0,
           jobcard: drawn('.hl-jobcard').length, primaries: drawn('.hl-btn.primary').length, toggle: document.querySelector('[data-testid="rest-toggle"]')?.getAttribute('aria-expanded'),
           kept: keep ? drawn(keep).length : 1,
@@ -245,13 +254,14 @@ async function oneScreen() {
       const e = await errors();
       ok(e.length === 0, `${st.name}: no console errors (${e.join(' | ')})`);
       if (st.name === 'comeback') {
-        // A tap on a step opens the rest on that step; the tab then keeps the fold open on the next item.
-        await page.getByTestId('rest-toggle').click();
+        // Slice 2: the step strip lives in the fold. With the fold open a tap on a step shows that step; a fold the
+        // person closes again stays closed on the next item, and one they open stays open.
         await page.locator('[data-testid="step-row-2"] button').click();
-        ok(await until(page, () => /Step 2/.test(document.querySelector('[data-testid="step-detail"]')?.innerText ?? '') && document.querySelector('[data-testid="step-detail"]').getClientRects().length > 0), 'comeback: a tap on a step tile opens the rest on that step');
+        ok(await until(page, () => /Step 2/.test(document.querySelector('[data-testid="step-detail"]')?.innerText ?? '') && document.querySelector('[data-testid="step-detail"]').getClientRects().length > 0), 'comeback: a tap on a step tile in the fold shows that step');
+        await page.getByTestId('rest-toggle').click();
         await page.goto(BASE + '?mock&view=panel&issue=HL-1&role=qa', { waitUntil: 'load' });
         await page.locator('[data-testid="chain"]').waitFor();
-        ok((await page.getByTestId('chain').getAttribute('data-rest')) === 'closed', 'comeback: a step tap alone does not keep the fold open on the next item');
+        ok((await page.getByTestId('chain').getAttribute('data-rest')) === 'closed', 'comeback: a fold closed again stays closed on the next item');
         await page.getByTestId('rest-toggle').click();
         await page.goto(BASE + '?mock&view=panel&issue=HL-19&role=qa', { waitUntil: 'load' });
         await page.locator('[data-testid="chain"]').waitFor();
@@ -267,7 +277,7 @@ async function oneScreen() {
     try {
       await page.waitForTimeout(1500);
       const tall = await page.evaluate(() => Math.round(document.querySelector('.hl-panel').getBoundingClientRect().bottom));
-      ok(tall <= h * 1.35 && /^You owe the next step\.$/.test((await text(page, '[data-testid="next-step"]')).trim()), `${w}px claim check: the folded panel is ${tall} px (it was 2,012), the line first`);
+      ok(tall <= h * 1.35 && (await count(page, '[data-testid="next-step"]')) === 0 && /^HL-10, /.test((await text(page, '[data-testid="item-meta"]')).trim()), `${w}px claim check: the folded panel is ${tall} px (it was 2,012), the Mono line with the key first`);
     } finally {
       await context.close();
     }
@@ -298,7 +308,7 @@ async function narrowColumn() {
         const first = [...chain.children].filter((e) => e.getClientRects().length && !e.matches('.hl-demo-pill'))[0];
         const act = drawn(sel)[0]?.getBoundingClientRect();
         return {
-          entry: document.documentElement.dataset.entry, leadFirst: first?.getAttribute('data-testid') === 'next-step', lead: Math.round(first?.getBoundingClientRect().bottom ?? 9999),
+          entry: document.documentElement.dataset.entry, leadFirst: ['next-step', 'item-meta'].includes(first?.getAttribute('data-testid')), lead: Math.round(first?.getBoundingClientRect().bottom ?? 9999),
           action: Math.round(act?.bottom ?? 9999), top: Math.round(act?.top ?? 9999), photo: drawn('[data-testid="decide"] .hl-decide-photo').length, meta: drawn('[data-testid="decide"] .hl-decide-meta').length,
           primaries: drawn('.hl-btn.primary').length, sideways: document.scrollingElement.scrollWidth - innerWidth, vh: innerHeight, y: scrollY,
         };

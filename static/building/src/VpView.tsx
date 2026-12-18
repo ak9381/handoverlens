@@ -2,7 +2,7 @@
 // rework dollars on it. Behind List: its numbers in one ruled strip, what the rules found out of line with the punch
 // items behind it and a question ready for Rovo, then each contractor's row opening its roll-up. Every number is
 // counted by the service (getVpSummary); nothing here counts.
-import { Fragment, Suspense, lazy, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Cited, Discrepancy, ProjectOption, Rollup as RollupData, VpSummary } from '@app/core/vpTypes';
 import type { VpRetainage } from '@app/service/vp';
 import type { Role } from '@app/core/types';
@@ -282,7 +282,8 @@ function Loading() {
 export default function VpView({ refreshKey, role, units = [], can3d = false, onOpenSnag, rules, onSummary, initial }: { refreshKey: number; role?: Role | null; /** The building's units, for the rework tower. */ units?: PlanUnit[]; can3d?: boolean; onOpenSnag: (issueKey: string, unitId: string) => void; /** The Rules lens sentence, read only (the lens beside Rework has the cards). */ rules?: string; /** The sheet draws the rework on its own tower: the one read is handed up. */ onSummary?: (s: Summary) => void; initial?: Summary | null }) {
   const [project, setProject] = useState<string | undefined>();
   const { s, err, load } = useVpSummary(project, refreshKey, project ? null : initial);
-  useEffect(() => void (s && s !== initial && onSummary?.(s)), [s]);
+  // Before paint: the sheet draws See the lists above the project menu once it has the summary, so a later frame moved the menu.
+  useLayoutEffect(() => void (s && s !== initial && onSummary?.(s)), [s]);
   const [report, setReport] = useState<{ url: string; title: string } | string | null>(null);
   const selectId = useId();
   const listId = useId();

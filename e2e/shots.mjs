@@ -94,7 +94,7 @@ async function contrast(page, selector) {
 /** The band's words (title, next line, the hold tag) are readable: 4.5 to 1 or better. Returns the ratios for the message. */
 async function bandContrast(page) {
   const out = {};
-  for (const [name, sel] of [['title', '[data-testid="gate"] h3'], ['next', '[data-testid="gate"] .hl-gate-next'], ['closed', '[data-testid="closed-sentence"]'], ['rule', '[data-testid="gate-rules"] li span'], ['who', '[data-testid="gate-rules"] .hl-gate-who'], ['tag', '[data-testid="gate"] .hl-holdtag']]) {
+  for (const [name, sel] of [['title', '[data-testid="gate"] h3'], ['next', '[data-testid="gate"] .hl-gate-next'], ['closed', '[data-testid="closed-sentence"]'], ['rule', '[data-testid="gate-rules"] li .hl-gate-text'], ['who', '[data-testid="gate-rules"] .hl-gate-who'], ['tag', '[data-testid="gate"] .hl-holdtag']]) {
     if (await page.locator(sel).count()) out[name] = await contrast(page, sel);
   }
   return out;
@@ -220,9 +220,8 @@ async function demoRole(page, r) {
 }
 /** The punch item's "More" (cause, plan, history): open it if it isn't. */
 async function more(page) {
-  const d = page.getByTestId('more').first();
-  // Its own summary only: More now holds the materials card, which has a summary of its own.
-  if ((await d.getAttribute('open')) === null) await d.locator(':scope > summary').click();
+  // Slice 2 fix: More is a row of links in the fold, not a fold of its own; open the fold.
+  if (await page.locator('[data-testid="rest-toggle"][aria-expanded="false"]').count()) await page.getByTestId('rest-toggle').first().click();
   await page.waitForTimeout(200);
 }
 /** One part of More (the cause, the plan, the history) is its own fold: open it if it isn't (the calm pass, 15 Dec). */
@@ -302,7 +301,8 @@ if (!ONLY || ONLY === 'start') {
   check((await p1.getByTestId('start-here').count()) === 1, 'the tip shows again on the next visit while no item has been opened');
   await p1.getByTestId('start-open-then').click();
   await p1.waitForTimeout(1500);
-  check(/HL-10/.test(await p1.locator('.hl-drawer h2').first().innerText().catch(() => '')) && (await p1.getByTestId('start-here').count()) === 0, '"Then HL-10" opens the claim, and the tip goes');
+  // Under the claim card the band is not drawn: the item's key rides in the line over the decision block.
+  check(/^HL-10, /.test(await p1.locator('.hl-drawer [data-testid="item-meta"]').first().innerText().catch(() => '')) && (await p1.getByTestId('start-here').count()) === 0, '"Then HL-10" opens the claim, and the tip goes');
   await p1.context().close();
   // Dismissed with the cross: gone too.
   const p2 = await open('?mock&reset', { wait: 3000 });
@@ -693,7 +693,7 @@ if (!ONLY || ONLY === 'loop') {
   check(/Signed and closed/.test(signed), 'witness signs and the gate allows the close');
   check(/Jira moved to Done/.test(signed), 'Jira issue moved to Done through the validator');
   const sealed = await page.getByTestId('closed-sentence').innerText().catch(() => '');
-  check(/^Signed by Aaron Price \(witness\)\. 8 of 8 steps proven\./.test(sealed) && !/recorded no step/.test(sealed) && /^Proven and closed, /.test(await text(page, '[data-testid="gate"] h3')) && (await page.getByTestId('proof-bar').getAttribute('aria-label')) === '8 of 8 steps proven', `the closed card says what was proven and who signed, in one true sentence (${sealed})`);
+  check(/^Signed by Aaron Price \(witness\)\. 8 of 8 steps proven\./.test(sealed) && !/recorded no step/.test(sealed) && /^Proven and closed, /.test(await text(page, '[data-testid="gate"] h3')), `the closed card says what was proven and who signed, in one true sentence (${sealed})`);
   check(!/\bby You\b|You \((qa|contractor|approver|witness)\)/.test(signed), 'the closed punch item names the demo personas (Ray Kim recorded, Aaron Price signed), never "You"');
   // The step photos are the demo's AI sample photos where one suits the step, each with its label in the picture.
   await page.waitForFunction(() => document.querySelectorAll('.hl-drawer [data-testid="steps"] .hl-tile-pic img').length === 8, null, { timeout: 6000 }).catch(() => {});
@@ -1005,18 +1005,19 @@ if (!ONLY || ONLY === 'views') {
   await page.getByTestId('pin-HL-3').click();
   await page.waitForTimeout(1200);
   check(await page.getByTestId('gate').isVisible(), 'pin opens fix chain with gate box');
-  // Proof first: the gate's bar agrees with the tiles, and the steps come before the description and the 3D room.
-  const barText = await page.getByTestId('proof-bar').getAttribute('aria-label').catch(() => '');
+  // Proof first: the line over the decision block and the gate's step rail agree with the tiles, and the steps come
+  // before the description and the 3D room.
+  const barText = ((await text(page, '.hl-drawer [data-testid="item-meta"]')).match(/\d+ of \d+ steps proven/) ?? [''])[0];
   const tilesDone = await page.locator('[data-testid="steps"] .hl-tile.done').count();
   const tilesAll = await page.locator('[data-testid="steps"] .hl-tile').count();
-  check(barText === `${tilesDone} of ${tilesAll} steps proven` && (await page.locator('[data-testid="proof-bar"] i').count()) === tilesAll, `the gate's bar matches the step tiles (${barText})`);
+  check(barText === `${tilesDone} of ${tilesAll} steps proven` && (await page.locator('[data-testid="gate-rail"] li').count()) === tilesAll, `the gate's step rail and its count match the step tiles (${barText})`);
   check((await page.getByTestId('proof-bar-text').count()) === 0 && /held/.test(await page.getByTestId('gate').getAttribute('class')), 'while held: amber gate, and one count on screen (the title), not a second one on the bar');
   const order = await page.evaluate(() => ['gate', 'steps'].map((t) => document.querySelector(`.hl-drawer [data-testid="${t}"]`)?.getBoundingClientRect().top ?? -1));
   await page.locator('.hl-drawer [data-testid="more"] [data-testid="room3d"]').waitFor({ state: 'attached', timeout: 8000 }).catch(() => {});
   const room3dFolded = await page.locator('.hl-drawer [data-testid="more"] [data-testid="room3d"]').count() === 1 && !(await page.locator('.hl-drawer [data-testid="room3d"]').isVisible());
   check(order[0] >= 0 && order[0] < order[1] && room3dFolded, `proof first: gate, then the steps; the room in 3D waits under More (${order.map(Math.round).join(', ')})`);
-  const tileTop = await page.locator('[data-testid="steps"] .hl-tile').first().boundingBox();
-  check(!!tileTop && tileTop.y + tileTop.height <= 900, 'the first row of step tiles is on screen without scrolling (1440 x 900)');
+  const tileTop = await page.locator('[data-testid="gate-rail"] li').first().boundingBox();
+  check(!!tileTop && tileTop.y + tileTop.height <= 900, 'the step rail is on screen without scrolling (1440 x 900)');
   await shot(page, '05-fix-chain');
   // The person who signs (the witness) tries to close: the button is there but refused, with the cited reason.
   // The sidebar is gone (slice 1): the switcher is the one demo menu, and nothing else on the page says "acting as".
@@ -1036,7 +1037,9 @@ if (!ONLY || ONLY === 'views') {
   const tagClass = (await page.locator('.hl-drawer h2 [data-testid="hold-tag-HL-3"]').getAttribute('class').catch(() => '')) ?? '';
   check(rulesShown && /\brefused\b/.test(gateClass) && !/\bheld\b/.test(gateClass) && /\brefused\b/.test(tagClass), `a pressed close is refused: the band and the hold tag turn to the refused state (gate "${gateClass}", tag "${tagClass}")`);
   const rules = (await page.getByTestId('gate-rules').locator('li').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
-  check(rules.length === 2 && rules[0] === '6 steps need a photo. AquaSeal Contractors' && rules[1] === 'Sign-off by someone who recorded no step. QA or witness' && /Can't close HL-3: 6 of 8 steps left/.test(await page.getByTestId('gate').innerText()), `the refused band lists each unmet rule and who acts on it (${rules.join(' | ')})`);
+  // Slice 2: the missing photos are the step rail's empty frames and one line; the other unmet rules are listed.
+  const photos = (await text(page, '[data-testid="gate-photos"]')).trim();
+  check(rules.length === 1 && rules[0] === 'Sign-off by someone who recorded no step. QA or witness' && photos === 'Steps 3 to 8 need a photo from AquaSeal Contractors.' && (await page.locator('[data-testid="gate-rail"] li.missing').count()) === 6 && /Can't close HL-3: 6 of 8 steps left/.test(await page.getByTestId('gate').innerText()), `the refused band lists each unmet rule and who acts on it (${rules.join(' | ')}; ${photos})`);
   // The rows come in one after another and the band changes colour: let both finish before the picture and the contrast read.
   await page.waitForTimeout(1500);
   const refusedRatios = await bandContrast(page);
@@ -1051,7 +1054,7 @@ if (!ONLY || ONLY === 'views') {
   await page.getByTestId('gate-rules').waitFor();
   await page.waitForTimeout(1500);
   const jobCard = page.locator('.hl-jobcard').first();
-  check((await jobCard.getAttribute('data-state')) === 'refused' && (await page.getByTestId('gate-rules').locator('li').count()) === 2, 'issue panel: the witness presses the held close and the whole job card goes to the refused state');
+  check((await jobCard.getAttribute('data-state')) === 'refused' && (await page.getByTestId('gate-rules').locator('li').count()) === 1 && (await page.locator('[data-testid="gate-rail"] li.missing').count()) === 6, 'issue panel: the witness presses the held close and the whole job card goes to the refused state');
   await shot(page, '06c-panel-refused', { el: jobCard });
   await page.context().close();
 
@@ -1061,10 +1064,10 @@ if (!ONLY || ONLY === 'views') {
   // The step card starts at the current step's row (its name), with the steps already done folded into one line above.
   const formTop = (await page.locator('.hl-step-row.current').boundingBox())?.y ?? 9999;
   check((await page.getByTestId('gate').count()) === 0 && formTop < 260, `contractor's step card comes first: no gate box repeated above the form (form at ${Math.round(formTop)} px)`);
-  // The camera frame is where the photo will appear; the save bar holds the reason and the one button.
+  // Slice 2: the pinned bar holds the one live action, Take photo, until there is a photo; then the frame and Record step.
   const frame = page.locator('.hl-camframe');
   const bar = page.locator('.hl-savebar');
-  check((await frame.count()) === 1 && !/\bhas\b/.test(await frame.getAttribute('class')) && /Take photo/.test(await frame.innerText()) && (await bar.getByRole('button', { name: 'Record step' }).isDisabled()) && (await bar.locator('#record-why').innerText()).trim().length > 0, 'record form: an empty camera frame with Take photo, and a save bar that says why Record step is disabled');
+  check((await frame.count()) === 0 && (await bar.getByTestId('record-photo').isVisible()) && /Take photo/.test(await bar.innerText()) && (await bar.getByRole('button', { name: /^Record step/ }).count()) === 0, 'record form: the pinned bar holds Take photo and no Record step until there is a photo');
   check(await sawLoading(page, 'contractor-queue-loading'), 'the contractor queue shows its skeleton while it loads');
   await shot(page, '07-record-step');
   await page.getByTestId('door-demo-use').click().catch(() => {});
@@ -1080,7 +1083,8 @@ if (!ONLY || ONLY === 'views') {
   const cardText = await card.innerText();
   const barRows = (await card.locator('.hl-claim-bars .hl-hb').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
   check((await card.isVisible()) && barRows.length === 3 && /^Claimed 5 crew 3 over$/.test(barRows[0]) && /^Seen on site 3 crew/.test(barRows[1]) && /^Allowed 2 crew$/.test(barRows[2]) && !/Step 6 claim|MS-WP-03/.test(cardText) && (await card.locator('.hl-claim-bars .track i.held').count()) === 1, `QA sees the claim as three bars on one scale: claimed 5 (3 over, hatched), seen on site 3, allowed 2 (${barRows.join(' | ')})`);
-  check(/^Can't close HL-10: 1 claim to check\.$/.test(await text(page, '[data-testid="gate"] h3')) && (await page.locator('[data-testid="step-detail"] .hl-cite-tag').count()) === 0, 'the band says "1 claim to check" and carries the one citation; the stage repeats none');
+  // Slice 2: under the claim card the band is not drawn; the line over the block carries the key and the count.
+  check((await page.getByTestId('gate').count()) === 0 && /^HL-10, .* 7 of 8 steps proven\.$/.test(await text(page, '[data-testid="item-meta"]')) && (await page.locator('[data-testid="step-detail"] .hl-cite-tag').count()) === 0, 'under the claim card no band repeats it; the line above carries the key and the count, and the stage repeats no citation');
   // The calm pass: the band stays quiet under a decision card; the card says what is next.
   check(/Check the claim on step 6/.test(await text(page, '[data-testid="decide"]')), 'the decision card says the next thing is the claim check, for QA');
   check((await card.locator('[data-testid="illustration"]').count()) === 0 && (await card.locator('img').count()) === 0, 'the claim card holds numbers only: no illustration or photo inside it');
@@ -1095,7 +1099,8 @@ if (!ONLY || ONLY === 'views') {
   await shot(page, '11b-claim-card', { clip: { x: Math.max(0, cardBox.x - 16), y: Math.max(0, cardBox.y - 12), width: Math.min(760, cardBox.width + 32), height: cardBox.height + 24 } });
   // Compete review 17 Dec: Accept names its dollars and, above the allowance, waits for a reason; Send back asks for its own.
   const accept = card.getByRole('button', { name: /^Accept: pays / });
-  check((await accept.isDisabled()) && /^Accept: pays .*stays held/.test(await accept.innerText()) && (await card.getByRole('button', { name: 'Send back' }).isEnabled()), `the claim check: Accept says what it releases and waits for a reason above the allowance ("${await accept.innerText()}")`);
+  // Slice 2: the button names what it pays and the money line beside it what stays held; the reason is asked after the tap.
+  check(/^Accept: pays 3 seen, \$320 over allowance$/.test((await accept.innerText()).trim()) && /\$640 for crew not seen/.test(await card.innerText()) && (await card.getByRole('button', { name: 'Send back' }).isEnabled()), `the claim check: Accept says what it releases and the line beside it what stays held ("${await accept.innerText()}")`);
   await card.getByRole('button', { name: 'Send back' }).click();
   const sendBack = card.getByRole('button', { name: 'Send back' });
   check((await sendBack.isDisabled()) && (await card.locator('#claim-reason-6').count()) === 1, 'Send back asks for the reason first and stays off until there is one');
@@ -1103,6 +1108,8 @@ if (!ONLY || ONLY === 'views') {
   check(!(await sendBack.isDisabled()), 'a reason chip fills the reason and Send back turns on');
   await shot(page, '11c-claim-send-back');
   await card.getByRole('button', { name: 'Cancel' }).click();
+  await accept.click();
+  check((await page.getByTestId('decide-claim-why').isVisible()) && !/Claim on step 6 accepted/.test(await page.locator('body').innerText()), 'above the allowance a tap on Accept asks for the reason first and accepts nothing yet');
   await card.getByRole('button', { name: 'Extra area opened' }).click();
   check(!(await accept.isDisabled()), 'one tap on a reason chip turns Accept on');
   await shot(page, '11d-claim-accepted-reason');
@@ -1141,7 +1148,7 @@ if (!ONLY || ONLY === 'views') {
     if (seq === 6) check(/Someone on site confirms the crew next/.test(await text(page, '.hl-msg')), 'an over-allowance crew claim waits for someone on site to confirm the crew');
   }
   await demoRole(page, 'qa');
-  check(/(Confirm|Count) the crew on step 6/.test(`${await page.getByTestId('gate').innerText()} ${await text(page, '[data-testid="decide"]')}`) && (await page.getByTestId('crew-6').isVisible()), 'QA: the decision card says "Count the crew on step 6" and the step opens the count inline');
+  check(/(Confirm|Count) the crew on step 6/.test(`${await text(page, '[data-testid="gate"]')} ${await text(page, '[data-testid="decide"]')}`) && (await page.getByTestId('crew-6').isVisible()), 'QA: the decision card says "Count the crew on step 6" and the step opens the count inline');
   await page.getByTestId('crew-6').scrollIntoViewIfNeeded();
   await shot(page, '43-crew-confirm');
   await page.fill('#crew-seen-6', '5');
@@ -1332,8 +1339,8 @@ if (!ONLY || ONLY === 'views') {
   page = await open('?mock&reset&persona=contractor&company=AquaSeal%20Contractors&snag=HL-3', { w: 390, h: 844, wait: 2500 });
   check(await page.getByTestId('record-form').isVisible(), 'phone: contractor record form visible');
   const sticky = await page.locator('.hl-savebar').evaluate((e) => ({ position: getComputedStyle(e).position, bottom: Math.round(e.getBoundingClientRect().bottom) }));
-  // The empty camera frame is only the button plus air now, so the whole form, save bar included, can fit the first screen.
-  check(sticky.position === 'sticky' && sticky.bottom <= 844 && (await page.locator('.hl-camframe').isVisible()), `phone: the save bar is sticky and on the first screen, under the camera frame (${JSON.stringify(sticky)})`);
+  // Slice 2: with no photo yet the pinned bar holds Take photo (no empty camera frame), stuck on the first screen.
+  check(sticky.position === 'sticky' && sticky.bottom <= 844 && (await page.locator('.hl-savebar [data-testid="record-photo"]').isVisible()), `phone: the save bar is sticky and on the first screen, holding Take photo (${JSON.stringify(sticky)})`);
   await shot(page, '37-mobile-contractor-record');
   await page.context().close();
 
@@ -1549,7 +1556,11 @@ if (!ONLY || ONLY === 'dark') {
   // The contractor's step on a phone.
   page = await open('?mock&reset&persona=contractor&company=AquaSeal%20Contractors&snag=HL-3&theme=dark', { w: 390, h: 844, wait: 2500 });
   await page.getByTestId('record-form').waitFor();
-  const phone = { step: await contrast(page, '.hl-step-row.current'), camera: await contrast(page, '.hl-camframe .hl-camera-btn'), why: await contrast(page, '.hl-savebar #record-why') };
+  // Slice 2: Take photo sits in the pinned bar; the reason Record waits on shows there once the photo is in.
+  const camera = await contrast(page, '.hl-savebar .hl-camera-btn');
+  await page.locator('#sp').setInputFiles(await photo(page, WET_AREA_STEP_KIND[3]));
+  await page.locator('.hl-camframe.has img').waitFor();
+  const phone = { step: await contrast(page, '.hl-step-row.current'), camera, why: await contrast(page, '.hl-savebar #record-why') };
   const phoneOver = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   check((await isDark(page)) && readable(phone) && phoneOver <= 1, `dark: the phone step, its camera button and the save bar are readable, with no overflow (${JSON.stringify(phone)}, ${phoneOver}px over)`);
   await shot(page, 'd37-mobile-contractor-record-dark');

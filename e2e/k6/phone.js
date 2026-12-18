@@ -33,7 +33,7 @@ export default async function () {
 
 /** The item panel: each phone step's proof line says so, with the hours said. */
 export async function panel() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&phonestep&view=panel&issue=HL-3&role=qa', '[data-testid="gate"]', { name: 'panel' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&phonestep&view=panel&issue=HL-3&role=qa', '[data-testid="decision"]', { name: 'panel' });
   try {
     await page.locator('[data-testid="proof-6"]').waitFor({ state: 'attached' });
     const six = await words(page, '[data-testid="proof-6"]');

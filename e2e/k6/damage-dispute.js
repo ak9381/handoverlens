@@ -124,19 +124,25 @@ async function dispute() {
 async function edges() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&role=approver&view=panel&issue=HL-8', '[data-testid="chain"]', { name: 'panel' });
   try {
-    await page.getByTestId('more').locator('summary').first().click();
+    // Slice 2 fix: More is a row of links in the fold; open the fold.
+    if (await page.locator('[data-testid="rest-toggle"][aria-expanded="false"]').count()) await page.getByTestId('rest-toggle').click();
+    await page.getByTestId('more').waitFor();
     ok((await count(page, '[data-testid="damage-open"]')) === 0, 'edge: the approver sees no damage link');
     const wit = await call(page, 'raiseDamage', { issueKey: 'HL-8', room: 'Living', discipline: 'plumbing', words: 'Cracked tile', dataUrl: `data:image/jpeg;base64,${SHOT.buffer}` });
     ok(!wit.ok && wit.error.code === 'FORBIDDEN_ROLE', 'edge: the server refuses the approver');
     await panel(page, '?mock&role=qa&view=panel&issue=HL-4');
-    await page.getByTestId('more').locator('summary').first().click();
+    // Slice 2 fix: More is a row of links in the fold; open the fold.
+    if (await page.locator('[data-testid="rest-toggle"][aria-expanded="false"]').count()) await page.getByTestId('rest-toggle').click();
+    await page.getByTestId('more').waitFor();
     ok((await count(page, '[data-testid="damage-open"]')) === 0, 'edge: no damage link before any repair work');
     const early = await call(page, 'raiseDamage', { issueKey: 'HL-4', room: 'Master bedroom', discipline: 'architectural', words: 'Scuffed wall', dataUrl: `data:image/jpeg;base64,${SHOT.buffer}` });
     ok(!early.ok, 'edge: the server refuses damage before any repair work');
     // Any repaired item, double tap on Raise: one linked item.
     await panel(page, '?mock&role=qa&view=panel&issue=HL-14');
     // On any repaired item the link sits in More, so the panel stays calm at first sight.
-    await page.getByTestId('more').locator('summary').first().click();
+    // Slice 2 fix: More is a row of links in the fold; open the fold.
+    if (await page.locator('[data-testid="rest-toggle"][aria-expanded="false"]').count()) await page.getByTestId('rest-toggle').click();
+    await page.getByTestId('more').waitFor();
     await page.getByTestId('damage-open').click();
     await damageScreens(page, { room: 'Bath', words: 'Cracked the floor tile next to the drain', trade: 'architectural', double: true });
     await until(page, () => /raised and linked to HL-14/.test(document.body.innerText));

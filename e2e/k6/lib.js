@@ -69,8 +69,14 @@ export async function openPage(browser, query, readySel, { width = 1440, height 
   await context.addInitScript(`(${inPage.toString()})()`);
   const errors = () => page.evaluate(() => window.__errs);
   const t0 = Date.now();
-  await page.goto(BASE + query, { waitUntil: 'load' });
-  await page.locator(readySel).first().waitFor({ state: 'visible' });
+  try {
+    await page.goto(BASE + query, { waitUntil: 'load' });
+    await page.locator(readySel).first().waitFor({ state: 'visible' });
+  } catch (e) {
+    // k6 allows one context at a time: a screen that never gets ready must not take the next groups down with it.
+    await context.close();
+    throw e;
+  }
   readyMs.add(Date.now() - t0, { screen: name });
   // The dashboard opens on the tower on every visit; a test of the lists opens them with List, as a person does. A
   // later load opens on the tower again: a test that needs the lists after it links a tab (?tab=site) or calls showList.
@@ -280,3 +286,24 @@ export async function runGroups(groups) {
     }
   }
 }
+
+/**
+ * Accepting a claim above the allowance needs a reason. The item panel asks for it after the tap on Accept, in the same
+ * block (DESIGN_SPEC 3, slice 2); an older screen showed the reason box first with Accept off. Either way this leaves the
+ * reason box (decide-claim-why) on screen, and says whether Accept went out without a reason (it never may).
+ */
+export async function claimReason(page) {
+  const shown = () => page.evaluate(() => !!document.querySelector('[data-testid="decide-claim-why"]')?.getClientRects().length);
+  if (await shown()) return { askedAfterTap: false, sentEarly: false };
+  const before = await page.evaluate(() => document.body.innerText.includes('accepted'));
+  await page.getByTestId('decide-claim').click();
+  const asked = await until(page, () => !!document.querySelector('[data-testid="decide-claim-why"]')?.getClientRects().length, null, 3000);
+  const after = await page.evaluate(() => /Claim on step \d+ accepted/.test(document.body.innerText));
+  return { askedAfterTap: asked, sentEarly: !before && after };
+}
+/** Accept's label: what it pays. What stays held is said on the button (older) or in the line beside it (slice 2). */
+export const claimWords = (page) => page.evaluate(() => {
+  const b = document.querySelector('[data-testid="decide-claim"]');
+  const box = b?.closest('[data-testid="decide"]') ?? b?.parentElement;
+  return { label: (b?.textContent ?? '').trim(), block: (box?.innerText ?? '').replace(/\s+/g, ' ') };
+});

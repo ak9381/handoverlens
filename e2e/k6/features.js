@@ -578,8 +578,8 @@ export async function distilled() {
 
 /** The More section's Trail block on the open panel: opens More when it is folded, then the Trail. */
 export async function openTrail(page, name) {
+  if (await page.locator('[data-testid="rest-toggle"][aria-expanded="false"]').count()) await page.getByTestId('rest-toggle').click();
   await page.getByTestId('more').waitFor();
-  if ((await page.getByTestId('more').getAttribute('open')) === null) await page.locator('[data-testid="more"] > summary').click();
   return timed(name, () => page.locator('[data-testid="more-trail"] > summary').click(), visible(page, '[data-testid="trail-block"]'));
 }
 /** The thread's rows as "item|action|words" in order, from the open Trail block. */
@@ -857,7 +857,7 @@ export async function walkAccepted() {
     await page.goto(BASE + '?mock&view=panel&issue=HL-27&role=qa', { waitUntil: 'load' });
     // The walk card sits in its own fold under More (calm pass): open More, then Site walk, as a person would.
     await page.locator('[data-testid="more-walk"]').waitFor({ state: 'attached' });
-    if ((await page.getByTestId('more').getAttribute('open')) === null) await page.locator('[data-testid="more"] > summary').click();
+    if (await page.locator('[data-testid="rest-toggle"][aria-expanded="false"]').count()) await page.getByTestId('rest-toggle').click();
     if ((await page.getByTestId('more-walk').getAttribute('open')) === null) await page.locator('[data-testid="more-walk"] > summary').click();
     await page.locator('[data-testid="more-walk"] [data-testid="walk-card"]').waitFor();
     ok((await text(page, '[data-testid="more-walk"] [data-testid="walk-card"]')).includes(WALK.photoRead), 'walk accepted: the saved walk card shows in More');

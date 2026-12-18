@@ -35,7 +35,7 @@ export function calmCounts(rootSel) {
  */
 export const SCREENS = [
   { name: 'panel-hl10-qa', q: '?mock&reset&view=panel&issue=HL-10&role=qa', ready: '[data-testid="chain"]' },
-  { name: 'panel-more', q: '?mock&reset&view=panel&issue=HL-10&role=qa', ready: '[data-testid="chain"]', open: '[data-testid="more"] > summary' },
+  { name: 'panel-more', q: '?mock&reset&view=panel&issue=HL-10&role=qa', ready: '[data-testid="chain"]', open: [] },
   // The dashboard opens on the tower; the calm checks are of its lists, opened with List as a person does.
   { name: 'dashboard', q: '?mock&reset&role=qa', ready: '[data-testid="dashboard"]', open: '[data-testid="view-list"]' },
   { name: 'site', q: '?mock&reset&role=qa&tab=site', ready: '[data-testid="dashboard"]' },

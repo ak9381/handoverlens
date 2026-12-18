@@ -54,8 +54,9 @@ async function queueJourney() {
     const filled = await page.evaluate(() => [...document.querySelectorAll('.hl-qrow .hl-qgo:not([data-testid="queue-lead"])')].filter((b) => getComputedStyle(b).backgroundColor === getComputedStyle(document.body).color).length);
     ok(filled === 0, `queue: the step buttons are outlined, not a stack of ink buttons (${filled} filled besides the lead)`);
     await timed('queue-record-open', () => go.click(), visible(page, '[data-testid="record-form"]'));
-    const btn = await page.evaluate(() => [...document.querySelectorAll('[data-testid="record-form"] button')].map((b) => (b.textContent ?? '').trim()).find((x) => /^Record step \d+/.test(x)) ?? '');
-    ok(btn.startsWith(`Record step ${n}`), `queue: the row's step opens (row said step ${n}, the form says "${btn}")`);
+    // The pinned bar holds Take photo until a photo is in, so the step at hand is read from the step's title line.
+    const btn = await page.evaluate(() => ((document.querySelector('[data-testid="chain"]')?.innerText ?? '').match(/^Step \d+: .*$/m) ?? [''])[0]);
+    ok(btn.startsWith(`Step ${n}: `), `queue: the row's step opens (row said step ${n}, the form says "${btn}")`);
   } finally {
     await context.close();
   }

@@ -71,8 +71,13 @@ table.hl-flats td.hl-empty { height: auto; padding-top: var(--hl-s-150); padding
 .hl-canvas-wait { position: absolute; inset: 64px 76px 72px var(--hl-s-300); display: grid; grid-template-columns: repeat(4, minmax(72px, 130px)); justify-content: center; align-content: start; gap: var(--hl-s-050); overflow: hidden; }
 
 /* ---------- punch item drawer head ---------- */
-.hl-drawer-head { min-height: 48px; padding: var(--hl-s-100) var(--hl-s-200) var(--hl-s-100) var(--hl-s-300); border-bottom: 1px solid var(--hl-border); }
-.hl-drawer-head .hl-label { margin: 0; }
+.hl-drawer-head { display: flex; justify-content: flex-end; align-items: center; min-height: 48px; padding: var(--hl-s-050) var(--hl-s-200) 0 var(--hl-s-300); }
+/* The drawer covers the title block and the right of the stage: the stage's filter row wraps clear of it, so the
+   trade menu stays in sight. */
+@media (min-width: 1100px) {
+  .hl-app:has(> .hl-drawer) .hl-stage-foot { right: max(84px, calc(560px + var(--hl-s-300) - 30vw)); }
+  .hl-app:has(> .hl-drawer) .hl-filterrow { flex-wrap: wrap; }
+}
 
 /* ---------- touch and phone ---------- */
 @media (max-width: 480px), (max-width: 760px) and (pointer: coarse) {

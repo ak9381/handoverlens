@@ -54,14 +54,14 @@ async function goTo(page, k) {
   for (let n = 0; n < k; n++) await page.keyboard.press('ArrowRight');
 }
 
-/** Journey: from the item panel, one secondary button under the job card opens the room, the spot red at the start. */
+/** Journey: from the item panel, one secondary button in the fold "Steps and history" opens the room, the spot red at the start. */
 async function fromPanel() {
   const { context, page, errors } = await openPage(browser, PANEL('HL-19'), '[data-testid="chain"]', { name: 'panel' });
   try {
-    const btn = page.locator('[data-testid="chain"] > [data-testid="replay-open"]');
+    const btn = page.locator('[data-testid="fold"] > [data-testid="replay-open"]');
     ok((await btn.count()) === 1 && (await btn.innerText()).trim() === 'Watch the repair', 'panel: one "Watch the repair" button sits in the panel');
     ok(!(await btn.getAttribute('class')).includes('primary'), 'panel: the button is secondary, never the primary action');
-    const ms = await openReplay(page, 'replay-open', '[data-testid="chain"] >');
+    const ms = await openReplay(page, 'replay-open', '[data-testid="fold"] >');
     ok(ms < 1500, `panel: the replay opens in ${ms} ms (budget 1500 ms at 1440 px)`);
     ok((await count(page, `${R} [data-testid="replay-room"] canvas`)) === 1, 'panel: the room in 3D is drawn in the replay');
     ok((await stateOf(page)) === 'open' && /HL-14 open/.test(await text(page, '[data-testid="replay-state"]')), `panel: the first event shows the spot as open, in words (${await text(page, '[data-testid="replay-state"]')})`);
@@ -361,7 +361,7 @@ async function reducedMotion() {
 async function keyboard() {
   const { context, page } = await openPage(browser, PANEL('HL-19'), '[data-testid="chain"]', { name: 'panel' });
   try {
-    await page.locator('[data-testid="chain"] > [data-testid="replay-open"]').focus();
+    await page.locator('[data-testid="fold"] > [data-testid="replay-open"]').focus();
     await page.keyboard.press('Enter');
     await until(page, () => !!document.querySelector('[data-testid="replay-slider"]'), null, 15000);
     await page.locator('[data-testid="replay-slider"]').focus();

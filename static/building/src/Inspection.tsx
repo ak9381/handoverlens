@@ -66,35 +66,46 @@ export function RecordVideo({ seq, sent, why, send }: { seq: number; sent: boole
           {frames.map((f, i) => <li key={i}><img src={f} alt={`Frame ${i + 1}`} /></li>)}
         </ol>
       )}
-      <button type="button" className={`hl-btn big ${frames.length ? '' : 'primary'}`} data-variant={frames.length ? undefined : 'primary'} disabled={reading !== null || busy} data-testid={`video-pick-${seq}`} onClick={() => input.current?.click()}>
-        <Icon name="camera" size={20} /> {reading !== null ? `Reading frame ${reading} of ${FRAMES}` : frames.length ? 'Record again' : 'Record video'}
-      </button>
       {err && <ErrorMsg message={err} />}
-      <div className="hl-field">
-        <label htmlFor={`said-${seq}`}>What you did</label>
-        <textarea id={`said-${seq}`} className="hl-input" rows={2} maxLength={TRANSCRIPT_MAX} value={said} data-testid={`video-said-${seq}`} onChange={(e) => setSaid(e.target.value)} />
-        <SayButton label="Say it" testid={`video-say-${seq}`} onText={(t) => setSaid((x) => `${x ? `${x} ` : ''}${t}`.slice(0, TRANSCRIPT_MAX))} />
+      {frames.length > 0 && (
+        <>
+          <button type="button" className="hl-btn subtle" disabled={reading !== null || busy} data-testid={`video-pick-${seq}`} onClick={() => input.current?.click()}>Record again</button>
+          <div className="hl-field">
+            <label htmlFor={`said-${seq}`}>What you did</label>
+            <textarea id={`said-${seq}`} className="hl-input" rows={2} maxLength={TRANSCRIPT_MAX} value={said} data-testid={`video-said-${seq}`} onChange={(e) => setSaid(e.target.value)} />
+            <SayButton label="Say it" testid={`video-say-${seq}`} onText={(t) => setSaid((x) => `${x ? `${x} ` : ''}${t}`.slice(0, TRANSCRIPT_MAX))} />
+          </div>
+        </>
+      )}
+      {/* The pinned bar's one live action: Record the video, then Send video once the frames and his words are in. */}
+      <div className="hl-savebar">
+        {frames.length === 0 ? (
+          <button type="button" className="hl-btn big primary hl-camera-btn" data-variant="primary" disabled={reading !== null || busy} data-testid={`video-pick-${seq}`} onClick={() => input.current?.click()}>
+            <Icon name="camera" size={20} /> {reading !== null ? `Reading frame ${reading} of ${FRAMES}` : `Record the video of step ${seq}`}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="hl-btn big primary"
+            data-variant="primary"
+            disabled={!ready || busy}
+            data-testid={`video-send-${seq}`}
+            onClick={async () => {
+              setBusy(true);
+              setErr(null);
+              try {
+                if (await send(frames, said.trim())) setFrames([]);
+              } catch (e) {
+                setErr(e instanceof Error ? e.message : 'The video was not sent.');
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? 'Sending' : 'Send video'}
+          </button>
+        )}
       </div>
-      <button
-        type="button"
-        className="hl-btn big primary"
-        data-variant="primary"
-        disabled={!ready || busy}
-        data-testid={`video-send-${seq}`}
-        onClick={async () => {
-          setBusy(true);
-          setErr(null);
-          try {
-            if (await send(frames, said.trim())) setFrames([]);
-          } catch (e) {
-            setErr(e instanceof Error ? e.message : 'The video was not sent.');
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        {busy ? 'Sending' : 'Send video'}
-      </button>
     </div>
   );
 }

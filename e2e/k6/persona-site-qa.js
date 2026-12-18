@@ -7,7 +7,7 @@
 // Then 390 px. The phone app's captures and the crew's own sends are service calls or the crew's portal, said so.
 // Run: k6 run e2e/k6/persona-site-qa.js (HL_ONLY=day|warranty|phone). HL_SHOTS=<folder> keeps screenshots.
 import { browser } from 'k6/browser';
-import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, sendVideo, pickPhoto, seedPhoto, chk, finding, go, chainOf, screenOk, runGroups, snap, showList, dataUrl, previewNow, shiftSoFar } from './lib.js';
+import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, sendVideo, pickPhoto, seedPhoto, chk, finding, go, chainOf, screenOk, runGroups, snap, showList, dataUrl, previewNow, shiftSoFar, claimWords, claimReason } from './lib.js';
 
 const ACTIONS = ['qa-unit-open', 'qa-muster-save', 'qa-raise', 'qa-severity', 'qa-triage', 'qa-evidence-reject', 'qa-evidence-accept', 'qa-claim-accept', 'qa-sign', 'qa-handover-record', 'qa-recheck-send', 'qa-ba-drag', 'qa-ba-stop'];
 const t = thresholds(ACTIONS);
@@ -184,8 +184,9 @@ async function day() {
     await page.getByTestId('decide-claim').waitFor();
     // Compete review 17 Dec: above the allowance the reason comes first (a chip or a note), and Accept names its dollars.
     // Review B: it says what it pays; here QA accepted the crew evidence earlier in the day, so every worker counts as seen.
-    const label = (await text(page, '[data-testid="decide-claim"]')).trim();
-    await chk(page, /^Accept: pays (\d+ seen, )?\$\d[\d,]* over allowance(; \$\d[\d,]* stays held until crew evidence)?$/.test(label) && (await page.getByTestId('decide-claim').isDisabled()), `site-qa claim: Accept says what it pays and holds, and waits for a reason ("${label}")`);
+    const { label } = await claimWords(page);
+    const asked = await claimReason(page);
+    await chk(page, /^Accept: pays (\d+ seen, )?\$\d[\d,]* over allowance(; \$\d[\d,]* stays held until crew evidence)?$/.test(label) && !asked.sentEarly, `site-qa claim: Accept says what it pays, and waits for a reason (${label}, ${JSON.stringify(asked)})`);
     await page.locator('[data-testid="decide-claim-why"] input').fill('Extra hand needed to carry the tiles up');
     await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted: Extra hand needed/.test(document.body.innerText)));
     await chk(page, (await count(page, '[data-testid="claim-note"]')) === 0, 'site-qa claim: the typed reason is saved with the accept, no box after');
@@ -316,13 +317,14 @@ async function phone() {
       const card = document.querySelector('.hl-jobcard');
       const cs = getComputedStyle(card);
       const h3 = getComputedStyle(document.querySelector('[data-testid="gate"] h3'));
-      return { state: card.dataset.state, bg: cs.backgroundColor, h3: parseFloat(h3.fontSize), next: document.querySelectorAll('.hl-gate-next').length, why: [...document.querySelectorAll('.hl-gate-why')].filter((e) => e.getClientRects().length).length };
+      return { state: card.dataset.state, bg: cs.backgroundColor, rule: cs.borderTopColor, h3: parseFloat(h3.fontSize), next: document.querySelectorAll('.hl-gate-next').length, why: [...document.querySelectorAll('.hl-gate-why')].filter((e) => e.getClientRects().length).length };
     });
     await chk(page, held.state === 'held' && /rgba\(0, 0, 0, 0\)|transparent/.test(held.bg) && held.h3 <= 16 && held.next === 0 && held.why === 0, `qa 390 HL-3: the held band has no fill, one plain line, no repeated "Waiting on" (${JSON.stringify(held)})`);
     await page.evaluate(() => document.querySelector('[data-testid="close-snag"]').click());
     await page.locator('[data-testid="gate-rules"]').waitFor();
-    const red = await page.evaluate(() => ({ state: document.querySelector('.hl-jobcard').dataset.state, bg: getComputedStyle(document.querySelector('.hl-jobcard')).backgroundColor }));
-    await chk(page, red.state === 'refused' && !/rgba\(0, 0, 0, 0\)|transparent/.test(red.bg), `qa 390 HL-3: the refused close is still the red card (${JSON.stringify(red)})`);
+    // Slice 2 fix M2: no fill on the refused close; a brick top rule, the step rail and one line for the missing photos.
+    const red = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('.hl-jobcard')); return { state: document.querySelector('.hl-jobcard').dataset.state, bg: c.backgroundColor, rule: c.borderTopColor, frames: document.querySelectorAll('[data-testid="gate-rail"] li.missing').length, line: document.querySelector('[data-testid="gate-photos"]')?.textContent ?? '' }; });
+    await chk(page, red.state === 'refused' && /rgba\(0, 0, 0, 0\)|transparent/.test(red.bg) && red.rule !== held.rule && red.frames === 6 && red.line === 'Steps 3 to 8 need a photo from AquaSeal Contractors.', `qa 390 HL-3: the refused close is a brick rule, six empty frames and one line, no fill (${JSON.stringify(red)})`);
   } finally {
     await snap(page, 'site-qa-phone-end');
     await context.close();
