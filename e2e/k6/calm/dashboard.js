@@ -1,5 +1,5 @@
 // Calm pass, dashboard slice: the Site tab (Raise first, one index for the waiting list), the sidebar (the tip shown
-// once, the unit finder: a search box, results on demand), the lenses (Items, Money, Rework, List), a witness's own
+// once, the unit finder: a search box, results on demand), the lenses (Items, Money, Rework, List), the site engineer's
 // decisions first, Rework without the unit finder, one "open" count everywhere, and Raise from the building (tower, unit, spot, photo, send) with the
 // "Search units" list as the fallback.
 import { browser } from 'k6/browser';
@@ -17,7 +17,6 @@ const PHOTO = { name: 'damp-e.jpg', mimeType: 'image/jpeg', buffer: encoding.b64
 const BEFORE = {
   site: { 390: [23, 21], 1440: [50, 69] },
   dashboard: { 390: [23, 21], 1440: [50, 69] },
-  'witness-home': { 390: [21, 19], 1440: [48, 67] },
 };
 const BUDGET = {
   // Wave 2B: at 390 the budget of 25 and 18 holds again (26 and 19 on 5d908ba: crew evidence to review had added a row
@@ -25,7 +24,6 @@ const BUDGET = {
   // At 1440 the unit list beside the lists is gone (a search box, results on demand): 30 and 22, from 50 and 64.
   site: { 390: [25, 18], 1440: [30, 22] },
   dashboard: { 390: [25, 18], 1440: [30, 22] },
-  'witness-home': { 390: [12, 11], 1440: [17, 15] },
 };
 
 const num = async (page, sel) => Number(((await text(page, sel)) || '').replace(/\D+/g, '') || NaN);
@@ -212,28 +210,6 @@ async function lenses() {
   }
 }
 
-/** G3: a witness lands on their own decisions; the team's list is one keyboard tap away; no Raise for a witness. */
-async function calmWitness() {
-  for (const w of WIDTHS) {
-    const { context, page, counts } = await openScreen('witness-home', w);
-    try {
-      withinBudget('witness-home', w, counts, BUDGET['witness-home'], BEFORE['witness-home']);
-      await noShift(page, `${w}px witness-home`);
-      const mineTop = await page.evaluate(() => {
-        const m = document.querySelector('[data-testid="approvals-mine"]');
-        const t = document.querySelector('[data-testid="approvals"]');
-        return !!m && !!t && m.getBoundingClientRect().top < t.getBoundingClientRect().top;
-      });
-      ok(mineTop && (await count(page, '[data-testid="raise-tower"]')) === 0, `${w}px witness-home: their own decisions first, no Raise button`);
-      await foldOpens(page, `${w}px witness-home team list`, '[data-testid="approvals"] > summary', '[data-testid="approval-HL-10"]');
-    } finally {
-      await context.close();
-    }
-  }
-  // A witness decision lands in "Waiting on you": HL-3's hold points after the contractor records steps 3 to 5 are in features.js;
-  // here the sample's Sign and close row (none at reset) is left to that suite.
-}
-
 /** Raise from the building: tower, a unit, the spot on its plan, photo, words, send. At 1440 and 390, no layout shift. */
 async function raiseFromTower() {
   for (const w of WIDTHS) {
@@ -325,4 +301,4 @@ async function overviewLine() {
   }
 }
 
-export const groups = { calmSite, oneOpenCount, calmSidebar, lenses, calmWitness, raiseFromTower, raiseSearch, overviewLine };
+export const groups = { calmSite, oneOpenCount, calmSidebar, lenses, raiseFromTower, raiseSearch, overviewLine };

@@ -1,8 +1,8 @@
 // The dashboard is the 3D tower. Each unit is one of four colors by the rule in src/core/unitTone.ts (white no issues,
 // green all fixed, yellow some left, red many open); hover or focus shows one line, a click opens the unit, the ticket
-// lists sit behind a List switch that is remembered, and a witness sees their own decisions first.
+// lists sit behind a List switch that is remembered.
 // Journeys: opens on the tower, colors match the rule for the seeded units, the hover line, click opens the unit, List,
-// witness, contractor and owner. Edges: reduced motion grid, 390 px, keyboard focus on units, no layout shift, and the
+// contractor and owner. Edges: reduced motion grid, 390 px, keyboard focus on units, no layout shift, and the
 // open budget (1.5 s at 1440, 3 s with a 4x slower CPU).
 // The tower is the landing on every new visit; a unit card on a floor slice flies into the whole unit in 3D with its
 // items pinned, picking one moves the camera to it and shows its card, Flat plan keeps tap to raise; one dot rule in
@@ -174,23 +174,8 @@ async function listToggle() {
   }
 }
 
-/** 6. A witness's sheet speaks of the witness's own decisions first; the contractor's queue comes before its tower; owners never see it. */
+/** 6. The contractor's queue comes before its tower; owners never see it. (The witness home went with the witness role, 18 Dec.) */
 async function rolesFirst() {
-  const w = await openPage(browser, '?mock&reset&as=aaron-witness&role=qa', READY, { name: 'witness' });
-  try {
-    await w.page.locator('[data-testid="sheet-sentence"]').waitFor({ timeout: 10000 });
-    const dash = await call(w.page, 'getDashboard', {});
-    const mine = dash.data.approvals.filter((a) => a.role === 'witness');
-    const said = (await text(w.page, '[data-testid="sheet-sentence"]')).trim();
-    const units = mine.map((a) => `Unit ${a.unitId.split('-')[2]}`);
-    const seeAll = (await text(w.page, '[data-testid="view-list"]')).trim();
-    const own = mine.length ? units.some((u) => said.includes(u)) && seeAll === `See all ${mine.length} that wait on you` : said === 'Nothing waits on you today.' && seeAll === 'See the lists';
-    ok(own, `witness: the sentence is about the witness's own decisions ("${said}"; ${seeAll}; ${mine.length} waiting), the tower beside it`);
-    await w.page.getByTestId('view-list').click();
-    ok(await w.page.locator('[data-testid="approvals-mine"]').waitFor({ timeout: 10000 }).then(() => true, () => false), 'witness: the lists open on "Waiting on you"');
-  } finally {
-    await w.context.close();
-  }
   const c = await openPage(browser, '?mock&reset&persona=contractor&company=AquaSeal%20Contractors', '[data-testid="contractor-queue"]', { name: 'contractor' });
   try {
     await c.page.locator('[data-testid="contractor-tower"]').waitFor({ state: 'attached', timeout: 10000 });
@@ -291,9 +276,9 @@ async function keyboard() {
   }
 }
 
-/** Edge: no layout shift while the tower and the legend come up, on the dashboard and on the witness's. */
+/** Edge: no layout shift while the tower and the legend come up on the dashboard. */
 async function noShift() {
-  for (const [q, name] of [[HOME, 'qa'], ['?mock&reset&as=aaron-witness&role=qa', 'witness']]) {
+  for (const [q, name] of [[HOME, 'qa']]) {
     const { context, page } = await openPage(browser, q, READY, { name: 'site' });
     try {
       await towerUp(page);

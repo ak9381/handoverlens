@@ -43,8 +43,7 @@ export const SCREENS = [
   { name: 'bills', q: '?mock&reset&role=approver&tab=bills&lines', ready: '[data-testid="dashboard"]' },
   { name: 'agent', q: '?mock&reset&tab=agent', ready: '[data-testid="dashboard"]' },
   { name: 'settings-contractors', q: '?mock&reset&role=qa', ready: '[data-testid="dashboard"]', open: ['[data-testid="view-list"]', '[data-testid="open-settings"]', '[data-testid="tab-contractors"]'] },
-  { name: 'witness-home', q: '?mock&reset&role=qa', ready: '[data-testid="dashboard"]', open: '[data-testid="view-list"]' },
   { name: 'approver-plan', q: '?mock&reset&view=panel&issue=HL-17&role=approver', ready: '[data-testid="chain"]' },
   { name: 'triage-hl25', q: '?mock&reset&view=panel&issue=HL-25&role=qa', ready: '[data-testid="chain"]' },
-  { name: 'witness-sign', q: '?mock&reset&view=panel&issue=HL-10&role=qa', ready: '[data-testid="chain"]' },
+  { name: 'engineer-sign', q: '?mock&reset&view=panel&issue=HL-10&role=qa', ready: '[data-testid="chain"]' },
 ];
