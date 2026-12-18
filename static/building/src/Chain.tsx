@@ -1885,7 +1885,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
           {!cur.record && crewRecords && ruleLine}
         </section>
       )}
-      {role === 'contractor' && !nextStage && !done && <div className="hl-empty" style={{ padding: 14 }}>Every step is recorded. Critical steps wait for the site engineer.</div>}
+      {role === 'contractor' && !nextStage && !done && !data.stages.some((s) => s.status === 'witness_pending') && <div className="hl-empty" style={{ padding: 14 }}>Every step is recorded.</div>}
     </>
   );
 }

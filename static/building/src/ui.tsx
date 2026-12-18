@@ -70,7 +70,7 @@ export const HoldTag = ({ issueKey, proven, big, refused }: { issueKey: string; 
 );
 
 /** The decision waiting on the viewer, in the shape of the `waitingFor` resolver (src/service/loop.ts). */
-export type WaitingFor = { decision: 'triage' | 'witness' | 'claim' | 'headcount' | 'sign' | 'plan' | 'record' | 'confirm' | 'dispute'; step?: number; mine: boolean; why?: string } | null;
+export type WaitingFor = { decision: 'triage' | 'witness' | 'video' | 'claim' | 'headcount' | 'sign' | 'plan' | 'record' | 'confirm' | 'dispute'; step?: number; mine: boolean; why?: string } | null;
 
 // The person behind a demo actor id, as core/sod.ts personOf (kept here so ui.tsx loads with no more of the core).
 const personOf = (actor: string) => actor.replace(/:(qa|contractor|approver|witness)$/, '');
@@ -94,6 +94,7 @@ export function waitingFixture(data: Pick<SnagChain, 'snag' | 'stages' | 'viewer
   const crew = at('headcount_pending');
   if (crew) return { decision: 'headcount', mine: role === 'qa', why: did(crew.record?.recordedBy) ? SELF_STEP : undefined };
   const wit = at('witness_pending');
+  if (wit && !wit.record?.inspection?.frames?.length) return { decision: 'video', step: wit.seq, mine: role === 'contractor' };
   if (wit) return { decision: 'witness', mine: role === 'qa', why: did(wit.record?.recordedBy) ? SELF_STEP : undefined };
   if (snag.state === 'rca_recorded') return { decision: 'confirm', mine: role === 'qa', why: did(rca?.recordedBy) ? 'You recorded this cause. Someone else confirms it.' : undefined };
   if (snag.state === 'rca_confirmed' && plan?.status === 'proposed') return { decision: 'plan', mine: role === 'approver', why: did(plan.proposedBy) ? 'You proposed this plan. Someone else approves it.' : undefined };

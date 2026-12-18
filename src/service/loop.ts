@@ -46,7 +46,7 @@ const limitText = (p: Procedure | undefined, stepId: string) => {
 };
 
 /** The one decision a person may take on an item next (the panel's decision card reads it). */
-export type Decision = 'triage' | 'witness' | 'claim' | 'headcount' | 'sign' | 'plan' | 'record' | 'confirm' | 'dispute';
+export type Decision = 'triage' | 'witness' | 'video' | 'claim' | 'headcount' | 'sign' | 'plan' | 'record' | 'confirm' | 'dispute';
 /** mine: the caller's role takes it. why: the server would refuse this caller (they did the work), in its own words. */
 export type WaitingFor = { decision: Decision; step?: number; mine: boolean; why?: string };
 type Next = { decision: Decision; roles: Role[]; step?: number; refuse?: (actor: string) => string | undefined };
@@ -78,7 +78,9 @@ function nextDecision(c: Chain): Next | Next[] | undefined {
   // A hold point and the next step can wait at once (record step 6, inspect step 5): both are listed.
   const all: Next[] = [];
   if (open) all.push({ decision: 'record', roles: ['contractor'], step: open.seq });
-  if (wp) all.push({ decision: 'witness', roles: ['qa'], step: wp.seq, refuse: (a) => msg(canWitness(a, by(wp) ?? '')) });
+  // A critical step: the contractor's video first, then the site engineer's check.
+  if (wp && !wp.record?.inspection?.frames?.length) all.push({ decision: 'video', roles: ['contractor'], step: wp.seq });
+  else if (wp) all.push({ decision: 'witness', roles: ['qa'], step: wp.seq, refuse: (a) => msg(canWitness(a, by(wp) ?? '')) });
   if (hp) all.push({ decision: 'headcount', roles: ['qa'], step: hp.seq, refuse: (a) => (sameActor(a, by(hp)) ? 'You recorded this step, so someone else on site confirms the crew.' : undefined) });
   if (cp) all.push({ decision: 'claim', roles: ['qa', 'approver'], step: cp.seq, refuse: (a) => (sameActor(a, by(cp)) ? 'You recorded this step, so an engineer who did not has to check the claim.' : undefined) });
   return all;

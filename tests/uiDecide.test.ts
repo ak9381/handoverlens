@@ -138,7 +138,7 @@ describe('waiting fixture (until S3 waitingFor merges)', () => {
   const fixture = async () => ((await import(/* @vite-ignore */ UI)) as { waitingFixture: Fix }).waitingFixture;
   const chain = (over: Record<string, unknown> = {}, viewer: Record<string, unknown> = {}) => ({
     snag: { state: 'in_progress', issueKey: 'HL-3', raisedBy: 'qa-1' },
-    stages: [{ seq: 5, status: 'witness_pending', record: { recordedBy: 'ray:contractor' } }],
+    stages: [{ seq: 5, status: 'witness_pending', record: { recordedBy: 'ray:contractor', inspection: { frames: ['HL-3/f1'] } } }],
     viewer: { actorId: 'ann:qa', demoMode: true, ownProperty: false, ...viewer },
     gate: { missing: [] },
     ...over,
@@ -148,6 +148,10 @@ describe('waiting fixture (until S3 waitingFor merges)', () => {
     const f = await fixture();
     expect(f(chain(), 'qa')).toEqual({ decision: 'witness', mine: true, why: undefined });
     expect(f(chain(), 'contractor')?.mine).toBe(false);
+    // Before the video arrives it is the contractor's: record the video of step 5.
+    const noVideo = chain({ stages: [{ seq: 5, status: 'witness_pending', record: { recordedBy: 'ray:contractor' } }] });
+    expect(f(noVideo, 'contractor')).toEqual({ decision: 'video', step: 5, mine: true });
+    expect(f(noVideo, 'qa')?.mine).toBe(false);
   });
 
   it('the recorder as site engineer: disabled with the reason (same actor, or same person on an own property)', async () => {
