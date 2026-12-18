@@ -69,8 +69,14 @@ export async function openPage(browser, query, readySel, { width = 1440, height 
   await context.addInitScript(`(${inPage.toString()})()`);
   const errors = () => page.evaluate(() => window.__errs);
   const t0 = Date.now();
-  await page.goto(BASE + query, { waitUntil: 'load' });
-  await page.locator(readySel).first().waitFor({ state: 'visible' });
+  try {
+    await page.goto(BASE + query, { waitUntil: 'load' });
+    await page.locator(readySel).first().waitFor({ state: 'visible' });
+  } catch (e) {
+    // k6 allows one context at a time: a screen that never gets ready must not take the next groups down with it.
+    await context.close();
+    throw e;
+  }
   readyMs.add(Date.now() - t0, { screen: name });
   // The dashboard opens on the tower on every visit; a test of the lists opens them with List, as a person does. A
   // later load opens on the tower again: a test that needs the lists after it links a tab (?tab=site) or calls showList.

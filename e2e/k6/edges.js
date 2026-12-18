@@ -47,7 +47,8 @@ async function fillClaim(page) {
   if (await page.locator('#crew').count()) await page.locator('#crew').fill('1');
   if (await page.locator('#mat').count()) await page.locator('#mat').fill('0.5');
 }
-// The step number is on the Record step button (the "Step N of M" line was cut on 15 Dec).
+// The step number is on the Record step button (the "Step N of M" line was cut on 15 Dec). The pinned bar shows it once
+// a photo is in; before that, and again after a step is recorded, the bar holds Take photo.
 const stepCount = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="record-form"] button')].map((b) => (b.textContent ?? '').trim()).find((t) => /^Record step \d+/.test(t)) ?? '');
 /** The raise form on the site dashboard, filled up to the words. */
 async function raiseForm(page) {
@@ -99,13 +100,17 @@ async function doubleClicks() {
   // Contractor: a double tap on Record step records that step once and moves on by exactly one.
   ({ context, page } = await openPage(browser, CONTRACTOR, '[data-testid="contractor-queue"]', { name: 'contractor' }));
   await stepForm(page);
-  const s0 = await stepCount(page);
   await pickPhoto(page, '#sp', OPENED);
   await page.getByTestId('photo-stamp').waitFor();
+  const s0 = await stepCount(page);
   await fillClaim(page);
   await page.getByTestId('record-form').getByRole('button', { name: /^Record step/ }).dblclick();
-  await until(page, (s) => ([...document.querySelectorAll('[data-testid="record-form"] button')].map((b) => (b.textContent ?? '').trim()).find((t) => /^Record step \d+/.test(t)) ?? '') !== s, s0, 5000);
   const n0 = Number((s0.match(/Record step (\d+)/) || [])[1]);
+  await until(page, (n) => new RegExp(`Step ${n} recorded`).test(document.body.innerText), n0, 5000);
+  // The next step's number shows once its photo is in.
+  await page.getByTestId('record-photo').waitFor({ timeout: 5000 });
+  await pickPhoto(page, '#sp', TILES);
+  await page.getByTestId('photo-stamp').waitFor();
   const s1 = await stepCount(page);
   ok(s1 === `Record step ${n0 + 1}` && !(await page.locator('.hl-drawer .hl-msg.error').count()), `double tap on Record step moves on by one step with no error ("${s0}" to "${s1}")`);
   await context.close();
@@ -226,7 +231,7 @@ async function backForwardReload() {
   // Back from an open punch item should close it, not leave the app.
   const { context, page } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   await page.getByTestId('approval-HL-10').first().click();
-  await page.locator('.hl-drawer [data-testid="gate"]').waitFor();
+  await page.locator('.hl-drawer [data-testid="decision"]').waitFor();
   await page.goBack({ waitUntil: 'load' }).catch(() => null);
   await page.waitForTimeout(1000);
   const url = page.url();
@@ -239,9 +244,9 @@ async function backForwardReload() {
   // and the photo the user took before the reload can be taken again (it was never recorded).
   const c = await openPage(browser, CONTRACTOR, '[data-testid="contractor-queue"]', { name: 'contractor' });
   await stepForm(c.page);
-  const s0 = await stepCount(c.page);
   await pickPhoto(c.page, '#sp', GAUGE);
   await c.page.getByTestId('photo-stamp').waitFor();
+  const s0 = await stepCount(c.page);
   await c.page.locator('#nt').fill('Half way through, phone rang');
   await c.page.reload({ waitUntil: 'load' });
   await c.page.getByTestId('contractor-queue').waitFor();
@@ -249,11 +254,10 @@ async function backForwardReload() {
   ok(stillOpen, 'reload mid-step: the punch item the user was on is still open');
   if (!stillOpen) await stepForm(c.page);
   else if (await c.page.getByTestId('door-demo-use').count()) await c.page.getByTestId('door-demo-use').click();
-  ok((await stepCount(c.page)) === s0, `reload mid-step: nothing was recorded (${await stepCount(c.page)})`);
   await pickPhoto(c.page, '#sp', GAUGE);
-  await c.page.waitForTimeout(800);
+  const stamp = await c.page.getByTestId('photo-stamp').waitFor({ timeout: 5000 }).then(() => 1, () => 0);
+  ok((await stepCount(c.page)) === s0, `reload mid-step: nothing was recorded (${await stepCount(c.page)})`);
   await fillClaim(c.page);
-  const stamp = await c.page.getByTestId('photo-stamp').count();
   if (stamp) await c.page.getByTestId('record-form').getByRole('button', { name: /^Record step/ }).click();
   await c.page.waitForTimeout(1000);
   const after = await text(c.page, '.hl-drawer');
@@ -302,10 +306,10 @@ async function slowPhone() {
   ok(slow > 2 * fast, `cpu 4x: the throttle is in effect (the same loop took ${Math.round(fast)} ms, then ${Math.round(slow)} ms)`);
   await timed('cpu4x-queue-open-item', () => c.page.getByTestId('qcard-HL-3').click(), visible(c.page, '[data-testid="record-form"]'));
   if (await c.page.getByTestId('door-demo-use').count()) await c.page.getByTestId('door-demo-use').click();
-  const s0 = await stepCount(c.page);
   await timed('cpu4x-step-photo', () => pickPhoto(c.page, '#sp', REPAIR), visible(c.page, '[data-testid="photo-stamp"]'));
+  const n0 = ((await stepCount(c.page)).match(/Record step (\d+)/) || [])[1];
   await fillClaim(c.page);
-  await timed('cpu4x-step-record', () => c.page.getByTestId('record-form').getByRole('button', { name: /^Record step/ }).click(), () => c.page.waitForFunction((s) => ([...document.querySelectorAll('[data-testid="record-form"] button')].map((b) => (b.textContent ?? '').trim()).find((t) => /^Record step \d+/.test(t)) ?? '') !== s, { timeout: 10000 }, s0));
+  await timed('cpu4x-step-record', () => c.page.getByTestId('record-form').getByRole('button', { name: /^Record step/ }).click(), () => c.page.waitForFunction((n) => new RegExp(`Step ${n} recorded`).test(document.body.innerText), { timeout: 10000 }, n0));
   ok(true, 'cpu 4x: contractor records a step');
   await c.context.close();
   const o = await openPage(browser, OWNER, '[data-testid="tenant-home"]', { name: 'owner' });

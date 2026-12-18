@@ -49,8 +49,8 @@ export async function siteManager() {
     // Every visit opens on the tower (owner's rule, 15 Dec): the Site tab's link opens the lists.
     await page.goto(BASE + '?mock&tab=site', { waitUntil: 'load' });
     await page.getByTestId('approvals').waitFor();
-    await timed('approval-open', () => page.getByTestId('approval-HL-10').first().click(), visible(page, '.hl-drawer [data-testid="gate"]'));
-    ok(/HL-10/.test(await text(page, '.hl-drawer')), 'site: the approval opens HL-10 with its gate');
+    await timed('approval-open', () => page.getByTestId('approval-HL-10').first().click(), visible(page, '.hl-drawer [data-testid="decision"]'));
+    ok(/HL-10/.test(await text(page, '.hl-drawer')), 'site: the approval opens HL-10 with its decision block');
     const errs = await errors();
     ok(errs.length === 0, `site: no console errors (${errs.join(' | ')})`);
   } finally {
@@ -103,11 +103,11 @@ export async function contractor() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&persona=contractor&company=AquaSeal%20Contractors', '[data-testid="contractor-queue"]', { name: 'contractor' });
   try {
     await timed('queue-open-item', () => page.getByTestId('qcard-HL-3').click(), visible(page, '[data-testid="record-form"]'));
-    // The step number is on the Record step button (the "Step N of M" line was cut on 15 Dec).
+    // The step number is on the Record step button, which the pinned bar shows once the photo is in (Take photo before).
     const stepLabel = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="record-form"] button')].map((b) => (b.textContent ?? '').trim()).find((t) => /^Record step \d+/.test(t)) ?? '');
-    const step = await stepLabel();
     if (await page.getByTestId('door-demo-use').count()) await page.getByTestId('door-demo-use').click();
     await timed('step-photo', () => pickPhoto(page, '#sp', OPENED), visible(page, '[data-testid="photo-stamp"]'));
+    const step = await stepLabel();
     if (await page.locator('#crew').count()) await page.locator('#crew').fill('1');
     if (await page.locator('#mat').count()) await page.locator('#mat').fill('0.5');
     const seq = (step.match(/Record step (\d+)/) || [])[1];

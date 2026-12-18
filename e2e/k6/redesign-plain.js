@@ -122,7 +122,7 @@ async function titles() {
 /** 4. Edge: the photo stamp is two lines, the item and step, then when and who; also on a 4x slow CPU. */
 async function stamp() {
   for (const [cpu, name] of [[1, 'plain-tile-open'], [4, 'plain-cpu4x-tile-open']]) {
-    const { context, page } = await openPage(browser, '?mock&reset&view=panel&issue=HL-10&role=qa', '[data-testid="gate"]', { width: 1440, height: 900, name });
+    const { context, page } = await openPage(browser, '?mock&reset&view=panel&issue=HL-10&role=qa', '[data-testid="decision"]', { width: 1440, height: 900, name });
     try {
       if (cpu > 1) await page.throttleCPU({ rate: cpu });
       await timed(name, () => page.locator('[data-testid^="step-row-"] button').first().click(), visible(page, '[data-testid="step-detail"] [data-testid="photo-stamp"]'));
