@@ -2,7 +2,7 @@
 // photo, its status and what happened; "Is it fixed?" on a repair with its simple slider (what they reported against
 // the last repair photo, the AI line a suggestion) and Yes; Not fixed on another home's repair reopens it as a
 // comeback; Watch the repair with roles and never names; the door code never reaches them. Then 390 px.
-// The site team's part (QA accepts HL-10's claim, the witness signs it) is service calls as those people, said so.
+// The site team's part (QA accepts HL-10's claim, another site engineer signs it) is service calls as those people, said so.
 // Run: k6 run e2e/k6/persona-resident.js (HL_ONLY=day|phone). HL_SHOTS=<folder> keeps screenshots.
 import { browser } from 'k6/browser';
 import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, pickPhoto, seedPhoto, chk, go, chainOf, screenOk, runGroups, snap } from './lib.js';
@@ -18,10 +18,10 @@ const PHOTO = { report: seedPhoto(open, 'resident-wall-stain'), phone: seedPhoto
 const NAMES = /Paula|Ray Kim|Megan|Aaron|Nash|Shaw|Price|Meera|Priya/;
 const HOME = '?mock&persona=tenant&unit=A-14-1401';
 
-/** The site team closes HL-10 (Unit 1401) before the owner's day: QA accepts the claim, the witness signs. */
+/** The site team closes HL-10 (Unit 1401) before the owner's day: QA accepts the claim, another site engineer signs. */
 async function siteCloses(page) {
   await asRole(page, 'HL-10', 'qa', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra hand needed to carry the tiles up' });
-  const sg = await asRole(page, 'HL-10', 'witness', 'signAndClose', {});
+  const sg = await asRole(page, 'HL-10', 'qa', 'signAndClose', {});
   const codes = await call(page, 'doorCodes', {});
   return { signed: sg.ok, code: codes.ok ? (codes.data.codes.find((c) => c.unitId === 'A-14-1401') || {}).code : undefined };
 }

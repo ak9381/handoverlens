@@ -169,16 +169,18 @@ async function day() {
     await chk(page, d1.state === 'clear' && d1.notSeen === 0 && d1.seen === 5, `qa evidence: accepted, the day's headcount is 5 with nobody unseen (${d1.state}, seen ${d1.seen})`);
     await screenOk(page, errors, 'qa evidence');
 
-    // 7. A self-approval: the demo person recorded HL-2's pressure test as the crew, then as the witness tries to approve it.
+    // 7. A self-approval: the demo person recorded HL-2's pressure test and its video as the crew, then as the site engineer tries to approve it.
     const up = await asRole(page, 'HL-2', 'contractor', 'uploadPhoto', { dataUrl: dataUrl(PHOTO.witness) });
     const rec = up.ok ? await asRole(page, 'HL-2', 'contractor', 'recordStage', { seq: 5, photoKey: up.data.photoKey, capturedAt: await previewNow(page), reading: 0.4, doorCode: (await chainOf(page, 'HL-2')).demoDoorCode }) : up;
     await chk(page, rec.ok, `qa self-approval: HL-2 step 5 recorded as the crew (${rec.ok ? rec.data.status : rec.error.message})`);
-    await go(page, '?mock&role=witness&view=panel&issue=HL-2');
+    if (up.ok) await asRole(page, 'HL-2', 'contractor', 'inspectVideo', { seq: 5, frames: [up.data.photoKey], transcript: 'Held at 100 psi.' });
+    await go(page, '?mock&role=qa&view=panel&issue=HL-2');
     await page.getByTestId('decide-witness').click();
+    await page.getByRole('button', { name: 'Approve step 5' }).click();
     await chk(page, (await until(page, () => !!document.querySelector('[data-testid="demo-override"]'))) && /yourself/.test(await msg(page)), `qa self-approval: approving a step you recorded is refused ("${await msg(page)}")`);
-    await chk(page, (await chainOf(page, 'HL-2')).stages.find((s) => s.seq === 5).status === 'witness_pending', 'qa self-approval: the step still waits for a different witness');
+    await chk(page, (await chainOf(page, 'HL-2')).stages.find((s) => s.seq === 5).status === 'witness_pending', 'qa self-approval: the step still waits for a different site engineer');
 
-    // 8. HL-10: QA checks the claim on its card; the sign-off (the witness, who recorded no step) closes it.
+    // 8. HL-10: QA checks the claim on its card; the sign-off (a site engineer who recorded no step) closes it.
     await go(page, '?mock&role=qa&view=panel&issue=HL-10');
     await page.getByTestId('decide-claim').waitFor();
     // Compete review 17 Dec: above the allowance the reason comes first (a chip or a note), and Accept names its dollars.
@@ -188,7 +190,7 @@ async function day() {
     await page.locator('[data-testid="decide-claim-why"] input').fill('Extra hand needed to carry the tiles up');
     await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted: Extra hand needed/.test(document.body.innerText)));
     await chk(page, (await count(page, '[data-testid="claim-note"]')) === 0, 'site-qa claim: the typed reason is saved with the accept, no box after');
-    await go(page, '?mock&role=witness&view=panel&issue=HL-10');
+    await go(page, '?mock&role=qa&view=panel&issue=HL-10');
     await page.getByTestId('decide-sign').waitFor();
     await chk(page, /^Every step is proven\. Sign and close HL-10\.$/.test(await text(page, '[data-testid="decide"] h3')), 'qa sign-off: the proven item waits on the sign-off card');
     await timed('qa-sign', () => page.getByTestId('decide-sign').click(), visible(page, '[data-testid="closed-sentence"]'));
@@ -217,14 +219,14 @@ async function warranty() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="building"]', { name: 'qa-warranty' });
   try {
     // A quick fix done weeks ago, all on site photos (no demo samples, so the AI check runs): the phone app raised it,
-    // QA set Cosmetic and accepted it, the crew sent the after photo, the witness signed. Service calls as those people.
+    // QA set Cosmetic and accepted it, the crew sent the after photo, the site engineer signed. Service calls as those people.
     const cap = await call(page, 'phoneCapture', { unitId: 'A-12-1204', room: 'Kitchen', text: 'Paint scuffed on the hallway wall by the door', dataUrl: dataUrl(PHOTO.capture) });
     const k = cap.ok ? cap.data.issueKey : '';
     await asRole(page, k, 'qa', 'setSeverity', { severity: 'cosmetic' });
     await asRole(page, k, 'qa', 'triageSnag', { decision: 'accept', discipline: 'architectural', room: 'Kitchen' });
     const up = await asRole(page, k, 'contractor', 'uploadPhoto', { dataUrl: dataUrl(PHOTO.sheet) });
     const rec = up.ok ? await asRole(page, k, 'contractor', 'recordStage', { seq: 1, photoKey: up.data.photoKey, capturedAt: await previewNow(page), doorCode: (await chainOf(page, k)).demoDoorCode }) : up;
-    const sg = await asRole(page, k, 'witness', 'signAndClose', {});
+    const sg = await asRole(page, k, 'qa', 'signAndClose', {});
     await chk(page, rec.ok && sg.ok, `qa recheck: ${k}, a quick fix with its after photo, was signed and closed (${sg.ok ? sg.data.state : sg.error.message})`);
     await call(page, 'setActingRole', { role: 'qa' });
     await go(page, `?mock&role=qa&view=panel&issue=${k}`);
@@ -309,7 +311,7 @@ async function phone() {
     await screenOk(page, errors, 'qa 390 before and after');
     // Compete review 17 Dec (Procore's item page has no box): the held band is plain, the gate sentence one line beside
     // the tag, "Waiting on" said once (the first line); the refused close keeps its red card for the wow moment.
-    await go(page, '?mock&role=witness&view=panel&issue=HL-3');
+    await go(page, '?mock&role=qa&view=panel&issue=HL-3');
     await page.locator('[data-testid="gate"]').waitFor();
     const held = await page.evaluate(() => {
       const card = document.querySelector('.hl-jobcard');

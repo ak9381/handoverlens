@@ -204,8 +204,8 @@ const STATES = [
   { name: 'plan approval', key: 'HL-17', role: 'approver', line: /^You owe the next step\.$/, action: '[data-testid="decide-plan"]' },
   { name: 'recording', key: 'HL-3', role: 'contractor', line: /^You owe the next step: record step 3\.$/, action: '[data-testid="record-form"]' },
   { name: 'claim check', key: 'HL-10', role: 'qa', line: /^You owe the next step\.$/, action: '[data-testid="decide-claim"]' },
-  { name: 'witness', key: 'HL-3', role: 'witness', line: /^You owe the next step\.$/, action: '[data-testid="decide-witness"]', setup: (page) => toHold(page) },
-  { name: 'ready to sign', key: 'HL-10', role: 'witness', line: /^You owe the next step\.$/, action: '[data-testid="decide-sign"]', setup: (page) => asRole(page, 'HL-10', 'approver', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra area opened behind the tub' }) },
+  { name: 'witness', key: 'HL-3', role: 'qa', line: /^You owe the next step\.$/, action: '[data-testid="decide-witness"]', setup: (page) => toHold(page) },
+  { name: 'ready to sign', key: 'HL-10', role: 'qa', line: /^You owe the next step\.$/, action: '[data-testid="decide-sign"]', setup: (page) => asRole(page, 'HL-10', 'approver', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra area opened behind the tub' }) },
   { name: 'closed', key: 'HL-1', role: 'qa', line: /^Proven and signed, so nothing is owed\.$/, action: '.hl-handover button, .hl-handover a' },
   { name: 'comeback', key: 'HL-19', role: 'qa', line: /^AquaSeal Contractors owes the next step: record step 6\.$/, keeps: '[data-testid="comeback-mark"]' },
   // Someone else's turn: the line names who, and no action is offered to the reader.

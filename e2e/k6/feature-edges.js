@@ -402,17 +402,17 @@ async function vpEdges() {
   await a.page.getByTestId('vp-report-link').waitFor();
   await a.page.waitForTimeout(500);
   ok((await count(a.page, '[data-testid="vp-report-link"]')) === 1 && /week of/.test(await text(a.page, '[data-testid="vp-report-link"]')), `double tap on Write this week's report shows one link (${await text(a.page, '[data-testid="vp-report-link"]')})`);
-  // Double tap on Witness: one decision, at most one notice.
+  // Double tap on Approve: one decision, at most one notice.
   await toHold(a.page);
-  await a.page.goto(BASE + '?mock&as=aaron-witness&role=witness&view=panel&issue=HL-3', { waitUntil: 'load' });
-  const witness = a.page.locator('.hl-step-detail button.hl-btn.primary', { hasText: /^Witness$/ }).first();
+  await a.page.goto(BASE + '?mock&as=aaron-witness&role=qa&view=panel&issue=HL-3', { waitUntil: 'load' });
+  const witness = a.page.locator('.hl-step-detail button.hl-btn.primary', { hasText: /^Approve step 5$/ }).first();
   await witness.waitFor();
   await witness.dblclick();
   await a.page.waitForTimeout(1200);
   const audit = (await call(a.page, 'getSnagChain', { issueKey: 'HL-3' })).data?.audit ?? [];
   const witnessed = audit.filter((x) => x.action === 'stage_witnessed').length;
   const notices = audit.filter((x) => x.action === 'reviewer_notified').length;
-  ok(witnessed === 1 && notices <= 1, `double tap on Witness records one decision and at most one notice (${witnessed} witnessed, ${notices} notified)`);
+  ok(witnessed === 1 && notices <= 1, `double tap on Approve records one decision and at most one notice (${witnessed} approved, ${notices} notified)`);
   // A reload with the thread open: the panel comes back, the trail opens again on its thread.
   await a.page.goto(BASE + '?mock&role=qa&view=panel&issue=HL-19', { waitUntil: 'load' });
   await a.page.getByTestId('chain').waitFor();

@@ -31,17 +31,17 @@ async function takeOverride(page) {
   }
 }
 
-/** HL-3 with steps 3 to 5 recorded by the contractor, so its hold points wait on the witness. Returns the page. */
+/** HL-3 with steps 3 to 5 recorded by the contractor and step 5's video sent, so it waits on the site engineer. Returns the page. */
 async function heldForWitness(width) {
   const a = await openPage(browser, '?mock&reset&persona=contractor&company=AquaSeal%20Contractors', '[data-testid="contractor-queue"]', { width, name: 'contractor' });
   const pre = await toHold(a.page);
   ok(pre.results.every((r) => r === 'ok'), `${width}px: HL-3 steps 3 to 5 recorded by the contractor (${pre.results.join(', ')})`);
-  await a.page.goto(BASE + '?mock&view=panel&issue=HL-3&role=witness', { waitUntil: 'load' });
+  await a.page.goto(BASE + '?mock&view=panel&issue=HL-3&role=qa', { waitUntil: 'load' });
   await a.page.locator(CARD).waitFor();
   return a;
 }
 
-/** Journey: the witness approves HL-3's hold points from the card, step 5 included; the card always sits above the band. */
+/** Journey: the site engineer approves HL-3's critical step 5 from the card; the card always sits above the band. */
 async function witnessApproves() {
   for (const w of WIDTHS) {
     const { context, page, errors } = await heldForWitness(w);
@@ -50,7 +50,7 @@ async function witnessApproves() {
       const sh = await shiftSoFar(page);
       ok(sh.total < 0.1, `${w}px witness: layout shift ${sh.total.toFixed(4)} as the card and its photo load${sh.big ? ` (${sh.big})` : ''}`);
       const sentence = await text(page, `${CARD} h3`);
-      ok(/^Witness step \d+: /.test(sentence), `${w}px witness: the card's one sentence names the step ("${sentence}")`);
+      ok(/^Check the video of step \d+: /.test(sentence), `${w}px witness: the card's one sentence names the step ("${sentence}")`);
       ok((await top(page, CARD)) >= 0 && (await top(page, CARD)) < (await top(page, '[data-testid="gate"]')), `${w}px witness: the card is above the band`);
       ok((await count(page, `${CARD} img`)) === 1 && /HL-3, step \d+/.test(await text(page, `${CARD} .hl-stamp`)), `${w}px witness: the card shows the step photo with its stamp`);
       ok((await count(page, `${CARD} [data-testid="decide-sign"]`)) === 0 && !/Sign and close/.test(await text(page, CARD)), `${w}px witness: the witness card never offers "Sign and close"`);
@@ -61,8 +61,8 @@ async function witnessApproves() {
         if (!s5 || s5.status !== 'witness_pending') break;
         if (!(await count(page, '[data-testid="decide-witness"]'))) break;
         const label = await text(page, '[data-testid="decide-witness"]');
-        if (label !== 'Approve') break;
-        const isFive = /^Witness step 5:/.test(await text(page, `${CARD} h3`));
+        if (!/^Approve step \d+$/.test(label)) break;
+        const isFive = /^Check the video of step 5:/.test(await text(page, `${CARD} h3`));
         if (isFive) ok((await count(page, `${CARD} [data-testid="reading-bar"]`)) === 1 && /limit/.test(await text(page, `${CARD} [data-testid="reading-bar"]`)), `${w}px witness: step 5's pressure reading shows as a bar against its limit`);
         await timed('card-witness', () => page.getByTestId('decide-witness').click(), () => until(page, () => !!document.querySelector('[data-testid="demo-override"], .hl-msg.success, .hl-msg.warning')));
         await takeOverride(page);
@@ -120,7 +120,7 @@ async function completeHl3(page) {
     const crew = st.find((s) => s.status === 'headcount_pending');
     const claim = st.find((s) => s.status === 'claim_pending');
     const open = st.find((s) => s.status === 'open' || s.status === 'rejected');
-    if (wit) await asRole(page, 'HL-3', 'witness', 'witnessStage', { seq: wit.seq, decision: 'witnessed', ...(wit.record?.crew !== undefined && wit.step?.crewMax !== undefined ? { crewSeen: wit.record.crew } : {}) });
+    if (wit) await asRole(page, 'HL-3', 'qa', 'witnessStage', { seq: wit.seq, decision: 'witnessed', ...(wit.record?.crew !== undefined && wit.step?.crewMax !== undefined ? { crewSeen: wit.record.crew } : {}) });
     else if (crew) await asRole(page, 'HL-3', 'qa', 'confirmCrew', { seq: crew.seq, crewSeen: crew.record.crew });
     else if (claim) await asRole(page, 'HL-3', 'qa', 'reviewClaim', { seq: claim.seq, decision: 'accept', reason: 'Checked on site' });
     else if (open) {
@@ -144,7 +144,7 @@ async function signsComplete() {
       const key = state === 'chain_complete' ? 'HL-3' : '';
       ok(!!key, `${w}px sign: HL-3 taken to a complete chain (${state})`);
       if (!key) continue;
-      await page.goto(BASE + `?mock&view=panel&issue=${key}&role=witness`, { waitUntil: 'load' });
+      await page.goto(BASE + `?mock&view=panel&issue=${key}&role=qa`, { waitUntil: 'load' });
       await page.locator(CARD).waitFor();
       ok(/^Every step is proven\. Sign and close/.test(await text(page, `${CARD} h3`)), `${w}px sign: the card says every step is proven (${await text(page, `${CARD} h3`)})`);
       await timed('card-sign', () => page.getByTestId('decide-sign').click(), () => until(page, () => !!document.querySelector('[data-testid="demo-override"], [data-testid="closed-sentence"]')));

@@ -63,21 +63,21 @@ async function captureTriage() {
   }
 }
 
-/** 2. The contractor records HL-3 step 5 (a witness hold point): the property lists the witness, and witnessing clears it. */
+/** 2. The contractor records HL-3 step 5 (a critical step) and its video: the property lists the site engineer, and approving clears it. */
 async function waitingProp() {
   const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
-    await call(page, 'saveSetup', { roleMap: { 'aaron-witness': 'witness' } });
+    await call(page, 'saveSetup', { roleMap: { 'aaron-witness': 'qa' } });
     const rec = await toHold(page);
     ok(rec.results.every((r) => r === 'ok'), `prop: the contractor records HL-3 steps 3 to 5 (${rec.results.join(', ')})`);
     const listed = await waitingKeys(page, 'aaron-witness');
-    ok(listed.includes('HL-3'), `prop: HL-3 is on the witness's Waiting on me (${listed.join(', ')})`);
+    ok(listed.includes('HL-3'), `prop: HL-3 is on the site engineer's Waiting on me (${listed.join(', ')})`);
     ok(!(await waitingKeys(page)).includes('HL-3'), 'prop: never on the list of the person who recorded the step');
-    await page.goto(BASE + '?mock&as=aaron-witness&role=witness&view=panel&issue=HL-3', { waitUntil: 'load' });
+    await page.goto(BASE + '?mock&as=aaron-witness&role=qa&view=panel&issue=HL-3', { waitUntil: 'load' });
     await page.getByTestId('chain').waitFor();
     const wf = await call(page, 'waitingFor', { issueKey: 'HL-3' });
-    ok(wf.ok && wf.data && wf.data.decision === 'witness' && wf.data.step === 5 && wf.data.mine === true, `prop: waitingFor gives the witness step 5 as theirs (${JSON.stringify(wf.ok ? wf.data : wf.error)})`);
-    const witness = page.locator('.hl-step-detail button.hl-btn.primary', { hasText: /^Witness$/ }).first();
+    ok(wf.ok && wf.data && wf.data.decision === 'witness' && wf.data.step === 5 && wf.data.mine === true, `prop: waitingFor gives the site engineer step 5 as his (${JSON.stringify(wf.ok ? wf.data : wf.error)})`);
+    const witness = page.locator('.hl-step-detail button.hl-btn.primary', { hasText: /^Approve step 5$/ }).first();
     const stage5 = async () => {
       const c = await call(page, 'getSnagChain', { issueKey: 'HL-3' });
       return c.ok ? c.data.stages.find((s) => s.seq === 5)?.status : c.error.message;
@@ -85,13 +85,13 @@ async function waitingProp() {
     await timed('prop-witness', () => witness.click(), async () => {
       for (let i = 0; i < 40 && (await stage5()) === 'witness_pending'; i++) await page.waitForTimeout(50);
     });
-    ok((await stage5()) === 'verified', `prop: the witness witnesses step 5 in the panel (${await stage5()})`);
+    ok((await stage5()) === 'verified', `prop: the site engineer approves step 5 in the panel (${await stage5()})`);
     let gone = false;
     for (let i = 0; i < 20 && !gone; i++) {
       gone = !(await waitingKeys(page, 'aaron-witness')).includes('HL-3');
       if (!gone) await page.waitForTimeout(150);
     }
-    ok(gone, 'prop: once witnessed, HL-3 leaves the witness\'s Waiting on me');
+    ok(gone, 'prop: once approved, HL-3 leaves the site engineer\'s Waiting on me');
     ok((await audits(page, 'HL-3', 'waiting_prop_failed')) === 0, 'prop: no failed property write on the way');
     const errs = await errors();
     ok(errs.length === 0, `prop: no console errors (${errs.join(' | ')})`);

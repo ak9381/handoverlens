@@ -130,9 +130,28 @@ export const call = async (page, name, payload = {}) => {
   await testHook(page);
   return page.evaluate(([n, p]) => window.__hlTest.call(n, p), [name, payload]);
 };
+/**
+ * The crew's video of a critical step (a sample frame and a line), as a service call: only when the step waits for it.
+ * Approving the step needs it; asRole sends it first when it approves one.
+ */
+export const sendVideo = async (page, issueKey, seq) => {
+  await testHook(page);
+  return page.evaluate(async ([k, n]) => {
+    const api = window.__hlTest;
+    const c = await api.call('getSnagChain', { issueKey: k });
+    const st = c.ok ? c.data.stages.find((s) => s.seq === n) : undefined;
+    if (!st || st.status !== 'witness_pending' || (st.record && st.record.inspection && st.record.inspection.frames && st.record.inspection.frames.length)) return null;
+    await api.call('setActingRole', { role: 'contractor', issueKey: k });
+    const blob = await (await fetch('./seed/gauge-c.jpg')).blob();
+    const frame = await new Promise((res) => { const f = new FileReader(); f.onload = () => res(String(f.result)); f.readAsDataURL(blob); });
+    const up = await api.call('uploadPhoto', { issueKey: k, dataUrl: frame });
+    return up.ok ? api.call('inspectVideo', { issueKey: k, seq: n, frames: [up.data.photoKey], transcript: 'Done as the procedure says.' }) : up;
+  }, [issueKey, seq]);
+};
 /** Calls the service as one demo role, taking the labelled demo override when the same person played an earlier role (as e2e/shots.mjs does). */
 export const asRole = async (page, issueKey, role, name, payload = {}) => {
   await testHook(page);
+  if (name === 'witnessStage' && payload.decision === 'witnessed') await sendVideo(page, issueKey, payload.seq);
   return page.evaluate(async ([k, r, n, p]) => {
     const api = window.__hlTest;
     await api.call('setActingRole', { role: r, issueKey: k });

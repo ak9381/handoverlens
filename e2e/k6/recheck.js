@@ -55,7 +55,7 @@ async function notFixed(page, { step, shot = SHOT, double = false, name, result 
 
 /** 1. A Proven item: the comeback is linked, the trail shows both photos, VP's proven first time drops. */
 async function proven() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&role=witness&view=panel&issue=HL-8', '[data-testid="chain"]', { name: 'panel' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&view=panel&issue=HL-8', '[data-testid="chain"]', { name: 'panel' });
   try {
     const before = await firstTime(page);
     ok(before.includes('HL-8'), `proven: HL-8 counts as proven first time before the re-check (${before.join(', ')})`);
@@ -97,14 +97,14 @@ async function readyToSign() {
     const acc = await asRole(page, 'HL-10', 'qa', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra hand needed to carry tiles' });
     ok(acc.ok, `ready: QA accepts HL-10's claim (${acc.ok ? 'ok' : acc.error.message})`);
     ok((await chain(page, 'HL-10')).snag.state === 'chain_complete', 'ready: HL-10 is Ready to sign');
-    await panel(page, 'HL-10', 'witness');
+    await panel(page, 'HL-10', 'qa');
     await notFixed(page, { step: 8, name: 'recheck-reopen', result: () => until(page, () => /back to Being fixed/.test(document.body.innerText)) });
     const msg = await text(page, '.hl-msg.success');
     ok(/HL-10 is back to Being fixed\. Step 8 needs a new photo\./.test(msg), `ready: the sent line names the step ("${msg}")`);
     const c = await chain(page, 'HL-10');
     ok(c.snag.state === 'in_progress' && c.stages.find((s) => s.seq === 8).status === 'open', `ready: step 8 is open again (${c.snag.state}, ${c.stages.find((s) => s.seq === 8).status})`);
     ok(!c.gate.allowed, 'ready: the gate refuses Done by itself');
-    await call(page, 'setActingRole', { role: 'witness', issueKey: 'HL-10' });
+    await call(page, 'setActingRole', { role: 'qa', issueKey: 'HL-10' });
     const sign = await call(page, 'signAndClose', { issueKey: 'HL-10' });
     ok(!sign.ok, `ready: Sign and close is refused (${sign.ok ? 'signed' : sign.error.code})`);
     await call(page, 'setActingRole', { role: 'contractor', issueKey: 'HL-10' });
@@ -240,7 +240,7 @@ async function edges() {
     await call(page, 'setPersonaView', { persona: 'developer' });
 
     // The witness re-checks at 390 px with a double tap on Send: one comeback, no sideways scroll, no layout shift.
-    await panel(page, 'HL-8', 'witness');
+    await panel(page, 'HL-8', 'qa');
     await notFixed(page, { double: true, step: 4 });
     await until(page, () => /came back as HL-\d+/.test(document.body.innerText));
     await page.waitForTimeout(600);
@@ -256,7 +256,7 @@ async function edges() {
     const shift = await shiftSoFar(page);
     ok(shift.total === 0, `edge: layout shift 0 through the re-check (${shift.total.toFixed(3)} ${shift.big})`);
     // The re-checker cannot sign the comeback.
-    await call(page, 'setActingRole', { role: 'witness', issueKey: c.cameBackAs });
+    await call(page, 'setActingRole', { role: 'qa', issueKey: c.cameBackAs });
     const sign = await call(page, 'signAndClose', { issueKey: c.cameBackAs, demoOverride: true });
     ok(!sign.ok && sign.error.code === 'SOD_VIOLATION' && /you raised this punch item/.test(sign.error.message), `edge: the re-checker cannot sign the comeback (${sign.ok ? 'signed' : sign.error.message})`);
     const e = await errors();

@@ -107,10 +107,19 @@ describe('the video check on the service', () => {
     expect(!locked.ok && locked.error.message).toMatch(/locked/);
     const early = await m.svc.witnessStage(eng, { issueKey: 'HL-3', seq: 5, decision: 'witnessed' });
     expect(!early.ok && early.error.message).toBe('Step 5 has no video yet.');
+    // Before the video it is the crew's to do, and no row waits on the site engineer.
+    const q0 = await m.svc.contractorQueue(me);
+    expect(q0.ok && q0.data.items.find((i) => i.issueKey === 'HL-3')).toMatchObject({ bucket: 'todo', next: 'Record the video of step 5' });
+    const d0 = await m.svc.getDashboard(eng);
+    expect(d0.ok && d0.data.approvals.some((a) => a.issueKey === 'HL-3' && /video/.test(a.what))).toBe(false);
     const v = await sendVideo(m.svc, me, 'HL-3', 5);
     expect(v.inspection.report).toMatchObject({ status: 'ready', mark: 'green', reasons: [{ frame: 1 }] });
     expect(m.looker.sent[0]).toMatchObject({ name: 'Pressure test at 100 psi, held 15 min', limit: '<= 1.5 psi drop / 15 min', transcript: 'I did this step as the procedure says.' });
     expect(m.looker.sent[0].frames[0].startsWith('data:image/jpeg')).toBe(true);
+    const q = await m.svc.contractorQueue(me);
+    expect(q.ok && q.data.items.find((i) => i.issueKey === 'HL-3')?.next).toBe('Wait for the site engineer to check step 5');
+    const dash = await m.svc.getDashboard(eng);
+    expect(dash.ok && dash.data.approvals.some((a) => a.issueKey === 'HL-3' && a.what === 'Check the video of step 5: Pressure test at 100 psi, held 15 min')).toBe(true);
     const contractorView = await m.svc.getSnagChain(me, { issueKey: 'HL-3' });
     expect(contractorView.ok && contractorView.data.waitingOn).toBe('QA: check the video of step 5');
     expect((await m.svc.witnessStage(eng, { issueKey: 'HL-3', seq: 5, decision: 'witnessed' })).ok).toBe(true);

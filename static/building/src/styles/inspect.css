@@ -4,8 +4,8 @@
 .hl-inspect-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--hl-subtlest); transform: translateY(1px); }
 .hl-inspect[data-mark='green'] .hl-inspect-dot { background: var(--hl-verified); }
 .hl-inspect[data-mark='suspicious'] .hl-inspect-dot { background: var(--hl-fixing); }
-.hl-inspect[data-mark='green'] .hl-inspect-mark { color: var(--hl-verified-text); }
-.hl-inspect[data-mark='suspicious'] .hl-inspect-mark { color: var(--hl-fixing-text); }
+.hl-inspect[data-mark='green'] .hl-inspect-mark, .hl-inspect-mark[data-mark='green'] { color: var(--hl-verified-text); }
+.hl-inspect[data-mark='suspicious'] .hl-inspect-mark, .hl-inspect-mark[data-mark='suspicious'] { color: var(--hl-fixing-text); }
 
 .hl-inspect-frames { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
 .hl-inspect-frames img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border: 1px solid var(--hl-photo-edge); border-radius: var(--hl-r-xs); }

@@ -2,7 +2,7 @@
 // State is saved to IndexedDB after every call, so a reload keeps your demo where you left it.
 // ?reset starts again from the seed.
 import { PhoneDesk } from '@app/service/phone';
-import { formatBlock, photoName } from '@app/core/phoneBlock';
+import { formatBlock, frameName, photoName } from '@app/core/phoneBlock';
 import { doorCode } from '@app/core/proof';
 import { FakeConfluence, FakeGraph, FakeJira, FakeJiraAdmin, FakePeople, MemoryStore } from '@app/service/memory';
 import { CONNECTION_KEY } from '@app/service/graphSync';
@@ -152,6 +152,20 @@ async function phoneSteps(svc: PhoneDesk, store: MemoryStore, jira: FakeJira) {
     const body = formatBlock({ kind: 'step', id, photo: photoName(id), taken, ...(door ? { door } : {}), ...st, ...(st.materialQty !== undefined ? { materialUnit: 'gal' } : {}) });
     const commentId = jira.phonePost(crew, key, body, { fileName: photoName(id), bytes: await sampleJpeg(150 + i * 12, st.step) });
     await svc.phoneComment({ issueKey: key, commentId, atlassianId: crew });
+    if (st.step === 5) {
+      // Step 5 is critical: the phone sends its video's frames and the crew's words, then a site engineer (another
+      // person) approves it, so step 6 opens.
+      const vid = `mockvideo${Date.now().toString(36)}`.slice(0, 32).toLowerCase();
+      for (let n = 1; n <= 6; n++) {
+        const bytes = await sampleJpeg(140 + n * 9, 5);
+        jira.attachments.set(String(60_000 + jira.attachments.size + 1), { issueKey: key, fileName: frameName(vid, n), mimeType: 'image/jpeg', base64: btoa(String.fromCharCode(...bytes)), author: crew });
+      }
+      const said = jira.phonePost(crew, key, formatBlock({ kind: 'video', id: vid, step: 5, frames: [1, 2, 3, 4, 5, 6].map((n) => frameName(vid, n)), said: 'Gauge held at 100 psi for 15 minutes' }));
+      await svc.phoneComment({ issueKey: key, commentId: said, atlassianId: crew });
+      const eng = { accountId: 'mock-site-engineer' };
+      await svc.setActingRole(eng, { role: 'qa' });
+      await svc.witnessStage(eng, { issueKey: 'HL-3', seq: 5, decision: 'witnessed' });
+    }
   }
 }
 

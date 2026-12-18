@@ -136,7 +136,6 @@ export function CheckVideo({ data, stage: s, act, busy, decide }: { data: SnagCh
     return (
       <div className="hl-card-box" data-testid={`inspect-${s.seq}`}>
         <p className="hl-inspect-lead">Step {s.seq} waits for the contractor's video.</p>
-        {decide(null)}
       </div>
     );
   }

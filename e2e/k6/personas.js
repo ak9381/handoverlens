@@ -193,23 +193,25 @@ async function qa() {
     const c8 = await chain(page, 'HL-8');
     await chk(page, !!(c8 && c8.cameBackAs) && (await count(page, '[data-testid="came-back"]')) === 1, `qa: Not fixed makes a comeback (${c8 ? c8.cameBackAs : '?'})`);
 
-    // A self-approval: the one demo person recorded HL-2's pressure test as the crew (a service call), then, playing
-    // the witness, tries to approve it. The server refuses; only a labelled demo override would continue.
+    // A self-approval: the one demo person recorded HL-2's pressure test as the crew and sent its video (service
+    // calls), then, as the site engineer, tries to approve it. The server refuses; only a labelled demo override would continue.
     const up = await asRole(page, 'HL-2', 'contractor', 'uploadPhoto', { dataUrl: dataUrl(PHOTO.witness) });
     const rec = up.ok ? await asRole(page, 'HL-2', 'contractor', 'recordStage', { seq: 5, photoKey: up.data.photoKey, capturedAt: await previewNow(page), reading: 0.4, doorCode: (await chain(page, 'HL-2')).demoDoorCode }) : up;
     await chk(page, rec.ok, `qa: HL-2 step 5 recorded by the crew (${rec.ok ? rec.data.status : rec.error.message})`);
-    await go(page, '?mock&role=witness&view=panel&issue=HL-2');
+    if (up.ok) await asRole(page, 'HL-2', 'contractor', 'inspectVideo', { seq: 5, frames: [up.data.photoKey], transcript: 'Held at 100 psi.' });
+    await go(page, '?mock&role=qa&view=panel&issue=HL-2');
     await page.getByTestId('decide-witness').click();
+    await page.getByRole('button', { name: 'Approve step 5' }).click();
     const refused = await until(page, () => !!document.querySelector('[data-testid="demo-override"]'));
     await chk(page, refused && /yourself/.test(await msgText(page)), `qa: approving a step you recorded yourself is refused ("${await msgText(page)}")`);
     const c2 = await chain(page, 'HL-2');
-    await chk(page, c2 && c2.stages.find((s) => s.seq === 5).status === 'witness_pending', 'qa: the refused step still waits for a different witness');
+    await chk(page, c2 && c2.stages.find((s) => s.seq === 5).status === 'witness_pending', 'qa: the refused step still waits for a different site engineer');
 
     // Compete review B 17 Dec: the locked close says "Every step needs proof first" only while a step has no proof.
-    await go(page, '?mock&role=witness&view=panel&issue=HL-10');
+    await go(page, '?mock&role=qa&view=panel&issue=HL-10');
     await page.getByTestId('gate').waitFor();
     const said10 = await page.evaluate(() => /Every step needs proof first/.test(document.body.innerText));
-    await go(page, '?mock&role=witness&view=panel&issue=HL-3');
+    await go(page, '?mock&role=qa&view=panel&issue=HL-3');
     await page.getByTestId('close-snag').waitFor();
     const said3 = await page.evaluate(() => document.querySelector(`#${document.querySelector('[data-testid="close-snag"]').getAttribute('aria-describedby')}`)?.textContent ?? '');
     await chk(page, !said10 && said3 === 'Every step needs proof first.', `qa: every step of HL-10 has proof, so its close does not say proof first; HL-3's does (${said10}; "${said3}")`);
@@ -233,7 +235,7 @@ async function qa() {
     await go(page, '?mock&role=qa&tab=vp&list');
     await page.locator('[data-testid="vp-disc-comebacks_at_step"]').waitFor();
     await chk(page, (await count(page, '[data-testid="vp-disc-crew_above_headcount"]')) === 1, 'qa: an accepted claim alone leaves HL-10 step 6 as crew above headcount on the VP view');
-    await go(page, '?mock&role=witness&view=panel&issue=HL-10');
+    await go(page, '?mock&role=qa&view=panel&issue=HL-10');
     await page.getByTestId('decide-sign').waitFor();
     await chk(page, /^Every step is proven\. Sign and close HL-10\.$/.test(await text(page, '[data-testid="decide"] h3')), 'qa: the fully proven item waits on the sign-off card');
     // Compete review B 17 Dec: with every step proven nothing says "Every step needs proof first" (seen or read aloud).
@@ -299,10 +301,10 @@ async function crew() {
     const s4 = await recordStep(page, 4, PHOTO.step4);
     await chk(page, /Step 4 recorded/.test(s4), `crew: step 4 recorded ("${s4}")`);
     const s5 = await recordStep(page, 5, PHOTO.step5, { reading: 0.5 });
-    await chk(page, /Step 5 recorded.*witness/.test(s5), `crew: step 5 with its reading waits for the witness ("${s5}")`);
-    // The witness (another person) checks the hold point; the 15 min hold runs.
+    await chk(page, /Step 5 recorded\. Now record its video\./.test(s5), `crew: step 5 with its reading asks for its video ("${s5}")`);
+    // Its video, then the site engineer (another person) approves it; the 15 min hold runs.
     const w5 = await asRole(page, 'HL-3', 'witness', 'witnessStage', { seq: 5, decision: 'witnessed' });
-    await chk(page, w5.ok, `crew: the witness checks step 5 (${w5.ok ? 'ok' : w5.error.message})`);
+    await chk(page, w5.ok, `crew: the site engineer approves step 5 (${w5.ok ? 'ok' : w5.error.message})`);
     await call(page, 'setActingRole', { role: 'contractor', issueKey: 'HL-3' });
     await previewWait(page, 20 * MIN);
     await page.getByTestId('back-to-queue').click();
@@ -363,21 +365,24 @@ async function approver() {
   }
 }
 
-/** 5. Witness: a hold point recorded by the crew, witnessed by a different person on the decision card. */
+/** 5. Site engineer: a critical step recorded by the crew with its video, approved by a different person. */
 async function witness() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="building"]', { name: 'witness' });
   try {
-    // HL-2's crew records step 5, the pressure test (another person, as a service call).
+    // HL-2's crew records step 5, the pressure test, and sends its video (another person, as service calls).
     const up = await asRole(page, 'HL-2', 'contractor', 'uploadPhoto', { dataUrl: dataUrl(PHOTO.witness) });
     const rec = up.ok ? await asRole(page, 'HL-2', 'contractor', 'recordStage', { seq: 5, photoKey: up.data.photoKey, capturedAt: await previewNow(page), reading: 0.4, doorCode: (await chain(page, 'HL-2')).demoDoorCode }) : up;
-    await chk(page, rec.ok && rec.data.status === 'witness_pending', `witness: HL-2 step 5 waits for the witness (${rec.ok ? rec.data.status : rec.error.message})`);
-    await go(page, '?mock&as=aaron-witness&role=witness&view=panel&issue=HL-2');
+    await chk(page, rec.ok && rec.data.status === 'witness_pending', `witness: HL-2 step 5 waits for its video check (${rec.ok ? rec.data.status : rec.error.message})`);
+    if (up.ok) await asRole(page, 'HL-2', 'contractor', 'inspectVideo', { seq: 5, frames: [up.data.photoKey], transcript: 'Held at 100 psi for 15 minutes.' });
+    await go(page, '?mock&as=aaron-witness&role=qa&view=panel&issue=HL-2');
     await page.getByTestId('decide-witness').waitFor();
-    await chk(page, /^Witness step 5: pressure test at 100 psi, held 15 min\.$/.test(await text(page, '[data-testid="decide"] h3')), `witness: the hold point is the decision card ("${await text(page, '[data-testid="decide"] h3')}")`);
+    await chk(page, /^Check the video of step 5: pressure test at 100 psi, held 15 min\.$/.test(await text(page, '[data-testid="decide"] h3')), `witness: the video check is the decision card ("${await text(page, '[data-testid="decide"] h3')}")`);
     await chk(page, (await count(page, '[data-testid="decide"] [data-testid="reading-bar"]')) === 1, 'witness: the reading sits on the card against its limit');
-    await timed('witness-approve', () => page.getByTestId('decide-witness').click(), () => until(page, () => /Step 5 witnessed|yourself|different person/.test(document.body.innerText)));
+    await page.getByTestId('decide-witness').click();
+    await page.getByTestId('inspect-5').waitFor();
+    await timed('witness-approve', () => page.getByRole('button', { name: 'Approve step 5' }).click(), () => until(page, () => /Step 5 approved|yourself|different person/.test(document.body.innerText)));
     const said = await msgText(page);
-    await chk(page, /Step 5 witnessed/.test(said), `witness: a different person witnesses step 5 ("${said}")`);
+    await chk(page, /Step 5 approved/.test(said), `witness: a different person approves step 5 ("${said}")`);
     const c = await chain(page, 'HL-2');
     await chk(page, c && c.stages.find((s) => s.seq === 5).status === 'verified', 'witness: step 5 is proven');
     await clean(page, errors, 'witness');
@@ -584,12 +589,12 @@ async function judge() {
     const tip = await text(page, '[data-testid="start-here"]');
     await chk(page, /Try to close HL-3/.test(tip), `judge: the tip says where to start ("${tip.replace(/\s+/g, ' ')}")`);
     await timed('judge-open-item', () => page.getByTestId('start-open').click(), visible(page, '.hl-drawer [data-testid="chain"]'));
-    // The tip says "Try to close HL-3": the item opens as the Witness, who has Sign and close, and the switcher says so.
+    // The tip says "Try to close HL-3": the item opens as the site engineer, who has Sign and close, and the switcher says so.
     const close = page.locator('.hl-drawer [data-testid="close-snag"]');
     await chk(page, await until(page, () => document.querySelectorAll('.hl-drawer [data-testid="close-snag"]').length === 1), 'judge: the item the tip opens offers Sign and close');
     const role = (await text(page, '[data-testid="demo-pill-open"]')).trim();
     const note = (await text(page, '[data-testid="demo-role-note"]')).trim();
-    await chk(page, /Witness/.test(role) && note === 'You are the Witness, who signs and closes.', `judge: the role switcher says the tip switched to Witness ("${note}", "${role}")`);
+    await chk(page, /Site engineer/.test(role) && note === 'You are the site engineer, who signs and closes.', `judge: the role switcher says the tip switched to the site engineer ("${note}", "${role}")`);
     const wow = (tip.match(/Try to close (HL-\d+)/) ?? [])[1];
     await timed('judge-refused', () => close.click(), visible(page, '[data-testid="gate-rules"]'));
     // The refusal is the server's gate: requestClose logged it on the item's thread.
@@ -645,7 +650,7 @@ async function phone() {
 }
 
 /**
- * 12. The start tip in a browser that ran the demo before (live 15 Dec it never showed for Builder, QA or Witness):
+ * 12. The start tip in a browser that ran the demo before (live 15 Dec it never showed for Builder or QA):
  * an older run's flag and an item opened from the list do not hide it on the next visit; once used it stays away, and a
  * demo reset on the setup page brings it back.
  */
@@ -657,7 +662,7 @@ async function tipBack() {
     await page.evaluate(() => localStorage.setItem('hl-start-dismissed', '1'));
     await go(page, '?mock&role=qa&snag=HL-10');
     await page.locator('.hl-drawer [data-testid="chain"]').waitFor();
-    for (const role of ['qa', 'witness', 'approver']) {
+    for (const role of ['qa', 'approver']) {
       await go(page, `?mock&role=${role}`);
       await page.getByTestId('building').waitFor();
       await chk(page, await tip(), `tip: the start tip shows on the landing as ${role} in a browser with an older run`);
@@ -697,21 +702,21 @@ async function lists() {
     await raiseOnPlan(page, PHOTO.raise, 'Grout cracked along the shower tray, water on the floor after use', 'lists-raise');
     const shown = await until(page, ([sel, n]) => document.querySelectorAll(sel).length > n, [pins, before], 6000);
     await chk(page, shown, `lists: the raised item's pin shows on the open plan without reopening it (${before} before, ${await count(page, pins)} now)`);
-    // The witness signs HL-10 from "Waiting on you" (QA accepted its claim first, a service call).
+    // The site engineer signs HL-10 from the team's list (QA accepted its claim first, a service call).
     const acc = await asRole(page, 'HL-10', 'qa', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra hand needed to carry the tiles up' });
     await chk(page, acc.ok, `lists: QA accepted HL-10's claim (${acc.ok ? 'ok' : acc.error.message})`);
-    await go(page, `?mock&role=witness${LAG}`);
-    const mine = '[data-testid="approvals-mine"]';
-    // The sheet at rest holds no rows (slice 1): the witness's own list is behind "See all" in the title block.
+    await go(page, `?mock&as=sam-engineer&role=qa${LAG}`);
+    const mine = '[data-testid="approvals"]';
+    // The sheet at rest holds no rows (slice 1): the list is behind "See all" in the title block.
     await page.getByTestId('view-list').click();
     await page.locator(mine).waitFor();
-    await chk(page, /HL-10/.test(await text(page, mine)), 'lists: Sign and close HL-10 waits on the witness');
+    await chk(page, /HL-10/.test(await text(page, mine)), 'lists: Sign and close HL-10 waits on the site engineer');
     await page.locator(`${mine} .hl-wait-row`, { hasText: 'HL-10' }).first().click();
     await page.locator('.hl-drawer [data-testid="decide-sign"]').waitFor();
     await page.locator('.hl-drawer [data-testid="decide-sign"]').click();
     await page.locator('.hl-drawer [data-testid="closed-sentence"]').waitFor();
     const gone = await until(page, (sel) => !/HL-10/.test(document.querySelector(sel)?.innerText ?? ''), mine, 1000);
-    await chk(page, gone, `lists: after Sign and close, HL-10 leaves "Waiting on you" at once ("${(await text(page, mine)).replace(/\s+/g, ' ').slice(0, 120)}")`);
+    await chk(page, gone, `lists: after Sign and close, HL-10 leaves the waiting list at once ("${(await text(page, mine)).replace(/\s+/g, ' ').slice(0, 120)}")`);
     await page.waitForTimeout(3000);
     await chk(page, !/HL-10/.test(await text(page, mine)), 'lists: and it does not come back when the lists read again');
     // QA triages a phone capture from the team's list.
@@ -756,7 +761,7 @@ async function lists() {
 
 /** 14. The refused close stays red while the page lays out again (Rovo chat opening narrows it) and after Ask SmartSnagFix. */
 async function refusalKept() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&role=witness&snag=HL-3', '.hl-drawer [data-testid="chain"]', { width: 1480, height: 900, name: 'refusal' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&snag=HL-3', '.hl-drawer [data-testid="chain"]', { width: 1480, height: 900, name: 'refusal' });
   const red = () => page.evaluate(() => /\brefused\b/.test(document.querySelector('[data-testid="gate"]')?.className ?? '') && !!document.querySelector('[data-testid="gate-rules"]'));
   try {
     await page.locator('.hl-drawer [data-testid="close-snag"]').click();
@@ -940,7 +945,7 @@ async function laborEdges() {
  * 17. A site an older seed loaded (one-atlas-armd, 15 Dec; ?mock&oldseed): headcounts off, musters with no crew
  * evidence, 3 items deleted in Jira while nothing listened, 2 graph records of forgotten items, and the 14 Dec tests: a
  * kept re-check comeback missing from the graph and a Rovo scan draft from a test item since deleted. Reset the demo says
- * how many it removed, the graph line counts all 28 punch items with none waiting, and the scan banner is gone; the tip's Open HL-3 says who you are even as the Witness
+ * how many it removed, the graph line counts all 28 punch items with none waiting, and the scan banner is gone; the tip's Open HL-3 says who you are even as the site engineer
  * already; switching to QA in the pill brings the headcount and the waiting evidence; Pay app #1's labor line has the trail.
  */
 async function oldSeed() {
@@ -964,15 +969,15 @@ async function oldSeed() {
     await chk(page, await until(page, () => /28 punch items here now\./.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? '')), `oldseed: after the reset the Demo data line says 28 items here now, as the graph line does ("${await demoDataLine(page)}")`);
     await clean(page, errors, 'oldseed admin');
 
-    // The tip, with the role already the Witness: the line beside the switcher still says who you are.
-    await go(page, '?mock&role=witness');
+    // The tip, with the role already the site engineer: the line beside the switcher still says who you are.
+    await go(page, '?mock&role=qa');
     await page.getByTestId('start-open').waitFor();
     await page.getByTestId('start-open').click();
     await page.locator('.hl-drawer [data-testid="chain"]').waitFor();
-    await chk(page, await until(page, () => document.querySelector('[data-testid="demo-role-note"]')?.innerText.trim() === 'You are the Witness, who signs and closes.'), `oldseed: Open HL-3 as the Witness says so beside the switcher ("${await text(page, '[data-testid="demo-role-note"]')}")`);
+    await chk(page, await until(page, () => document.querySelector('[data-testid="demo-role-note"]')?.innerText.trim() === 'You are the site engineer, who signs and closes.'), `oldseed: Open HL-3 as the site engineer says so beside the switcher ("${await text(page, '[data-testid="demo-role-note"]')}")`);
 
-    // The Site tab as the Witness, then QA from the pill: the headcount and the evidence come without a reload.
-    await go(page, '?mock&role=witness&tab=site');
+    // The Site tab as the approver, then the site engineer from the pill: the headcount and the evidence come without a reload.
+    await go(page, '?mock&role=approver&tab=site');
     const list = page.locator('[data-testid="view-list"][aria-pressed="false"]');
     await page.locator('[data-testid="view-list"]').waitFor();
     if (await list.count()) await list.click();

@@ -122,12 +122,12 @@ async function dispute() {
 
 /** Edges: who may not raise damage or decide; a second dispute; uphold on the card; a double tap decides once. */
 async function edges() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&role=witness&view=panel&issue=HL-8', '[data-testid="chain"]', { name: 'panel' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=approver&view=panel&issue=HL-8', '[data-testid="chain"]', { name: 'panel' });
   try {
     await page.getByTestId('more').locator('summary').first().click();
-    ok((await count(page, '[data-testid="damage-open"]')) === 0, 'edge: a witness sees no damage link');
+    ok((await count(page, '[data-testid="damage-open"]')) === 0, 'edge: the approver sees no damage link');
     const wit = await call(page, 'raiseDamage', { issueKey: 'HL-8', room: 'Living', discipline: 'plumbing', words: 'Cracked tile', dataUrl: `data:image/jpeg;base64,${SHOT.buffer}` });
-    ok(!wit.ok && wit.error.code === 'FORBIDDEN_ROLE', 'edge: the server refuses the witness');
+    ok(!wit.ok && wit.error.code === 'FORBIDDEN_ROLE', 'edge: the server refuses the approver');
     await panel(page, '?mock&role=qa&view=panel&issue=HL-4');
     await page.getByTestId('more').locator('summary').first().click();
     ok((await count(page, '[data-testid="damage-open"]')) === 0, 'edge: no damage link before any repair work');

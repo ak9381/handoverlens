@@ -95,10 +95,10 @@ async function fromPlan() {
 
 /** Edges: only QA walks; server refusals; a double tap on Raise; a reload keeps the marks; 390 px, no shift. */
 async function edges() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&role=witness&view=panel&issue=HL-3', '[data-testid="chain"]', { width: 390, name: 'panel' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=approver&view=panel&issue=HL-3', '[data-testid="chain"]', { width: 390, name: 'panel' });
   try {
     const wit = await call(page, 'markWalkPoint', { unitId: 'A-12-1204', room: 'Kitchen', point: 'cabinets', mark: 'pass' });
-    ok(!wit.ok && wit.error.code === 'FORBIDDEN_ROLE', `edge: the witness cannot mark a point (${wit.ok ? 'marked' : wit.error.code})`);
+    ok(!wit.ok && wit.error.code === 'FORBIDDEN_ROLE', `edge: the approver cannot mark a point (${wit.ok ? 'marked' : wit.error.code})`);
     await call(page, 'setPersonaView', { persona: 'contractor', company: 'AquaSeal Contractors' });
     const crew = await call(page, 'getQaWalk', { unitId: 'A-12-1204' });
     ok(!crew.ok, `edge: a contractor cannot read the walk (${crew.ok ? 'read' : crew.error.code})`);

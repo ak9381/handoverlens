@@ -4,7 +4,7 @@
 // the allowance; "show the workers" after a headcount gap (QA's rejection reason, then new evidence); the back-charge
 // notice and cure deadline on their record; Watch the repair on the portal with its before and after phases (photos
 // read through portalPhoto only); and the portal never reaching a staff call. Then the same day at 390 px.
-// Steps another person takes (the witness, QA's review) are service calls as that person, said so where they happen.
+// Steps another person takes (the site engineer's checks, QA's review) are service calls as that person, said so where they happen.
 // Then the list QA sends them, read in the portal (list).
 // Run: k6 run e2e/k6/persona-contractor.js (HL_ONLY=day|phone|security|list). HL_SHOTS=<folder> keeps screenshots.
 import { browser } from 'k6/browser';
@@ -133,9 +133,9 @@ async function day() {
     if (!claimSeq && s4.over) [claimSeq, claimed] = [4, s4.crew];
     await chk(page, /Step 4 recorded/.test(s4.said), `contractor steps: step 4 recorded ("${s4.said}")`);
     const s5 = await recordStep(page, 5, PHOTO.s5, { reading: 0.5 });
-    await chk(page, /Step 5 recorded.*witness/.test(s5.said), `contractor steps: step 5's reading waits for the witness ("${s5.said}")`);
+    await chk(page, /Step 5 recorded\. Now record its video\./.test(s5.said), `contractor steps: step 5's reading asks for its video ("${s5.said}")`);
     const w5 = await asRole(page, 'HL-3', 'witness', 'witnessStage', { seq: 5, decision: 'witnessed' });
-    await chk(page, w5.ok, `contractor steps: the witness (another person) checks step 5 (${w5.ok ? 'ok' : w5.error.message})`);
+    await chk(page, w5.ok, `contractor steps: its video, then the site engineer (another person) approves step 5 (${w5.ok ? 'ok' : w5.error.message})`);
     await call(page, 'setActingRole', { role: 'contractor', issueKey: 'HL-3' });
     await previewWait(page, 20 * MIN);
     await reopen(page);
@@ -146,9 +146,9 @@ async function day() {
 
     // 4. The claim over the allowance, as the crew sees it on the portal: it waits on the engineer.
     if (claimSeq) {
-      // Someone on site (the witness, another person) counts the crew first; then the claim waits on the engineer.
+      // Someone on site (the site engineer, another person) counts the crew first; then the claim waits on the engineer.
       const seen = await asRole(page, 'HL-3', 'witness', 'confirmCrew', { seq: claimSeq, crewSeen: claimed });
-      await chk(page, seen.ok, `contractor claim: the witness counts ${claimed} crew on site (${seen.ok ? 'ok' : seen.error.message})`);
+      await chk(page, seen.ok, `contractor claim: the site engineer counts ${claimed} crew on site (${seen.ok ? 'ok' : seen.error.message})`);
       await call(page, 'setActingRole', { role: 'contractor', issueKey: 'HL-3' });
       await go(page, PORTAL3);
       const line = `[data-testid="portal-claim-${claimSeq}"]`;

@@ -18,7 +18,7 @@ const SCREENS = [
   ['qa agent', '?mock&reset&role=qa&tab=agent', '[data-testid="dashboard"]'],
   ['approver bills', '?mock&reset&role=approver&tab=bills&lines', '[data-testid="dashboard"]'],
   ['vp', '?mock&reset&role=qa&tab=vp', '[data-testid="dashboard"]'],
-  ['witness panel', '?mock&reset&view=panel&issue=HL-3&role=witness', '[data-testid="chain"]'],
+  ['witness panel', '?mock&reset&view=panel&issue=HL-3&role=qa', '[data-testid="chain"]'],
   ['qa panel', '?mock&reset&view=panel&issue=HL-10&role=qa', '[data-testid="chain"]'],
   ['contractor queue', '?mock&reset&persona=contractor&company=AquaSeal%20Contractors', '[data-testid="contractor-queue"]'],
   ['contractor portal', '?mock&reset&view=portal&request=DCP-1&snag=HL-3&persona=contractor&company=AquaSeal%20Contractors', '[data-testid="portal-step"]'],
@@ -138,7 +138,7 @@ async function stamp() {
 
 /** 5. Edge: keyboard order on the band's row: the tag's row comes before the band's actions. */
 async function keyboard() {
-  const { context, page } = await openPage(browser, '?mock&reset&view=panel&issue=HL-3&role=witness', '[data-testid="gate"]', { width: 390, height: 844, name: 'plain-keys' });
+  const { context, page } = await openPage(browser, '?mock&reset&view=panel&issue=HL-3&role=qa', '[data-testid="gate"]', { width: 390, height: 844, name: 'plain-keys' });
   try {
     const seen = [];
     for (let i = 0; i < 12; i++) {

@@ -2,7 +2,7 @@
 // each click to its visible result. Run: k6 run e2e/k6/features.js (HL_ONLY=book runs one; see e2e/k6/README.md).
 import { browser } from 'k6/browser';
 import encoding from 'k6/encoding';
-import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, previewWait, shiftSoFar, seedPhoto, pickPhoto, sideways, bannedMarks } from './lib.js';
+import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, sendVideo, previewWait, shiftSoFar, seedPhoto, pickPhoto, sideways, bannedMarks } from './lib.js';
 
 const OPENED = seedPhoto(open, 'opened-e');
 export const CSV_GOOD = 'unit,room,trade,description\n101,Bath,plumbing,"Grout cracked, two tiles loose by the tub"\n102,Kitchen,electrical,Outlet by the sink is dead\n201,Living,HVAC,No air from the vent\n999,Bath,plumbing,Leak under the sink\n';
@@ -240,10 +240,11 @@ export async function ownerSaysNotFixed(page, unitId, ref, note) {
 }
 /**
  * Mock mode: the contractor records steps through the service as the app does (a distinct photo each, the preview's
- * capture time, the unit's door code). Returns a spare photo for a root cause and each step's result.
+ * capture time, the unit's door code). Returns a spare photo for a root cause and each step's result. approve: a
+ * critical step's video is sent and the site engineer approves it (service calls as those people), so the next opens.
  */
-export function recordSteps(page, issueKey, steps) {
-  return page.evaluate(async ([issueKey, steps]) => {
+export function recordSteps(page, issueKey, steps, { approve = false } = {}) {
+  return page.evaluate(async ([issueKey, steps, approve]) => {
     for (let t = 0; !window.__hlTest && t < 200; t++) await new Promise((r) => setTimeout(r, 100));
     const { call, previewNow } = window.__hlTest;
     await call('setActingRole', { role: 'contractor', issueKey });
@@ -262,9 +263,15 @@ export function recordSteps(page, issueKey, steps) {
     for (const s of steps) {
       const r = await call('recordStage', { issueKey, ...s, photoKey: await upload(s.seq), capturedAt: previewNow(), ...(door ? { doorCode: door } : {}) });
       results.push(r.ok ? 'ok' : `${s.seq}: ${r.error.message}`);
+      if (approve && r.ok && r.data.status === 'witness_pending') {
+        await call('inspectVideo', { issueKey, seq: s.seq, frames: [await upload(200 + s.seq)], transcript: 'Done as the procedure says.' });
+        await call('setActingRole', { role: 'qa', issueKey });
+        await call('witnessStage', { issueKey, seq: s.seq, decision: 'witnessed', ...(s.crew !== undefined ? { crewSeen: s.crew } : {}), demoOverride: true });
+        await call('setActingRole', { role: 'contractor', issueKey });
+      }
     }
     return { rcaPhoto, results };
-  }, [issueKey, steps]);
+  }, [issueKey, steps, approve]);
 }
 const stepRows = (page) => count(page, '[data-testid^="step-row-"]');
 
@@ -383,8 +390,8 @@ export async function procedureTighten() {
     const appr = await asRole(page, key, 'approver', 'reviewPlan', { decision: 'approve' });
     ok(rca.ok && conf.ok && appr.ok, `tighten: the new item's plan is approved on the new version (${[rca, conf, appr].map((r) => r.ok || r.error.message).join(' / ')})`);
     const steps = [1, 2, 3, 4, 5].map((seq) => ({ seq, reading: seq === 4 ? 5 : undefined, crew: 1, materialQty: seq === 5 ? 4 : 1 }));
-    const fresh = await recordSteps(page, key, steps);
-    const old = await recordSteps(page, 'HL-7', steps);
+    const fresh = await recordSteps(page, key, steps, { approve: true });
+    const old = await recordSteps(page, 'HL-7', steps, { approve: true });
     ok(fresh.results.every((r) => r === 'ok') && old.results.every((r) => r === 'ok'), `tighten: steps 1 to 5 recorded on both items (${[...fresh.results, ...old.results].join(',')})`);
     const nc = (await asRole(page, key, 'qa', 'getSnagChain')).data;
     const oc = (await asRole(page, 'HL-7', 'qa', 'getSnagChain')).data;
@@ -404,8 +411,12 @@ export async function stepForm(page) {
   if (await page.getByTestId('door-demo-use').count()) await page.getByTestId('door-demo-use').click();
 }
 export const HOLD_RE = /opens when step \d+'s .+ hold has run: (\d+(?:\.\d+)?) (min|h) left/;
-/** HL-3 steps 3 to 5 recorded through the service, so step 6 waits on step 5's 15 min pressure test. */
-export const toHold = (page) => recordSteps(page, 'HL-3', [{ seq: 3, crew: 1, materialQty: 0.5 }, { seq: 4, crew: 1, materialQty: 0.5 }, { seq: 5, reading: 0.5, crew: 1, materialQty: 0.5 }]);
+/** HL-3 steps 3 to 5 recorded through the service and step 5's video sent, so step 5 waits for the site engineer. */
+export const toHold = async (page) => {
+  const r = await recordSteps(page, 'HL-3', [{ seq: 3, crew: 1, materialQty: 0.5 }, { seq: 4, crew: 1, materialQty: 0.5 }, { seq: 5, reading: 0.5, crew: 1, materialQty: 0.5 }]);
+  await sendVideo(page, 'HL-3', 5);
+  return r;
+};
 
 /** 5. Hold and cure times: step 6 recorded before step 5's pressure test has run is refused with the time left. */
 export async function hold() {
@@ -413,8 +424,11 @@ export async function hold() {
   try {
     const pre = await toHold(page);
     ok(pre.results.every((r) => r === 'ok'), `hold: HL-3 steps 3 to 5 recorded (${pre.results.join(', ')})`);
+    // Step 6 stays locked until the site engineer (another person, a service call) approves step 5's video.
+    const ap = await asRole(page, 'HL-3', 'qa', 'witnessStage', { seq: 5, decision: 'witnessed', crewSeen: 1 });
+    ok(ap.ok, `hold: the site engineer approves step 5 (${ap.ok ? 'ok' : ap.error.message})`);
     // Reload without ?reset, which would wipe the steps just recorded.
-    await page.goto(BASE + '?mock&persona=contractor&company=AquaSeal%20Contractors', { waitUntil: 'load' });
+    await page.goto(BASE + '?mock&persona=contractor&role=contractor&company=AquaSeal%20Contractors', { waitUntil: 'load' });
     await page.getByTestId('contractor-queue').waitFor();
     await stepForm(page);
     await pickPhoto(page, '#sp', OPENED);
@@ -564,16 +578,16 @@ export const threadRows = (page) => page.evaluate(() => [...document.querySelect
 export const loaded3d = (page) => page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\/three\/|three\.module|react-three|Tower3D|RoomViewer|Dollhouse/.test(n)));
 
 /**
- * 9. The review loop: the contractor records HL-3's steps on the phone; step 5 (pressure test, a witness hold point)
- * tells the witness. The witness sees who was notified under the band and the step and the notice as the thread's
- * last rows, witnesses it, and the thread gains the decision. An owner's report notifies QA too.
+ * 9. The review loop: the contractor records HL-3's steps on the phone; step 5 (pressure test, a critical step) and
+ * its video tell the site engineer. He sees who was notified under the band and the video and the notice as the
+ * thread's last rows, approves it, and the thread gains the decision. An owner's report notifies QA too.
  */
 export async function loop() {
   const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     const rec = await toHold(page);
     ok(rec.results.every((r) => r === 'ok'), `loop: the contractor records HL-3 steps 3 to 5 with photos (${rec.results.join(', ')})`);
-    await page.goto(BASE + '?mock&as=aaron-witness&role=witness&view=panel&issue=HL-3', { waitUntil: 'load' });
+    await page.goto(BASE + '?mock&as=aaron-witness&role=qa&view=panel&issue=HL-3', { waitUntil: 'load' });
     await page.getByTestId('chain').waitFor();
     const told = await until(page, () => /\b(was|were) notified \d{1,2}:\d{2} (AM|PM)$/.test(document.querySelector('[data-testid="notified"]')?.innerText.trim() ?? ''));
     ok(told, `loop: under the band, who was notified and when ("${await text(page, '[data-testid="notified"]')}")`);
@@ -581,12 +595,12 @@ export async function loop() {
     await timed('loop-thread', () => page.getByTestId('trail-view-thread').click(), visible(page, '[data-testid="thread"]'));
     let rows = await threadRows(page);
     const tail = rows.slice(-2).map((r) => r.split('|')[1]);
-    ok(tail[0] === 'stage_witness_pending' && tail[1] === 'reviewer_notified' && /Notified/.test(rows[rows.length - 1]), `loop: the thread's last rows are step 5 and the notice (${rows.slice(-2).join(' ; ')})`);
+    ok(tail[0] === 'inspect_video_sent' && tail[1] === 'reviewer_notified' && /Notified/.test(rows[rows.length - 1]), `loop: the thread's last rows are step 5's video and the notice (${rows.slice(-2).join(' ; ')})`);
     const before = rows.length;
-    await timed('loop-witness', () => page.locator('.hl-step-detail button.hl-btn.primary', { hasText: /^Witness$/ }).first().click(), () => until(page, (n) => document.querySelectorAll('[data-testid="thread"] > li').length > n, before));
+    await timed('loop-witness', () => page.locator('.hl-step-detail button.hl-btn.primary', { hasText: /^Approve step 5$/ }).first().click(), () => until(page, (n) => document.querySelectorAll('[data-testid="thread"] > li').length > n, before));
     rows = await threadRows(page);
-    ok(rows.some((r) => /\|stage_witnessed\|/.test(r) && /Witnessed step 5/.test(r)), `loop: the thread gains "Witnessed step 5" (${rows.slice(-2).join(' ; ')})`);
-    ok(rows.filter((r) => /\|reviewer_notified\|/.test(r)).length === 1, "loop: one notice for the one event, none for the witness's own decision");
+    ok(rows.some((r) => /\|stage_witnessed\|/.test(r) && /Approved step 5/.test(r)), `loop: the thread gains "Approved step 5" (${rows.slice(-2).join(' ; ')})`);
+    ok(rows.filter((r) => /\|reviewer_notified\|/.test(r)).length === 1, "loop: one notice for the one event, none for the site engineer's own decision");
 
     const ref = await ownerReports(page);
     await page.goto(BASE + `?mock&role=qa&view=panel&issue=${ref}`, { waitUntil: 'load' });
@@ -1062,8 +1076,8 @@ async function beforeAfter() {
     const before = await call(page, 'getSnagChain', { issueKey: 'HL-10' });
     ok(before.ok && !['signed', 'closed'].includes(before.data.snag.state) && !before.data.snag.signedAt, 'with the AI line on screen HL-10 is still waiting, not signed');
     await asRole(page, 'HL-10', 'qa', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra hand needed to carry tiles' });
-    // QA accepted the claim, so a different person (the witness) signs.
-    await page.goto(BASE + '?mock&role=witness&view=panel&issue=HL-10', { waitUntil: 'load' });
+    // QA accepted the claim, so a different person (another site engineer) signs.
+    await page.goto(BASE + '?mock&as=aaron-witness&role=qa&view=panel&issue=HL-10', { waitUntil: 'load' });
     await page.locator('[data-testid="decide-sign"]').waitFor({ timeout: 10000 });
     const still = await call(page, 'getSnagChain', { issueKey: 'HL-10' });
     ok(still.ok && !still.data.snag.signedAt && (await count(page, '[data-testid="ba-ai-line"]')) === 1, 'Sign and close is still QA\'s press; the AI line did not sign');

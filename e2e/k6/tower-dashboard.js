@@ -176,7 +176,7 @@ async function listToggle() {
 
 /** 6. A witness's sheet speaks of the witness's own decisions first; the contractor's queue comes before its tower; owners never see it. */
 async function rolesFirst() {
-  const w = await openPage(browser, '?mock&reset&as=aaron-witness&role=witness', READY, { name: 'witness' });
+  const w = await openPage(browser, '?mock&reset&as=aaron-witness&role=qa', READY, { name: 'witness' });
   try {
     await w.page.locator('[data-testid="sheet-sentence"]').waitFor({ timeout: 10000 });
     const dash = await call(w.page, 'getDashboard', {});
@@ -293,7 +293,7 @@ async function keyboard() {
 
 /** Edge: no layout shift while the tower and the legend come up, on the dashboard and on the witness's. */
 async function noShift() {
-  for (const [q, name] of [[HOME, 'qa'], ['?mock&reset&as=aaron-witness&role=witness', 'witness']]) {
+  for (const [q, name] of [[HOME, 'qa'], ['?mock&reset&as=aaron-witness&role=qa', 'witness']]) {
     const { context, page } = await openPage(browser, q, READY, { name: 'site' });
     try {
       await towerUp(page);
@@ -569,7 +569,7 @@ async function oneCallReads() {
     await page.locator(READY).waitFor({ timeout: 15000 });
     await page.waitForTimeout(2500);
     await page.evaluate(() => (window.__hlCalls = []));
-    const signed = await asRole(page, 'HL-10', 'witness', 'signAndClose', {});
+    const signed = await asRole(page, 'HL-10', 'qa', 'signAndClose', {});
     await page.waitForTimeout(6500);
     c = await calls(page);
     ok(signed.ok && n(c, 'getHome') === 2, `a write the lists still trail (?indexlag=3000): getHome at 1.5 s and again at 5 s (${c.join(', ')})`);

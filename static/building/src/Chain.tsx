@@ -35,6 +35,7 @@ import { PlanThumb, pinOnImage } from './PlanImage';
 import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
 import { CheckVideo, RecordVideo, panelVideo } from './Inspection';
+import { markLine } from '@app/core/inspection';
 import { provenTitle, sampleNote, signedLine, tidyName } from './words';
 // The room scan sits in the fold: its code arrives beside the panel's, not inside it (the panel chunk's size budget).
 // Once the chunk is in, render it directly: lazy() suspends for a tick on every first mount and the fold below it jumps.
@@ -1019,14 +1020,17 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
       ),
     };
   } else if (w.decision === 'witness' && cur) {
-    // The video check sits in the step: the frames, the AI check and Visit are there, so the card takes him to it.
-    const needsCount = true;
+    // The card holds the decision; the frames, what he said and Visit within 24 hours sit in the step right below.
+    // A crew count, or a visit still to record, takes him to the step first.
+    const ins = cur.record?.inspection;
+    const needsStep = (cur.step?.crewMax !== undefined && cur.record?.crew !== undefined) || (!!ins?.visit && !ins.findings);
     props = {
-      sentence: cur.record?.inspection?.frames?.length ? `Check the video of step ${cur.seq}: ${stepName}.` : `Step ${cur.seq} waits for its video.`,
+      sentence: `Check the video of step ${cur.seq}: ${stepName}.`,
       who: cur.recordedByName ? `${cur.recordedByName} recorded it` : undefined,
-      primary: needsCount
+      body: <p className="hl-inspect-mark" data-mark={ins?.report?.status === 'ready' ? ins.report.mark : 'none'} data-testid="decide-mark">{markLine(ins)}</p>,
+      primary: needsStep
         ? { label: `Check step ${cur.seq}`, testid: 'decide-witness', disabledWhy: w.why, onClick: async () => goTo('step') }
-        : { label: 'Approve', testid: 'decide-witness', disabledWhy: w.why, onClick: async () => { await act('witnessStage', { seq: cur.seq, decision: 'witnessed' }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Step ${cur.seq} approved. An engineer checks the claim next.` } : { kind: 'success', text: `Step ${cur.seq} approved.` })); } },
+        : { label: `Approve step ${cur.seq}`, testid: 'decide-witness', disabledWhy: w.why, onClick: async () => { await act('witnessStage', { seq: cur.seq, decision: 'witnessed' }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Step ${cur.seq} approved. An engineer checks the claim next.` } : { kind: 'success', text: `Step ${cur.seq} approved.` })); } },
       secondary: { label: 'Reject', testid: 'decide-reject', reasons: REJECT_REASONS, onSubmit: async (reason, note) => { await act('witnessStage', { seq: cur.seq, decision: 'rejected', reason: reasonText(reason, note) }, `Step ${cur.seq} rejected.`); } },
     };
   } else if (w.decision === 'claim' && cur) {

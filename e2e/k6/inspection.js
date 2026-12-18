@@ -8,7 +8,7 @@
 // HL_SHOTS=<folder> keeps screenshots; HL_ONLY=shots writes the review set (3 sizes, light and dark) there.
 import { browser } from 'k6/browser';
 import encoding from 'k6/encoding';
-import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, previewWait, previewNow, seedPhoto, dataUrl, chk, go, chainOf, screenOk, runGroups, snap } from './lib.js';
+import { actionMs, browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, previewWait, previewNow, seedPhoto, dataUrl, chk, go, chainOf, screenOk, runGroups, snap } from './lib.js';
 
 const ACTIONS = ['crew-video-read', 'crew-video-send', 'eng-check-open', 'eng-approve', 'eng-visit', 'eng-visit-save', 'eng-reject'];
 const t = thresholds(ACTIONS);
@@ -49,11 +49,15 @@ async function sendVideo(page) {
   return asRole(page, KEY, 'contractor', 'inspectVideo', { seq: 5, frames: keys, transcript: SAID });
 }
 const step = async (page, seq) => (await chainOf(page, KEY))?.stages.find((s) => s.seq === seq);
-/** Opens the engineer's check from his decision card. */
+/** The engineer's check: his decision card, and the frames open in the step under it. */
 async function openCheck(page, name = 'eng-check-open') {
+  const t0 = Date.now();
   await page.getByTestId('decide-witness').waitFor();
-  await timed(name, () => page.getByTestId('decide-witness').click(), visible(page, '[data-testid="inspect-5"]'));
+  await page.getByTestId('inspect-5').waitFor();
+  timedDone(name, t0);
 }
+const timedDone = (name, t0) => actionMs.add(Date.now() - t0, { action: name });
+const approve = (page) => page.getByRole('button', { name: 'Approve step 5' }).first();
 
 /** 1. Contractor: step 5 recorded, the video card asks; he films, says what he did, sends, and waits. Step 6 stays locked. */
 async function contractor() {
@@ -102,9 +106,11 @@ async function green() {
     const v = await sendVideo(page);
     await chk(page, v.ok && v.data.inspection.report.mark === 'green', `green: the AI check marks it Green (${v.ok ? v.data.inspection.report.mark : v.error.message})`);
     await go(page, ENG);
+    await openCheck(page);
     const card = await text(page, '[data-testid="decide"] h3');
     await chk(page, /^Check the video of step 5: pressure test at 100 psi, held 15 min\.$/i.test(card), `green: the engineer's card names the check ("${card}")`);
-    await openCheck(page);
+    const cardMark = await text(page, '[data-testid="decide-mark"]');
+    await chk(page, /^AI check: Green\. /.test(cardMark), `green: the card carries the AI check's line ("${cardMark}")`);
     const mark = await text(page, '[data-testid="inspect-mark-5"]');
     await chk(page, /^AI check: Green\. /.test(mark), `green: one line says the mark and a reason ("${mark}")`);
     await chk(page, (await count(page, '[data-testid^="inspect-frame-"]')) === 6, 'green: the 6 frames are the picture');
@@ -114,7 +120,7 @@ async function green() {
     await chk(page, (await text(page, '[data-testid="inspect-more-5"]')).includes(SAID), 'green: what he said is one tap away');
     await chk(page, (await count(page, '[data-testid="inspect-visit-5"]')) === 1 && (await count(page, '[data-testid="reject-reason-5"]')) === 1, 'green: Visit within 24 hours and Reject are there too; the AI decides nothing');
     await snap(page, 'green-check');
-    await timed('eng-approve', () => page.getByRole('button', { name: 'Approve step 5' }).click(), () => until(page, () => /Step 5 approved/.test(document.body.innerText)));
+    await timed('eng-approve', () => approve(page).click(), () => until(page, () => /Step 5 approved/.test(document.body.innerText)));
     const s5 = await step(page, 5);
     const s6 = await step(page, 6);
     await chk(page, s5 && s5.status === 'verified' && s6 && s6.status === 'open', `green: step 5 is proven and step 6 opens (${s5 && s5.status}, ${s6 && s6.status})`);
@@ -156,7 +162,7 @@ async function suspicious() {
     await page.getByTestId('inspect-note-5').fill('Gauge read 100 psi after 15 minutes.');
     await timed('eng-visit-save', () => page.getByTestId('inspect-save-5').click(), visible(page, '[data-testid="inspect-findings-5"]'));
     await snap(page, 'suspicious-findings');
-    await page.getByRole('button', { name: 'Approve step 5' }).click();
+    await approve(page).click();
     await chk(page, await until(page, () => /Step 5 approved/.test(document.body.innerText)), `suspicious: approved after the visit ("${await msg(page)}")`);
     const s6 = await step(page, 6);
     await chk(page, s6 && s6.status === 'open', 'suspicious: step 6 opens');
@@ -210,7 +216,7 @@ async function aifail() {
     await chk(page, /^AI check could not read the video\. Decide on the frames and what he said\.$/.test(mark.trim()), `aifail: the note says the AI could not read it ("${mark.trim()}")`);
     await chk(page, (await count(page, '[data-testid="inspect-again-5"]')) === 1 && (await count(page, '[data-testid^="inspect-frame-"]')) === 6, 'aifail: the frames stay, and the check can run again');
     await snap(page, 'aifail-check');
-    await page.getByRole('button', { name: 'Approve step 5' }).click();
+    await approve(page).click();
     await chk(page, await until(page, () => /Step 5 approved/.test(document.body.innerText)), `aifail: he approves on the frames alone ("${await msg(page)}")`);
     await screenOk(page, errors, 'engineer ai failed');
   } finally {
@@ -232,7 +238,7 @@ async function own() {
     await chk(page, !visit.ok && visit.error.code === 'SOD_VIOLATION', `own: and refuses his visit too (${visit.ok ? 'saved' : visit.error.code})`);
     await go(page, `?mock&role=qa&view=panel&issue=${KEY}`);
     await openCheck(page, 'eng-check-own');
-    await page.getByRole('button', { name: 'Approve step 5' }).click();
+    await approve(page).click();
     await chk(page, await until(page, () => /recorded this step|yourself|different person/i.test(document.body.innerText)), `own: the panel says why ("${await msg(page)}")`);
     const s5 = await step(page, 5);
     await chk(page, s5 && s5.status === 'witness_pending', 'own: step 5 still waits for another site engineer');
@@ -337,7 +343,6 @@ async function shots() {
     }
   };
   const openEng = async (page) => {
-    await page.getByTestId('decide-witness').click();
     await page.getByTestId('inspect-5').waitFor();
     await scroll('[data-testid="inspect-5"]')(page);
   };

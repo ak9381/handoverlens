@@ -4593,6 +4593,10 @@ export class HandoverService {
         } else if ((sn.state === 'plan_approved' || sn.state === 'in_progress') && open) {
           bucket = 'todo';
           next = `Record stage ${open.seq}: ${open.step?.name ?? ''}`;
+        } else if (working && wp && !wp.record?.inspection?.frames?.length) {
+          // A critical step recorded without its video: the video is the crew's to do.
+          bucket = 'todo';
+          next = `Record the video of step ${wp.seq}`;
         }
         const citeStep = rejected ?? open;
         items.push({
@@ -4752,7 +4756,8 @@ export class HandoverService {
         if (sn.state === 'rca_recorded') approvals.push({ ...base, role: 'qa', what: 'Confirm the root cause', since: c.rca?.recordedAt ?? base.since });
         if (sn.state === 'rca_confirmed' && c.plan?.status === 'proposed') approvals.push({ ...base, role: 'approver', what: 'Approve the fix plan', since: c.rca?.confirmedAt ?? base.since });
         for (const st of stageStatuses(c)) {
-          if (st.status === 'witness_pending') approvals.push({ ...base, role: 'qa', what: `Check the video of step ${st.seq}: ${st.step?.name ?? ''}`, since: st.record?.recordedAt ?? base.since });
+          // The site engineer's turn once the video is in; a visit he chose shows late on the row once its 24 hours ran.
+          if (st.status === 'witness_pending' && st.record?.inspection?.frames?.length) approvals.push({ ...base, role: 'qa', what: `Check the video of step ${st.seq}: ${st.step?.name ?? ''}${visitClock(st.record.inspection, this.now())?.late ? ', visit late' : ''}`, since: st.record.inspection.sentAt ?? st.record.recordedAt ?? base.since });
           if (st.status === 'headcount_pending') approvals.push({ ...base, role: 'qa', what: `Confirm the crew on step ${st.seq}`, since: st.record?.recordedAt ?? base.since });
           if (claimPending(st.record) && st.status !== 'rejected') approvals.push({ ...base, role: 'qa', what: `Check the claim on step ${st.seq}`, since: st.record?.recordedAt ?? base.since });
         }
