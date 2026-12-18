@@ -176,7 +176,6 @@ async function day() {
     if (up.ok) await asRole(page, 'HL-2', 'contractor', 'inspectVideo', { seq: 5, frames: [up.data.photoKey], transcript: 'Held at 100 psi.' });
     await go(page, '?mock&role=qa&view=panel&issue=HL-2');
     await page.getByTestId('decide-witness').click();
-    await page.getByRole('button', { name: 'Approve step 5' }).click();
     await chk(page, (await until(page, () => !!document.querySelector('[data-testid="demo-override"]'))) && /yourself/.test(await msg(page)), `qa self-approval: approving a step you recorded is refused ("${await msg(page)}")`);
     await chk(page, (await chainOf(page, 'HL-2')).stages.find((s) => s.seq === 5).status === 'witness_pending', 'qa self-approval: the step still waits for a different site engineer');
 

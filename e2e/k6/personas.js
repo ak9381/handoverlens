@@ -201,7 +201,6 @@ async function qa() {
     if (up.ok) await asRole(page, 'HL-2', 'contractor', 'inspectVideo', { seq: 5, frames: [up.data.photoKey], transcript: 'Held at 100 psi.' });
     await go(page, '?mock&role=qa&view=panel&issue=HL-2');
     await page.getByTestId('decide-witness').click();
-    await page.getByRole('button', { name: 'Approve step 5' }).click();
     const refused = await until(page, () => !!document.querySelector('[data-testid="demo-override"]'));
     await chk(page, refused && /yourself/.test(await msgText(page)), `qa: approving a step you recorded yourself is refused ("${await msgText(page)}")`);
     const c2 = await chain(page, 'HL-2');
@@ -378,9 +377,8 @@ async function witness() {
     await page.getByTestId('decide-witness').waitFor();
     await chk(page, /^Check the video of step 5: pressure test at 100 psi, held 15 min\.$/.test(await text(page, '[data-testid="decide"] h3')), `witness: the video check is the decision card ("${await text(page, '[data-testid="decide"] h3')}")`);
     await chk(page, (await count(page, '[data-testid="decide"] [data-testid="reading-bar"]')) === 1, 'witness: the reading sits on the card against its limit');
-    await page.getByTestId('decide-witness').click();
     await page.getByTestId('inspect-5').waitFor();
-    await timed('witness-approve', () => page.getByRole('button', { name: 'Approve step 5' }).click(), () => until(page, () => /Step 5 approved|yourself|different person/.test(document.body.innerText)));
+    await timed('witness-approve', () => page.getByTestId('decide-witness').click(), () => until(page, () => /Step 5 approved|yourself|different person/.test(document.body.innerText)));
     const said = await msgText(page);
     await chk(page, /Step 5 approved/.test(said), `witness: a different person approves step 5 ("${said}")`);
     const c = await chain(page, 'HL-2');
@@ -715,10 +713,12 @@ async function lists() {
     await page.locator('.hl-drawer [data-testid="decide-sign"]').waitFor();
     await page.locator('.hl-drawer [data-testid="decide-sign"]').click();
     await page.locator('.hl-drawer [data-testid="closed-sentence"]').waitFor();
-    const gone = await until(page, (sel) => !/HL-10/.test(document.querySelector(sel)?.innerText ?? ''), mine, 1000);
-    await chk(page, gone, `lists: after Sign and close, HL-10 leaves the waiting list at once ("${(await text(page, mine)).replace(/\s+/g, ' ').slice(0, 120)}")`);
+    // The team list keeps HL-10's next decision (the approver's who pays); its sign-off row is what leaves.
+    const signRow = (sel) => [...document.querySelectorAll(`${sel} .hl-wait-row`)].some((r) => /HL-10/.test(r.innerText) && /Sign/i.test(r.innerText));
+    const gone = await until(page, (sel) => ![...document.querySelectorAll(`${sel} .hl-wait-row`)].some((r) => /HL-10/.test(r.innerText) && /Sign/i.test(r.innerText)), mine, 1000);
+    await chk(page, gone, `lists: after Sign and close, HL-10's sign-off leaves the waiting list at once ("${(await text(page, mine)).replace(/\s+/g, ' ').slice(0, 120)}")`);
     await page.waitForTimeout(3000);
-    await chk(page, !/HL-10/.test(await text(page, mine)), 'lists: and it does not come back when the lists read again');
+    await chk(page, !(await page.evaluate(signRow, mine)), 'lists: and it does not come back when the lists read again');
     // QA triages a phone capture from the team's list.
     const cap = await call(page, 'phoneCapture', { unitId: 'A-12-1203', room: 'Kitchen', text: 'Cabinet door hangs crooked', dataUrl: dataUrl(PHOTO.capture) });
     const key = cap.ok ? cap.data.issueKey : 'none';
