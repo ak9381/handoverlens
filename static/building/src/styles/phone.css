@@ -156,8 +156,8 @@
 .hl-door-demo { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 .hl-door-demo b { font-family: var(--hl-mono); letter-spacing: 0.04em; }
 /* A link in the helper line: the mark stays text sized, the hit area does not. */
-.hl-door-demo .hl-btn.subtle { position: relative; min-height: 0; padding: 0 4px; font-size: inherit; line-height: inherit; }
-.hl-door-demo .hl-btn.subtle::before { content: ''; position: absolute; inset: -12px -8px; }
+.hl-btn.subtle.hl-door-demo { position: relative; min-height: 0; padding: 0 4px; font-size: inherit; line-height: inherit; }
+.hl-btn.subtle.hl-door-demo::before { content: ''; position: absolute; inset: -12px -8px; }
 
 /* ---------- Demo label: a dashed stamp that says who you are acting as ---------- */
 .hl-demo-pill { right: max(12px, env(safe-area-inset-right, 0px)); }
@@ -221,7 +221,7 @@
   /* The door code, its demo "Use it" and the raise card's Urgent: full height on a phone. */
   .hl-door-input, .hl-input.hl-door-input { min-height: 44px; }
   .hl-door-demo { align-items: center; }
-  .hl-door-demo .hl-btn.subtle { min-height: 44px; padding: 0 8px; }
+  .hl-btn.subtle.hl-door-demo { min-height: 44px; padding: 0 8px; }
   .hl-urgent { min-height: 44px; margin-top: 4px; }
   .hl-urgent input[type="checkbox"] { width: 20px; height: 20px; }
 }

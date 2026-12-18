@@ -23,13 +23,13 @@ const MY_ROLE: Record<string, string> = { qa: 'QA', contractor: 'contractor', ap
 /**
  * The sentence. waits: the server's next decision (who may take it); waitingOn: the server's waiting line
  * ("contractor: record step 3; witness: step 5"), read when no decision is named (no contractor yet, no plan yet).
- * carded: the decision card under the line says what, so the line says who only.
+ * carded: the decision card's own sentence is the first line, so this one says nothing ('').
  */
 export function nextLine(a: { done: boolean; noDefect?: boolean; waits?: WaitingFor; waitingOn: string; role?: string; contractor?: string; carded?: boolean }): string {
   if (a.done) return a.noDefect ? 'Not a defect, so nothing is owed.' : 'Proven and signed, so nothing is owed.';
   const w = a.waits;
   if (w) {
-    if (w.mine && a.carded) return 'You owe the next step.';
+    if (w.mine && a.carded) return '';
     const who = w.mine ? 'You owe' : `${w.decision === 'record' && a.contractor ? a.contractor : WHO[w.decision]} owes`;
     return `${who} the next step: ${WHAT[w.decision](w.step)}.`;
   }
@@ -41,7 +41,8 @@ export function nextLine(a: { done: boolean; noDefect?: boolean; waits?: Waiting
 }
 
 export function NextStep(p: Parameters<typeof nextLine>[0]) {
-  return <p className="hl-lead" data-testid="next-step">{nextLine(p)}</p>;
+  const line = nextLine(p);
+  return line ? <p className="hl-lead" data-testid="next-step">{line}</p> : null;
 }
 
 const KEY = 'hl-rest';

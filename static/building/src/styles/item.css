@@ -21,7 +21,7 @@
 }
 
 /* ---------- The decision block ---------- */
-/* No box: a full ink rule above and below. A refused close is the one block with a fill, brick soft. */
+/* No box: a full ink rule above and below. A refused close turns the top rule brick; no fill. */
 .hl-decision {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -33,7 +33,7 @@
   background: transparent;
   transition: background-color var(--hl-dur-state) var(--hl-ease);
 }
-.hl-decision[data-state='refused'] { padding-left: var(--hl-s-200); padding-right: var(--hl-s-200); border-top-color: var(--hl-open); background: var(--hl-open-soft); }
+.hl-decision[data-state='refused'] { border-top-color: var(--hl-open); }
 .hl-decision[data-state='back'] .hl-cameback { color: var(--hl-open-text); }
 .hl-decision > * { margin: 0; min-width: 0; }
 
@@ -121,6 +121,18 @@
 .hl-decision .hl-gate-actions .hl-btn:not(.primary):not(.subtle):not([aria-disabled='true']) { background: none; border-color: var(--hl-border-bold); }
 .hl-decision .hl-btn[aria-disabled='true'] { background: var(--hl-neutral-soft); border-color: transparent; color: var(--hl-subtle); cursor: default; }
 .hl-decision .hl-btn[aria-disabled='true']:active { transform: none; }
+/* The steps as frames: a photo where a step has one, an empty outlined frame with its number where the gate needs
+   one (brick on a refused close), then one line naming the steps and who owes them. Eight fit a 262 px column. */
+.hl-gate-rail { display: grid; gap: var(--hl-s-075); }
+.hl-gate-frames { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 56px); gap: var(--hl-s-050); margin: 0; padding: 0; }
+.hl-gate-frames li { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; aspect-ratio: 1; overflow: hidden; border: 1px solid var(--hl-border); background: var(--hl-sunken); }
+.hl-gate-frames li.has { border-color: var(--hl-photo-edge); }
+.hl-gate-frames li.missing { border: 1px solid var(--hl-border-bold); background: none; }
+.hl-decision[data-state='refused'] .hl-gate-frames li.missing { border: 2px solid var(--hl-open); }
+.hl-gate-frames li > span { font-family: var(--hl-mono); font-size: var(--hl-fs-caption); line-height: 1; color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+.hl-gate-frames li.has > *, .hl-gate-frames .hl-ringed, .hl-gate-frames .hl-photo, .hl-gate-frames img { display: block; width: 100%; height: 100%; max-width: none; margin: 0; border: 0; border-radius: 0; outline: 0; object-fit: cover; }
+.hl-decision .hl-gate-photos { margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-text); text-wrap: pretty; }
+.hl-decision[data-state='refused'] .hl-gate-photos { font-weight: var(--hl-fw-strong); }
 /* What the signer reads before signing: ruled rows of counted facts. */
 .hl-proofstrip { list-style: none; display: grid; max-width: 480px; margin: 0; padding: 0; border-top: var(--hl-rule-ink); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 .hl-proofstrip li { padding: var(--hl-s-050) 0; border-bottom: var(--hl-rule); }
@@ -165,7 +177,7 @@
   .hl-chain .hl-claim-bars .hl-hb .n:empty { display: none; }
 }
 /* The reason, asked after the tap on Accept: one sentence, the quick reasons as plain bordered buttons, a field. */
-.hl-claim-why { display: grid; gap: var(--hl-s-100); max-width: 480px; }
+.hl-claim-why { display: grid; flex-basis: 100%; gap: var(--hl-s-100); max-width: 480px; }
 .hl-claim-ask { margin: 0; font-weight: var(--hl-fw-strong); color: var(--hl-text); }
 .hl-claim-reasons { display: flex; flex-wrap: wrap; gap: var(--hl-s-100); margin: 0; }
 .hl-claim-reasons button { min-height: 36px; padding: var(--hl-s-050) var(--hl-s-150); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-sm); background: none; color: var(--hl-text); font: inherit; cursor: pointer; transition: background-color var(--hl-dur-1) var(--hl-ease); }
@@ -339,15 +351,22 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-payer-mark { flex: none; width: var(--hl-mark); height: var(--hl-mark); background: var(--hl-fixing-edge); }
 .hl-payer-mark.proven { background: var(--hl-verified); }
 .hl-subtle { color: var(--hl-subtle); }
-/* More: each part its own fold, named in words. */
-.hl-more > summary { display: list-item; min-height: 32px; cursor: pointer; color: var(--hl-link); font-weight: var(--hl-fw-strong); }
-.hl-more-fold > summary { cursor: pointer; display: list-item; padding: var(--hl-s-100) 0; color: var(--hl-link); }
-.hl-more-fold > summary h4 { display: inline; margin: 0; font-size: var(--hl-fs-body); }
+/* The rest of the fold: a row of plain links, each opening one part under the row. */
+.hl-more { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--hl-s-300); padding-top: var(--hl-s-100); border-top: var(--hl-rule); }
+.hl-more > * { min-width: 0; }
+.hl-more > .hl-more-section { padding: 0; border: 0; }
+.hl-more > .hl-row .hl-link { font-weight: var(--hl-fw-regular); }
+.hl-more > details[open], .hl-more > section { flex-basis: 100%; }
+.hl-more-fold > summary { display: inline-flex; align-items: center; min-height: 40px; cursor: pointer; list-style: none; color: var(--hl-link); text-decoration: underline; text-underline-offset: 3px; }
+.hl-more-fold > summary::-webkit-details-marker { display: none; }
+.hl-more-fold > summary:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-more-fold > summary h4 { display: inline; margin: 0; font-size: var(--hl-fs-body); font-weight: var(--hl-fw-regular); }
+.hl-more-fold[open] > summary h4 { font-weight: var(--hl-fw-strong); }
 .hl-plan-list { list-style: none; margin: var(--hl-s-100) 0 0; padding: 0; }
 .hl-plan-list > li { border-top: var(--hl-rule); }
-.hl-plan-row > summary { cursor: pointer; display: flex; align-items: center; gap: var(--hl-s-100); min-height: 36px; }
-.hl-plan-row > summary .hl-plan-name { flex: 1; min-width: 0; }
-.hl-plan-row > div { padding: 0 0 var(--hl-s-100) 1.6em; display: flex; flex-wrap: wrap; gap: var(--hl-s-075); align-items: center; }
+.hl-plan-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050) var(--hl-s-100); min-height: 36px; padding: var(--hl-s-050) 0; }
+.hl-plan-row .hl-plan-name { flex: 1 1 12em; min-width: 0; }
+.hl-plan-limit { font-size: var(--hl-fs-small); color: var(--hl-subtle); }
 .hl-audit-all { margin-top: var(--hl-s-075); }
 
 /* ---------- Loading and error ---------- */
@@ -370,6 +389,8 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
   .hl-decision .hl-btn { min-height: 48px; }
   .hl-decision .hl-btn.primary { flex: 1 1 100%; justify-content: center; text-align: center; font-size: var(--hl-fs-title-s); }
   .hl-decide-photo { max-width: 280px; }
+  /* The claim's pinned bar can only pin inside the card's main column: the photo follows it, so Accept is on the first screen. */
+  .hl-decide.has-photo:has(.hl-claim) > .hl-decide-photo { order: 1; }
   .hl-claim-reasons button { min-height: 44px; }
   .hl-chain .hl-step-detail .hl-stamped, .hl-stage-empty, .hl-camframe, .hl-claim-why .hl-input { max-width: none; }
   .hl-chain .hl-step-detail-title { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); text-wrap: pretty; }
@@ -389,7 +410,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 /* Jira's right column (issueContext, 262 to 360 px): the sentence, the rule line and a pinned bar with the one action
    on the first screen. The card's photo and who recorded it wait in the fold, where the step shows them. */
 html[data-entry='context'] .hl-chain[data-rest='closed'] .hl-decide :is(.hl-decide-photo, .hl-decide-meta) { display: none; }
-html[data-entry='context'] .hl-chain .hl-decide-sentence { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); }
+html[data-entry='context'] .hl-chain .hl-decide-sentence { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
 html[data-entry='context'] .hl-chain[data-card] > .hl-lead { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
 html[data-entry='context'] .hl-chain:not([data-card]) > .hl-lead { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
 html[data-entry='context'] .hl-decision { gap: var(--hl-s-150); padding-top: var(--hl-s-150); }
@@ -400,7 +421,6 @@ html[data-entry='context'] .hl-item-meta { margin-bottom: var(--hl-s-100); }
 /* The pinned action bar: in the right column and on a phone, the buttons stay on the bottom edge while the block scrolls. */
 html[data-entry='context'] .hl-decision :is(.hl-decide-actions, .hl-claim-actions) { position: sticky; bottom: 0; z-index: 2; padding: var(--hl-s-100) 0; background: var(--hl-bg); }
 @media (max-width: 520px) { .hl-decision :is(.hl-decide-actions, .hl-claim-actions) { position: sticky; bottom: 0; z-index: 2; padding: var(--hl-s-100) 0; background: var(--hl-bg); } }
-.hl-decision[data-state='refused'] :is(.hl-decide-actions, .hl-claim-actions) { background: var(--hl-open-soft); }
 
 @media (prefers-reduced-motion: reduce) {
   .hl-decision, .hl-rail .hl-tile-pic { transition: none; }

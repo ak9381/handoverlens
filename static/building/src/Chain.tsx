@@ -211,7 +211,7 @@ const sentence = (t: string) => `${t[0].toUpperCase()}${t.slice(1)}${/[.!?]$/.te
  * The refusal's list: one row per rule the close broke, each naming who acts and citing its procedure step. Counted
  * from the gate's own missing list, so it can never say more than the gate does.
  */
-function gateRules(data: SnagChain): GateRule[] {
+function gateRules(data: SnagChain, railed: boolean): GateRule[] {
   const { gate, workorder } = data;
   // No work order yet: nobody can record a step until QA assigns a contractor, so the refusal names that.
   const contractor = workorder?.contractorName ?? 'QA assigns a contractor';
@@ -228,12 +228,45 @@ function gateRules(data: SnagChain): GateRule[] {
     const who = m.code === 'PLAN_NOT_APPROVED' ? 'Approving engineer' : m.code === 'RCA_NOT_CONFIRMED' ? (/no root cause/.test(m.why) ? contractor : 'QA') : m.code === 'SIGNER_CONFLICT' || /_CONFLICT$/.test(m.code) ? 'A different person' : contractor;
     rows.push({ text: sentence(m.seq ? `Step ${m.seq}: ${m.why}` : m.why), who, cite: m.citation });
   }
-  for (const [seq, cite] of bySeq(['STEP_NOT_RECORDED', 'PHOTO_MISSING'])) rows.push({ text: `Step ${seq} needs a photo.`, who: contractor, cite });
+  // With the step rail on screen, the missing photos are its empty frames and one line under it, not a row each.
+  if (!railed) for (const [seq, cite] of bySeq(['STEP_NOT_RECORDED', 'PHOTO_MISSING'])) rows.push({ text: `Step ${seq} needs a photo.`, who: contractor, cite });
   for (const [seq, cite] of bySeq(['WITNESS_PENDING'])) rows.push({ text: `Step ${seq} waits on a witness.`, who: 'Witness', cite });
   for (const [seq, cite] of bySeq(['HEADCOUNT_PENDING'])) rows.push({ text: `Step ${seq} waits on a crew count.`, who: 'QA or witness', cite });
   for (const [seq, cite] of bySeq(['CLAIM_NOT_REVIEWED'])) rows.push({ text: `Step ${seq} waits on a claim check.`, who: 'QA or approving engineer', cite });
   if (!gate.missing.some((m) => m.code === 'SIGNER_CONFLICT')) rows.push({ text: 'Sign-off by someone who recorded no step.', who: 'QA or witness' });
   return rows;
+}
+
+/** The steps with no photo yet, by the gate's own missing list, in step order. */
+const photoSeqs = (gate: SnagChain['gate']) => [...new Set(gate.missing.filter((m) => (m.code === 'STEP_NOT_RECORDED' || m.code === 'PHOTO_MISSING') && typeof m.seq === 'number').map((m) => m.seq as number))].sort((a, b) => a - b);
+
+/** "Steps 3 to 8", "Step 5", "Steps 3, 5 and 7": the step numbers as words. */
+function stepsWords(seqs: number[]): string {
+  if (seqs.length === 1) return `Step ${seqs[0]}`;
+  const last = seqs[seqs.length - 1];
+  const run = seqs.every((n, i) => i === 0 || n === seqs[i - 1] + 1);
+  return run ? `Steps ${seqs[0]} to ${last}` : `Steps ${seqs.slice(0, -1).join(', ')} and ${last}`;
+}
+
+/**
+ * Every step as a small frame: a step with its photo shows it, a step the gate still needs a photo for is an empty
+ * outlined frame. One line under it names the steps and who owes the photos. Nothing when no photo is missing.
+ */
+function GateRail({ data }: { data: SnagChain }) {
+  const missing = photoSeqs(data.gate);
+  if (!missing.length) return null;
+  const who = data.workorder?.contractorName ?? 'the contractor';
+  return (
+    <div className="hl-gate-rail" data-testid="gate-rail">
+      <ol className="hl-gate-frames" aria-hidden="true">
+        {data.stages.map((s) => {
+          const key = !missing.includes(s.seq) ? s.record?.photoKey : undefined;
+          return <li key={s.seq} className={key ? 'has' : missing.includes(s.seq) ? 'missing' : ''}>{key ? <PhotoThumb photoKey={key} hint={s.step?.name} tile /> : <span>{s.seq}</span>}</li>;
+        })}
+      </ol>
+      <p className="hl-gate-photos" data-testid="gate-photos">{stepsWords(missing)} {missing.length === 1 ? 'needs' : 'need'} a photo from {who}.</p>
+    </div>
+  );
 }
 
 /**
@@ -256,6 +289,10 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
   // list. The witness keeps the locked close (pressing it is the refused close) unless the card itself offers the close.
   const quiet = !!carded && !isRefused;
   const closeHere = signs && !(quiet && cardKind === 'sign');
+  // Under a card with no close to offer, the band says nothing the card and the Mono line do not: it is not drawn.
+  if (quiet && !closeHere) return null;
+  // The steps as frames: on the refused close, and at rest for the site staff, on a full repair with photos missing.
+  const railed = full && held && (isRefused || (!quiet && (role === 'qa' || role === 'approver')));
   // "Every step needs proof first" only while a step has no proof; with every step in, the band's title says what is left.
   const stepsLeft = !gate.allowed && !isRefused && data.stages.some((s) => s.status === 'locked' || s.status === 'open' || s.status === 'rejected');
   return (
@@ -270,9 +307,10 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
         </p>
       )}
       {closed && data.cameBackAs && <p className="hl-cameback" data-testid="came-back"><Icon name="repeat" size={14} />Came back as {data.cameBackAs}</p>}
+      {railed && <GateRail data={data} />}
       {isRefused && (
         <ul className="hl-gate-rules" data-testid="gate-rules" aria-label="What the close needs">
-          {gateRules(data).map((r, i) => (
+          {gateRules(data, railed && photoSeqs(gate).length > 0).map((r, i) => (
             <li key={r.text} style={{ '--i': i } as React.CSSProperties}>
               <span className="hl-gate-mark" aria-hidden="true" />
               <span className="hl-gate-text">{r.text} <span className="hl-gate-who">{r.who}</span></span>
@@ -369,8 +407,6 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const [trailOpen, setTrailOpen] = useState(threadFirst);
   // Who was told this item waits on them (the reviewer loop), shown under the band.
   const [notified, setNotified] = useState<{ names: string[]; at: string } | null>(null);
-  // "More" opens by itself before the plan is approved (the cause and the plan are then the work); a gate button opens it too.
-  const [moreOpen, setMoreOpen] = useState<boolean | null>(threadFirst ? true : null);
   const [busy, setBusy] = useState(false);
   // The last message answers the card: it stays at the top, where the card was, after the card moves on.
   const [msgAtTop, setMsgAtTop] = useState(false);
@@ -528,7 +564,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
             <ol>
               {steps.map((s: any) => (
                 <li key={s.stepId}>
-                  {s.name}{s.limit ? `, ${formatLimit(s.limit)}` : ''}{' '}
+                  {s.name}{s.limit ? `, ${limitWords(s.limit)}` : ''}{' '}
                   <Cite m={{ pageId: best.pageId, pageTitle: best.title, pageVersion: best.version, url: best.url, stepNo: s.stepNo, quote: s.name }} />
                 </li>
               ))}
@@ -559,14 +595,14 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const showGate = !recording && !(contractor && gate.allowed && !done);
   const unitLabel = data.unit?.flat ? (/^\d/.test(data.unit.flat) ? `Unit ${data.unit.flat}` : data.unit.flat) : snag.unitId;
   const hintFor = (photoKey?: string) => stages.find((x) => x.record?.photoKey === photoKey)?.step?.name ?? snag.rawText;
-  const showMore = moreOpen ?? (!plan || plan.status !== 'approved');
   const goTo = (to: GateGo['to']) => {
-    if (to === 'cause' || to === 'plan' || to === 'history') setMoreOpen(true);
     setRest(true);
     // After React has opened the section: bring it into view and put the cursor in its first field.
     requestAnimationFrame(() => {
       const sel = to === 'claim' ? '.hl-claim' : to === 'crew' ? '[data-testid^="crew-"]' : to === 'step' ? '.hl-step-detail .hl-step-inline' : `[data-testid="more-${to}"]`;
       const el = document.querySelector<HTMLElement>(sel);
+      // A part of the fold's link row (cause, plan, history) opens as it comes into view.
+      if (el instanceof HTMLDetailsElement) el.open = true;
       el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       el?.querySelector<HTMLElement>('input:not([type=file]):not([hidden]), button.primary')?.focus({ preventScroll: true });
     });
@@ -681,7 +717,6 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       {!inJira && !recording && <StateLozenge state={snag.state} />}
       {snag.urgent && !done && <span className="hl-loz danger">Urgent</span>}
       {data.due.overdue && !done && <span className="hl-loz danger" data-testid="overdue">Overdue {-data.due.daysLeft} {-data.due.daysLeft === 1 ? 'day' : 'days'}</span>}
-      {contractor && <span className="hl-job-place">{unitLabel}, {snag.room}</span>}
     </div>
   );
   const band = showGate ? (
@@ -739,7 +774,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     <div className="hl-chain" data-testid="chain" data-rest={rest ? 'open' : 'closed'} data-card={card ? '' : undefined} onClickCapture={(e) => { if (refusal && !(e.target as Element).closest('[data-testid="close-snag"], [data-testid="gate-ask"]')) setRefusal(0); if (!rest && (e.target as Element).closest('[data-testid="steps"]')) setRest(true); }}>
       {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="inline" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
       <NextStep done={done} noDefect={snag.state === 'no_defect'} waits={waits} waitingOn={data.waitingOn} role={role} contractor={workorder?.contractorName} carded={!!card} />
-      <p className="hl-item-meta" data-testid="item-meta">{place}.{strip && stages.length && !done ? ` ${proven} of ${stages.length} steps proven.` : ''}</p>
+      {/* Under a card the band is not drawn, so the item's key rides here. */}
+      <p className="hl-item-meta" data-testid="item-meta">{card && showGate && !(role === 'witness' && waits?.decision !== 'sign') ? `${snag.issueKey}, ` : ''}{place}.{strip && stages.length && !done ? ` ${proven} of ${stages.length} steps proven.` : ''}</p>
       {/* The decision block: the decision and its evidence, the money held, the rule line, the one action. */}
       <section className={`hl-jobcard hl-decision${neutral ? ' neutral' : ''}`} data-state={jobState} data-testid="decision" aria-label="The next decision">
         {card}
@@ -827,8 +863,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
             </section>
           )}
 
-          <details className="hl-more" data-testid="more" open={showMore} onToggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; if (o !== showMore) setMoreOpen(o); }}>
-            <summary>More: {snag.lane === 'quick' ? 'history, room in 3D' : 'cause, plan, history, materials, room in 3D'}</summary>
+          {/* The rest as plain links in one row, each opening one part: two levels at most under the fold. */}
+          <div className="hl-more" data-testid="more">
             {snag.lane !== 'quick' && (
               <>
                 {/* Each part its own fold, open by itself only when it waits on this person and no card above holds it. */}
@@ -852,16 +888,17 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
               <History data={data} />
             </Fold>
             {data.viewer?.role !== 'tenant' && (
-              <details className="hl-more-section hl-trail-box" data-testid="more-trail" open={trailOpen} onToggle={(e) => setTrailOpen((e.currentTarget as HTMLDetailsElement).open)}>
-                <summary><h4>Trail</h4><span>graph and decision thread</span></summary>
+              <details className="hl-more-section hl-more-fold hl-trail-box" data-testid="more-trail" open={trailOpen} onToggle={(e) => setTrailOpen((e.currentTarget as HTMLDetailsElement).open)}>
+                <summary><h4>Trail</h4></summary>
                 {trailOpen && <TrailBlock issueKey={snag.issueKey} timeZone={zoneOf(data.rules)} start={threadFirst ? 'thread' : 'graph'} refreshKey={data.audit.length} />}
               </details>
             )}
-            {materials && !matTop && <section className="hl-more-section" data-testid="more-materials">{materials}</section>}
-            <section className="hl-more-section" data-testid="more-room3d">
+            <Fold id="more-room3d" title="Room in 3D">
               <Suspense fallback={null}><RoomScan key={`${snag.issueKey}-${role ?? 'owner'}`} issueKey={snag.issueKey} /></Suspense>
-            </section>
-          </details>
+            </Fold>
+            {/* The materials card is its own fold: it sits under the link row, not inside a link. */}
+            {materials && !matTop && <section className="hl-more-section" data-testid="more-materials">{materials}</section>}
+          </div>
         </div>
       )}
     </div>
@@ -910,6 +947,9 @@ function History({ data }: { data: SnagChain }) {
     </>
   );
 }
+
+/** A limit in words: "at most 1.5 psi drop within 15 min", never "<=". */
+const limitWords = (l: Parameters<typeof formatLimit>[0]) => formatLimit(l).replace(/^<=\s*/, 'at most ').replace(/^>=\s*/, 'at least ').replace(' / ', ' within ');
 
 const sigOf = (stages: StageRow[]) => stages.map((s) => s.status).join(',');
 
@@ -1018,7 +1058,6 @@ function DecisionCard({ data, role, w, act, goTo, sign, legal }: { data: SnagCha
     const mat = !crew && r?.materialQty !== undefined && !!s?.material && r.materialQty > s.material.max;
     props = {
       sentence: `Check the claim on step ${cur.seq}: ${crew ? 'crew over the allowance' : mat ? `${s!.material!.name.toLowerCase()} over the allowance` : 'over the allowance'}.`,
-      who: cur.recordedByName ? `${cur.recordedByName} claimed it` : undefined,
       // The claim once, on the card: claimed, seen and allowed as bars, a reason, then accept or send back.
       body: <ClaimCard stage={cur} busy={false} act={act} onCard why={w.why} extra={extra} />,
     };
@@ -1501,24 +1540,15 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
           const s = steps.get(st.stepId);
           const stage = data.stages.find((x) => x.seq === st.seq);
           return (
-            <li key={st.seq} style={st.removed ? { opacity: 0.5 } : undefined}>
-              <details className="hl-plan-row" data-testid={`plan-row-${st.seq}`}>
-                <summary>
-                  <b>{st.seq}</b>
-                  <span className="hl-plan-name">{s?.name ?? st.stepId}</span>
-                  {stage && <StageLozenge status={stage.status} />}
-                </summary>
-                <div>
-                  {s?.required && <span className="hl-flag">Required</span>}
-                  {s?.beforeClosing && <span className="hl-flag">Before closing</span>}
-                  {s?.witness && <span className="hl-flag">Witness</span>}
-                  <span className="hl-flag">{st.stepId}</span>
-                  {s?.limit && <span>{formatLimit(s.limit)}</span>}
-                  {plan.status === 'proposed' && role === 'approver' && (
-                    <input type="checkbox" aria-label={`Remove step ${st.seq}`} checked={removals[st.seq] !== undefined} onChange={(e) => setRemovals((r) => { const n = { ...r }; if (e.target.checked) n[st.seq] = 'not needed for this punch item'; else delete n[st.seq]; return n; })} />
-                  )}
-                </div>
-              </details>
+            // One flat row per step: its number, name, limit and state; the approver's remove box beside it.
+            <li key={st.seq} className="hl-plan-row" data-testid={`plan-row-${st.seq}`} style={st.removed ? { opacity: 0.5 } : undefined}>
+              <b>{st.seq}</b>
+              <span className="hl-plan-name">{s?.name ?? st.stepId}</span>
+              {s?.limit && <span className="hl-plan-limit">{limitWords(s.limit)}</span>}
+              {stage && <StageLozenge status={stage.status} />}
+              {plan.status === 'proposed' && role === 'approver' && (
+                <input type="checkbox" aria-label={`Remove step ${st.seq}`} checked={removals[st.seq] !== undefined} onChange={(e) => setRemovals((r) => { const n = { ...r }; if (e.target.checked) n[st.seq] = 'not needed for this punch item'; else delete n[st.seq]; return n; })} />
+              )}
             </li>
           );
         })}
@@ -1625,8 +1655,8 @@ function ClaimCard({ stage, busy: chainBusy, act: chainAct, onCard, why: blocked
   const needWhy = over && why.trim().length < 3;
   const rel = stage.claimRelease;
   const labels = claimLabels(rows[0], rel, (n) => money(n, rel?.currency));
-  // The button says what it pays; what stays held is the sentence under it.
-  const [payWords, heldWords] = labels.accept.split('; ');
+  // The button says what it pays; what stays held is the money line above it, said once.
+  const [payWords] = labels.accept.split('; ');
   const accept = () => (over
     ? act('reviewClaim', { seq: stage.seq, decision: 'accept', reason: why.trim() }, `Claim on step ${stage.seq} accepted: ${why.trim()}.${rel && rel.amount > 0 ? ` ${money(rel.amount, rel.currency)} moves to proven on ${rel.label}.` : ''}${rel?.held ? ` ${money(rel.held, rel.currency)} stays held until crew evidence.` : ''}`)
     : act('reviewClaim', { seq: stage.seq, decision: 'accept', reason: '' }, () => ({ kind: 'success', text: `Claim on step ${stage.seq} accepted.`, claimNote: stage.seq })));
@@ -1656,7 +1686,8 @@ function ClaimCard({ stage, busy: chainBusy, act: chainAct, onCard, why: blocked
           </div>
         </form>
       ) : (
-        <>
+        <div className="hl-claim-actions">
+          {/* The reason sits in the action bar, above Accept, so a pinned bar never covers it. */}
           {over && asking && (
             <div className="hl-claim-why" ref={whyBox} data-testid={onCard ? 'decide-claim-why' : `claim-why-${stage.seq}`}>
               <p className="hl-claim-ask" id={`${reasonId}-okwhy`}>It is above the allowance. Pick a reason, then Accept.</p>
@@ -1667,13 +1698,10 @@ function ClaimCard({ stage, busy: chainBusy, act: chainAct, onCard, why: blocked
               <input id={`${reasonId}-ok`} className="hl-input" placeholder="Or type a reason" maxLength={300} value={ACCEPT_REASONS.includes(why) ? '' : why} onChange={(e) => setWhy(e.target.value)} />
             </div>
           )}
-          <div className="hl-claim-actions">
-            <button className="hl-btn primary" data-variant="primary" data-testid={onCard ? 'decide-claim' : `claim-accept-${stage.seq}`} disabled={busy} aria-describedby={asking && needWhy ? `${reasonId}-okwhy` : undefined} onClick={onAccept}>{payWords}</button>
-            <button className="hl-btn subtle" data-testid={onCard ? 'decide-claim-back' : `claim-back-${stage.seq}`} disabled={busy} onClick={() => setBack(true)}>{labels.sendBack}</button>
-            {blockedWhy && <WhyDisabled why={blockedWhy} />}
-          </div>
-          {heldWords && <p className="hl-decide-undone">{sentence(heldWords)}</p>}
-        </>
+          <button className="hl-btn primary" data-variant="primary" data-testid={onCard ? 'decide-claim' : `claim-accept-${stage.seq}`} disabled={busy} aria-describedby={asking && needWhy ? `${reasonId}-okwhy` : undefined} onClick={onAccept}>{payWords}</button>
+          <button className="hl-btn subtle" data-testid={onCard ? 'decide-claim-back' : `claim-back-${stage.seq}`} disabled={busy} onClick={() => setBack(true)}>{labels.sendBack}</button>
+          {blockedWhy && <WhyDisabled why={blockedWhy} />}
+        </div>
       )}
     </section>
   );
@@ -1844,7 +1872,7 @@ function StepList({ data, role, busy, act, nextStage, done, gateShown, cardSeq, 
                 {cur.addedAfter && <span className="hl-flag" data-testid="added-after">Added after {cur.addedAfter} comebacks</span>}
                 {cur.tightened && <span className="hl-flag" data-testid="tightened">{cur.tightened.from} to {cur.tightened.to} after {cur.tightened.after} comebacks</span>}
                 {/* With no limit the reading stays a number in words; with one it is the bar below. */}
-                {cur.record?.reading !== undefined ? (!cur.step?.limit && <b>{readingWords(null, cur.record.reading)}</b>) : cur.step?.limit ? <span>{formatLimit(cur.step.limit)}</span> : null}
+                {cur.record?.reading !== undefined ? (!cur.step?.limit && <b>{readingWords(null, cur.record.reading)}</b>) : cur.step?.limit ? <span>{limitWords(cur.step.limit)}</span> : null}
                 {cite && !gateShown && <Cite m={cite} />}
               </div>
               {cur.record?.reading !== undefined && cur.step?.limit && (
@@ -1921,16 +1949,15 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
   // The server refuses a step until the hold or cure time before it has run; say so up front, with the clock time.
   const now = isForge ? new Date().toISOString() : previewNow();
   const hold = holdBefore({ snag, plan: data.plan, procedure: data.procedure, records: data.stages.flatMap((s) => (s.record ? [s.record] : [])) }, nextStage.seq, now);
-  const why = !photo && !redo ? 'Take a photo first' : needs ? `Add the ${allow?.material && mat === '' ? `${allow.material.name.toLowerCase()} used` : 'crew'}` : needsDoor ? 'Enter the door code' : undefined;
+  const why = needs ? `Add the ${allow?.material && mat === '' ? `${allow.material.name.toLowerCase()} used` : 'crew'}` : needsDoor ? 'Enter the door code' : undefined;
   return (
     <div className="hl-step-card" data-testid="record-form">
       {nextStage.status === 'rejected' && <div className="hl-step-count">{redo ? 'Enter the numbers again' : 'Record it again'}</div>}
       <div className="hl-helper hl-evidence">
         <Icon name="camera" size={14} />
         <span>
-          {nextStage.step?.evidence}
-          {nextStage.step?.limit ? `, limit ${formatLimit(nextStage.step.limit)}` : ''}
-          {nextStage.step?.witness ? ', hold point: the witness checks it' : ''}
+          {/* One clause: the limit and the hold point are in the step's line above. */}
+          {sentence((nextStage.step?.evidence ?? '').split(';')[0].trim() || 'A photo of the step')}
         </span>
       </div>
       {hold && (
@@ -1939,7 +1966,8 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
           <span><b>Opens at {clockTime(new Date(Date.parse(now) + hold.leftMs).toISOString(), zoneOf(data.rules))}.</b> Step {hold.seq}'s {hold.period} hold runs first.</span>
         </p>
       )}
-      <StepMoney job={jobs ? jobs[snag.issueKey] ?? null : undefined} seq={nextStage.seq} />
+      {/* Money on this step: said once loaded; a step with none says nothing. */}
+      {(!jobs || jobs[snag.issueKey]?.pieces.some((p) => p.reason === 'proof_missing' && p.seq === nextStage.seq)) && <StepMoney job={jobs ? jobs[snag.issueKey] ?? null : undefined} seq={nextStage.seq} />}
       {nextStage.record?.claimDecision === 'sent_back' && <div className="hl-msg warning">Claim sent back: {nextStage.record.claimNote}</div>}
       {redo ? (
         <div className="hl-kept" data-testid="kept-photo">
@@ -1950,12 +1978,14 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
         <>
           {/* The camera frame is where the photo will appear. The camera only: the app stamps when the photo was
               taken, so an old photo can't be passed off as new. */}
-          <div className={`hl-camframe${photo ? ' has' : ''}`}>
-            <input ref={file} id="sp" type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
-            {photo && <img className="hl-photo big" src={photo.preview} alt="Step photo" />}
-            <button type="button" className={`hl-btn big hl-camera-btn ${photo ? '' : 'primary'}`} data-variant={(photo) ? undefined : 'primary'} onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
-            {photo && <div className="hl-cam-stamp" data-testid="photo-stamp">Taken {shortTime(photo.capturedAt, zoneOf(data.rules))}</div>}
-          </div>
+          <input ref={file} id="sp" type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+          {photo && (
+            <div className="hl-camframe has">
+              <img className="hl-photo big" src={photo.preview} alt="Step photo" />
+              <button type="button" className="hl-btn big hl-camera-btn" onClick={() => file.current?.click()}><Icon name="camera" size={20} /> Retake photo</button>
+              <div className="hl-cam-stamp" data-testid="photo-stamp">Taken {shortTime(photo.capturedAt, zoneOf(data.rules))}</div>
+            </div>
+          )}
           {perr && <ErrorMsg message={perr} />}
         </>
       )}
@@ -1972,7 +2002,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
         {nextStage.step?.kind === 'test' && !redo && (
           <div className="hl-field">
             <label htmlFor="rd">Reading ({nextStage.step.limit?.unit})</label>
-            <input id="rd" className="hl-input" inputMode="decimal" value={reading} onChange={(e) => setReading(e.target.value)} placeholder={nextStage.step.limit ? formatLimit(nextStage.step.limit) : ''} />
+            <input id="rd" className="hl-input" inputMode="decimal" value={reading} onChange={(e) => setReading(e.target.value)} placeholder={nextStage.step.limit ? limitWords(nextStage.step.limit) : ''} />
           </div>
         )}
         {allow?.crewMax !== undefined && (
@@ -1998,16 +2028,21 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
         )}
       </div>
       {redo && !over && <div className="hl-msg info">A corrected claim goes back to the engineer to check.</div>}
-      {/* The save bar: the reason it is disabled sits directly above the button. On a phone it sticks to the bottom. */}
+      {/* The pinned bar holds the one live action: Take photo until there is a photo, then Record step. On a phone it
+          sticks to the bottom; a reason Record waits on sits directly above it. */}
       <div className="hl-savebar">
+      {!photo && !redo ? (
+        <button type="button" className="hl-btn big primary hl-camera-btn" data-variant="primary" data-testid="record-photo" onClick={() => file.current?.click()}><Icon name="camera" size={20} /> Take photo</button>
+      ) : (
+      <>
       <span id="record-why" className="hl-savebar-why"><WhyDisabled why={busy ? undefined : why} /></span>
       <button
-        className={`hl-btn big ${photo || redo ? 'primary' : ''}`} data-variant={(photo || redo) ? 'primary' : undefined}
-        disabled={busy || (!photo && !redo) || needs || needsDoor}
+        className="hl-btn big primary" data-variant="primary"
+        disabled={busy || needs || needsDoor}
         aria-describedby="record-why"
         onClick={async () => {
           const seq = nextStage.seq;
-          const lim = nextStage.step?.limit ? formatLimit(nextStage.step.limit) : '';
+          const lim = nextStage.step?.limit ? limitWords(nextStage.step.limit) : '';
           const claim = { ...(crew !== '' ? { crew: Number(crew) } : {}), ...(mat !== '' ? { materialQty: Number(mat) } : {}) };
           const body = redo ? { seq, ...claim } : { seq, photoKey: photo?.photoKey, capturedAt: photo?.capturedAt, pinRoom: room, reading: reading === '' ? undefined : Number(reading), note: note || undefined, ...(data.doorCodes ? { doorCode: door.code } : {}), ...claim };
           // A rejection (wrong room, reading out of limit) comes first: a claim on a rejected step is not what holds it.
@@ -2033,6 +2068,8 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
       >
         Record step {nextStage.seq}
       </button>
+      </>
+      )}
       </div>
     </div>
   );
