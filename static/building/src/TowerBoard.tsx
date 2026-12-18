@@ -204,11 +204,13 @@ export type BoardProps = {
   rules?: Record<string, RuleTone>;
   callout?: string | null;
   onCallout?: (p: { x: number; y: number } | null) => void;
+  anchors?: string[];
+  onAnchors?: (p: Record<string, { x: number; y: number } | null>, size: { width: number; height: number }) => void;
   /** The rail's colored marks (Items lens with items); off, the numbers in ink. */
   railMarks?: boolean;
 };
 
-export default function TowerBoard({ units, role, flat, homes = false, floor, onFloor, hover, onHover, onOpenUnit, onSlow, dragState, rotation, paused, legend = true, solid, focusUnit, selectedUnit = null, paint, paintLine, money, rules, callout, onCallout, railMarks = true }: BoardProps) {
+export default function TowerBoard({ units, role, flat, homes = false, floor, onFloor, hover, onHover, onOpenUnit, onSlow, dragState, rotation, paused, legend = true, solid, focusUnit, selectedUnit = null, paint, paintLine, money, rules, callout, onCallout, anchors, onAnchors, railMarks = true }: BoardProps) {
   // The 3D tower draws the typical floors; a lobby or other common area is on the grid and in the lists.
   const drawn = useMemo(() => units.filter((u) => u.typeId !== 'common' && u.floor >= 1), [units]);
   return (
@@ -218,7 +220,7 @@ export default function TowerBoard({ units, role, flat, homes = false, floor, on
       ) : (
         <>
           <Suspense fallback={<CanvasWait units={drawn} />}>
-            <Tower3D units={drawn} role={role} selectedFloor={floor} selectedUnit={selectedUnit} hoverUnit={hover} onHover={onHover} onPickUnit={(id) => onOpenUnit(id)} onOpenPlan={onOpenUnit} onSlow={onSlow} dragState={dragState} rotation={rotation} paused={paused} solid={solid} focusUnit={focusUnit} paint={paint} paintLine={paintLine} money={money} rules={rules} callout={callout} onCallout={onCallout} />
+            <Tower3D units={drawn} role={role} selectedFloor={floor} selectedUnit={selectedUnit} hoverUnit={hover} onHover={onHover} onPickUnit={(id) => onOpenUnit(id)} onOpenPlan={onOpenUnit} onSlow={onSlow} dragState={dragState} rotation={rotation} paused={paused} solid={solid} focusUnit={focusUnit} paint={paint} paintLine={paintLine} money={money} rules={rules} callout={callout} onCallout={onCallout} anchors={anchors} onAnchors={onAnchors} />
           </Suspense>
           <UnitKeys units={drawn} role={role} onHover={onHover} onOpen={onOpenUnit} />
           <FloorRail units={drawn} floor={floor} onFloor={onFloor} marks={railMarks && !paint && !money && !rules} />

@@ -37,7 +37,7 @@ const DEV_ROLES: Role[] = ['qa', 'approver'];
 /** The dashboard opens on the tower on every visit (the owner's rule); the lists are one tap away; ?tab= links to one. */
 export type DashView = 'tower' | 'list';
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SHEET_LENSES: SheetLens[] = ['items', 'vp', 'rules', 'schedule', 'crew', 'owners'];
+const SHEET_LENSES: SheetLens[] = ['items', 'vp', 'rules', 'schedule', 'crew', 'owners', 'agents'];
 const LIST_TABS: DashTab[] = ['site', 'bills', 'overview', 'agent'];
 const TAB_KEY = 'hl-dash-tab';
 /** The list a role opens on: the approver certifies bills; site engineers work the site. */

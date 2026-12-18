@@ -360,7 +360,9 @@ export async function createMock() {
   const logged = async (action: string, issueKey: string | undefined, pending: Promise<any>) => {
     const t0 = performance.now();
     const r = await pending;
-    await recordActivity(cached, activityEntry(action, issueKey ? String(issueKey).toUpperCase() : undefined, me.accountId, r, now(), performance.now() - t0));
+    const e = activityEntry(action, issueKey ? String(issueKey).toUpperCase() : undefined, me.accountId, r, now(), performance.now() - t0, issueKey ? `issueKey: ${String(issueKey).toUpperCase()}` : undefined);
+    // As src/index.ts out(): the row, and Penn's hop on the Agents lens when the call names an item.
+    await Promise.all([recordActivity(cached, e), svc.notePenn(e)]);
     // The row is a write even when the action only reads (READS skips the save after the call): keep it over a reload.
     await persist();
     return r;

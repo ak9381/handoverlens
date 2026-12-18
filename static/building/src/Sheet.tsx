@@ -30,12 +30,13 @@ const VpView = lazy(() => import('./VpView'));
 const RulesBlock = lazy(() => import('./RulesBlock'));
 const UnitView = lazy(() => import('./UnitView'));
 const ProofStrip = lazy(() => import('./ProofStrip'));
+import { AgentChains, AgentsSheet, lensSentence as agentsSentence, unitNo as agentUnitNo, useAgentsLens } from './AgentsLens';
 
 // Mock mode only: the turn rule the e2e checks compare against, so they run on a production preview too.
 if (typeof window !== 'undefined' && new URLSearchParams(location.search).has('mock')) (window as unknown as { __hlTone?: unknown }).__hlTone = { turnToFace, turnToShow };
 
 /** The lenses drawn on the sheet's own tower. Money (the pay app) is the list page's for now. */
-export type SheetLens = 'items' | 'vp' | 'rules' | 'schedule' | 'crew' | 'owners';
+export type SheetLens = 'items' | 'vp' | 'rules' | 'schedule' | 'crew' | 'owners' | 'agents';
 type Approval = Data['approvals'][number];
 const unitNo = (unitId: string) => unitId.split('-')[2] ?? unitId;
 const stepWords = (what: string) => what.replace(/\bstage\b/g, 'step');
@@ -60,7 +61,7 @@ export function rulesTones(legal: HomeLegal, units: PlanUnit[]): Record<string, 
 }
 
 /** The lens row: plain words along the stage's lower edge, the current one in weight 800 with an ink rule over it. */
-export function LensRow({ lens, roles, tower = true, onLens, onMoney }: { lens: SheetLens | 'money' | null; roles: { rework: boolean; rules: boolean; schedule: boolean; crew: boolean }; tower?: boolean; onLens: (l: SheetLens) => void; onMoney: () => void }) {
+export function LensRow({ lens, roles, tower = true, onLens, onMoney }: { lens: SheetLens | 'money' | null; roles: { rework: boolean; rules: boolean; schedule: boolean; crew: boolean; agents?: boolean }; tower?: boolean; onLens: (l: SheetLens) => void; onMoney: () => void }) {
   const b = (id: SheetLens | 'money', word: string, testid: string, extra: { id?: string } = {}) => (
     <button key={id} type="button" className="hl-lens" aria-pressed={lens === id} data-testid={testid} {...extra} onClick={() => (id === 'money' ? onMoney() : onLens(id))}>{word}</button>
   );
@@ -71,6 +72,7 @@ export function LensRow({ lens, roles, tower = true, onLens, onMoney }: { lens: 
       {b('money', 'Money', 'dash-tab-bills', { id: 'dash-tab-bills' })}
       {roles.rework && b('vp', 'Rework', 'dash-tab-vp', { id: 'dash-tab-vp' })}
       {roles.rules && b('rules', 'Rules', 'lens-rules')}
+      {roles.agents && b('agents', 'Agents', 'lens-agents')}
       {roles.schedule && b('schedule', 'Schedule', 'lens-schedule')}
       {roles.crew && b('crew', 'Crew', 'lens-crew')}
       {tower && b('owners', 'Owners', 'lens-owners')}
@@ -210,7 +212,27 @@ export default function Sheet(p: SheetProps) {
   const legalUnits = useMemo(() => new Set(Object.keys(rules)), [rules]);
   const crew = useMemo(() => (crewRows ? crewLens(crewRows, flatOf) : null), [crewRows, flatOf]);
   const staff = true;
-  const roles = { rework: staff, rules: !!p.legal && p.legal.flags.some((f) => !f.closed), schedule: staff, crew: role === 'qa' || role === 'approver' };
+  const roles = { rework: staff, rules: !!p.legal && p.legal.flags.some((f) => !f.closed), schedule: staff, crew: role === 'qa' || role === 'approver', agents: staff };
+  // The Agents lens: its one read, the chain lit by a hover, a focus or a hop that just arrived, and its job card.
+  const agentsOn = lens === 'agents';
+  const [agentHover, setAgentHover] = useState<string | null>(null);
+  const [agentView, setAgentView] = useState<{ card: string } | { how: true } | null>(null);
+  // Read while the lens is on screen; the job card and How it runs make their own one call (or none).
+  const agents = useAgentsLens(agentsOn && !agentView);
+  useEffect(() => setAgentView(null), [lens]);
+  const placer = useRef<(pts: Record<string, { x: number; y: number } | null>) => void>(() => {});
+  const agentUnits = useMemo(() => (agentsOn && agents.units ? agents.units : []), [agentsOn, agents.units]);
+  const towerHover = p.hover ? agentUnits.find((u) => u.unitId === p.hover)?.issueKey : undefined;
+  const litKey = agentHover ?? towerHover ?? agents.arrived;
+  const litUnit = agentUnits.find((u) => u.issueKey === litKey);
+  const agentAnchors = useMemo(() => agentUnits.slice(0, 6).map((u) => u.unitId), [agentUnits]);
+  const onAgentAnchors = useCallback((pts: Record<string, { x: number; y: number } | null>) => placer.current(Object.fromEntries(agentUnits.map((u) => [u.issueKey, pts[u.unitId] ?? null]))), [agentUnits]);
+  const closeAgents = (v: { card: string } | { how: true } | null) => {
+    const was = agentView;
+    setAgentView(v);
+    // Back on the tower: focus goes to what opened the card or the drawing.
+    if (!v && was) setTimeout(() => document.querySelector<HTMLElement>('card' in was ? `[data-chain="${was.card}"]` : '[data-testid="agents-how"]')?.focus(), 0);
+  };
 
   // A lens that needs its read asks for it the first time it opens.
   useEffect(() => {
@@ -257,7 +279,8 @@ export default function Sheet(p: SheetProps) {
     if (toneOnly) return new Set(drawn.filter((u) => toneOf(u).tone === toneOnly).map((u) => u.unitId));
     return filterUnits(drawn, filter, { late, legalUnits, heldUnits: crew?.held, trade, keep: severityKeep });
   }, [drawn, filter, trade, toneOnly, late, legalUnits, crew]);
-  const solid = useMemo(() => (unitId ? new Set([unitId]) : floor ? new Set(drawn.filter((u) => u.floor === floor).map((u) => u.unitId)) : filtered), [unitId, floor, drawn, filtered]);
+  // The Agents lens: the units agents touched keep their color, every other is glass (all glass when none did).
+  const solid = useMemo(() => (unitId ? new Set([unitId]) : floor ? new Set(drawn.filter((u) => u.floor === floor).map((u) => u.unitId)) : agentsOn && agents.units ? new Set(agents.units.map((u) => u.unitId)) : filtered), [unitId, floor, drawn, filtered, agentsOn, agents.units]);
 
   // The lens's colors and its one sentence (a baseline in every one).
   const schedule = useMemo(() => scheduleLens(late), [late]);
@@ -267,10 +290,10 @@ export default function Sheet(p: SheetProps) {
   const paintLine = (flat: string, id: string) => `Unit ${flat}: ${lens === 'schedule' ? (paint?.[id] ? `${late.filter((l) => l.unitId === id).length} late.` : 'nothing late.') : lens === 'owners' ? (paint?.[id] ? 'an owner report is open.' : 'no owner report open.') : paint?.[id] === 'many' ? 'a crew claim is over its allowance.' : paint?.[id] === 'some' ? 'crew evidence waits on review.' : 'no crew claim over.'}`;
 
   // A filter or a lens turns the tower to the corner that shows the most of its matches (a corner hides one unit a floor).
-  const matchKey = !unitId && !floor ? [...(filtered ?? []), ...Object.keys(paint ?? {}), ...(lens === 'vp' && vp ? vp.rework.units : [])].sort().join(' ') : '';
+  const matchKey = !unitId && !floor ? [...(filtered ?? []), ...Object.keys(paint ?? {}), ...(lens === 'vp' && vp ? vp.rework.units : []), ...(lens === 'agents' && agents.units ? agents.units.map((u) => u.unitId) : [])].sort().join(' ') : '';
   useEffect(() => {
     if (!matchKey || p.dragState.current.moved) return;
-    const lead = lens === 'vp' && vp ? vp.rework.byUnit[0]?.unitId : undefined;
+    const lead = lens === 'vp' && vp ? vp.rework.byUnit[0]?.unitId : lens === 'agents' ? agents.units?.[0]?.unitId : undefined;
     const t = turnToShow(matchKey.split(' '), lead);
     if (t !== undefined) p.rotation.current.target = t;
   }, [matchKey]);
@@ -392,6 +415,8 @@ export default function Sheet(p: SheetProps) {
 
   // In the Rework lens a lit unit opens the item that came back there, on its thread; anywhere else, the unit.
   const pickOnTower = (id: string) => {
+    const agentKey = agentsOn ? agentUnits.find((u) => u.unitId === id)?.issueKey : undefined;
+    if (agentKey) return setAgentView({ card: agentKey });
     const key = lens === 'vp' && vp ? reworkItem(vp, id, (u) => byId.get(u)?.snags ?? []) : undefined;
     if (!key) return p.onOpenUnit(id);
     void import('./Trail').then((m) => {
@@ -451,7 +476,8 @@ export default function Sheet(p: SheetProps) {
   return (
     <div ref={sheetRef} className={`hl-sheet${unitId ? ' is-unit' : floor ? ' is-floor' : ''}${inside ? ' inside' : ''}`} data-testid="dashboard" data-view="tower" data-tab={lens === 'items' ? 'site' : lens} data-lens={lens} data-leader={calloutUnit ?? undefined}>
       <svg className="hl-leader" aria-hidden="true" visibility={p.drawerOpen ? 'hidden' : undefined}><polyline ref={leaderRef} visibility="hidden" /></svg>
-      <div ref={bodyRef} className="hl-sheet-body" data-testid={unitId ? 'unit-view' : undefined} role={unitId ? 'region' : undefined} aria-label={unitId ? `Unit ${flatOf(unitId)}` : undefined} tabIndex={unitId ? -1 : undefined}>
+      {agentsOn && agentView && <AgentsSheet view={agentView} units={agentUnits} onView={closeAgents} onOpenItem={(k, u) => p.onOpenSnag(k, u)} foot={p.foot} />}
+      <div ref={bodyRef} className="hl-sheet-body" inert={(agentsOn && !!agentView) || undefined} data-testid={unitId ? 'unit-view' : undefined} role={unitId ? 'region' : undefined} aria-label={unitId ? `Unit ${flatOf(unitId)}` : undefined} tabIndex={unitId ? -1 : undefined}>
         {/* Left: the unit's or the floor's context (spec 7). */}
         {/* On a phone this row is always there (the floor menu and Filter at rest), so picking a floor moves nothing. */}
         {(unitId || floor || narrow) && (
@@ -507,9 +533,16 @@ export default function Sheet(p: SheetProps) {
           ) : (
             <div className="hl-stage-tower" inert={(!!unitId && inside) || undefined}>
             <TowerBoard units={units} role={role} flat={p.flat} homes={p.homes} floor={floor} onFloor={(f) => p.onFloor(f)} hover={p.hover} onHover={p.onHover} onOpenUnit={pickOnTower} onSlow={p.onSlow} dragState={p.dragState} rotation={p.rotation}
-              paused={p.paused || (!!unitId && inside)} legend={false} solid={solid} focusUnit={unitId} selectedUnit={unitId} paint={paint} paintLine={paintLine} money={rework} rules={lens === 'rules' ? rules : undefined}
-              callout={unitId ? null : calloutUnit} onCallout={unitId ? undefined : drawLeader} railMarks={!noItemsNow} />
+              paused={p.paused || (!!unitId && inside) || (agentsOn && !!agentView)} legend={false} solid={solid} focusUnit={unitId} selectedUnit={unitId} paint={paint} paintLine={paintLine} money={rework} rules={lens === 'rules' ? rules : undefined}
+              callout={unitId ? null : calloutUnit} onCallout={unitId ? undefined : drawLeader} railMarks={!noItemsNow}
+              anchors={agentsOn && atRestNow ? agentAnchors : undefined} onAnchors={agentsOn && atRestNow ? onAgentAnchors : undefined} />
             </div>
+          )}
+          {agentsOn && atRestNow && (
+            <>
+              <button type="button" className="hl-link hl-ahow" data-testid="agents-how" onClick={() => setAgentView({ how: true })}>How it runs</button>
+              {agents.units && <AgentChains units={agents.units} lit={litKey} arrived={agents.arrived} onLit={setAgentHover} onOpen={(u) => setAgentView({ card: u.issueKey })} flat={p.flat} setPlacer={(f) => void (placer.current = f)} />}
+            </>
           )}
           {/* Inside the unit: the unit model over the stage, loading while the camera eases. */}
           {unitId && (
@@ -522,7 +555,7 @@ export default function Sheet(p: SheetProps) {
           {atRest && (
             <div className="hl-stage-foot">
               {/* With the opening call's counts, not before them: a count arriving later would push its neighbours. */}
-              {!narrow && !p.raising && (d ? filterRow : <div className="hl-filterrow hl-filterrow-wait" aria-hidden="true" />)}
+              {!narrow && !p.raising && !agentsOn && (d ? filterRow : <div className="hl-filterrow hl-filterrow-wait" aria-hidden="true" />)}
               {!p.raising && <LensRow lens={lens} roles={roles} onLens={p.onLens} onMoney={p.onMoney} />}
             </div>
           )}
@@ -583,6 +616,20 @@ export default function Sheet(p: SheetProps) {
               {/* With the summary, not before it: the line under it never moves when it arrives. */}
               {vp && seeAll}
             </Suspense>
+          ) : agentsOn ? (
+            <div className="hl-agents-tb" data-testid="agents-lens">
+              {agents.err && !agents.units ? (
+                <>
+                  <h1 ref={sentenceRef} className="hl-sentence" data-testid="agents-sentence">{agents.err}</h1>
+                  <button type="button" className="hl-btn" data-testid="agents-retry" onClick={() => void agents.retry()}>Try again</button>
+                </>
+              ) : (
+                <>
+                  <h1 ref={sentenceRef} className="hl-sentence" data-testid="agents-sentence" aria-live="polite">{agents.units ? agentsSentence(agents.units, litUnit) : ' '}</h1>
+                  {agents.units?.[0] && ((u) => <button type="button" className="hl-btn primary" data-variant="primary" data-testid="agents-open" onClick={() => setAgentView({ card: u.issueKey })}>Open Unit {agentUnitNo(u.unitId)}</button>)(litUnit ?? agents.units[0])}
+                </>
+              )}
+            </div>
           ) : lens === 'rules' && p.legal ? (
             <>
               <Suspense fallback={null}>

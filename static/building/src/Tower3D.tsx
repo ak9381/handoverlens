@@ -42,6 +42,9 @@ export type TowerProps = {
   /** The unit the title block's sentence is about: its centre in canvas pixels each drawn frame (null when hidden). */
   callout?: string | null;
   onCallout?: (p: { x: number; y: number } | null) => void;
+  /** The Agents lens: these units' centres in canvas pixels each drawn frame (null when hidden), for its chains' leaders. */
+  anchors?: string[];
+  onAnchors?: (p: Record<string, { x: number; y: number } | null>, size: { width: number; height: number }) => void;
 };
 
 export type RuleTone = 'open' | 'acknowledged';
@@ -635,7 +638,7 @@ function Slab({ floor, selectedFloor, dim }: { floor: number; selectedFloor: num
   );
 }
 
-function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickUnit, onOpenPlan, dragState, rotation, role, money, rules, solid, paint, paintLine, tagDom, callout, onCallout, focusUnit }: Omit<TowerProps, 'onSlow'> & { tagDom: TagDom }) {
+function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickUnit, onOpenPlan, dragState, rotation, role, money, rules, solid, paint, paintLine, tagDom, callout, onCallout, focusUnit, anchors: agentUnits, onAnchors }: Omit<TowerProps, 'onSlow'> & { tagDom: TagDom }) {
   const S = useScene();
   const dim = !!focusUnit || selectedFloor !== null;
   const group = useRef<THREE.Group>(null);
@@ -670,6 +673,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
     <>
     {money && <MoneyRig money={money} selectedFloor={selectedFloor} group={group} anchors={anchors} dom={tagDom} />}
     {onCallout && <CalloutProbe unitId={callout ?? null} group={group} onPos={onCallout} />}
+    {onAnchors && <AnchorProbe ids={agentUnits ?? []} group={group} onPos={onAnchors} />}
     <group ref={group}>
       {/* A soft contact shadow so the tower stands: drawn once, it turns with the tower, so it costs no frame after. */}
       <ContactShadows position={[0, 0.01, 0]} scale={Math.max(PLATE.w, PLATE.d) * 2.2} blur={2.4} far={10} opacity={0.4} resolution={512} frames={1} color={S.shade} />
@@ -751,6 +755,34 @@ function CalloutProbe({ unitId, group, onPos }: { unitId: string | null; group: 
   return null;
 }
 
+/** A unit's centre on its floor, in the tower group's own frame. */
+function unitLocal(unitId: string): THREE.Vector3 | null {
+  const slot = FLAT_SLOTS.find((x) => unitId.endsWith(x.suffix));
+  const floor = Number(unitId.split('-')[1]);
+  if (!slot || !Number.isFinite(floor)) return null;
+  const f = flatWorld(slot);
+  return new THREE.Vector3(f.x + f.w / 2, floorBase(floor) + TOWER.floorHeight / 2, f.z + f.d / 2);
+}
+
+/** CalloutProbe for many units at once: the Agents lens joins each lit unit to its chain. */
+function AnchorProbe({ ids, group, onPos }: { ids: string[]; group: { current: THREE.Group | null }; onPos: NonNullable<TowerProps['onAnchors']> }) {
+  const { camera, size } = useThree();
+  const v = useMemo(() => new THREE.Vector3(), []);
+  const key = ids.join(' ');
+  const locals = useMemo(() => ids.map((id) => [id, unitLocal(id)] as const), [key]);
+  useFrame(() => {
+    if (!group.current) return;
+    const out: Record<string, { x: number; y: number } | null> = {};
+    for (const [id, local] of locals) {
+      if (!local) { out[id] = null; continue; }
+      v.copy(local).applyMatrix4(group.current.matrixWorld).project(camera);
+      out[id] = v.z < 1 ? { x: ((v.x + 1) / 2) * size.width, y: ((1 - v.y) / 2) * size.height } : null;
+    }
+    onPos(out, size);
+  });
+  return null;
+}
+
 /** The lowest and highest floor with a lit unit ("A-13-1302" is floor 13) or a retainage band. */
 export function litFloors(m: MoneyLens): { lo: number; hi: number } | undefined {
   const fl = [...Object.keys(m.units).map((id) => Number(id.split('-')[1])), ...Object.keys(m.floors ?? {}).map(Number)].filter((n) => Number.isFinite(n) && n > 0);
@@ -825,7 +857,7 @@ export default function Tower3D(props: TowerProps) {
         <directionalLight position={[60, 110, 40]} intensity={S.sun} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-80} shadow-camera-right={80} shadow-camera-top={90} shadow-camera-bottom={-40} shadow-bias={-0.0004} />
         <directionalLight position={[-50, 40, -30]} intensity={S.fill} />
         {(!money || money.inPlace) && <CameraRig selectedFloor={props.selectedFloor} focusUnit={props.focusUnit} rotation={props.rotation} />}
-        <Settle kick={kick} deps={[props.selectedFloor, props.selectedUnit, props.hoverUnit, props.money, props.rules, props.units, props.paused, hidden, S, solidIds, props.focusUnit, props.paint]} />
+        <Settle kick={kick} deps={[props.selectedFloor, props.selectedUnit, props.hoverUnit, props.money, props.rules, props.units, props.paused, hidden, S, solidIds, props.focusUnit, props.paint, props.anchors?.join(' ')]} />
         <FpsWatch onSlow={props.onSlow} />
         {/* The tower alone on a plain gray backdrop: no site, no neighbours (its contact shadow turns with it). */}
         <color attach="background" args={[S.sky]} />
