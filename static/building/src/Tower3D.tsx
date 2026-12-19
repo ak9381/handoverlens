@@ -25,7 +25,8 @@ export type TowerProps = {
   /** A unit is open over the tower: the tower stops drawing until it closes (one WebGL scene at a time). */
   paused?: boolean;
   dragState: { current: { moved: boolean } };
-  rotation: { current: { target: number; idleSince: number } };
+  /** The viewer's turn; tilt (radians up or down from the set view) and zoom (1 is the set distance) come from drag and pinch. */
+  rotation: { current: { target: number; idleSince: number; tilt?: number; zoom?: number } };
   /** Whose "waiting on you" the hover line counts. */
   role?: Role | null;
   /** The money lens (Bills): units take the color of their pay app dollars and push them out as blocks. */
@@ -83,6 +84,7 @@ function flatWorld(slot: (typeof FLAT_SLOTS)[number]) {
   return { x: slot.x - PLATE.w / 2, z: slot.z - PLATE.d / 2, w: t.w, d: t.d };
 }
 
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** A unit's centre in the tower's frame, turned as the tower will stand. */
 function unitAt(unitId: string, turn: number): THREE.Vector3 | null {
@@ -96,13 +98,26 @@ function unitAt(unitId: string, turn: number): THREE.Vector3 | null {
 function CameraRig({ selectedFloor, focusUnit, rotation }: { selectedFloor: number | null; focusUnit?: string | null; rotation: TowerProps['rotation'] }) {
   const { camera, size } = useThree();
   const look = useRef(new THREE.Vector3(0, TOP * 0.48, 0));
+  const view = useRef('');
+  const sph = useRef(new THREE.Spherical()).current;
   useFrame((_, dt) => {
+    // A new floor or unit starts from its own set view: the viewer's tilt and zoom were for the last one.
+    const key = `${selectedFloor}|${focusUnit ?? ''}`;
+    if (key !== view.current) {
+      view.current = key;
+      rotation.current.tilt = 0;
+      rotation.current.zoom = 1;
+    }
     // A frame taller than it is wide (a phone's stage) pulls the camera back so the whole tower stays in it.
     const narrow = size.width / Math.max(1, size.height) < 0.9 ? 1.25 : 1;
     const at = focusUnit ? unitAt(focusUnit, rotation.current.target) : null;
     // A picked unit: the camera comes in along the same diagonal, close enough that the unit reads among its ghosts.
     const targetPos = at ? at.clone().add(new THREE.Vector3(46 * narrow, 26 * narrow, 46 * narrow)) : selectedFloor ? new THREE.Vector3(30 * narrow, floorBase(selectedFloor) + 40 * narrow, 36 * narrow) : new THREE.Vector3(102 * narrow, TOP * 0.8, 102 * narrow);
     const targetLook = at ?? (selectedFloor ? new THREE.Vector3(0, floorBase(selectedFloor) + 1, 0) : new THREE.Vector3(0, TOP * 0.44, 0));
+    sph.setFromVector3(targetPos.sub(targetLook));
+    sph.phi = clamp(sph.phi - (rotation.current.tilt ?? 0), 0.12, 1.5);
+    sph.radius *= rotation.current.zoom ?? 1;
+    targetPos.setFromSpherical(sph).add(targetLook);
     // Reduced motion gets the end state at once.
     const k = reducedMotion() ? 1 : 1 - Math.pow(0.0015, dt);
     camera.position.lerp(targetPos, k);
@@ -811,41 +826,81 @@ export default function Tower3D(props: TowerProps) {
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
-    let down: { x: number } | null = null;
+    let down: { x: number; y: number } | null = null;
+    // Fingers on the canvas: two of them pinch the zoom.
+    const touches = new Map<number, { x: number; y: number }>();
+    let pinch = 0;
+    const spread = () => {
+      const [a, b] = [...touches.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    const zoomBy = (f: number) => {
+      const r = props.rotation.current;
+      r.zoom = clamp((r.zoom ?? 1) * f, 0.45, 1.8);
+      r.idleSince = performance.now();
+    };
     const onDown = (e: PointerEvent) => {
       kick.current();
-      down = { x: e.clientX };
+      if (e.pointerType === 'touch') {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 2) {
+          pinch = spread();
+          down = null;
+          props.dragState.current.moved = true;
+          return;
+        }
+      }
+      down = { x: e.clientX, y: e.clientY };
       props.dragState.current.moved = false;
     };
     const onHoverMove = () => kick.current();
     const onMove = (e: PointerEvent) => {
+      if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2 && pinch) {
+        kick.current();
+        const d = spread();
+        zoomBy(pinch / Math.max(1, d));
+        pinch = d;
+        return;
+      }
       if (!down) return;
       kick.current();
       const dx = e.clientX - down.x;
-      if (Math.abs(dx) > 4) props.dragState.current.moved = true;
-      props.rotation.current.target += dx * 0.008;
-      props.rotation.current.idleSince = performance.now();
+      const dy = e.clientY - down.y;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) props.dragState.current.moved = true;
+      const r = props.rotation.current;
+      r.target += dx * 0.008;
+      // Up and down tilts the view (a finger's up and down scrolls the page instead).
+      if (e.pointerType !== 'touch') r.tilt = clamp((r.tilt ?? 0) + dy * 0.006, -1.3, 1.3);
+      r.idleSince = performance.now();
       down.x = e.clientX;
+      down.y = e.clientY;
     };
-    const onUp = () => {
+    const onUp = (e: PointerEvent) => {
+      touches.delete(e.pointerId);
+      if (touches.size < 2) pinch = 0;
       down = null;
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       kick.current();
-      props.rotation.current.target += (e.deltaY + e.deltaX) * 0.0025;
+      // The wheel and a trackpad pinch zoom; a sideways swipe turns the tower.
+      zoomBy(Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
+      props.rotation.current.target += e.deltaX * 0.0025;
       props.rotation.current.idleSince = performance.now();
     };
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointermove', onHoverMove);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointermove', onHoverMove);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
       el.removeEventListener('wheel', onWheel);
     };
   }, [props.dragState, props.rotation]);

@@ -76,7 +76,7 @@ table.hl-flats { width: 100%; border-collapse: collapse; font-size: var(--hl-fs-
 table.hl-flats th { position: sticky; top: 0; background: var(--hl-surface); text-align: left; font-weight: 700; color: var(--hl-subtle); font-size: var(--hl-fs-caption); }
 table.hl-flats td { border-bottom: 1px solid var(--hl-border); }
 table.hl-flats tr { cursor: pointer; }
-.hl-canvas { isolation: isolate; z-index: 0;  position: absolute; inset: 0; }
+.hl-canvas { isolation: isolate; z-index: 0;  position: absolute; inset: 0; touch-action: pan-y; }
 .hl-hint { color: var(--hl-subtle); font-size: var(--hl-fs-caption); background: var(--hl-overlay); border-radius: var(--hl-r-sm); }
 .hl-legend { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; background: var(--hl-overlay); border-radius: var(--hl-r-md); border: 1px solid var(--hl-border-bold); font-size: var(--hl-fs-caption); z-index: 2; }
 .hl-legend span { display: flex; align-items: center; gap: 6px; }
