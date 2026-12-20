@@ -8,7 +8,11 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const TAB_ID: Record<string, string> = { bills: 'dash-tab-bills', vp: 'dash-tab-vp' };
 const byTest = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-const shown = (el: HTMLElement | null) => (el && el.getClientRects().length ? el : null);
+// Only a control the person can see: below the fold (a narrow page beside the Rovo panel) the cursor goes to the tower.
+const shown = (el: HTMLElement | null) => {
+  const r = el?.getBoundingClientRect();
+  return el && r && r.width && r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth ? el : null;
+};
 
 /** The control the agent aims at, and what it types there. */
 function aim(q: URLSearchParams): { el: HTMLElement | null; type?: string } {
@@ -21,6 +25,12 @@ function aim(q: URLSearchParams): { el: HTMLElement | null; type?: string } {
   return { el: null };
 }
 
+/** Where the cursor points when it cannot reach the control: the tower it is about to move. */
+function fallback(q: URLSearchParams): { el: HTMLElement | null; type?: string } {
+  const found = aim(q);
+  return found.el ? found : { el: shown(byTest('tower-canvas')) };
+}
+
 /** React keeps the input's value: set it the way typing does, so the matches list follows each key. */
 function typeInto(el: HTMLInputElement, text: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, text);
@@ -31,14 +41,14 @@ let busy: Promise<void> = Promise.resolve();
 
 /** Plays the agent's move, then changes the screen. Moves arriving together play one after another. */
 export function drive(agent: string, q: URLSearchParams, apply: () => void): Promise<void> {
-  busy = busy.then(() => play(agent, q, apply)).catch(() => apply());
+  busy = busy.then(() => play(agent, q, apply)).catch((e) => { console.error('[ssf-cursor]', e); apply(); });
   return busy;
 }
 
 async function play(agent: string, q: URLSearchParams, apply: () => void) {
   const id = (agent in AGENTS ? agent : 'penn') as AgentId;
   if (reduced()) return apply();
-  const { el, type } = aim(q);
+  const { el, type } = fallback(q);
   const c = document.createElement('div');
   c.className = 'hl-acursor';
   c.setAttribute('aria-hidden', 'true');
@@ -49,7 +59,7 @@ async function play(agent: string, q: URLSearchParams, apply: () => void) {
   await wait(30);
   c.classList.add('on');
   const r = (el ?? document.body).getBoundingClientRect();
-  const tx = el ? r.left + Math.min(r.width / 2, 40) : window.innerWidth / 2;
+  const tx = el instanceof HTMLInputElement ? r.left + Math.min(r.width / 2, 40) : el ? r.left + r.width / 2 : window.innerWidth / 2;
   const ty = el ? r.top + r.height / 2 : window.innerHeight / 2;
   await wait(250);
   at(tx, ty);
