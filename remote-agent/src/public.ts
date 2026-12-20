@@ -151,7 +151,7 @@ export function fixersNear(directory: PublishedFixer[], trade: string, zip: stri
   return nearestFixers(asFixers, trade, zip, FIXERS_SHOWN).map(({ fixer, miles }) => {
     const f = directory[Number(fixer.id)];
     const lic = tradeLicenceUrl(trade, f.licenceState);
-    return { name: f.name, trades: f.trades, ...(miles !== undefined ? { miles } : {}), licence: f.licence, licenceState: f.licenceState, ...(lic ? { licenseUrl: lic } : {}), ...(f.phone ? { phone: f.phone } : {}), ...(f.email ? { email: f.email } : {}), ...(f.since ? { since: f.since } : {}), ...(f.fictional ? { fictional: true as const } : {}) };
+    return { name: f.name, trades: f.trades, ...(miles !== undefined ? { miles } : {}), licence: f.fictional ? '' : f.licence, licenceState: f.licenceState, ...(lic ? { licenseUrl: lic } : {}), ...(f.phone ? { phone: f.phone } : {}), ...(f.email ? { email: f.email } : {}), ...(f.since ? { since: f.since } : {}), ...(f.fictional ? { fictional: true as const } : {}) };
   });
 }
 

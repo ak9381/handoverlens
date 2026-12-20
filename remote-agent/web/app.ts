@@ -575,7 +575,7 @@ function fixerRow(f: FixerRow, trade: string): HTMLElement {
   return h('li', { class: 'fixer' },
     h('h2', { class: 'name' }, f.name),
     h('p', { class: 'body' }, f.miles !== undefined ? `${trade}, ${f.miles} miles` : trade),
-    h('p', { class: 'mono' }, `License ${f.licenceState} ${f.licence}`),
+    f.licence ? h('p', { class: 'mono' }, `License ${f.licenceState} ${f.licence}`) : null,
     since ? h('p', { class: 'small' }, since) : null,
     h('div', { class: 'pair' },
       f.phone ? h('a', { class: 'b line', href: `tel:${f.phone.replace(/[^0-9+]/g, '')}`, 'aria-label': `Call ${f.name}. Opens the dialer.` }, 'Call') : null,

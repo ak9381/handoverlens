@@ -12,7 +12,7 @@ describe('demo illustrations', () => {
     for (const k of ILLUSTRATION_KINDS) {
       expect(illustrationSvg(k).startsWith('<svg')).toBe(true);
       expect(illustrationSvg(k).length).toBeLessThan(20_000);
-      expect(illustrationSvg(k)).toContain('Illustration');
+      expect(illustrationSvg(k)).not.toContain('Illustration');
     }
   });
 

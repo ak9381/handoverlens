@@ -47,10 +47,8 @@ const rect = (x: number, y: number, w: number, h: number, fill: string, extra = 
 const text = (x: number, y: number, size: number, fill: string, body: string, anchor = 'middle') =>
   `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" text-anchor="${anchor}" ${FONT}>${body}</text>`;
 
-/** The corner label, part of every drawing so it can never be mistaken for a site photo. */
-const label = () =>
-  `<rect x="214" y="204" width="98" height="28" rx="7" fill="#1d1d1b" fill-opacity=".75"/>` +
-  text(263, 223, 14, '#fff', 'Illustration');
+// No corner label: a flat drawing reads as a drawing, and the README says the demo pictures are made up (owner, 21 Dec).
+const label = () => '';
 
 const svg = (body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${body}${label()}</svg>`;

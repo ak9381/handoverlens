@@ -36,7 +36,7 @@ import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
 import { CheckVideo, FrameStrip, RecordVideo, panelVideo } from './Inspection';
 import { markLine, rejectReason } from '@app/core/inspection';
-import { provenTitle, sampleNote, signedLine, tidyName } from './words';
+import { provenTitle, signedLine, tidyName } from './words';
 // The room scan sits in the fold: its code arrives beside the panel's, not inside it (the panel chunk's size budget).
 // Once the chunk is in, render it directly: lazy() suspends for a tick on every first mount and the fold below it jumps.
 let RoomScanReady: typeof import('./RoomScan').default | null = null;
@@ -119,18 +119,6 @@ function PhotoThumb({ photoKey, hint, big, mini, tile, spot, region }: { photoKe
 
 /** Seeded demo evidence with no sample photo: it shows as a drawing. */
 const isDrawn = (photoKey?: string, hint?: string) => isSeedPhoto(photoKey) && !seedSampleUrl(photoKey, hint);
-
-/**
- * One line under the rail for seeded demo evidence, in place of a label on every cell: which step pictures are AI
- * samples and which are drawings. Nothing on a real property, where every photo is a stored one.
- */
-function SampleNote({ stages }: { stages: StageRow[] }) {
-  const words = sampleNote(stages.map((s) => {
-    const key = s.record?.photoKey;
-    return { seq: s.seq, kind: !key ? 'none' : !isSeedPhoto(key) ? 'stored' : isDrawn(key, s.step?.name) ? 'drawn' : 'sample' };
-  }));
-  return words ? <p className="hl-sample-note" data-testid="sample-note">{words}</p> : null;
-}
 
 type Who = 'contractor' | 'QA' | 'approver' | string;
 type GateGo = { label: string; to: Section | 'step' | 'claim' | 'crew' };
@@ -1873,7 +1861,6 @@ function StepList({ data, role, busy, act, nextStage, done, gateShown, cardSeq, 
           );
         })}
       </ol>
-      <SampleNote stages={stages} />
       </div>
       {cur && (
         <section className={`hl-step-detail ${tileKind(cur, nextStage?.seq === cur.seq && !done)}${picked ? ' picked' : ''}`} id="step-detail" data-testid="step-detail" aria-label={`Step ${cur.seq}`}>

@@ -29,16 +29,6 @@ export function ownerState(status: { label: string; tone: OwnerTone }): { word: 
 const list = (xs: number[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : String(xs[0]));
 const which = (xs: number[], one: string, many: string) => `${xs.length === 1 ? 'Step' : 'Steps'} ${list(xs)} ${xs.length === 1 ? one : many}`;
 
-/**
- * The one line under a step rail that names the drawings among its pictures. Nothing when every picture is a photo.
- */
-export function sampleNote(rows: { seq: number; kind: 'sample' | 'drawn' | 'stored' | 'none' }[]): string | null {
-  // A demo photo reads as a photo (the README says demo photos are AI-generated); only a drawing is named.
-  const drawn = rows.filter((r) => r.kind === 'drawn').map((r) => r.seq);
-  const photos = rows.some((r) => r.kind === 'stored' || r.kind === 'sample');
-  if (!drawn.length) return null;
-  return photos ? `${which(drawn, 'is an illustration', 'are illustrations')}.` : 'Step pictures are illustrations.';
-}
 
 /** The proven headline, the same on every closed punch item: "Proven and closed, Dec 9, 2026", dated in the property's zone. */
 export function provenTitle(signedAt?: string, locale = 'en-US', timeZone?: string): string {

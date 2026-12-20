@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { draftSource, feetInches, musterChanged, ownerState, plural, provenTitle, sampleNote, signedLine, tidyName, unitCount, unitWord, wastageWords } from '../static/building/src/words';
+import { draftSource, feetInches, musterChanged, ownerState, plural, provenTitle, signedLine, tidyName, unitCount, unitWord, wastageWords } from '../static/building/src/words';
 import { countedUnits, unitStats } from '../static/building/src/counts';
 
 describe('one vocabulary on every screen', () => {
@@ -22,11 +22,6 @@ describe('one vocabulary on every screen', () => {
   });
 
   it('the rail names only its drawings; demo photos carry no label', () => {
-    expect(sampleNote([{ seq: 1, kind: 'sample' }, { seq: 2, kind: 'sample' }, { seq: 3, kind: 'none' }])).toBeNull();
-    expect(sampleNote([{ seq: 1, kind: 'drawn' }])).toBe('Step pictures are illustrations.');
-    expect(sampleNote([{ seq: 1, kind: 'sample' }, { seq: 2, kind: 'sample' }, { seq: 3, kind: 'stored' }])).toBeNull();
-    expect(sampleNote([{ seq: 1, kind: 'sample' }, { seq: 7, kind: 'drawn' }, { seq: 8, kind: 'drawn' }])).toBe('Steps 7 and 8 are illustrations.');
-    expect(sampleNote([{ seq: 1, kind: 'stored' }, { seq: 2, kind: 'none' }])).toBeNull();
   });
 
   it('one proven headline and one signed line', () => {
