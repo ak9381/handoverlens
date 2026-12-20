@@ -33,3 +33,6 @@ export function screenLink(screen: Screen, t: ScreenTarget): { query: string; wo
   }
   return { missing: 'a screen' };
 }
+
+/** The person's own channel: an agent's open-screen moves the SmartSnagFix page they have open (Forge Realtime). */
+export const screenChannel = (accountId: string) => `ssf-screen-${accountId.replace(/[^A-Za-z0-9_-]/g, '-')}`;

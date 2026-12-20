@@ -3982,6 +3982,8 @@ export class HandoverService {
       if ('missing' in l) return fail('VALIDATION', `This screen needs ${l.missing}.`);
       const url = await this.deps.towerUrl?.(l.query).catch(() => undefined);
       if (!url) return fail('NOT_FOUND', 'The SmartSnagFix page link is not available here.');
+      // The page they have open moves now; the link is for a page that is not open.
+      await this.deps.pushScreen?.(caller.accountId, l.query).catch(() => undefined);
       return ok({ screen, link: `[${l.words}](${url})` });
     });
   }
@@ -4001,7 +4003,10 @@ export class HandoverService {
       const sev = c.snag.severity ? severityOf(c.snag) : undefined;
       const sevLine = sev ? `\nSeverity: ${SEVERITY_WORDS[sev]}.${suggestsQuickFix(c.snag) && !c.records.length ? ' A quick fix may do instead of the full procedure; QA decides.' : ''}` : '';
       // The answer ends on the tower: the unit opens with this item's panel (Jira passes flat and snag to the page).
-      const tower = await this.deps.towerUrl?.(`flat=${encodeURIComponent(c.snag.unitId)}&snag=${encodeURIComponent(key)}`).catch(() => undefined);
+      const at = `flat=${encodeURIComponent(c.snag.unitId)}&snag=${encodeURIComponent(key)}`;
+      const tower = await this.deps.towerUrl?.(at).catch(() => undefined);
+      // The page they have open flies to the item while the answer is read.
+      await this.deps.pushScreen?.(caller.accountId, at).catch(() => undefined);
       const towerLine = tower ? `\n[See ${key} on the tower](${tower})` : '';
       return ok({ ...g, explanationText: g.explanationText + towerLine + sevLine, nextStep: nextStepWords(wait, contractor), ...(sev ? { severity: sev } : {}) });
     });

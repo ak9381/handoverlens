@@ -1,6 +1,8 @@
 // Forge entry points: Custom UI resolver, Jira workflow validator, Rovo actions.
 import Resolver from '@forge/resolver';
 import { getAppContext } from '@forge/api';
+import { publishGlobal } from '@forge/realtime';
+import { screenChannel } from './core/screens';
 import { HandoverService } from './service/service';
 import { KvsStore } from './forge/kvsStore';
 import { memoStore } from './service/memoStore';
@@ -51,7 +53,7 @@ async function towerUrl(query: string) {
 }
 // One read cache per invocation (src/service/memoStore.ts): Forge bills KVS reads by size.
 const kvs = () => memoStore(new KvsStore());
-const service = (mode: 'user' | 'app' = 'user', store = kvs()) => new HandoverService({ store, jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, towerUrl, demoTools: process.env.HL_DEMO_TOOLS !== 'off', graph: new ForgeGraph(), ...(mode === 'user' ? { people: new ForgePeople() } : {}),
+const service = (mode: 'user' | 'app' = 'user', store = kvs()) => new HandoverService({ store, jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, towerUrl, pushScreen: async (id: string, query: string) => void (await publishGlobal(screenChannel(id), { query })), demoTools: process.env.HL_DEMO_TOOLS !== 'off', graph: new ForgeGraph(), ...(mode === 'user' ? { people: new ForgePeople() } : {}),
   // Approved fixers who ticked the consent box are published for the phone's public mode; a site turns it off with PUBLIC_DIRECTORY=off.
   ...(process.env.PUBLIC_DIRECTORY === 'off' ? {} : { publicDirectory: new ForgePublicDirectory() }),
   // The AI before and after check uses the photo read's Worker route; PHOTO_LOOK=off turns both off.

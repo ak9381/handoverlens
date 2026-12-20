@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { Result, Role } from '@app/core/types';
 import { TOWER, typeFor } from '@app/core/layout';
 import type { PlanView } from '@app/service/service';
-import { call, legalPart, loadDemoInParts, useAfterWrite } from './api';
+import { call, legalPart, loadDemoInParts, onScreen, useAfterWrite } from './api';
 import type { FlagView } from '@app/core/legalTypes';
 // The punch item drawer and the lists load after the tower: the landing paints without them.
 const loadChain = () => import('./Chain');
@@ -149,6 +149,23 @@ export default function Building() {
     };
     window.addEventListener(TAB_EVENT, h);
     return () => window.removeEventListener(TAB_EVENT, h);
+  }, []);
+
+  // An agent's open-screen moves this page while it is open (the same words as the link it gives).
+  useEffect(() => {
+    let off: () => void = () => undefined;
+    void onScreen((q) => {
+      const l = lensOf(q.get('tab'));
+      if (l) setLens(l);
+      setLines(q.has('lines'));
+      if (q.get('floor')) setFloor(Number(q.get('floor')));
+      setUnitView(q.get('flat'));
+      setUnitFocus((q.has('replay') && q.get('snag')) || undefined);
+      setSnag(q.has('replay') ? null : q.get('snag'));
+      setDoorsOpen(q.has('doors'));
+      setSettingsOpen(q.has('settings'));
+    }).then((f) => (off = f)).catch(() => undefined);
+    return () => off();
   }, []);
 
   // Deep links for demos and screenshots: ?floor=12&flat=A-12-1204&plan=1&snag=HL-3

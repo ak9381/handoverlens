@@ -1,5 +1,6 @@
 // One call surface for the UI. Inside Jira it uses the Forge bridge; on localhost it runs the real
 // service code in the browser with in-memory adapters (mock mode, for development and screenshots).
+import { screenChannel } from '../../../src/core/screens';
 import { useEffect, useRef } from 'react';
 import type { Result } from '@app/core/types';
 import { vpTabPath } from './vpMath';
@@ -252,6 +253,19 @@ export function useAfterWrite(read: () => void, oneCallName?: 'getHome') {
 }
 
 export type ModuleKind = 'building' | 'panel' | 'admin' | 'portal' | 'gadget';
+
+/** An agent's open-screen arrives on the person's own channel; the page moves to that screen. */
+export async function onScreen(go: (q: URLSearchParams) => void): Promise<() => void> {
+  if (!isForge) return () => undefined;
+  const { view, realtime } = await import('@forge/bridge');
+  const ctx: any = await view.getContext();
+  if (!ctx?.accountId) return () => undefined;
+  const sub = await realtime.subscribeGlobal(screenChannel(String(ctx.accountId)), (p) => {
+    const query = typeof p === 'string' ? (JSON.parse(p) as { query?: string }).query : (p as { query?: string }).query;
+    go(new URLSearchParams(String(query ?? '')));
+  });
+  return () => void sub.unsubscribe();
+}
 
 export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: string; siteUrl?: string }> {
   if (isForge) {
