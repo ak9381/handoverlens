@@ -4996,9 +4996,15 @@ export class HandoverService {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'Agent activity is for the site team.');
-      const list = await listActivity(this.store);
+      const [list, snags] = await Promise.all([listActivity(this.store), this.store.listSnags()]);
+      const byKey = new Map(snags.map((sn) => [sn.issueKey, sn]));
+      // The plan and payer only for the rows that show them (a proposal's or a who-pays draft's checkpoint).
       const keys = [...new Set(list.flatMap((e) => (e.issueKey ? [e.issueKey] : [])))];
-      const items = new Map(await Promise.all(keys.map(async (k) => [k, { snag: await this.store.getSnag(k), plan: await this.store.getPlan(k), payer: await this.store.getPayer(k) }] as const)));
+      const wants = (k: string, action: string) => list.some((e) => e.issueKey === k && e.action === action && e.kind === 'ok');
+      const items = new Map(await Promise.all(keys.map(async (k) => {
+        const [plan, payer] = await Promise.all([wants(k, 'save-proposal') ? this.store.getPlan(k) : undefined, wants(k, 'draft-payer') ? this.store.getPayer(k) : undefined]);
+        return [k, { snag: byKey.get(k), plan, payer }] as const;
+      })));
       // A row about a key that is no punch item (deleted in Jira, or never brought in) is not shown; Reset and the delete clear them.
       const kept = list.filter((e) => !e.issueKey || !!items.get(e.issueKey)?.snag);
       const totals = activityTotals(kept, (k) => items.get(k)?.snag, lookDiscipline);

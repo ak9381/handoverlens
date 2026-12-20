@@ -31,8 +31,10 @@ export function actionInput(p: Record<string, unknown>): string | undefined {
   return parts.length ? clip(parts.join(', '), 200) : undefined;
 }
 
-/** Rows kept per site (one storage value each, newest first). */
-export const ACTIVITY_MAX = 200;
+/** Rows kept per site (one storage value each, newest first). 21 Dec: 50, not 200: the tower load lists them all. */
+export const ACTIVITY_MAX = 50;
+/** Rows expire on their own; the prune below only trims a busy day. */
+const ACTIVITY_TTL_DAYS = 14;
 const MAX_CITES = 3;
 /**
  * At most n characters, never cut inside a word: whole sentences when one ends in reach, else whole words and an
@@ -205,7 +207,7 @@ export const ACTIVITY_PREFIX = 'activity:';
 
 type ActivityStore = {
   getMeta<T>(k: string): Promise<T | undefined>;
-  putMeta(k: string, v: unknown): Promise<void>;
+  putMeta(k: string, v: unknown, ttlDays?: number): Promise<void>;
   listMeta<T>(prefix: string): Promise<{ key: string; value: T }[]>;
   deleteMeta(k: string): Promise<void>;
 };
@@ -221,8 +223,10 @@ export function activityKey(at: string): string {
 }
 
 /** Adds a row under its own key, then trims storage to the newest ACTIVITY_MAX. */
-export async function recordActivity(store: ActivityStore, e: ActivityEntry): Promise<void> {
-  await store.putMeta(activityKey(e.at), e);
+/** prune: about 1 call in 10 lists the rows to trim them, so most calls write one row and read nothing. */
+export async function recordActivity(store: ActivityStore, e: ActivityEntry, prune = Math.random() < 0.1): Promise<void> {
+  await store.putMeta(activityKey(e.at), e, ACTIVITY_TTL_DAYS);
+  if (!prune) return;
   const old = (await store.listMeta<ActivityEntry>(ACTIVITY_PREFIX)).slice(ACTIVITY_MAX);
   await Promise.all(old.map((r) => store.deleteMeta(r.key)));
 }
