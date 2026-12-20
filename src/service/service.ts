@@ -1072,6 +1072,13 @@ export class HandoverService {
   }
 
   /** Records the body a person approved (or the demo wrote) as each procedure's keeper baseline, in one write. */
+  /** A procedure page shows full width, so its wide step table reads on one line per step. Best effort. */
+  private async fullWidth(pageId: string) {
+    for (const key of ['content-appearance-published', 'content-appearance-draft']) {
+      await this.deps.confluence.setPageProperty(pageId, key, 'full-width').catch(() => undefined);
+    }
+  }
+
   private async setBaselines(entries: Record<string, Baseline>) {
     await this.store.putMeta(BASELINE_KEY, { ...((await this.store.getMeta<Record<string, Baseline | number>>(BASELINE_KEY)) ?? {}), ...entries });
   }
@@ -5547,6 +5554,7 @@ export class HandoverService {
         const pageId = s.procedurePageIds?.[def.procedureId];
         if (!pageId || pageId.startsWith('local-')) return [];
         await this.deps.confluence.updatePage(pageId, def.title, renderProcedurePage(def));
+        await this.fullWidth(pageId);
         await this.loadProcedure(pageId, true);
         const page = await this.deps.confluence.getPage(pageId);
         return page ? [[def.procedureId, await baselineOf(page)] as const] : [];
@@ -6014,7 +6022,10 @@ export class HandoverService {
               page = { pageId: existing.pageId, url: existing.url, version: full?.version ?? 1 };
             } else {
               const created = await this.deps.confluence.createPage(s.spaceKey, def.title, body, 'punchwalk-procedure');
-              if (!('conflict' in created)) page = { pageId: created.pageId, url: created.url, version: 1 };
+              if (!('conflict' in created)) {
+                page = { pageId: created.pageId, url: created.url, version: 1 };
+                await this.fullWidth(created.pageId);
+              }
             }
           } catch {
             page = undefined;
