@@ -44,7 +44,7 @@
 .hl-tools { display: flex; flex-wrap: wrap; gap: var(--hl-s-050) var(--hl-s-200); margin: calc(var(--hl-s-100) * -1) 0 0; }
 .hl-tools .hl-tool { display: inline-flex; align-items: center; gap: var(--hl-s-050); min-height: 36px; padding: 0; border: 0; background: none; color: var(--hl-subtle); font: inherit; font-size: var(--hl-fs-small); cursor: pointer; }
 .hl-tools .hl-tool:hover { color: var(--hl-text); text-decoration: underline; text-underline-offset: 2px; }
-.hl-sentence { margin: 0; font-size: var(--hl-fs-display); line-height: var(--hl-lh-display); font-weight: var(--hl-fw-display); color: var(--hl-text); text-wrap: balance; overflow-wrap: break-word; hyphens: auto; }
+.hl-sentence { margin: 0; font-size: var(--hl-fs-display); line-height: var(--hl-lh-display); font-weight: var(--hl-fw-display); color: var(--hl-text); text-wrap: balance; overflow-wrap: break-word; hyphens: auto; letter-spacing: -0.015em; }
 .hl-support { margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-text); text-wrap: pretty; }
 .hl-support b, .hl-titleblock .hl-tone-legend b { font-family: var(--hl-mono); font-weight: var(--hl-fw-strong); font-variant-numeric: tabular-nums; }
 .hl-titleblock .hl-btn.primary { align-self: flex-start; min-height: 44px; padding: var(--hl-s-100) var(--hl-s-200); font-weight: var(--hl-fw-strong); }

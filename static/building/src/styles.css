@@ -521,7 +521,7 @@ details.hl-card-box summary { cursor: pointer; }
 .hl-more-section { padding: 6px 0 10px; }
 .hl-more-section + .hl-more-section { border-top: 1px dashed var(--hl-border); }
 .hl-more-section h4 { margin: 4px 0 8px; font-size: var(--hl-fs-body); color: var(--hl-text); }
-.hl-door-input { font-family: var(--hl-mono); letter-spacing: 0.2em; max-width: 200px; }
+.hl-door-input { font-family: var(--hl-code); letter-spacing: 0.2em; max-width: 200px; }
 .hl-door-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .hl-door-row .hl-btn { min-height: 44px; }
 
@@ -529,7 +529,7 @@ details.hl-card-box summary { cursor: pointer; }
 .hl-door-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .hl-door-card { border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); padding: 10px 12px; display: grid; gap: 2px; break-inside: avoid; }
 .hl-door-card span { font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
-.hl-door-card b { font-family: var(--hl-mono); font-size: var(--hl-fs-title-l); letter-spacing: 0.12em; }
+.hl-door-card b { font-family: var(--hl-code); font-size: var(--hl-fs-title-l); letter-spacing: 0.12em; }
 /* The sheet is centred in the whole app frame, over the side panel too, and never wider than the frame (live 17 Dec:
    at 1200 px it was cut under the side panel and Close was off screen). Close stays in sight while the signs scroll. */
 .hl-scrim:has(> .hl-doors) { position: fixed; z-index: 50; }
