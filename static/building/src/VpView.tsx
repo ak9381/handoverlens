@@ -127,12 +127,20 @@ export function VpHeadline({ s }: { s: Summary }) {
   const r = s.rework;
   // Did the gate check every step when these closed? Read from each item's history, so a comeback never reads as the gate failing unseen.
   const split = r.reopened.n ? gateLine(r.gate, (iso) => dayDate(iso, s.timeZone)) : null;
+  // One sentence at display size; the gate split and rework cost sit below at body size.
   return (
-    <p className="hl-vp-headline" data-testid="vp-headline">
-      <b data-testid="vp-reopen">{r.rate}</b> {r.closed ? <>{/%$/.test(r.rate) ? <>of closed items came back ({r.reopened.text}).</> : <>closed items came back so far.</>}</> : <>so no reopen rate yet.</>}
-      {split && <> <span data-testid="vp-gate-split">{split}</span></>}
-      {r.byTrade.length > 0 && <> Rework cost {r.byTrade.map((t, i) => <Fragment key={t.trade}>{i > 0 && (i === r.byTrade.length - 1 ? ' and ' : ', ')}<b data-testid={`vp-rework-${t.trade}`}>{t.text}</b> in {t.trade}</Fragment>)}.</>}
-    </p>
+    <div data-testid="vp-headline">
+      <p className="hl-vp-headline">
+        <b data-testid="vp-reopen">{r.rate}</b> {r.closed ? <>{/%$/.test(r.rate) ? <>of closed items came back ({r.reopened.text}).</> : <>closed items came back so far.</>}</> : <>so no reopen rate yet.</>}
+      </p>
+      {(split || r.byTrade.length > 0) && ' '}
+      {(split || r.byTrade.length > 0) && (
+        <p className="hl-vp-sub">
+          {split && <span data-testid="vp-gate-split">{split}</span>}
+          {r.byTrade.length > 0 && <>{split && ' '}Rework cost {r.byTrade.map((t, i) => <Fragment key={t.trade}>{i > 0 && (i === r.byTrade.length - 1 ? ' and ' : ', ')}<b data-testid={`vp-rework-${t.trade}`}>{t.text}</b> in {t.trade}</Fragment>)}.</>}
+        </p>
+      )}
+    </div>
   );
 }
 

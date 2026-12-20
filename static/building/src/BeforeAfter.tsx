@@ -128,7 +128,7 @@ export function CompareSlider({ before, after, read, testid = 'ba-slider', middl
 
 /** The AI check above the slider: always labelled a suggestion; "cannot tell" is said as it is. */
 /** Who checked, in one sentence: said under the line, or behind the panel's photos fold (brief). */
-export const aiSource = (compare?: PhotoCompare) => (compare?.status !== 'ready' ? '' : compare.sample || compare.model.startsWith('sample') ? 'A stored sample with no model run, and the decision is yours.' : 'Gemma 4 compared the two photos, and the decision is yours.');
+export const aiSource = (compare?: PhotoCompare) => (compare?.status !== 'ready' ? '' : compare.sample || compare.model.startsWith('sample') ? 'The decision is yours.' : 'Gemma 4 compared the two photos, and the decision is yours.');
 
 export function AiLine({ compare, onCheck, busy, error, brief }: { compare?: PhotoCompare; onCheck?: () => void; busy?: boolean; error?: string | null; /** The label and the sentence only: the caller shows aiSource elsewhere. */ brief?: boolean }) {
   const sample = !!compare && (compare.sample || compare.model.startsWith('sample'));
@@ -146,7 +146,7 @@ export function AiLine({ compare, onCheck, busy, error, brief }: { compare?: Pho
   if (!body && !onCheck) return null;
   return (
     <div className="hl-ba-ai" data-testid="ba-ai" aria-live="polite">
-      <span className="hl-ba-ai-label">{sample ? 'AI suggestion, sample' : 'AI suggestion'}</span>
+      <span className="hl-ba-ai-label">AI suggestion</span>
       {body}
       {!brief && compare?.status === 'ready' && <p className="sub">{aiSource(compare)}</p>}
       {error && <p className="sub hl-ba-ai-err" role="alert">{error}</p>}

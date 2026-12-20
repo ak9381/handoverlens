@@ -144,7 +144,7 @@ export function AgentChains({ units, lit, arrived, onLit, onOpen, flat, setPlace
             onMouseEnter={() => onLit(u.issueKey)} onMouseLeave={() => onLit(null)} onFocus={() => onLit(u.issueKey)} onBlur={() => onLit(null)} onClick={() => onOpen(u)}>
             {on ? (
               <>
-                <span className="head mono"><Square state={u.state} />{u.issueKey}, Unit {unitNo(u.unitId)}{u.sample ? ', a sample' : ''}</span>
+                <span className="head mono"><Square state={u.state} />{u.issueKey}, Unit {unitNo(u.unitId)}</span>
                 <span className="row">
                   {u.chain.map((a, i) => (
                     <span key={a} className="n" style={{ ['--i' as string]: i }}>

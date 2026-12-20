@@ -39,7 +39,7 @@
 .hl-achain.lit .n .ln { position: absolute; left: 30px; right: 8px; top: 11px; height: 1px; background: var(--hl-border-bold); }
 .hl-achain.lit .n:last-child .ln { display: none; }
 .hl-achain.lit .n b { margin-top: 6px; font-weight: var(--hl-fw-strong); line-height: 20px; }
-.hl-achain.lit .n.who b { font-weight: 800; }
+.hl-achain.lit .n.who b { font-weight: var(--hl-fw-display); }
 .hl-achain.lit .n .mono { display: inline-flex; align-items: center; gap: 6px; color: var(--hl-subtle); }
 /* The one move: a chain that just arrived draws left to right, about 1.2 s on an ease-out. */
 @keyframes hl-adraw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
@@ -121,7 +121,7 @@ button.hl-aph:focus-visible, .hl-astamps button.box:focus-visible { outline: 2px
 .hl-awire .name { display: flex; align-items: center; gap: var(--hl-s-100); min-height: 22px; }
 .hl-awire .name b { font-weight: var(--hl-fw-strong); }
 .hl-awire .col-unit > .name { margin-top: 12px; }
-.hl-awire .col-unit > .name b { font-size: 22px; line-height: 28px; font-weight: 800; }
+.hl-awire .col-unit > .name b { font-size: 22px; line-height: 28px; font-weight: var(--hl-fw-display); }
 .hl-awire .col-unit .lab { margin-top: 10px; }
 .hl-awire .col-unit .is { margin-top: 10px; }
 .hl-awire .dim { display: flex; align-items: center; gap: var(--hl-s-100); }
@@ -136,7 +136,7 @@ button.hl-aph:focus-visible, .hl-astamps button.box:focus-visible { outline: 2px
 .hl-arail-step { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; background: var(--hl-sunken); font: 400 13px/18px var(--hl-mono); }
 .hl-arail-step .hl-asq { position: absolute; right: 4px; bottom: 4px; }
 .hl-arail-step.miss { background: none; outline: 1px solid var(--hl-open); outline-offset: -1px; color: var(--hl-open-text, var(--hl-text)); }
-.hl-awire .verdict { display: flex; align-items: center; gap: var(--hl-s-100); margin: 4px 0 10px; font-size: 22px; line-height: 28px; font-weight: 800; }
+.hl-awire .verdict { display: flex; align-items: center; gap: var(--hl-s-100); margin: 4px 0 10px; font-size: 22px; line-height: 28px; font-weight: var(--hl-fw-display); }
 .hl-awire .rs { display: flex; align-items: flex-start; gap: var(--hl-s-100); margin-top: 6px; line-height: 20px; }
 .hl-awire .fn { flex: none; width: 20px; text-align: center; border: 1px solid var(--hl-border-bold); font: 400 12px/18px var(--hl-mono); }
 .hl-awire .fn.none { border-color: transparent; }

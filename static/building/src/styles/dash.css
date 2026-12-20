@@ -331,6 +331,6 @@
 .hl-cq-group .hl-lab-asks { margin: 0 0 var(--hl-s-150); }
 
 /* The overview's counts as one sentence (live 17 Dec): no stat boxes. The tower shows the same counts on the units. */
-.hl-overview-line { margin: 0 0 var(--hl-s-200); max-width: 68ch; font-size: var(--hl-fs-display-s); line-height: var(--hl-lh-display-s); font-weight: 800; font-variant-numeric: tabular-nums; text-wrap: pretty; }
+.hl-overview-line { margin: 0 0 var(--hl-s-200); max-width: 68ch; font-size: var(--hl-fs-display-s); line-height: var(--hl-lh-display-s); font-weight: var(--hl-fw-display); font-variant-numeric: tabular-nums; text-wrap: pretty; }
 .hl-overview-line .late { color: var(--hl-open-text); }
 .hl-overview-line .hl-link { min-height: 24px; white-space: nowrap; }

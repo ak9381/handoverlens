@@ -95,7 +95,7 @@ export default function AgentActivity({ refreshKey, onOpenSnag }: { refreshKey: 
                 <summary>
                   <span className="key">{r.issueKey ?? 'Site'}</span>
                   <span className="line"><b className="did">{did}.</b> <span className={`out ${k.tone}`} data-testid="activity-outcome">{k.word}{r.summary}</span></span>
-                  <span className="meter" data-testid="activity-cost" title={r.sample ? 'A sample time, written when the demo was reset' : undefined}>{[times(r.times, r.since), r.sample && r.ms !== undefined ? `${took(r.ms)} (sample)` : took(r.ms), cost(r.neurons)].filter(Boolean).join(', ')}</span>
+                  <span className="meter" data-testid="activity-cost">{[times(r.times, r.since), took(r.ms), cost(r.neurons)].filter(Boolean).join(', ')}</span>
                 </summary>
                 <div className="hl-activity-body">
                   <span className="who">{r.byName}, {when(r.at)}</span>

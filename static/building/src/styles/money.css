@@ -47,12 +47,12 @@
 /* The lines drawer: the line table, then retainage by floor. Hairlines and space, no box in the drawer. */
 .hl-money-lines { display: flex; flex-direction: column; gap: var(--hl-s-300); padding: 0 var(--hl-s-300) var(--hl-s-300); }
 .hl-money-lines > .hl-dcard { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
-.hl-money-lines > .hl-dcard > h2 { margin: 0 0 var(--hl-s-150); font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 800; }
+.hl-money-lines > .hl-dcard > h2 { margin: 0 0 var(--hl-s-150); font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: var(--hl-fw-display); }
 /* The pay app's three totals read as one line over its bar, not as three stat boxes. */
 .hl-money-lines .hl-bill-strip .hl-bignums { display: flex; flex-wrap: wrap; gap: 0 var(--hl-s-200); border: 0; border-top: var(--hl-rule); border-radius: 0; background: none; padding-top: var(--hl-s-100); }
 .hl-money-lines .hl-bill-strip .hl-bignum { display: inline-flex; flex-direction: row; align-items: baseline; gap: 6px; padding: 0; }
 .hl-money-lines .hl-bill-strip .hl-bignum + .hl-bignum { border-left: 0; }
-.hl-money-lines .hl-bill-strip .hl-bignum b { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 800; }
+.hl-money-lines .hl-bill-strip .hl-bignum b { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: var(--hl-fw-display); }
 .hl-money-lines .hl-bill-strip .hl-bignum span { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-text); }
 /* A short frame: the certify bar stays in the flow, so the lines are on the first screen and nothing is cut. */
 @media (max-height: 700px) { .hl-money-lines .hl-ra-certify { position: static; margin: var(--hl-s-200) 0 0; padding: var(--hl-s-150) 0; } }
