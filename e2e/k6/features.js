@@ -627,6 +627,24 @@ export async function loop() {
   }
 }
 
+/** 10b. Try the demo where the Done check cannot be attached: Start stays up and says so, and the tower does not open. */
+export async function demoNoValidator() {
+  const { context, page, errors } = await openPage(browser, '?mock&fresh&reset&novalidator', '[data-testid="start"]', { name: 'setup' });
+  try {
+    await page.getByTestId('try-demo').click();
+    await page.waitForSelector('[data-testid="demo-failed"]', { timeout: 60000 });
+    const t = await text(page, '[data-testid="demo-failed"]');
+    ok(/Jira does not check the proof on Done yet/.test(t) && /Validator on Done/.test(t), `no validator: Start names the Done check (${t.slice(0, 120)})`);
+    ok((await count(page, '.hl-runlist li.fail')) >= 1, 'no validator: the failed step is listed');
+    ok((await count(page, '[data-testid="open-demo"]')) === 0, 'no validator: no way to open the demo past it');
+    ok((await count(page, '[data-testid="dashboard"]')) === 0, 'no validator: the tower does not open');
+    const errs = await errors();
+    ok(errs.length === 0, `no validator: no page errors (${errs.join(' | ').slice(0, 200)})`);
+  } finally {
+    await context.close();
+  }
+}
+
 /**
  * 10. Try the demo on a slow new site (?slowsetup: each setup call takes 600 ms): the screen names each part as it runs,
  * counts the punch items and the fix chains, and lands on the dashboard with HL-3 held by its steps.
@@ -1130,7 +1148,7 @@ async function beforeAfterGaps() {
   }
 }
 
-const GROUPS = { beforeAfter, beforeAfterGaps, book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, demoLoad, checkers, settingsImport, loop, vp, walk, walkAccepted, fixer, fixerNetwork };
+const GROUPS = { beforeAfter, beforeAfterGaps, book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, demoLoad, demoNoValidator, checkers, settingsImport, loop, vp, walk, walkAccepted, fixer, fixerNetwork };
 /**
  * Live 17 Dec. Photo labels: the slider's two names are plain text under the frame (on the photo, white on a dark chip,
  * they read as pills), on the panel and on the owner's card. Honesty labels ("AI sample", "Sample") never touch the

@@ -89,6 +89,7 @@ export default function Building() {
   const [onboard, setOnboard] = useState<'start' | 'wizard' | null>(null);
   const [startBusy, setStartBusy] = useState(false);
   const [startErr, setStartErr] = useState<string | undefined>();
+  const [startFailed, setStartFailed] = useState<{ label: string; detail: string }[] | undefined>();
   const [startNow, setStartNow] = useState<string | undefined>();
   const [settingsOpen, setSettingsOpen] = useState(() => new URLSearchParams(location.search).has('settings'));
   const [doorsOpen, setDoorsOpen] = useState(() => new URLSearchParams(location.search).has('doors'));
@@ -318,14 +319,20 @@ export default function Building() {
         error={startErr}
         progress={startNow}
         unfinished={!!view.demoUnfinished}
+        failed={startFailed}
+        onOpen={async () => { setStartFailed(undefined); setOnboard(null); await load(); }}
         onSetup={() => setOnboard('wizard')}
         onDemo={async () => {
           setStartBusy(true);
           setStartErr(undefined);
+          setStartFailed(undefined);
           const r = await loadDemoInParts(setStartNow);
           setStartBusy(false);
           setStartNow(undefined);
           if (r.error) return setStartErr(r.error);
+          // A step setup could not do keeps this screen up with its manual line (the Admin page says the same).
+          const failed = r.steps.filter((x) => !x.ok);
+          if (failed.length) return setStartFailed(failed);
           setOnboard(null);
           await load();
         }}

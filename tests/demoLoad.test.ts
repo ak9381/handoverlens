@@ -2,7 +2,7 @@
 // Forge's 25 s limit, the screen says what it is doing, and a load that stopped part way finishes on the next press.
 import { describe, expect, it } from 'vitest';
 import { makeService } from './helpers';
-import { bringBack, loadDemo, resetInBatches } from '../static/building/src/demoLoad';
+import { bringBack, DONE_CHECK, loadDemo, resetInBatches } from '../static/building/src/demoLoad';
 import { PropertySetup } from '../src/service/propertySetup';
 import { SEED_ACTORS, SEED_NAMES, SEED_SNAGS, WORK_ORDERS } from '../src/seed/demodev';
 import { DEMO_HOA_TITLE, DEMO_SUBCONTRACT_TITLE } from '../src/seed/legalPages';
@@ -205,6 +205,17 @@ describe('Try the demo on a brand new, slow site', () => {
     await demoComplete(m);
     const worst = m.calls.reduce((a, b) => (b.seconds > a.seconds ? b : a));
     expect(worst.seconds, `${worst.name} ${worst.phase ?? ''}`).toBeLessThan(BUDGET_S);
+  }, 60_000);
+});
+
+describe('a setup step that needs a hand (review 4 #1)', () => {
+  it('Jira does not list the validator yet: the load finishes, and the failed Done check comes back with its manual line for Start to show', async () => {
+    const m = slowSite();
+    m.jiraAdmin.validatorRuleId = async () => undefined;
+    const r = await loadDemo(m.call, () => undefined);
+    expect(r.error).toBeUndefined();
+    const failed = r.steps.filter((x) => !x.ok);
+    expect(failed).toEqual([expect.objectContaining({ label: DONE_CHECK, detail: expect.stringContaining('Add the validator') })]);
   }, 60_000);
 });
 
