@@ -1,6 +1,6 @@
 // Confluence adapter. Needs SmartSnagFix installed in Confluence on the same site (app.compatibility).
 import api, { route } from '@forge/api';
-import type { Confluence, ConfluencePage } from '../service/ports';
+import { PageMovedError, type Confluence, type ConfluencePage } from '../service/ports';
 
 type V2Page = { id: string; spaceId?: string; title: string; version?: { number: number; authorId?: string }; body?: { storage?: { value: string } }; _links?: { webui?: string; base?: string } };
 
@@ -63,6 +63,13 @@ export class ForgeConfluence implements Confluence {
     const body = (await r.json()) as { results?: { id: string; key: string; value: T; version?: { number: number } }[] };
     const p = body.results?.find((x) => x.key === key) ?? body.results?.[0];
     return p ? { id: p.id, version: p.version?.number ?? 1, value: p.value } : undefined;
+  }
+
+  /** The next version only on top of fromVersion: Confluence answers 409 when someone saved in between. */
+  async updatePageAt(pageId: string, title: string, storage: string, fromVersion: number) {
+    const r = await this.call(route`/wiki/api/v2/pages/${pageId}`, { method: 'PUT', body: JSON.stringify({ id: pageId, status: 'current', title, body: { representation: 'storage', value: storage }, version: { number: fromVersion + 1, message: 'SmartSnagFix: approved procedure change' } }) });
+    if (r.status === 409) throw new PageMovedError(`Someone saved ${pageId} first`);
+    if (!r.ok) throw new Error(`Confluence page update failed (${r.status})`);
   }
 
   /** Content state (the status lozenge): PUT /wiki/rest/api/content/{id}/state (write:confluence-content). */

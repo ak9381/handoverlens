@@ -146,7 +146,8 @@ const CEILING: Record<string, number> = {
   // 18 Dec (Agents lens): +5 KB and +3 KB, the two sample items' chains read again for their Janus and Penn hops, and
   // the hop log and lens index read once each (src/core/hops.ts appendHops).
   'demo first load (Try the demo, all parts)': 638976,
-  'demo reset (UI, batches of 5)': 556032,
+  // 20 Dec: +1 KB, Reset records each procedure's written version as the keeper's baseline.
+  'demo reset (UI, batches of 5)': 557056,
   // New 17 Dec: the Money lens's retainage, every work order's stored inputs once and the release rows.
   'Money lens retainage': 78848,
   'tower dashboard load': 317440,
@@ -224,7 +225,8 @@ const CEILING_W: Record<string, number> = {
   'issue deleted event': 26624,
   'issue deleted in another project': 0,
   'phone capture (create+photo update events)': 68608,
-  'daily scheduled job': 0,
+  // 20 Dec: the keeper writes its baseline of approved procedure versions once, the first day only.
+  'daily scheduled job': 1024,
   'issue updated event': 1024,
   // 16 Dec: the photo read's follow-up round writes its Agent activity row (about 130 bytes, no read): what the model
   // saw, its seconds and its neurons. Round 1's row rides inside the phone capture's ceiling above.

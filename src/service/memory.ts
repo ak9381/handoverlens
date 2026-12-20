@@ -8,7 +8,7 @@ import { base64ToBytes, bytesToBase64 } from '../core/roomScan';
 import { WAITING_PROP, type WaitingProp } from '../core/notify';
 import { STATUS_PROP, type StatusProp } from '../core/status';
 import type { LegalState } from '../core/legalTypes';
-import type { AtomicOp, Confluence, ConfluencePage, Jira, JiraAdmin, Settings, Store } from './ports';
+import { PageMovedError, type AtomicOp, type Confluence, type ConfluencePage, type Jira, type JiraAdmin, type Settings, type Store } from './ports';
 
 const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
@@ -411,6 +411,11 @@ export class FakeConfluence implements Confluence {
     this.spaces?.add(spaceKey);
   }
   /** by: the version's author, as Confluence returns it in version.authorId. */
+  async updatePageAt(pageId: string, title: string, body: string, fromVersion: number) {
+    const p = this.pages.get(pageId);
+    if (p && p.version !== fromVersion) throw new PageMovedError(`Someone saved ${pageId} first`);
+    await this.updatePage(pageId, title, body);
+  }
   async updatePage(pageId: string, title: string, body: string, by?: string) {
     const p = this.pages.get(pageId);
     if (p) Object.assign(p, { title, body, version: p.version + 1, versionBy: by });

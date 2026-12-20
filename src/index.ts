@@ -229,7 +229,7 @@ resolver.define('getStock', async (req: Req) => service().getStock(caller(req)))
 resolver.define('receiveStock', async (req: Req) => service().receiveStock(caller(req), req.payload ?? {}));
 resolver.define('getMaterialsPolicy', async (req: Req) => service().getMaterialsPolicy(caller(req)));
 resolver.define('draftMaterialsPolicy', async (req: Req) => service().draftMaterialsPolicy(caller(req)));
-resolver.define('keepProcedures', async (req: Req) => service('app').keepProceduresNow(caller(req)));
+resolver.define('keepProcedures', async (req: Req) => service().keepProceduresNow(caller(req)));
 resolver.define('procedurePage', async (req: Req) => service().procedurePage(caller(req), { pageId: req.payload?.pageId ?? (req.context.extension as { content?: { id?: string } } | undefined)?.content?.id }));
 resolver.define('getProcedureChanges', async (req: Req) => service().getProcedureChanges(caller(req)));
 resolver.define('decideProcedureChange', async (req: Req) => service().decideProcedureChange(caller(req), { id: req.payload?.id, decision: req.payload?.decision, demoOverride: req.payload?.demoOverride === true }));
@@ -393,7 +393,7 @@ export const actComebackPatterns = async (p: ActionPayload, ctx: ActionContext) 
 export const actGraphPatterns = async (p: ActionPayload, ctx: ActionContext) =>
   out(Date.now(), 'graph-patterns', p, ctx, await service().graphPatterns(actionCaller(ctx), { trade: p.trade ? String(p.trade) : undefined, contractor: p.contractor ? String(p.contractor) : undefined, topic: p.topic ? String(p.topic) : undefined }));
 // The procedure keeper on request: each procedure page's status lozenge, property and comment, from the field.
-export const actKeepProcedures = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'keep-procedures', p, ctx, await service('app').keepProceduresNow(actionCaller(ctx)));
+export const actKeepProcedures = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'keep-procedures', p, ctx, await service().keepProceduresNow(actionCaller(ctx)));
 // Read only: one item's memory (decisions and what each agent said), read back from its Teamwork Graph record.
 export const actGraphMemory = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'graph-memory', p, ctx, await service().graphMemory(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actProposeProcedureChange = async (p: ActionPayload, ctx: ActionContext) =>

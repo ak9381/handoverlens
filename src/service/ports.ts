@@ -293,6 +293,9 @@ export interface JiraAdmin {
   ensureGroup(name: string): Promise<boolean>;
 }
 
+/** A page write lost a race: someone saved a newer version first. */
+export class PageMovedError extends Error {}
+
 export interface Confluence {
   /** Procedure pages in one space only (the space set in admin settings). */
   listProcedurePages(spaceKey: string): Promise<ConfluencePage[]>;
@@ -307,6 +310,8 @@ export interface Confluence {
   /** Setup and reset only. */
   createSpace(spaceKey: string, name: string): Promise<void>;
   updatePage(pageId: string, title: string, storage: string): Promise<void>;
+  /** Writes the next version only if the page is still at fromVersion; throws PageMovedError when someone edited it. */
+  updatePageAt?(pageId: string, title: string, storage: string, fromVersion: number): Promise<void>;
   /** The page's status lozenge (Confluence content state). The procedure keeper sets it. */
   setContentState?(pageId: string, name: string, color: string): Promise<void>;
   /** A footer comment on the page, as the app; page watchers are notified. */

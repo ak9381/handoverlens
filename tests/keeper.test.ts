@@ -42,3 +42,19 @@ describe('keepProcedures', () => {
     expect(await m.svc.keepProceduresNow(me)).toMatchObject({ ok: false, error: { code: 'FORBIDDEN_ROLE' } });
   });
 });
+
+describe('keeper drift', () => {
+  it('a procedure page saved in Confluence outside the approval is marked Edited, unapproved, and says so once', async () => {
+    const m = makeService();
+    const me = { accountId: 'akash' };
+    await m.svc.seedDemo(me, {});
+    await m.svc.keepProceduresNow(me);
+    const el = (await m.store.listProcedureCache()).find((p) => p.procedureId === 'MS-EL-02')!;
+    const page = (await m.confluence.getPage(el.pageId))!;
+    await m.confluence.updatePage(el.pageId, page.title, page.body + '<p>tweak</p>', 'someone');
+    const r = await m.svc.keepProceduresNow(me);
+    expect(r.ok && r.data.review).toContain('MS-EL-02');
+    expect(m.confluence.states.get(el.pageId)).toEqual({ name: 'Edited, unapproved', color: '#8F6207' });
+    expect(m.confluence.comments.filter((c) => c.pageId === el.pageId).map((c) => c.text)).toEqual([expect.stringMatching(/^Version \d+ was saved in Confluence by .+ outside the approval in SmartSnagFix\./)]);
+  });
+});

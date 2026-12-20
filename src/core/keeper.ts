@@ -3,12 +3,13 @@
 // Fixed rules, no model: a person still approves any change to the procedure itself.
 import { COMMON_AT, WINDOW_DAYS } from './comebacks';
 
-export type KeeperStatus = 'proven' | 'review' | 'unused';
+export type KeeperStatus = 'proven' | 'review' | 'edited' | 'unused';
 
 /** Confluence content state names and colors (the lozenge at the top of the page). Names stay under 20 characters. */
 export const KEEPER_STATE: Record<Exclude<KeeperStatus, 'unused'>, { name: string; color: string }> = {
   proven: { name: 'Proven in the field', color: '#2F6B45' },
   review: { name: 'Needs review', color: '#B3261E' },
+  edited: { name: 'Edited, unapproved', color: '#8F6207' },
 };
 
 export type KeeperInput = {
@@ -20,6 +21,8 @@ export type KeeperInput = {
   groups: { stepNo: number; stepName: string; common: boolean; keys: string[] }[];
   /** A change to this procedure waiting on the approver. */
   pendingChange: boolean;
+  /** Saved in Confluence after the last approved version, outside the approval flow. */
+  edited?: { version: number; approved: number; by: string; on: string };
 };
 
 export type KeeperVerdict = {
@@ -33,6 +36,14 @@ export type KeeperVerdict = {
 /** The keeper's call for one procedure page. */
 export function keeperVerdict(p: KeeperInput): KeeperVerdict {
   const failing = p.groups.filter((g) => g.common);
+  if (p.edited) {
+    const e = p.edited;
+    return {
+      status: 'edited',
+      comment: `Version ${e.version} was saved in Confluence by ${e.by} on ${e.on}, outside the approval in SmartSnagFix. Plans already approved keep the version they were approved on. The approver checks this edit in SmartSnagFix, or an editor restores version ${e.approved}.`,
+      property: { status: 'edited', items: p.items, done: p.done, failingSteps: failing.map((g) => g.stepNo), checkedVersion: p.version },
+    };
+  }
   const status: KeeperStatus = !p.items ? 'unused' : failing.length ? 'review' : 'proven';
   const comment = failing.length
     ? failing

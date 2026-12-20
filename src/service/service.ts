@@ -64,7 +64,7 @@ import { boxCenter, unitWords } from '../core/property';
 import { IMPORT_BATCH, parsePunchCsv } from '../core/punchCsv';
 import { scorecards } from '../core/scorecard';
 import { DEMO_RA1_CSV, DEMO_RA2_CSV, DEMO_VOLT_RA1_CSV } from '../seed/runningBill';
-import type { AtomicOp, Caller, Deps, Settings } from './ports';
+import { PageMovedError, type AtomicOp, type Caller, type Deps, type Settings } from './ports';
 import { PropertyBook } from './propertyBook';
 import { checkTriageChange, residentBrief, TRIAGE_FIELDS, type ResidentBrief, type TriageChange, type TriageField } from '../core/residentBrief';
 import { checkWalk, type Walk, type WalkSaved } from '../core/walk';
@@ -143,6 +143,8 @@ const SEED_GROUP = 5;
 
 /** Page property the procedure keeper writes on each procedure page (its verdict, for CQL and reports). */
 const KEEPER_KEY = 'smartsnagfix-keeper';
+/** procedureId to the last version a person approved (or the demo wrote). */
+const BASELINE_KEY = 'procedureBaseline';
 
 export class HandoverService {
   constructor(protected deps: Deps) {
@@ -1014,16 +1016,24 @@ export class HandoverService {
     const review: string[] = [];
     const commented: string[] = [];
     let pages = 0;
+    // The last version a person approved (or the demo wrote): a later version was saved outside the approval.
+    const baseline = (await this.store.getMeta<Record<string, number>>(BASELINE_KEY)) ?? {};
+    let baselineChanged = false;
     for (const pr of procs) {
       const mine = facts.filter((f) => f.procedure?.id === pr.procedureId);
       const groups = (pat.procedures.find((x) => x.procedureId === pr.procedureId)?.groups ?? []).map((g) => ({ stepNo: g.stepNo, stepName: g.stepName, common: g.common, keys: g.comebacks.map((x) => x.issueKey) }));
-      const v = keeperVerdict({ procedureId: pr.procedureId, version: pr.version, items: mine.length, done: mine.filter((f) => f.done).length, groups, pendingChange: changes.some((x) => x.procedureId === pr.procedureId && x.status === 'draft') });
+      const live = await c.getPage(pr.pageId).catch(() => undefined);
+      const version = live?.version ?? pr.version;
+      if (baseline[pr.procedureId] === undefined) (baseline[pr.procedureId] = version), (baselineChanged = true);
+      const approved = baseline[pr.procedureId];
+      const edited = version > approved ? { version, approved, by: live?.versionBy ? ((await this.graphNames([live.versionBy], await this.store.getSettings()).catch(() => ({} as Record<string, string>)))[live.versionBy] ?? 'a teammate') : 'a teammate', on: this.now().slice(0, 10) } : undefined;
+      const v = keeperVerdict({ procedureId: pr.procedureId, version, items: mine.length, done: mine.filter((f) => f.done).length, groups, pendingChange: changes.some((x) => x.procedureId === pr.procedureId && x.status === 'draft'), ...(edited ? { edited } : {}) });
       if (v.status === 'unused') continue;
       try {
         const last = await c.getPageProperty<{ status?: string; comment?: string }>(pr.pageId, KEEPER_KEY).catch(() => undefined);
         await c.setContentState?.(pr.pageId, KEEPER_STATE[v.status].name, KEEPER_STATE[v.status].color);
         pages++;
-        if (v.status === 'review') review.push(pr.procedureId);
+        if (v.status === 'review' || v.status === 'edited') review.push(pr.procedureId);
         // The comment is best effort: a refused comment never hides the verdict, and it is tried again next run.
         let said = last?.value?.comment;
         if (v.comment && v.comment !== said) {
@@ -1040,7 +1050,13 @@ export class HandoverService {
         console.warn(`keeper: ${pr.procedureId} not updated: ${String(e).slice(0, 300)}`);
       }
     }
+    if (baselineChanged) await this.store.putMeta(BASELINE_KEY, baseline);
     return { pages, review, commented };
+  }
+
+  /** Records the version a person approved (or the demo wrote) as the procedure's baseline for the keeper. */
+  private async approvedVersion(procedureId: string, version: number) {
+    await this.store.putMeta(BASELINE_KEY, { ...((await this.store.getMeta<Record<string, number>>(BASELINE_KEY)) ?? {}), [procedureId]: version });
   }
 
   /** keep-procedures (Rovo, and the Setup button): runs the keeper now. Site staff only. */
@@ -1096,13 +1112,17 @@ export class HandoverService {
       // Plans that pinned this version keep it (pinnedProcedure reads this copy).
       await this.pinProcedureVersion(change.pageId);
       try {
-        await this.deps.confluence.updatePage(change.pageId, page.title, next.storage);
+        // Written only on top of the version just checked: an edit saved in between is never overwritten.
+        if (this.deps.confluence.updatePageAt) await this.deps.confluence.updatePageAt(change.pageId, page.title, next.storage, page.version);
+        else await this.deps.confluence.updatePage(change.pageId, page.title, next.storage);
       } catch (e) {
+        if (e instanceof PageMovedError) return fail('CONFLICT', `Someone saved ${change.procedureId} while you approved. Reject this one and ask again; nothing changed.`);
         return fail('FORBIDDEN_ROLE', `Confluence refused the update (${e instanceof Error ? e.message : String(e)}). Someone who can edit the procedures space must approve; nothing changed.`);
       }
       const live = await this.loadProcedure(change.pageId, true);
       const version = live.procedure?.version ?? page.version + 1;
       await save({ ...change, status: 'approved', ...decided, toVersion: version, stepNo: next.stepNo });
+      await this.approvedVersion(change.procedureId, version);
       // The keeper re-checks the page under its new version (its lozenge and property); a failure never undoes the approval.
       await this.keepProcedures().catch((e) => console.warn(`keeper after approval: ${String(e).slice(0, 200)}`));
       for (const k of change.comebacks) await this.store.addAudit(await this.audit(k, v.actorId, 'procedure_changed', { procedureId: change.procedureId, kind: change.kind ?? 'add-step', version, stepNo: next.stepNo, ...(change.tighten ? { from: change.tighten.fromText, to: change.tighten.toText } : {}) }));
@@ -5477,7 +5497,8 @@ export class HandoverService {
         const pageId = s.procedurePageIds?.[def.procedureId];
         if (pageId && !pageId.startsWith('local-')) {
           await this.deps.confluence.updatePage(pageId, def.title, renderProcedurePage(def));
-          await this.loadProcedure(pageId, true);
+          const back = await this.loadProcedure(pageId, true);
+          if (back.procedure) await this.approvedVersion(def.procedureId, back.procedure.version);
         }
       }));
       // Items deleted in Jira before this listened are forgotten first (once per reset); a deleted demo item is skipped.
