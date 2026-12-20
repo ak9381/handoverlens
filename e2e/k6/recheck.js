@@ -3,7 +3,7 @@
 // edges: who may not re-check, the re-checker may not sign the comeback, a double tap, 390 px and layout shift.
 // Run: k6 run e2e/k6/recheck.js (HL_ONLY=proven runs one group).
 import { browser } from 'k6/browser';
-import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, pickPhoto, seedPhoto, shiftSoFar, sideways } from './lib.js';
+import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, pickPhoto, seedPhoto, shiftSoFar, sideways, previewNow } from './lib.js';
 
 const ACTIONS = ['recheck-send', 'recheck-reopen', 'same-send', 'move-send', 'clip-play'];
 const t = thresholds(ACTIONS);
@@ -288,7 +288,54 @@ async function narrow() {
   }
 }
 
-const GROUPS = { proven, readyToSign, duplicate, wrongUnit, noAccess, edges, narrow };
+/**
+ * Marked fixed, still visible: a closed item whose re-check photo the AI still sees the defect on gets one amber line
+ * on its before and after. It changes nothing: the item stays as QA left it. An item still being fixed gets no line.
+ */
+async function stillVisible() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="building"]', { name: 'panel' });
+  try {
+    // A quick fix on site photos (no demo samples, so the AI check runs): raised, accepted, after photo, signed.
+    const shot = (s) => `data:image/jpeg;base64,${s.buffer}`;
+    const cap = await call(page, 'phoneCapture', { unitId: 'A-12-1204', room: 'Kitchen', text: 'Paint scuffed on the hallway wall by the door', dataUrl: shot(SHOT) });
+    const k = cap.ok ? cap.data.issueKey : '';
+    await asRole(page, k, 'qa', 'setSeverity', { severity: 'cosmetic' });
+    await asRole(page, k, 'qa', 'triageSnag', { decision: 'accept', discipline: 'architectural', room: 'Kitchen' });
+    const up = await asRole(page, k, 'contractor', 'uploadPhoto', { dataUrl: shot(SHOT2) });
+    const rec = up.ok ? await asRole(page, k, 'contractor', 'recordStage', { seq: 1, photoKey: up.data.photoKey, capturedAt: await previewNow(page), doorCode: (await chain(page, k)).demoDoorCode }) : up;
+    const sg = await asRole(page, k, 'qa', 'signAndClose', {});
+    ok(rec.ok && sg.ok, `still visible: ${k} was signed and closed (${sg.ok ? sg.data.state : sg.error.message})`);
+    await call(page, 'setActingRole', { role: 'qa' });
+    // ?compare=still_there: the preview's AI check answers that the defect still shows.
+    await page.goto(BASE + `?mock&role=qa&compare=still_there&view=panel&issue=${k}`, { waitUntil: 'load' });
+    await page.getByTestId('chain').waitFor();
+    const shown = await until(page, () => !!document.querySelector('[data-testid="ba-still-visible"]'), null, 10000);
+    const line = shown ? (await text(page, '[data-testid="ba-still-visible"]')).trim() : '';
+    ok(line === 'Marked fixed, still visible.', `still visible: the closed ${k} says "Marked fixed, still visible." ("${line}")`);
+    const tone = await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="ba-still-visible"]');
+      if (!el) return { same: false };
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--hl-fixing-text)';
+      el.parentElement.appendChild(probe);
+      const want = getComputedStyle(probe).color;
+      probe.remove();
+      return { same: getComputedStyle(el).color === want, got: getComputedStyle(el).color };
+    });
+    ok(tone.same, `still visible: the line is in the Suspicious tone (${tone.got})`);
+    const c = await chain(page, k);
+    ok(c && c.snag.state === 'closed', `still visible: the flag changes nothing, ${k} stays closed (${c && c.snag.state})`);
+    await page.goto(BASE + '?mock&role=qa&compare=still_there&view=panel&issue=HL-19', { waitUntil: 'load' });
+    await page.locator('[data-testid="ba-card"]').waitFor();
+    ok((await count(page, '[data-testid="ba-still-visible"]')) === 0, 'still visible: an item still being fixed has no flag');
+    const e = await errors();
+    ok(e.length === 0, `still visible: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+const GROUPS = { proven, readyToSign, duplicate, wrongUnit, noAccess, edges, narrow, stillVisible };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

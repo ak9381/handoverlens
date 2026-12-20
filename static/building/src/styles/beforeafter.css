@@ -57,3 +57,6 @@
 /* A phone: the names under the photo take a line, so the panel's frame is a little shorter and the crew's save bar
    stays on the first screen. */
 @media (max-width: 520px) { .hl-ba-card .hl-ba-frame { aspect-ratio: 3 / 2; } }
+/* Marked fixed, still visible: the Suspicious tone (amber text with its dot), one line. */
+.hl-ba-flag { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; color: var(--hl-fixing-text); font-weight: 600; }
+.hl-ba-flag::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--hl-fixing); flex: none; }
