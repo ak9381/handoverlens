@@ -4078,8 +4078,8 @@ export class HandoverService {
         const steps = g.missing.filter((m) => m.seq !== undefined).slice(0, 10).map((m) => ({ no: m.citation?.stepNo ?? m.seq!, ...(m.name ? { name: m.name } : {}) }));
         const e = await this.audit(c.snag.issueKey, v.actorId, 'close_refused', { missing: g.missing.length, ...(steps.length ? { steps } : {}) });
         await this.store.addAudit(e);
-        await this.noteHops(c, [this.janusHop(c, g, { kind: 'panel' })]);
-        await this.graph.chainChanged(c).catch(() => undefined);
+        // Side by side, not one after the other: the person is waiting on the refusal.
+        await Promise.all([this.noteHops(c, [this.janusHop(c, g, { kind: 'panel' })]), this.graph.chainChanged(c).catch(() => undefined)]);
       }
       return ok(g);
     });
@@ -4120,22 +4120,26 @@ export class HandoverService {
   async explainBlock(caller: Caller, p: { issueKey: string; agent?: unknown }): Promise<Result<GateResult & { nextStep: string; severity?: Severity }>> {
     return this.safe(async () => {
       const key = String(p?.issueKey ?? '').trim().toUpperCase();
-      const c = await this.loadChain(key);
+      // The independent reads start together: this is the answer a person waits on in Rovo.
+      const [c, viewer] = await Promise.all([this.loadChain(key), this.viewer(caller)]);
       if (!c) return fail('NOT_FOUND', await this.notAnItemWords(key), { notInHoldpoint: true });
-      const blocked = await this.guard(await this.viewer(caller), c.snag);
+      const blocked = await this.guard(viewer, c.snag);
       if (blocked) return blocked;
+      // The answer ends on the tower: the unit opens with this item's panel (Jira passes flat and snag to the page).
+      const at = `flat=${encodeURIComponent(c.snag.unitId)}&snag=${encodeURIComponent(key)}`;
+      // The page they have open flies to the item while the answer is read.
+      const [wos, tower] = await Promise.all([
+        this.store.listWorkOrders(),
+        this.deps.towerUrl?.(at).catch(() => undefined),
+        this.deps.pushScreen?.(caller.accountId, at, driverOf(p.agent)).catch(() => undefined),
+      ]);
       // Who acts next, in the panel's own words, so Rovo names the contractor that records a step and never guesses a role.
       const wait = c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stageStatuses(c));
-      const contractor = (await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId)?.contractorName;
+      const contractor = wos.find((w) => w.woId === c.snag.woId)?.contractorName;
       const g = evaluateGate(c, { now: this.now() });
       // Severity, when a person set one, closes the explanation (Rovo relays the lines as given).
       const sev = c.snag.severity ? severityOf(c.snag) : undefined;
       const sevLine = sev ? `\nSeverity: ${SEVERITY_WORDS[sev]}.${suggestsQuickFix(c.snag) && !c.records.length ? ' A quick fix may do instead of the full procedure; QA decides.' : ''}` : '';
-      // The answer ends on the tower: the unit opens with this item's panel (Jira passes flat and snag to the page).
-      const at = `flat=${encodeURIComponent(c.snag.unitId)}&snag=${encodeURIComponent(key)}`;
-      const tower = await this.deps.towerUrl?.(at).catch(() => undefined);
-      // The page they have open flies to the item while the answer is read.
-      await this.deps.pushScreen?.(caller.accountId, at, driverOf(p.agent)).catch(() => undefined);
       const towerLine = tower ? `\n[See ${key} on the tower](${tower})` : '';
       return ok({ ...g, explanationText: g.explanationText + towerLine + sevLine, nextStep: nextStepWords(wait, contractor), ...(sev ? { severity: sev } : {}) });
     });

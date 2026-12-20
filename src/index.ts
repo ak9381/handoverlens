@@ -29,12 +29,25 @@ import { contextStatus } from './core/status';
 import { isPortalCaller, mayCall, NO_REQUEST, OTHER_REQUEST, otherRequest } from './service/surfaces';
 
 // Resolvers and Rovo actions run as the user; the workflow validator has no user, so it runs as the app.
+/** The site's base URL, once per installation for the life of a warm runtime (it may serve another site, so never one shared value). */
+const siteBases = new Map<string, Promise<string>>();
+function siteBase(): Promise<string> {
+  const id = String(getAppContext().installationAri ?? '');
+  let base = siteBases.get(id);
+  if (!base) {
+    base = new ForgeJira('app').siteUrl();
+    siteBases.set(id, base);
+    // A failed or empty answer is asked again next time.
+    base.then((b) => b || siteBases.delete(id), () => siteBases.delete(id));
+  }
+  return base;
+}
 /** The app's project page on this site: /jira/software/projects/{key}/apps/{appId}/{environmentId}. */
 async function appPageUrl(projectKey: string) {
   try {
     const ctx = getAppContext();
     const id = (ari: string) => ari.split('/').pop() ?? '';
-    const base = await new ForgeJira('app').siteUrl();
+    const base = await siteBase();
     return `${base}/jira/software/projects/${projectKey}/apps/${id(String(ctx.appAri))}/${id(String(ctx.environmentAri))}`;
   } catch {
     return undefined;
@@ -45,7 +58,7 @@ async function towerUrl(query: string) {
   try {
     const ctx = getAppContext();
     const id = (ari: string) => ari.split('/').pop() ?? '';
-    const base = await new ForgeJira('app').siteUrl();
+    const base = await siteBase();
     return `${base}/jira/apps/${id(String(ctx.appAri))}/${id(String(ctx.environmentAri))}?${query}`;
   } catch {
     return undefined;

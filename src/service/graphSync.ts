@@ -373,6 +373,9 @@ export class GraphDesk {
     let note: string | undefined;
     if (conn && this.h.deps.graph?.getDocuments) {
       try {
+        // An agent answer queued off the answer path (later) goes up first, so memory is never a day behind.
+        const pending = (await this.h.store.getMeta<string[]>(PENDING_KEY)) ?? [];
+        if (pending.includes(issueKey) && !(await this.syncKeys([issueKey])).failed) await this.h.store.putMeta(PENDING_KEY, pending.filter((k) => k !== issueKey));
         const [doc] = await this.h.deps.graph.getDocuments(conn.connectionId, [graphIds.item(issueKey)]);
         if (doc?.text) return { issueKey, source: 'teamwork-graph', lines: doc.text.split('\n').filter(Boolean) };
         note = 'Not in Teamwork Graph yet; read from SmartSnagFix.';
