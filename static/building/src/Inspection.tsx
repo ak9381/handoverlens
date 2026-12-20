@@ -14,6 +14,8 @@ import { SayButton } from './speech';
 import { ErrorMsg } from './ui';
 import { shortTime, zoneOf } from './clock';
 import { videoFrames } from './videoFrames';
+
+const VIDEO_MAX_AGE_MS = 24 * 3600_000;
 import './styles/inspect.css';
 
 /** 170 KB of JPEG as a data URL. */
@@ -43,6 +45,11 @@ export function RecordVideo({ seq, sent, why, send }: { seq: number; sent: boole
   const onFile = async (f?: File | null) => {
     setErr(null);
     if (!f) return;
+    // A library video (say, from hands-free glasses) must be fresh: older than a day is not proof of today's step.
+    if (f.lastModified && Date.now() - f.lastModified > VIDEO_MAX_AGE_MS) {
+      setErr('This video is more than a day old. Record the step again.');
+      return;
+    }
     setReading(0);
     try {
       const got = await videoFrames(f, FRAMES, setReading, { longSide: FRAME_PX, maxSeconds: VIDEO_MAX_S, frameChars: FRAME_CHARS });
@@ -60,7 +67,8 @@ export function RecordVideo({ seq, sent, why, send }: { seq: number; sent: boole
   return (
     <div className="hl-card-box hl-inspect-rec" data-testid={`record-video-${seq}`}>
       <p className="hl-inspect-lead">{why ?? `Step ${seq} is hard to check once covered.`} Record a 30 second video and say what you did.</p>
-      <input ref={input} type="file" accept="video/*" capture="environment" hidden data-testid={`video-input-${seq}`} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+      {/* No capture attribute: the phone offers the camera or its library, so a video from hands-free glasses can be picked. */}
+      <input ref={input} type="file" accept="video/*" hidden data-testid={`video-input-${seq}`} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
       {frames.length > 0 && (
         <ol className="hl-inspect-frames" aria-label="Frames kept from the video">
           {frames.map((f, i) => <li key={i}><img src={f} alt={`Frame ${i + 1}`} /></li>)}
