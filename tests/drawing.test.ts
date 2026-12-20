@@ -176,11 +176,11 @@ describe('plan image: the walk screen', () => {
     await svc.seedDemo(admin);
     const view = await svc.getPlanView(admin);
     expect(view.ok && view.data.plans).toEqual({ A: { at: '', illustration: true }, B: { at: '', illustration: true } });
-    expect(decodeURIComponent(demoPlanUrl())).toMatch(/>Illustration of the DemoDev Type A plan, fictional/);
+    expect(decodeURIComponent(demoPlanUrl())).toMatch(/>Illustration of the DemoDev Type A plan, sizes in feet/);
     // No all-caps label in the drawing (the owner's AI-slop rules: no eyebrows).
     expect(decodeURIComponent(demoPlanUrl())).not.toMatch(/>[A-Z]{2,}[A-Z ]*</);
     const b = decodeURIComponent(demoPlanUrl('B'));
-    expect(b).toMatch(/Type B plan, fictional, sizes in feet/);
+    expect(b).toMatch(/Type B plan, sizes in feet/);
     // On a builder's own property the same drawing says it is a sample, never DemoDev.
     const own = decodeURIComponent(demoPlanUrl('A', true));
     expect(own).toMatch(/>Sample drawing of a Type A plan, not your building/);

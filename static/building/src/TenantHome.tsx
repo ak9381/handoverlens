@@ -187,7 +187,7 @@ function OnePhoto({ photo }: { photo: NonNullable<TenantSnag['photo']> }) {
   return (
     <figure className="hl-tproof-one">
       <img src={url} alt={photo.label} />
-      <figcaption>{photo.label}{sample ? ', AI sample' : ''}</figcaption>
+      <figcaption>{photo.label}</figcaption>
     </figure>
   );
 }

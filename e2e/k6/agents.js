@@ -175,7 +175,7 @@ async function phone() {
       await page.getByTestId('agent-stamp-iris').waitFor();
       const bar = await page.evaluate(() => { const b = document.querySelector('[data-testid="agent-card"] .tb').getBoundingClientRect(); return { bottom: Math.round(b.bottom), vh: innerHeight }; });
       await chk(page, Math.abs(bar.bottom - bar.vh) <= 1, `phone ${w}: the action bar is pinned to the bottom edge (${JSON.stringify(bar)})`);
-      await chk(page, (await text(page, '[data-testid="agent-card"] .top')).includes('Fictional DemoDev data.'), `phone ${w}: the card's top row says the data is fictional`);
+      await chk(page, !(await text(page, '[data-testid="agent-card"] .top')).includes('Fictional'), `phone ${w}: the card's top row has no fictional label`);
       await screenOk(page, errors, `phone ${w} card`);
       await page.getByTestId('agent-stamp-iris').click();
       await page.getByTestId('agent-wire').waitFor();

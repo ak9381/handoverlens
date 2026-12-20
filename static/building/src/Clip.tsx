@@ -97,7 +97,7 @@ export function ClipPlay({ issueKey, url, row }: { issueKey: string; url?: strin
   return (
     <button type="button" className={`hl-clipplay${row ? ' row' : ''}`} disabled={state === 'busy'} onClick={play} data-testid={`clip-play-${issueKey}`} aria-label={`Play the clip for ${issueKey}`} title="Play the clip">
       <Icon name="play" size={row ? 14 : 16} />
-      {!row && <span>{url?.startsWith('./seed/') ? 'Play the sample clip' : 'Play the clip'}</span>}
+      {!row && <span>Play the clip</span>}
     </button>
   );
 }

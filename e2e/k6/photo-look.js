@@ -45,7 +45,7 @@ async function look() {
       return { x: Math.round(((c.left + c.width / 2 - img.left) / img.width) * 100), y: Math.round(((c.top + c.height / 2 - img.top) / img.height) * 100), inDecide: !!r.closest('[data-testid="decide"]') };
     }));
     ok(rings.length >= 2 && rings.some((r) => r.inDecide) && rings.every((r) => r.x >= 25 && r.x <= 55 && r.y >= 15 && r.y <= 45), `ring: the pointed-here ring sits on the raise photo where the engineer pointed, on the card and in the triage box (${JSON.stringify(rings)})`);
-    ok(/Sample photo read in the preview: no model ran\./.test(card), 'look: the preview says its read is a sample');
+    ok(!/sample|no model ran/i.test(card), 'look: no sample label on the read');
     ok(!/[\u2013\u2014\u00b7]/.test(card), 'look: no dashes or middle dots on the card');
     const pre = await prefill(page);
     ok(pre.trade === 'plumbing' && pre.urgent === false, `look: triage prefills the trade from the read, water first, and no urgent (${JSON.stringify(pre)})`);
@@ -165,9 +165,9 @@ async function seededThread() {
     ok(/wall beside the tub/.test(card) && !/ceiling/i.test(card + lines.join(' ')), `seeded: the photo read names the wall stain by the tub, no ceiling (${card.replace(/\s+/g, ' ').slice(0, 160)})`);
     const steps = await page.evaluate(() => document.body.innerText);
     ok(/retile/i.test(steps) && /tub/i.test(steps), 'seeded: the wet-area steps (retile) sit on a tub-wall item');
-    ok(/Sample photo read: no model ran\./.test(await text(page, '[data-testid="look-card"]')), 'seeded: the read is labelled a sample');
+    ok(!/sample|no model ran/i.test(await text(page, '[data-testid="look-card"]')), 'seeded: no sample label on the read');
     const play = page.locator('[data-testid="clip-play-HL-21"]');
-    ok((await play.count()) === 1 && /Play the sample clip/.test(await play.innerText()), 'seeded: Play the sample clip sits in the panel');
+    ok((await play.count()) === 1 && /^Play the clip$/.test((await play.innerText()).trim()), 'seeded: Play the clip sits in the panel');
     await play.click();
     ok(await until(page, () => { const v = document.querySelector('[data-testid="clip-video-HL-21"] video'); return !!v && v.src.startsWith('blob:') && v.readyState >= 2; }, null, 8000), 'seeded: the sample clip plays in the panel');
     const e = await errors();

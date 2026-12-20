@@ -153,7 +153,7 @@ export function renderProcedurePage(p: {
     `<h2>Properties</h2><table><tbody>${props}</tbody></table>` +
     `<h2>Steps</h2><table><tbody><tr>${head}</tr>${rows}</tbody></table>` +
     `<h2>References</h2><ul>${refs}</ul>` +
-    `<p><em>Fictional DemoDev procedure for demonstration. Values are illustrative, not engineering advice.</em></p>`
+    `<p><em>Not engineering advice.</em></p>`
   );
 }
 

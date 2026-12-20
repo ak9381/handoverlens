@@ -420,7 +420,7 @@ if (!ONLY || ONLY === 'loop') {
   const score = await text(page, '[data-testid="score-WO-114"]');
   check(/AquaSeal Contractors, Plumbing\b/.test(score) && /5 closed, 4 comebacks \(80%\), 1 claim over allowance: 1 waiting/.test(score), `contractors card: AquaSeal's record as counts (${score.replace(/\n/g, ' ')})`);
   await page.getByTestId('score-WO-114').click();
-  check(/HL-19 came back after HL-14/.test(await text(page, '[data-testid="score-open"]')) && /withheld \(fictional demo rates\)/.test(await text(page, '[data-testid="score-open"]')), 'contractor record names the comeback and labels the demo rates');
+  check(/HL-19 came back after HL-14/.test(await text(page, '[data-testid="score-open"]')) && !/fictional/i.test(await text(page, '[data-testid="score-open"]')), 'contractor record names the comeback, no rates label');
   // One chart: the contractor's record opens under its bar, so the contractors are listed once.
   await shot(page, '34-contractors', { el: page.getByTestId('breakdown') });
   check((await page.getByTestId('by-contractor').innerText()).includes('AquaSeal Contractors') && (await page.getByTestId('by-trade').count()) === 0, 'one chart: by contractor first, by trade behind its switch');
@@ -436,7 +436,7 @@ if (!ONLY || ONLY === 'loop') {
   await tab(page, 'bills');
   check((await page.getByTestId('bill-check').isVisible()) && (await page.getByTestId('crew-today').count()) === 0 && (await page.getByTestId('approvals').count()) === 0 && (await page.getByTestId('kpis').count()) === 0, 'the Bills tab holds only the bill check');
   await page.getByTestId('ra-sheet').waitFor();
-  check((await page.getByTestId('bill-totals').count()) === 0 && (await page.getByTestId('bill-check').getByTestId('bill-recalc').count()) === 0 && (await text(page, '[data-testid="rates-note"]')) === 'Fictional bill and rates', `one money headline: no all work orders totals line; one honesty tag on the pay app (${await text(page, '[data-testid="rates-note"]')})`);
+  check((await page.getByTestId('bill-totals').count()) === 0 && (await page.getByTestId('bill-check').getByTestId('bill-recalc').count()) === 0 && (await page.getByTestId('rates-note').count()) === 0, 'one money headline: no all work orders totals line; no rates tag on the pay app');
   const billLine = await text(page, '[data-testid="bill-WO-113"]');
   check(/AquaSeal Contractors, WO-113/.test(billLine) && /1 claim over allowance waiting, 0 sent back/.test(billLine), `bill check lists AquaSeal WO-113 with the waiting claim (${billLine.replace(/\n/g, ' ')})`);
   // Work orders with nothing withheld or waiting fold into one line.
@@ -964,7 +964,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   check((await page.getByTestId('ra-RA-1').getAttribute('aria-pressed')) === 'true', 'the work order opens on its open pay application, Pay app #1');
   await page.getByTestId('ra-RA-1').click();
   await page.waitForFunction(() => /2,754/.test(document.querySelector('[data-testid="ra-totals"]')?.textContent ?? ''));
-  check(/Billed \$2,754; Certifiable \$694; (Pay app #1 )?[Ww]ithheld \$2,060/.test(await text(page, '[data-testid="ra-totals"]')) && (await page.getByTestId('ra-sample').isVisible()), `the demo RA-1 (fictional sample) reads Billed, Certifiable, Withheld (${await text(page, '[data-testid="ra-totals"]')})`);
+  check(/Billed \$2,754; Certifiable \$694; (Pay app #1 )?[Ww]ithheld \$2,060/.test(await text(page, '[data-testid="ra-totals"]')) && (await page.getByTestId('ra-sample').count()) === 0, `the demo RA-1 (fictional sample) reads Billed, Certifiable, Withheld (${await text(page, '[data-testid="ra-totals"]')})`);
   // A line's reasons, claim and Override sit behind a tap on the line (calm pass): open every line, as a person would.
   await openLines(page);
   const l1 = (await text(page, '[data-testid="ra-line-1"]')).replace(/\s+/g, ' ');
@@ -1475,7 +1475,7 @@ if (!ONLY || ONLY === 'nearby') {
     const cardText = await card.innerText();
     check(rows.length >= 3 && rows[0] === 'aquaseal-contractors' && dots.join() === rows.join() && (await page.getByTestId('nearby-map').isVisible()) && /Ranked by work proven first time, then distance\./.test(cardText) && /trade named by Rovo/.test(cardText) && !/Rovo draft/.test(cardText), `${w} px: who can fix this is a ranked list with a dot on the distance rings for each row (${rows.join(', ')})`);
     const top = (await page.getByTestId('nearby-row-aquaseal-contractors').innerText()).replace(/\s+/g, ' ');
-    check(/^1 AquaSeal Contractors On your work order \d+\.\d mi 20% proven first time/.test(top) && /Distance rings, straight line from the home\./.test(cardText) && /DemoDev contractors are fictional\./.test(cardText), `${w} px: the first row is the floor's own contractor with its record and distance; the rings and the data are labelled (${top})`);
+    check(/^1 AquaSeal Contractors On your work order \d+\.\d mi 20% proven first time/.test(top) && /Distance rings, straight line from the home\./.test(cardText) && !/fictional/i.test(cardText), `${w} px: the first row is the floor's own contractor with its record and distance; the rings are labelled (${top})`);
     await page.getByTestId('nearby-row-aquaseal-contractors').click();
     check((await text(page, '[data-testid="nearby-pick"]')) === 'AquaSeal Contractors has the work order for this floor.' && (await page.locator('#pick-why').count()) === 0, `${w} px: picking the floor's contractor needs no reason`);
     // Passing over the floor's contractor, here through its dot on the map, asks why; the raise waits for the reason.

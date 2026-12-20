@@ -507,7 +507,6 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
       )}
       <footer className="foot">
         <span>{walking ? 'Check each point, then finish the walk on the plan.' : onImage ? 'Tap the plan to raise a punch item.' : 'Tap a room to raise a punch item.'}</span>
-        {!view.property && <span>Fictional DemoDev data</span>}
       </footer>
     </div>
   );

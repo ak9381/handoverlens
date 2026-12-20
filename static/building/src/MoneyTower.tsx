@@ -432,7 +432,7 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
         </div>
       )}
       {loaded && lists}
-      {sheet && <span className="hl-sr" data-sr data-testid="money-note">{statement ? `${statement.contractor}, ${statement.woId}. ` : ''}{sheet.sample ? (st?.ratesNote ? 'Fictional bill and rates. ' : 'Fictional sample bill. ') : ''}{billWords(sheet.note)}</span>}
+      {sheet && <span className="hl-sr" data-sr data-testid="money-note">{statement ? `${statement.contractor}, ${statement.woId}. ` : ''}{billWords(sheet.note)}</span>}
     </section>
   );
 }

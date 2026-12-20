@@ -17,7 +17,6 @@
 .hl-replay-photo { position: absolute; top: var(--hl-s-100); right: var(--hl-s-100); z-index: 2; display: grid; gap: var(--hl-s-025); width: 136px; padding: 0; border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-xs); background: var(--hl-raised); cursor: zoom-in; font: inherit; color: inherit; }
 .hl-replay-photo img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
 .hl-replay-photo:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
-.hl-replay-sample { padding: 0 var(--hl-s-050) var(--hl-s-025); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); color: var(--hl-subtle); text-align: left; }
 .hl-replay-dialog { max-width: min(92vw, 720px); padding: var(--hl-s-200); border: 1px solid var(--hl-border-bold); background: var(--hl-raised); color: var(--hl-text); }
 .hl-replay-dialog::backdrop { background: var(--hl-blanket); }
 .hl-replay-dialog img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto var(--hl-s-150); }

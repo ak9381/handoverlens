@@ -35,7 +35,7 @@ export const overdueWords = (days: number) => `${days} ${days === 1 ? 'day' : 'd
 export function seedPicture(p: RowPhoto): { src: string; sample: boolean; alt: string } | null {
   if (!isSeedPhoto(p.key)) return null;
   const sample = seedSampleUrl(p.key, p.hint);
-  return { src: sample ?? illustrationUrl(p.hint), sample: !!sample, alt: `${sample ? 'AI-generated sample photo' : 'Illustration'}: ${p.hint}` };
+  return { src: sample ?? illustrationUrl(p.hint), sample: !!sample, alt: `${sample ? 'Photo' : 'Illustration'}: ${p.hint}` };
 }
 
 const PHONE = '(max-width: 760px)';
@@ -71,7 +71,6 @@ export default function RowThumb({ photo, size = 56, phoneOnly }: { photo?: RowP
     return (
       <span className="hl-rowthumb" data-testid="row-thumb" title={seeded.alt}>
         <Ringed spot={seeded.sample ? photo!.spot : undefined} className="fill"><Thumb src={seeded.src} alt={seeded.alt} size={size} /></Ringed>
-        {seeded.sample && <span className="hl-rowthumb-tag" aria-hidden="true" style={photo!.spot && photo!.spot.y > 0.5 ? { top: 1, bottom: 'auto' } : undefined}>AI sample</span>}
       </span>
     );
   }

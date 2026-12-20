@@ -7,7 +7,6 @@
 .hl-lab-photo .hl-thumb { width: 56px; height: 56px; }
 .hl-lab-photo.big .hl-thumb { width: 152px; height: 114px; }
 .hl-lab-mark { margin: 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-fixing-text); }
-.hl-lab-sample { font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); color: var(--hl-subtle); }
 
 /* The contractor's ask: icon, one sentence, the amount, where it stands. */
 .hl-lab-asks { display: grid; gap: var(--hl-s-100); }

@@ -40,7 +40,7 @@ function BigFrame({ k, hint, n, seq }: { k: string; hint?: string; n: number; se
   return (
     <figure className="hl-abig">
       <Photo k={k} hint={hint} n={n} big />
-      <figcaption className="hl-stamp">{seq ? `Step ${seq}, frame ${n}` : `Frame ${n}`}{sample ? ', AI sample' : ''}</figcaption>
+      <figcaption className="hl-stamp">{seq ? `Step ${seq}, frame ${n}` : `Frame ${n}`}</figcaption>
     </figure>
   );
 }
@@ -86,7 +86,6 @@ function Wiring({ h, card, hops }: { h: Hop; card: Card; hops: Hop[] }) {
       <div className="col col-unit">
         <span className="name">{id ? <Mark id={id} /> : <Glyph g="person" />}<b>{id ? AGENTS[id].name : personName(h)[0]}</b><span className="tag">{id ? AGENTS[id].tag : personName(h)[1]}</span></span>
         {tally ? <p className="is">{AGENTS.tally.is}</p> : <Started h={h} hops={hops} />}
-        {h.sample && <p className="is" data-testid="agent-wire-sample">A sample from Reset the demo. Nothing ran.</p>}
         {!tally && h.ranOn && <div data-testid="agent-wire-ran"><span className="lab">Ran on</span><p>{RAN[h.ranOn]}</p></div>}
         {!tally && model && <div data-testid="agent-wire-model"><span className="lab">Model</span><p>{model}</p></div>}
         {!tally && h.ms !== undefined && <div data-testid="agent-wire-took"><span className="lab">Took</span><p className="dim"><i /><span className="mono">{tookWords(h.ms)}</span><i /></p></div>}
@@ -202,7 +201,6 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: 
         <div className="top">
           <button ref={top} type="button" className="hl-link" data-testid={open ? 'agent-wire-close' : 'agent-card-back'} onClick={open ? closeWire : onBack}>{open ? 'Close' : 'Tower'}</button>
           <span className="mono">{card.issueKey}</span>
-          {demo && <span className="demo">Fictional DemoDev data.</span>}
         </div>
         {wire ? <Wiring h={wire} card={card} hops={card.hops} /> : (
           <div className="view">

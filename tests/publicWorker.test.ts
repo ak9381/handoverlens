@@ -183,7 +183,7 @@ describe('GET /public/fixers', () => {
     const b = (await r.json()) as { fixers: { name: string; fictional?: true; phone?: string }[]; note: string; mapsUrl: string; licenceUrl?: string };
     expect(b.fixers.map((f) => f.name)).toEqual(['Leakwise Plumbing', 'Pipewren Plumbing']);
     expect(b.fixers.every((f) => f.fictional && /^512-555-01\d\d$/.test(f.phone ?? ''))).toBe(true);
-    expect(b.note).toBe('Results come from fixers who joined SmartSnagFix. We have not checked them. DemoDev fixers are fictional, for the demo.');
+    expect(b.note).toBe('Results come from fixers who joined SmartSnagFix. We have not checked them.');
     expect(b.mapsUrl).toContain('google.com/maps/search');
     expect(b.licenceUrl).toBe('https://tsbpe.texas.gov/find-a-licenseregistration/');
   });

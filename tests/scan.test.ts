@@ -11,7 +11,7 @@ async function seeded() {
 }
 
 describe('find-contractors', () => {
-  it('matches a damp patch to the cited plumbing procedure and the plumbing contractors, labelled fictional, and keeps a draft', async () => {
+  it('matches a damp patch to the cited plumbing procedure and the plumbing contractors, with no fictional label, and keeps a draft', async () => {
     const { svc } = await seeded();
     const r = await svc.findContractors(me, { trade: 'plumbing', defect: 'damp patch on bathroom wall, water stain', room: 'Bath' });
     expect(r.ok && r.data.matched).toBe(true);
@@ -19,7 +19,7 @@ describe('find-contractors', () => {
     expect(r.data.procedure?.title).toContain('MS-WP-03');
     expect(r.data.procedure?.firstStep?.citation).toMatch(/^\[DemoDev MS-WP-03 .*, step 1\]\(.+\)$/);
     expect(r.data.contractors.map((c) => c.name)).toEqual(['AquaSeal Contractors']);
-    expect(r.data.fictional).toContain('fictional');
+    expect(r.data.fictional).toBeUndefined();
     expect(r.data.suggestion).toContain('not a diagnosis');
     const draft = await svc.getScanDraft(me);
     expect(draft.ok && draft.data).toMatchObject({ trade: 'plumbing', room: 'Bath' });
@@ -98,7 +98,7 @@ describe('who can fix this: the read-only list and a pick on raise', () => {
     if (!r.ok) throw new Error('expected ok');
     expect(r.data.nearby.map((n) => n.name)).toContain('Bluebonnet Pipeworks');
     expect(r.data.scopeContractor).toBe('AquaSeal Contractors');
-    expect(r.data.fictional).toContain('fictional');
+    expect(r.data.fictional).toBeUndefined();
     const d = await svc.getScanDraft(me);
     expect(d.ok && d.data).toBeNull();
     expect((await svc.nearbyContractors(me, { trade: 'astrology' })).ok).toBe(false);

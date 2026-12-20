@@ -154,7 +154,7 @@ final class Public {
         }
         /** "plumber, 3.2 miles": the trade and the distance only, never a rank. */
         String line(String tradeLabel) { return miles >= 0 ? tradeLabel + ", " + miles + " miles" : tradeLabel; }
-        String sinceLine() { return fictional ? FICTIONAL : since == null || since.isEmpty() ? "" : "On SmartSnagFix since " + month(since); }
+        String sinceLine() { return fictional ? "" : since == null || since.isEmpty() ? "" : "On SmartSnagFix since " + month(since); }
     }
 
     static final class Fixers {

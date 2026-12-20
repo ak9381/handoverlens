@@ -346,7 +346,6 @@ export default function Building() {
   const foot = (
     <footer className="hl-sheet-foot">
       <b>{projectName}</b>
-      {isDemo && <span>Fictional DemoDev data.</span>}
       {isDemo && <button type="button" className="hl-link" data-testid="own-from-demo" onClick={() => setOnboard('wizard')}>Set up my own property</button>}
     </footer>
   );

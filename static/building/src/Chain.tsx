@@ -103,15 +103,12 @@ function PhotoThumb({ photoKey, hint, big, mini, tile, spot }: { photoKey?: stri
   const none = <span className={`${cls} hl-photo-none`} data-testid="no-photo"><Icon name="camera" size={mini ? 12 : 16} /><span>No photo attached</span></span>;
   if (!photoKey) return none;
   if (isSeedPhoto(photoKey)) {
-    // Demo evidence: an AI sample photo where we have one, else the drawing. Either way it is labelled.
+    // Demo evidence: its photo where we have one, else the drawing (which carries its own "Illustration" label).
     // The item's own photo set rides in the key; an item without one shows drawings.
     const sample = seedSampleUrl(photoKey, hint);
-    // A drawing carries its own "Illustration" label inside the image. A sample photo has none, so it gets ours.
-    // Rail cells carry no label of their own: one line under the rail says it once for all of them (SampleNote).
     return (
       <span className={`hl-illus${size}${sample ? ' ai' : ''}`} data-testid="illustration">
-        <Ringed spot={sample ? spot : undefined}><img className={cls} src={sample ?? illustrationUrl(hint)} alt={`${sample ? 'AI-generated sample photo' : 'Illustration'}${hint ? `: ${hint}` : ''}`} /></Ringed>
-        {sample && !tile && <span className="hl-illus-tag" aria-hidden="true" style={labelCorner(spot)}>AI sample</span>}
+        <Ringed spot={sample ? spot : undefined}><img className={cls} src={sample ?? illustrationUrl(hint)} alt={`${sample ? 'Photo' : 'Illustration'}${hint ? `: ${hint}` : ''}`} /></Ringed>
       </span>
     );
   }
@@ -971,7 +968,7 @@ function usePhotoSrc(photoKey: string | undefined, hint: string | undefined): { 
   if (!photoKey) return undefined;
   if (isSeedPhoto(photoKey)) {
     const sample = seedSampleUrl(photoKey, hint);
-    return { src: sample ?? illustrationUrl(hint), sample: true, alt: `${sample ? 'AI-generated sample photo' : 'Illustration'}${hint ? `: ${hint}` : ''}` };
+    return { src: sample ?? illustrationUrl(hint), sample: true, alt: `${sample ? 'Photo' : 'Illustration'}${hint ? `: ${hint}` : ''}` };
   }
   // Still loading: an empty src keeps the card's photo frame in place (Decide draws the empty 4:3 frame).
   if (stored === null) return undefined;
@@ -1315,7 +1312,7 @@ function LookCard({ look }: { look: NonNullable<SnagChain['look']> }) {
           {look.status === 'pending' && <p className="sub">Reading the answer</p>}
         </>
       )}
-      <p className="sub hl-look-src">{look.model.startsWith('sample') ? `Sample photo read${/preview/.test(look.model) ? ' in the preview' : ''}: no model ran.` : "Read by Google's Gemma 4 at the spot the engineer pointed at. Rovo does not see the photo."}</p>
+      {!look.model.startsWith('sample') && <p className="sub hl-look-src">Read by Google's Gemma 4 at the spot the engineer pointed at. Rovo does not see the photo.</p>}
     </div>
   );
 }
@@ -2309,7 +2306,6 @@ function AssignBox({ data, role, busy, act }: TabProps) {
             onPick={(name) => { setPick(name); setWhy(''); }}
             error={near?.error}
             onRetry={findNearby}
-            note={near?.data?.fictional}
           >
             {ranked.length > 0 && (
               <div className="hl-assign-act">

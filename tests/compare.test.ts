@@ -157,7 +157,7 @@ describe('a repair photo runs the check once; it is a suggestion only', () => {
     const sample = chain.data.phases.find((p) => p.kind === 'step' && p.photoKey?.startsWith('seed/'))!;
     const r = await ctx.svc.compareRepair(me, { issueKey: 'HL-8', trigger: 'qa', before: 'raised', after: sample.id });
     expect(r.ok).toBe(false);
-    expect(!r.ok && r.error.message).toMatch(/AI samples/);
+    expect(!r.ok && r.error.message).toMatch(/not sent to the model/);
     expect(stepShot).toBeUndefined();
     const own = await ctx.svc.compareRepair(me, { issueKey: 'HL-8', trigger: 'qa', before: 'raised', after: 'raised' });
     expect(!own.ok && own.error.code).toBe('VALIDATION');

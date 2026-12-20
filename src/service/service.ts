@@ -1095,7 +1095,7 @@ export class HandoverService {
     const homeZip = s.homeZip ?? (demo ? DEMO_HOME_ZIP : undefined);
     const nearby = rankNearby({ homeZip, trade, directory: s.contractorDirectory ?? (demo ? DEMO_DIRECTORY : []), workOrderNames: [...byCompany.keys()], cards: scorecards(wos, await this.store.listSnags(), [], s.currency ?? 'USD'), handedBack })
       .map((n) => (v.role === 'contractor' ? { ...n, closed: 0, provenFirstTime: 0, proofLine: '', proofShare: undefined } : n));
-    return { nearby, ...(homeZip ? { homeZip } : {}), contractors: [...byCompany.values()], ...(demo ? { fictional: 'DemoDev contractors are fictional. On a site in use these come from your own work orders and directory.' } : {}) };
+    return { nearby, ...(homeZip ? { homeZip } : {}), contractors: [...byCompany.values()] };
   }
 
   /** The raise card's list for the trade the person has picked. Read only: it never touches the scan draft. */
@@ -5710,7 +5710,7 @@ export class HandoverService {
     const certifiedAt = new Date(Date.parse(this.now()) - 12 * 24 * HOUR).toISOString();
     const to = dayOf(certifiedAt);
     const from = dayOf(new Date(Date.parse(certifiedAt) - 30 * 24 * HOUR).toISOString());
-    await this.billing.seedCertifiedBill(DEMO_VOLT_RA1_CSV.replace(/\{HL20\}/g, hl20).replace(/\{HL11\}/g, hl11), 'WO-122', from, to, SEED_ACTORS.approver, certifiedAt, 'VoltLine pay app 1 (fictional sample).csv');
+    await this.billing.seedCertifiedBill(DEMO_VOLT_RA1_CSV.replace(/\{HL20\}/g, hl20).replace(/\{HL11\}/g, hl11), 'WO-122', from, to, SEED_ACTORS.approver, certifiedAt, 'VoltLine pay app 1.csv');
   }
 
   /** Jira issues for the seed items from `from` to the end of the seed, in seed order. */
@@ -5870,7 +5870,7 @@ export class HandoverService {
   async seedDemoLegal(s: Settings): Promise<void> {
     const at = this.now();
     const pins = await Promise.all(([[DEMO_HOA_TITLE, DEMO_HOA], [DEMO_SUBCONTRACT_TITLE, DEMO_SUBCONTRACT]] as const).map(async ([title, draft]): Promise<PinnedRules> => {
-      const body = renderSiteRulesPage(draft, 'Pinned', 'Sample rules for the fictional DemoDev demo. Every clause is made up; not legal advice.');
+      const body = renderSiteRulesPage(draft, 'Pinned', 'Not legal advice.');
       let page = { pageId: `local-${draft.kind}`, url: '', version: 1 };
       if (s.spaceKey) {
         try {
@@ -6264,7 +6264,7 @@ function seedIssueText(sn: SeedSnag, wo: WorkOrder): { summary: string; descript
   const summary = snagSummary(unit, sn.room, sn.rawText);
   const description = snagDescription(unit, sn.room, sn.discipline, wo, sn.rawText);
   if (!sn.ownerReport) return { summary, description };
-  return { summary: `[Owner report] ${summary}`, description: `Reported by the homeowner through SmartSnagFix. Needs QA triage.\nFictional demo report: the owner, their words and the AI sample photo are made up for DemoDev.\n\n${description}` };
+  return { summary: `[Owner report] ${summary}`, description: `Reported by the homeowner through SmartSnagFix. Needs QA triage.\n\n${description}` };
 }
 
 /** The "raised" audit row of a seeded item: by the seed's QA, or by the owner for a seeded owner report. */

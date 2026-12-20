@@ -94,11 +94,11 @@ describe('decision card', () => {
     expect(out).not.toContain('hl-why');
   });
 
-  it('a sample photo is labelled and carries its stamp and alt', async () => {
-    const out = await html({ ...base, photo: { src: 'data:image/png;base64,AA', stamp: 'HL-3, step 5, 8:14 AM', sample: true, alt: 'AI-generated sample photo: pressure gauge' } });
-    expect(out).toContain('AI sample');
+  it('a demo photo carries its stamp and alt and no sample label', async () => {
+    const out = await html({ ...base, photo: { src: 'data:image/png;base64,AA', stamp: 'HL-3, step 5, 8:14 AM', sample: true, alt: 'Photo: pressure gauge' } });
+    expect(out).not.toContain('AI sample');
     expect(out).toContain('HL-3, step 5, 8:14 AM');
-    expect(out).toContain('alt="AI-generated sample photo: pressure gauge"');
+    expect(out).toContain('alt="Photo: pressure gauge"');
   });
 
   it('a thumb with no photo is a labelled camera square, never an empty gap', async () => {

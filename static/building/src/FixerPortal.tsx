@@ -157,7 +157,6 @@ function JobReply({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'job' }
     <div className="hl-portal" data-testid="fixer-job">
       <div className="hl-portal-head"><span>{v.fixer}</span></div>
       <h1 className="hl-portal-title">{v.trade.charAt(0).toUpperCase() + v.trade.slice(1)} job near {v.zip}</h1>
-      {v.demoReply && <p className="hl-fixer-note" data-testid="fixer-demo">Demo: you reply for a fictional DemoDev fixer.</p>}
       <dl className="hl-fixer-job">
         {v.area && <><dt>Where</dt><dd data-testid="job-area">{v.area}</dd></>}
         <dt>What they say</dt><dd data-testid="job-defect">{v.defect}</dd>

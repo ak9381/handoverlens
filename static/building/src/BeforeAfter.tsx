@@ -122,7 +122,6 @@ export function CompareSlider({ before, after, read, testid = 'ba-slider', middl
       <span className="hl-ba-tag after">{after.label}</span>
     </p>
     </div>
-    {sample && <p className="hl-ba-note" data-testid={`${testid}-sample`}>AI sample photos stand in for site photos in this demo.</p>}
     </>
   );
 }

@@ -429,7 +429,6 @@ details.hl-card-box summary { cursor: pointer; }
 /* Seeded demo evidence: a drawn illustration, always labelled as one. */
 .hl-illus { position: relative; display: inline-block; line-height: 0; }
 /* Honesty labels on a photo are plain words, not a pill: white text held off the photo by a shadow alone. */
-.hl-illus-tag { position: absolute; right: 4px; bottom: 4px; line-height: 1; font-size: var(--hl-fs-micro); font-weight: 700; color: var(--hl-on-stamp); background: var(--hl-stamp); padding: 2px 4px; pointer-events: none; }
 .hl-beforeafter .hl-illus .hl-photo { display: block; }
 .hl-illus.big { display: block; margin-top: 10px; }
 .hl-illus.big { max-width: 400px; }
@@ -515,7 +514,6 @@ details.hl-card-box summary { cursor: pointer; }
 .hl-proof span + span::before { content: ', '; }
 .hl-photo.mini { width: 40px; height: 30px; flex: none; }
 .hl-illus.mini { flex: none; }
-.hl-illus.mini .hl-illus-tag { display: none; }
 .hl-more { margin-top: 16px; border-top: 1px solid var(--hl-border); }
 .hl-more > summary { cursor: pointer; color: var(--hl-link); font-weight: 700; padding: 10px 0 6px; font-size: var(--hl-fs-small); }
 .hl-more-section { padding: 6px 0 10px; }
@@ -727,7 +725,6 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-tile > button { width: 100%; display: grid; gap: 4px; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; color: var(--hl-text); font: inherit; }
 .hl-tile-pic { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: var(--hl-r-md); overflow: hidden; border: 2px solid var(--hl-border); background: var(--hl-neutral-soft); }
 .hl-tile-pic .hl-illus, .hl-tile-pic .hl-photo.tile, .hl-tile-pic .hl-illus .hl-photo { display: block; width: 100%; height: 100%; border: 0; border-radius: 0; object-fit: cover; margin: 0; }
-.hl-tile-pic .hl-illus-tag { right: 3px; bottom: 3px; font-size: var(--hl-fs-micro); }
 .hl-tile-ph { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--hl-subtle); }
 .hl-tile-ph small { font-weight: 700; }
 .hl-tile-badge:not(:focus-visible) { position: absolute; left: 4px; top: 4px; width: var(--hl-mark); height: var(--hl-mark); display: inline-flex; align-items: center; justify-content: center; color: var(--hl-on-ink); background: var(--hl-subtle); outline: 2px solid var(--hl-raised); }
@@ -755,10 +752,6 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-step-detail .hl-step-inline { padding: 0; }
 .hl-step-detail .hl-proof { font-size: var(--hl-fs-caption); }
 .hl-step-detail .hl-step-meta a { font-weight: 700; }
-.hl-illus.big .hl-illus-tag { display: none; }
-/* AI sample photos carry no baked-in label, so their tag always shows, even big. */
-.hl-illus.ai.big .hl-illus-tag, .hl-illus.ai.mini .hl-illus-tag { display: block; }
-.hl-illus.ai.mini .hl-illus-tag { right: 1px; bottom: 1px; font-size: var(--hl-fs-micro); }
 @media (max-width: 760px) {
   .hl-step-list.hl-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .hl-tile-name { font-size: var(--hl-fs-micro); }
@@ -944,7 +937,6 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 .hl-decide-photo { position: relative; display: block; width: 100%; max-width: 480px; margin: 0; overflow: hidden; }
 .hl-decide-photo img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: var(--hl-sunken); outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; }
 .hl-decide-photo .hl-decide-wait { display: block; width: 100%; aspect-ratio: 4 / 3; background: var(--hl-sunken); }
-.hl-decide-sample { position: absolute; left: 6px; top: 4px; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 700; color: var(--hl-on-stamp); background: var(--hl-stamp); padding: 0 4px; }
 .hl-decide-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-150); font-size: var(--hl-fs-small); color: var(--hl-subtle); }
 .hl-decide-who { text-wrap: pretty; }
 .hl-decide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
