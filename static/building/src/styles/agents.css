@@ -43,7 +43,7 @@
 .hl-achain.lit .n .mono { display: inline-flex; align-items: center; gap: 6px; color: var(--hl-subtle); }
 /* The one move: a chain that just arrived draws left to right, about 1.2 s on an ease-out. */
 @keyframes hl-adraw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-.hl-achain[data-arrived] .row { animation: hl-adraw 1.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.hl-achain[data-arrived] .row { animation: hl-adraw 1.2s var(--hl-ease) both; }
 
 /* The lens moves the tower left so the chains have the right of the stage; the floor rail steps aside. */
 .hl-sheet[data-lens='agents']:not(.is-unit):not(.is-floor) .hl-board { transform: translateX(-22%); }

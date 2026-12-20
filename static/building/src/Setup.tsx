@@ -40,7 +40,7 @@ export function Start({ onDemo, onSetup, busy, error, progress, unfinished }: { 
           </div>
           <div className="hl-start-choice">
             <button type="button" className="hl-btn big" data-testid="setup-own" disabled={busy} aria-describedby="start-own-note" onClick={onSetup}>Set up my own property</button>
-            <p className="hl-onboard-note" id="start-own-note">One home, several homes or a building. No demo data.</p>
+            <p className="hl-onboard-note" id="start-own-note">One home, several homes or a building.</p>
           </div>
         </div>
         {error && <div className="hl-msg error" role="alert" data-testid="demo-error"><Icon name="warning" size={14} />{error} Press Try the demo again: it carries on where it stopped.</div>}

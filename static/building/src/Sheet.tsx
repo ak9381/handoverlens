@@ -454,7 +454,7 @@ export default function Sheet(p: SheetProps) {
 
   // The lists behind every lens's title block (spec 4).
   const noItemsNow = !units.some((u) => u.snags.length);
-  const seeAll = <button type="button" className="hl-link hl-seeall" data-testid="view-list" aria-pressed="false" onClick={p.onList}>{mine.length && !bare ? `See all ${mine.length} that wait on you` : 'See the lists'}</button>;
+  const seeAll = <button type="button" className="hl-link hl-seeall" data-testid="view-list" aria-pressed="false" onClick={p.onList}>{mine.length > 1 && !bare ? `See all ${mine.length} waiting on you` : 'See the lists'}</button>;
   const filterWord = toneOnly ? TONE_WORD[toneOnly] : filter !== 'all' ? (filter === 'urgent' ? 'Critical' : FILTER_WORD[filter]) : trade ? TRADE_NAMES[trade] ?? trade : null;
   // The unit's one filled button: in the title block on a wide sheet, in a bar pinned to the bottom edge on a phone.
   // A unit with no item: the unit plan is the one way on (raise from it).

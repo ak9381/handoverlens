@@ -46,7 +46,7 @@ export default function DoorCodes({ onClose }: { onClose: () => void }) {
           <button className="hl-btn subtle" onClick={onClose}>Close</button>
         </div>
         <div className="hl-hint hl-noprint">
-          Print it and put each sign inside its unit's door: the crew scans the QR code or types the code. <Why>When door codes are on, the contractor enters the code with each step, and the step shows "door checked". Off: steps need no code.</Why>
+          Print it and put each sign inside its unit's door: the crew scans the QR code or types the code.{' '}<Why>When door codes are on, the contractor enters the code with each step, and the step shows "door checked". Off: steps need no code.</Why>
         </div>
         {err && <ErrorMsg message={err} />}
         {!sheet ? (

@@ -17,7 +17,7 @@ button.hl-legal-row > span { text-decoration: underline; text-decoration-color: 
 button.hl-legal-row[aria-expanded='true'] > span { text-decoration-thickness: 2px; }
 
 /* ---------- the detail behind a tap ---------- */
-.hl-legal-detail { display: grid; gap: var(--hl-s-050); margin: var(--hl-s-050) 0 0; padding: var(--hl-s-100) var(--hl-s-150); border-left: 2px solid var(--legal-mark); background: none; color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-legal-detail { display: grid; gap: var(--hl-s-050); margin: var(--hl-s-050) 0 0; padding: var(--hl-s-100) 0; background: none; color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 .hl-legal-detail p { margin: 0; overflow-wrap: anywhere; }
 .hl-legal-detail .hl-legal-sum { color: var(--hl-text); font-weight: 700; }
 .hl-legal-label { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtlest); }
@@ -48,7 +48,7 @@ button.hl-legal-sentence:hover { background: var(--hl-hover); }
 
 /* ---------- Site rules in Settings ---------- */
 .hl-legal-pins { display: grid; gap: var(--hl-s-100); margin: 0 0 var(--hl-s-150); padding: 0; list-style: none; }
-.hl-legal-pin { --legal-mark: var(--tone); display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: start; gap: var(--hl-s-100); padding: var(--hl-s-100) var(--hl-s-150); border: 1px solid var(--hl-border); border-left: 3px solid var(--legal-mark); border-radius: var(--hl-r-sm); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-legal-pin { --legal-mark: var(--tone); display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: start; gap: var(--hl-s-100); padding: var(--hl-s-100) var(--hl-s-150); border: 1px solid var(--hl-border); border-radius: var(--hl-r-sm); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 .hl-legal-pin > .hl-ic { margin-top: 2px; color: var(--hl-subtle); }
 .hl-legal-pin a { font-weight: 700; overflow-wrap: anywhere; }
 .hl-legal-pin p { margin: 2px 0 0; color: var(--hl-subtle); }

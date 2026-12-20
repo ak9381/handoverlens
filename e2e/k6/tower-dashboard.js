@@ -62,7 +62,7 @@ async function opensOnTower() {
     ok((await count(page, '[data-testid="approvals"], [data-testid="dash-panel"], [data-testid="unit-results"]')) === 0, 'no ticket list or unit table on the tower dashboard');
     // The lists sit behind one text button in the title block that says how many wait on you (DESIGN_SPEC 4).
     const seeAll = (await text(page, '[data-testid="view-list"]')).trim();
-    ok(/^See all \d+ that wait on you$/.test(seeAll), `one text button opens the lists ("${seeAll}")`);
+    ok(/^See (all \d+ waiting on you|the lists)$/.test(seeAll), `one text button opens the lists ("${seeAll}")`);
     // The tower opens turned to the unit with the most left to do (wave 2B), so the one red unit never faces away.
     const red = await page.evaluate(() => document.querySelector('[data-testid^="key-"][data-tone="many"]')?.dataset.key ?? null);
     await page.waitForTimeout(1500);

@@ -184,7 +184,7 @@ export default function Admin() {
         <p className="hl-adm-lead">
           {!s ? <Skeleton lines={2} /> : st.seededAt
             ? 'Open Apps, then SmartSnagFix, to see the tower. A tip there says where to start. On any punch item, open SmartSnagFix in the right column under the fields.'
-            : `One button builds a sample tower with ${SEED_SNAGS.length} punch items on this site: a Jira project, the procedure pages and the gate on Done. A few minutes on a new site, each part named as it runs.`}
+            : `One button builds a tower with ${SEED_SNAGS.length} punch items on this site: a Jira project, the procedure pages and the gate on Done. A few minutes on a new site, each part named as it runs.`}
         </p>
         {s ? (
           <div className="hl-set-actions">

@@ -45,7 +45,7 @@ button.hl-walkroom:hover { border-color: var(--hl-border-bold); }
 .hl-damage textarea, .hl-damage input.hl-input { width: 100%; max-width: 100%; box-sizing: border-box; }
 .hl-dispute { display: grid; gap: var(--hl-s-075); margin-top: var(--hl-s-100); }
 .hl-dispute textarea { width: 100%; max-width: 100%; box-sizing: border-box; }
-.hl-dispute-said { margin: 0; padding-left: var(--hl-s-100); border-left: 3px solid var(--hl-fixing-edge); }
+.hl-dispute-said { margin: 0;  }
 .hl-dispute-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--hl-s-075); }
 .hl-dispute-pick .hl-btn { min-height: 48px; justify-content: center; }
 
