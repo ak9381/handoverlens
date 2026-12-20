@@ -172,7 +172,8 @@ const CEILING: Record<string, number> = {
   'phone capture (create+photo update events)': 19456,
   // 18 Dec (legal agent): +1 KB, the daily check of pinned site rules pages reads the legal key once (empty, billed 1 KB).
   // 20 Dec: the procedure keeper runs once a day: every item's facts and the comeback groups (about 220 KB, once a day).
-  'daily scheduled job': 235520,
+  // 21 Dec: -186 KB, the keeper counts items from the snag list, not every chain's facts (44 KB measured).
+  'daily scheduled job': 49152,
   'issue updated event': 3072,
   'comment trigger (phone answer)': 2048,
   'issue event in another project': 1024,

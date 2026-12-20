@@ -145,6 +145,10 @@ const SEED_GROUP = 5;
 const KEEPER_KEY = 'smartsnagfix-keeper';
 /** procedureId to the last version a person approved (or the demo wrote). */
 const BASELINE_KEY = 'procedureBaseline';
+/** A procedure page's approved body: its version and the hash of its storage body. */
+type Baseline = { v: number; h: string };
+const bodyHash = (body: string) => sha256Hex(new TextEncoder().encode(body) as Uint8Array<ArrayBuffer>);
+const baselineOf = async (p: { version: number; body: string }): Promise<Baseline> => ({ v: p.version, h: await bodyHash(p.body) });
 
 export class HandoverService {
   constructor(protected deps: Deps) {
@@ -1012,51 +1016,51 @@ export class HandoverService {
    */
   async keepProcedures(): Promise<{ pages: number; review: string[]; commented: string[] }> {
     const c = this.deps.confluence;
-    const [procs, pat, changes, { facts }] = await Promise.all([this.store.listProcedureCache(), this.patterns(''), this.procedureChanges(), this.graph.facts()]);
-    const review: string[] = [];
-    const commented: string[] = [];
-    let pages = 0;
-    // The last version a person approved (or the demo wrote): a later version was saved outside the approval.
-    const baseline = (await this.store.getMeta<Record<string, number>>(BASELINE_KEY)) ?? {};
-    let baselineChanged = false;
-    for (const pr of procs) {
-      const mine = facts.filter((f) => f.procedure?.id === pr.procedureId);
+    const [procs, pat, changes, snags] = await Promise.all([this.store.listProcedureCache(), this.patterns(''), this.procedureChanges(), this.store.listSnags()]);
+    // The body a person approved (or the demo wrote). Drift is a different body, never a new version number: the
+    // keeper's own status write makes a new version with the same body. A stored number is from before 21 Dec.
+    const baseline = (await this.store.getMeta<Record<string, Baseline | number>>(BASELINE_KEY)) ?? {};
+    const firstSight: Record<string, Baseline> = {};
+    const done = await Promise.all(procs.map(async (pr) => {
+      const mine = snags.filter((s) => s.procedureId === pr.procedureId);
       const groups = (pat.procedures.find((x) => x.procedureId === pr.procedureId)?.groups ?? []).map((g) => ({ stepNo: g.stepNo, stepName: g.stepName, common: g.common, keys: g.comebacks.map((x) => x.issueKey) }));
       const live = await c.getPage(pr.pageId).catch(() => undefined);
       const version = live?.version ?? pr.version;
-      if (baseline[pr.procedureId] === undefined) (baseline[pr.procedureId] = version), (baselineChanged = true);
-      const approved = baseline[pr.procedureId];
-      const edited = version > approved ? { version, approved, by: live?.versionBy ? ((await this.graphNames([live.versionBy], await this.store.getSettings()).catch(() => ({} as Record<string, string>)))[live.versionBy] ?? 'a teammate') : 'a teammate', on: this.now().slice(0, 10) } : undefined;
-      const v = keeperVerdict({ procedureId: pr.procedureId, version, items: mine.length, done: mine.filter((f) => f.done).length, groups, pendingChange: changes.some((x) => x.procedureId === pr.procedureId && x.status === 'draft'), ...(edited ? { edited } : {}) });
-      if (v.status === 'unused') continue;
+      let base = baseline[pr.procedureId];
+      if (live && typeof base !== 'object') base = firstSight[pr.procedureId] = await baselineOf(live);
+      const edited = live && typeof base === 'object' && (await bodyHash(live.body)) !== base.h ? { approved: base.v } : undefined;
+      const v = keeperVerdict({ procedureId: pr.procedureId, version, items: mine.length, done: mine.filter((s) => DONE_STATES.includes(s.state)).length, groups, pendingChange: changes.some((x) => x.procedureId === pr.procedureId && x.status === 'draft'), ...(edited ? { edited } : {}) });
+      if (v.status === 'unused') return undefined;
       try {
         const last = await c.getPageProperty<{ status?: string; comment?: string }>(pr.pageId, KEEPER_KEY).catch(() => undefined);
         await c.setContentState?.(pr.pageId, KEEPER_STATE[v.status].name, KEEPER_STATE[v.status].color);
-        pages++;
-        if (v.status === 'review' || v.status === 'edited') review.push(pr.procedureId);
         // The comment is best effort: a refused comment never hides the verdict, and it is tried again next run.
         let said = last?.value?.comment;
+        let commented = false;
         if (v.comment && v.comment !== said) {
           try {
             await c.addFooterComment?.(pr.pageId, v.comment);
             said = v.comment;
-            commented.push(pr.procedureId);
+            commented = true;
           } catch (e) {
             console.warn(`keeper: comment on ${pr.procedureId} refused: ${String(e).slice(0, 300)}`);
           }
         }
         await c.setPageProperty(pr.pageId, KEEPER_KEY, { ...v.property, comment: said ?? undefined, at: this.now() });
+        return { id: pr.procedureId, review: v.status === 'review' || v.status === 'edited', commented };
       } catch (e) {
         console.warn(`keeper: ${pr.procedureId} not updated: ${String(e).slice(0, 300)}`);
+        return undefined;
       }
-    }
-    if (baselineChanged) await this.store.putMeta(BASELINE_KEY, baseline);
-    return { pages, review, commented };
+    }));
+    if (Object.keys(firstSight).length) await this.setBaselines(firstSight);
+    const hit = done.filter((d) => !!d);
+    return { pages: hit.length, review: hit.filter((d) => d.review).map((d) => d.id), commented: hit.filter((d) => d.commented).map((d) => d.id) };
   }
 
-  /** Records the version a person approved (or the demo wrote) as the procedure's baseline for the keeper. */
-  private async approvedVersion(procedureId: string, version: number) {
-    await this.store.putMeta(BASELINE_KEY, { ...((await this.store.getMeta<Record<string, number>>(BASELINE_KEY)) ?? {}), [procedureId]: version });
+  /** Records the body a person approved (or the demo wrote) as each procedure's keeper baseline, in one write. */
+  private async setBaselines(entries: Record<string, Baseline>) {
+    await this.store.putMeta(BASELINE_KEY, { ...((await this.store.getMeta<Record<string, Baseline | number>>(BASELINE_KEY)) ?? {}), ...entries });
   }
 
   /** keep-procedures (Rovo, and the Setup button): runs the keeper now. Site staff only. */
@@ -1122,7 +1126,8 @@ export class HandoverService {
       const live = await this.loadProcedure(change.pageId, true);
       const version = live.procedure?.version ?? page.version + 1;
       await save({ ...change, status: 'approved', ...decided, toVersion: version, stepNo: next.stepNo });
-      await this.approvedVersion(change.procedureId, version);
+      const approved = await this.deps.confluence.getPage(change.pageId).catch(() => undefined);
+      await this.setBaselines({ [change.procedureId]: approved ? await baselineOf(approved) : { v: version, h: await bodyHash(next.storage) } });
       // The keeper re-checks the page under its new version (its lozenge and property); a failure never undoes the approval.
       await this.keepProcedures().catch((e) => console.warn(`keeper after approval: ${String(e).slice(0, 200)}`));
       for (const k of change.comebacks) await this.store.addAudit(await this.audit(k, v.actorId, 'procedure_changed', { procedureId: change.procedureId, kind: change.kind ?? 'add-step', version, stepNo: next.stepNo, ...(change.tighten ? { from: change.tighten.fromText, to: change.tighten.toText } : {}) }));
@@ -5493,14 +5498,16 @@ export class HandoverService {
       }
       // The pages go back to their seeded text, so procedure changes approved since are forgotten with them.
       if (first) await this.store.putMeta('procedureChanges', []);
-      await Promise.all((first ? PROCEDURES : []).map(async (def) => {
+      const written = await Promise.all((first ? PROCEDURES : []).map(async (def) => {
         const pageId = s.procedurePageIds?.[def.procedureId];
-        if (pageId && !pageId.startsWith('local-')) {
-          await this.deps.confluence.updatePage(pageId, def.title, renderProcedurePage(def));
-          const back = await this.loadProcedure(pageId, true);
-          if (back.procedure) await this.approvedVersion(def.procedureId, back.procedure.version);
-        }
+        if (!pageId || pageId.startsWith('local-')) return [];
+        await this.deps.confluence.updatePage(pageId, def.title, renderProcedurePage(def));
+        await this.loadProcedure(pageId, true);
+        const page = await this.deps.confluence.getPage(pageId);
+        return page ? [[def.procedureId, await baselineOf(page)] as const] : [];
       }));
+      // One write after both pages: two writes in parallel would each drop the other's baseline.
+      if (written.flat().length) await this.setBaselines(Object.fromEntries(written.flat()));
       // Items deleted in Jira before this listened are forgotten first (once per reset); a deleted demo item is skipped.
       const removedDeleted = first ? await this.sweepDeleted() : 0;
       if (first) await this.clearLeftovers();

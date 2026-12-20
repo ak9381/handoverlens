@@ -361,7 +361,12 @@ export class FakeConfluence implements Confluence {
   pages = new Map<string, ConfluencePage & { space: string; label: string }>();
   states = new Map<string, { name: string; color: string }>();
   comments: { pageId: string; text: string }[] = [];
-  async setContentState(pageId: string, name: string, color: string) { this.states.set(pageId, { name, color }); }
+  /** As live Confluence: a status write saves a new page version, by the app, with the same body. */
+  async setContentState(pageId: string, name: string, color: string) {
+    this.states.set(pageId, { name, color });
+    const p = this.pages.get(pageId);
+    if (p) Object.assign(p, { version: p.version + 1, versionBy: 'app' });
+  }
   async addFooterComment(pageId: string, text: string) { this.comments.push({ pageId, text }); }
   counter = 1000;
   down = false;
