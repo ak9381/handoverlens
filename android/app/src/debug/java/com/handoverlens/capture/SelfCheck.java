@@ -70,7 +70,6 @@ public class SelfCheck extends Instrumentation {
             Context lc = c.createConfigurationContext(day), dc = c.createConfigurationContext(night);
             run++; check(lc.getColor(R.color.ink) == 0xFF13171A && lc.getColor(R.color.bg) == 0xFFE9EDEF && lc.getColor(R.color.open) == 0xFFB3261E && lc.getColor(R.color.verified) == 0xFF2F6B45, "light palette is the drawing sheet's tokens");
             run++; check(dc.getColor(R.color.ink) == 0xFFDDE2E5 && dc.getColor(R.color.bg) == 0xFF111416, "dark palette is the sheet's negative");
-            run++; check(Ui.HEAVY != android.graphics.Typeface.DEFAULT_BOLD && Ui.MONO != android.graphics.Typeface.MONOSPACE, "Atkinson Hyperlegible Next and Mono load");
             run++; check(MainActivity.sentTitle("HL-61").equals("HL-61 is sent."), "sent title shows the server's key");
             for (String k : new String[]{null, "", "HL-0", "HL-", "hl-3", "HL-03"})
                 { run++; check(MainActivity.sentTitle(k).equals("Sending") && !(MainActivity.sentTitle(k) + " ").contains("-0 "), "sent title for " + k + " is Sending"); }

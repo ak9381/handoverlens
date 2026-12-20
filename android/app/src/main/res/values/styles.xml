@@ -14,7 +14,7 @@
         <item name="android:textColorSecondary">@color/subtle</item>
         <item name="android:textColorHint">@color/subtlest</item>
         <item name="android:textColorHighlight">@color/border</item>
-        <item name="android:fontFamily">@font/sans</item>
+        <item name="android:fontFamily">sans-serif</item>
         <item name="android:alertDialogTheme">@style/Capture.Dialog</item>
     </style>
     <style name="Capture.Dialog" parent="@android:style/Theme.DeviceDefault.Dialog.Alert">
@@ -26,14 +26,14 @@
         <item name="android:backgroundDimAmount">0.45</item>
         <item name="android:textColorPrimary">@color/ink</item>
         <item name="android:textColorSecondary">@color/subtle</item>
-        <item name="android:fontFamily">@font/sans</item>
+        <item name="android:fontFamily">sans-serif</item>
         <item name="android:buttonBarButtonStyle">@style/Capture.DialogButton</item>
     </style>
     <style name="Capture.DialogButton" parent="@android:style/Widget.DeviceDefault.Button.Borderless.Colored">
         <item name="android:textAllCaps">false</item>
         <item name="android:textSize">17sp</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:fontFamily">@font/sans</item>
+        <item name="android:fontFamily">sans-serif</item>
         <item name="android:minHeight">56dp</item>
         <item name="android:textColor">@color/ink</item>
     </style>

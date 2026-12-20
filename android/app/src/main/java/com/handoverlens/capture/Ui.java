@@ -60,16 +60,13 @@ final class Ui {
         OPEN = c.getColor(R.color.open); OPEN_TEXT = c.getColor(R.color.open_text);
         VERIFIED = c.getColor(R.color.verified); VERIFIED_TEXT = c.getColor(R.color.verified_text);
         dark = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        try {
-            Typeface sans = c.getResources().getFont(R.font.sans), mono = c.getResources().getFont(R.font.mono);
-            SANS = Typeface.create(sans, 400, false);
-            BOLD = Typeface.create(sans, 700, false);
-            HEAVY = Typeface.create(sans, 800, false);
-            MONO = Typeface.create(mono, 400, false);
-            MONO_BOLD = Typeface.create(mono, 700, false);
-        } catch (Exception e) { // the system font at the same scale
-            SANS = Typeface.DEFAULT; BOLD = HEAVY = Typeface.DEFAULT_BOLD; MONO = MONO_BOLD = Typeface.MONOSPACE;
-        }
+        // The phone's own face, as on the web: numbers, keys and stamps in the same face (its digits are tabular).
+        Typeface sans = Typeface.create("sans-serif", Typeface.NORMAL);
+        SANS = Typeface.create(sans, 400, false);
+        BOLD = Typeface.create(sans, 700, false);
+        HEAVY = Typeface.create(sans, 700, false);
+        MONO = SANS;
+        MONO_BOLD = BOLD;
     }
 
     /** Every color the screens use (SelfCheck: no pure white, no blue field). */
