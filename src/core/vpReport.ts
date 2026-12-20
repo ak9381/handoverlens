@@ -1,8 +1,8 @@
 // The weekly VP page in Confluence storage format: the numbers with their items, the contractor table, the note and
 // the rates note. Text only (no images), every value escaped. Pure, no Forge imports.
 import type { Cited, Discrepancy, VpNumbers, VpSummary } from './vpTypes';
+import { esc } from './html';
 
-const esc = (t: unknown) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const items = (c: Cited) => esc(c.sources.join(', ') || 'none');
 
 /**

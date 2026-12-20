@@ -18,7 +18,7 @@ import { unitWords } from '@app/core/property';
 import type { DateRules } from './RunningBill';
 import { call, isForge, openIssue } from './api';
 import { download } from './download';
-import { billWords, payApp, wastageWords } from './words';
+import { billWords, payApp, plural, wastageWords } from './words';
 import RunningBill, { HeldClaim, type BillSeed } from './RunningBill';
 import { BoqCards, FoldLine, heldWords } from './BoqCards';
 import { Icon, type IconName } from './icons';
@@ -39,7 +39,6 @@ export function billOrder(statements: BillStatement[]): BillStatement[] {
   const attention = (s: BillStatement) => (s.counts.waiting ?? 0) * 2 + (s.counts.sent_back ?? 0) + (s.amounts.withheld > 0 ? 1 : 0);
   return statements.filter((s) => s.rows.length).sort((a, b) => attention(b) - attention(a));
 }
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const dayDate = (day: string) => fmtDate(`${day}T12:00:00Z`);
 const shortDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 

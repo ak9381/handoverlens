@@ -12,6 +12,7 @@ import type { LabourDay } from './muster';
 import { csvField, money } from './bill';
 import { boqLine, boqPools, type BoqProof } from './boq';
 import { isLabourUnit, normUnit } from './units';
+import { esc } from './html';
 export { isLabourUnit, normUnit } from './units';
 
 // ---------- CSV ----------
@@ -665,7 +666,6 @@ export function sheetSummary(s: CertSheet, status: string): string {
   return `${billLabel(s.billNo)} for ${s.contractor} ${s.woId} (${status}): ${sheetTotalsLine(s)}.${holds.length ? ` ${holds.join('. ')}.` : ' Nothing held.'}${ret}`;
 }
 
-const esc = (t: unknown) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** "Pay app #1 certification, AquaSeal Contractors WO-113". Pages written before 14 Dec 2026 used " · " (pass it as `sep`). */
 export const certPageTitle = (s: Pick<CertSheet, 'billNo' | 'contractor' | 'woId'>, sep = ', ') => `${billLabel(s.billNo)} certification${sep}${s.contractor} ${s.woId}`;

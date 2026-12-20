@@ -9,6 +9,7 @@ import { parse } from 'node-html-parser';
 import type { MaterialRate, Role } from './types';
 import type { MaterialsBy } from './materials';
 import { rowFor } from './policyRows';
+import { esc } from './html';
 // The row readers the money screens use live in ./policyRows (no HTML parser); re-exported here for everyone else.
 export { policyCite, recoveryOf, wastageOf } from './policyRows';
 
@@ -84,7 +85,6 @@ const HINTS: Partial<Record<string, string>> = {
 /** The page as text cells, so a draft can carry "not set" where a person still has to write the company's rule. */
 export type PolicyDraft = { header: Record<HeaderKey, string> } & Record<TableKey, string[][]>;
 
-const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const lower = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
 /** A header as written on a page, reduced to letters: "Supplied by (builder / contractor / owner)" is "suppliedby". */
 const norm = (s: string) => s.toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z]/g, '');

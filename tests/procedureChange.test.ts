@@ -32,6 +32,12 @@ describe('spike: a new procedure version through the Confluence port', () => {
     expect(parsed.ok && parsed.procedure.steps[1].crewMax).toBe(1);
     expect(parsed.ok && parsed.procedure.steps[2].crewMax).toBeUndefined();
     expect(appendStepToPage('<p>no tables</p>', SEAL).ok).toBe(false);
+    // The shared escape (src/core/html.ts): a quote in a step's words is escaped and reads back as written.
+    const quoted = appendStepToPage(page, { ...SEAL, name: 'Seal the "wet wall" joint & flood test' });
+    if (!quoted.ok) throw new Error(quoted.error);
+    expect(quoted.storage).toContain('Seal the &quot;wet wall&quot; joint &amp; flood test');
+    const back = parseProcedurePage(quoted.storage, { pageId: 'p', title: 't', version: 2, url: '' });
+    expect(back.ok && back.procedure.steps[2].name).toBe('Seal the "wet wall" joint & flood test');
   });
 
   it('a new item gets the new step and the gate refuses Done without it; old items keep their version', async () => {

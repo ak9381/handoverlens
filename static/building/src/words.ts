@@ -4,6 +4,9 @@
 /** "1 punch item", "2 punch items". */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** A unit's number from its id ("A-12-1204" gives "1204"); an id in another shape is shown as it is. */
+export const unitNo = (unitId: string) => unitId.split('-')[2] ?? unitId;
+
 /**
  * A unit's waiting items in the state words used everywhere: "1 open", "2 being fixed", or both. The glyph beside it
  * is the worse of the two, so the first word always matches the glyph.
