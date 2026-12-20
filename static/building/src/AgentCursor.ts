@@ -38,9 +38,15 @@ function typeInto(el: HTMLInputElement, text: string) {
 }
 
 let busy: Promise<void> = Promise.resolve();
+let last = { q: '', at: 0 };
+/** The same move again within this long plays once (explain-block, then open-screen for the same item). */
+export const REPEAT_MS = 6000;
 
 /** Plays the agent's move, then changes the screen. Moves arriving together play one after another. */
-export function drive(agent: string, q: URLSearchParams, apply: () => void): Promise<void> {
+export function drive(agent: string, q: URLSearchParams, apply: () => void, now = Date.now()): Promise<void> {
+  const key = q.toString();
+  if (key === last.q && now - last.at < REPEAT_MS) return busy;
+  last = { q: key, at: now };
   busy = busy.then(() => play(agent, q, apply)).catch((e) => { console.error('[ssf-cursor]', e); apply(); });
   return busy;
 }
