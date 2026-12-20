@@ -31,7 +31,7 @@ async function mock(): Promise<Mock> {
 }
 
 /** The calls that only read (the mock saves its store after every other call). */
-export const READS = new Set(['getHome', 'getIssuePanel', 'graphStatus', 'propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors', 'readPropertyBook', 'checkPropertyBook', 'agentActivity', 'residentBrief', 'getProcedureChanges', 'getItemTrail', 'getItemThread', 'getItemReplay', 'portalReplay', 'getVpSummary', 'searchJql', 'waitingFor', 'getUnitItems', 'laborEvidence', 'crewMoney', 'portalMoney', 'retainage', 'getLegal', 'getPhotoRead', 'getAgentsLens', 'getAgentCard', 'procedurePage', 'procedureAtlas']);
+export const READS = new Set(['getHome', 'getIssuePanel', 'graphStatus', 'propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors', 'readPropertyBook', 'checkPropertyBook', 'agentActivity', 'residentBrief', 'getProcedureChanges', 'getItemTrail', 'getItemThread', 'getItemReplay', 'portalReplay', 'getVpSummary', 'searchJql', 'waitingFor', 'getUnitItems', 'laborEvidence', 'crewMoney', 'portalMoney', 'retainage', 'getLegal', 'getPhotoRead', 'getAgentsLens', 'getAgentCard', 'procedurePage']);
 
 /** A legal part of a one-call answer (getHome().legal, getIssuePanel().legal): plain, or wrapped as its own result. */
 export const legalPart = <T>(x: unknown): T | undefined => {
@@ -252,7 +252,7 @@ export function useAfterWrite(read: () => void, oneCallName?: 'getHome') {
   }, []);
 }
 
-export type ModuleKind = 'building' | 'panel' | 'admin' | 'portal' | 'gadget' | 'procedure' | 'atlas';
+export type ModuleKind = 'building' | 'panel' | 'admin' | 'portal' | 'gadget' | 'procedure';
 
 /** An agent's open-screen arrives on the person's own channel; the page moves to that screen. */
 export async function onScreen(go: (q: URLSearchParams, agent: string) => void): Promise<() => void> {
@@ -292,13 +292,13 @@ export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: st
     // Jira's narrow right column: the stylesheet folds the card's photo there (styles/item.css, data-entry).
     if (key === 'hl-context') document.documentElement.dataset.entry = 'context';
     const issueKey = ctx?.extension?.issue?.key;
-    return { kind: key === 'hl-chain' || key === 'hl-context' ? 'panel' : key === 'hl-admin' ? 'admin' : key === 'hl-portal-step' ? 'portal' : key === 'hl-vp-gadget' ? 'gadget' : key === 'hl-procedure' ? 'procedure' : key === 'hl-procedures-live' ? 'atlas' : 'building', issueKey, siteUrl: ctx?.siteUrl, pageId: ctx?.extension?.content?.id ? String(ctx.extension.content.id) : undefined };
+    return { kind: key === 'hl-chain' || key === 'hl-context' ? 'panel' : key === 'hl-admin' ? 'admin' : key === 'hl-portal-step' ? 'portal' : key === 'hl-vp-gadget' ? 'gadget' : key === 'hl-procedure' ? 'procedure' : 'building', issueKey, siteUrl: ctx?.siteUrl, pageId: ctx?.extension?.content?.id ? String(ctx.extension.content.id) : undefined };
   }
   const q = new URLSearchParams(location.search);
   const v = q.get('view');
   // The preview plays Jira's narrow right column with &entry=context.
   if (q.get('entry') === 'context') document.documentElement.dataset.entry = 'context';
-  return { kind: v === 'panel' ? 'panel' : v === 'admin' ? 'admin' : v === 'portal' ? 'portal' : v === 'gadget' ? 'gadget' : v === 'procedure' ? 'procedure' : v === 'atlas' ? 'atlas' : 'building', issueKey: q.get('issue') ?? undefined, pageId: q.get('page') ?? undefined };
+  return { kind: v === 'panel' ? 'panel' : v === 'admin' ? 'admin' : v === 'portal' ? 'portal' : v === 'gadget' ? 'gadget' : v === 'procedure' ? 'procedure' : 'building', issueKey: q.get('issue') ?? undefined, pageId: q.get('page') ?? undefined };
 }
 
 /**

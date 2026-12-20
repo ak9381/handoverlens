@@ -170,7 +170,8 @@ const CEILING: Record<string, number> = {
   'issue deleted in another project': 1024,
   'phone capture (create+photo update events)': 19456,
   // 18 Dec (legal agent): +1 KB, the daily check of pinned site rules pages reads the legal key once (empty, billed 1 KB).
-  'daily scheduled job': 20480,
+  // 20 Dec: the procedure keeper runs once a day: every item's facts and the comeback groups (about 220 KB, once a day).
+  'daily scheduled job': 235520,
   'issue updated event': 3072,
   'comment trigger (phone answer)': 2048,
   'issue event in another project': 1024,

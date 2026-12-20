@@ -359,6 +359,10 @@ export class FakeJira implements Jira {
 
 export class FakeConfluence implements Confluence {
   pages = new Map<string, ConfluencePage & { space: string; label: string }>();
+  states = new Map<string, { name: string; color: string }>();
+  comments: { pageId: string; text: string }[] = [];
+  async setContentState(pageId: string, name: string, color: string) { this.states.set(pageId, { name, color }); }
+  async addFooterComment(pageId: string, text: string) { this.comments.push({ pageId, text }); }
   counter = 1000;
   down = false;
   /** Page content properties keyed `${pageId}/${key}`. */

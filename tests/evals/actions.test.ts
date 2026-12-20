@@ -42,6 +42,7 @@ const ACTIONS: Record<string, { fn: Act; sample: () => Promise<Record<string, un
   'resident-brief': { fn: app.actResidentBrief, sample: async () => ({ issueKey: 'HL-3' }) },
   'propose-triage-change': { fn: app.actProposeTriageChange, sample: async () => ({ issueKey: 'HL-3', field: 'urgent', value: 'yes', reason: 'Water near a light' }) },
   'comeback-patterns': { fn: app.actComebackPatterns, sample: async () => ({ procedure: 'MS-WP-03' }) },
+  'keep-procedures': { fn: app.actKeepProcedures, sample: async () => ({}) },
   'graph-memory': { fn: app.actGraphMemory, sample: async () => ({ issueKey: 'HL-3' }) },
   'graph-patterns': { fn: app.actGraphPatterns, sample: async () => ({ trade: 'waterproofing' }) },
   'propose-procedure-change': { fn: app.actProposeProcedureChange, sample: async () => ({ ...CHANGE }) },

@@ -590,16 +590,6 @@ modules:
         function: resolver
   # On each procedure page in Confluence: the punch items fixed with it, which came back, and any change waiting on the
   # approver. Each key opens that item on the tower in Jira.
-  # In the procedures space's sidebar: every procedure as a strip of its steps, colored by what the field proved and
-  # what came back, with how often Rovo cited it and the versions the field wrote. Read only.
-  confluence:spacePage:
-    - key: hl-procedures-live
-      title: Procedures, live
-      route: procedures-live
-      icon: resource:ui;hl-icon.svg
-      resource: ui
-      resolver:
-        function: resolver
   confluence:contentBylineItem:
     - key: hl-procedure
       title: SmartSnagFix
@@ -737,6 +727,20 @@ modules:
         - explain-block
         - graph-memory
         - open-screen
+    - key: hl-vera
+      name: SmartSnagFix Vera
+      description: Keeps each procedure page in Confluence current with the field. Marks a page Needs review when
+        repairs keep failing one step, and says which. Never edits a procedure.
+      prompt: resource:agent-res;prompts/vera.txt
+      conversationStarters:
+        - Is this procedure still right?
+        - Which procedures need review?
+        - Check every procedure page now
+      actions:
+        - keep-procedures
+        - comeback-patterns
+        - propose-procedure-change
+        - graph-memory
     - key: hl-iris
       name: SmartSnagFix Iris
       description: Says what the AI photo and video check saw on a punch item and plays its repair on the
@@ -1018,6 +1022,12 @@ modules:
           type: string
           required: false
           description: comebacks (blank), approvals (who approved, refused or signed), or money (money withheld per pay app, retainage per floor).
+    - key: keep-procedures
+      name: Check every procedure page against the field
+      function: act-keep-procedures
+      actionVerb: UPDATE
+      description: Sets each procedure page's status in Confluence (Proven in the field, or Needs review when 3
+        comebacks failed one step) and comments on the failing step. Changes no step. Quote its lines unchanged.
     - key: graph-memory
       name: What the team and agents already know about an item
       function: act-graph-memory
@@ -1576,6 +1586,8 @@ modules:
       handler: index.actGraphPatterns
     - key: act-graph-memory
       handler: index.actGraphMemory
+    - key: act-keep-procedures
+      handler: index.actKeepProcedures
     - key: act-legal-check
       handler: index.actLegalCheck
     - key: act-legal-flags

@@ -19,6 +19,7 @@ import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABE
 import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, overAllowance, witnessHeadcount } from '../core/claim';
 import { formatLimit } from '../core/limit';
+import { keeperVerdict, KEEPER_STATE } from '../core/keeper';
 import { appendHops, limitWords, HOPS_INDEX, hopsKey, type Hop, type HopState, type HopUnit, type HopWho } from '../core/hops';
 import { contractorAudit, forContractor, rejectReason, usedPhotos, FRAMES, MAX_FINDING_PHOTOS, NOTE_MAX, TRANSCRIPT_MAX, approveBlock, cleanReasons, videoIn, visitClock, visitDue } from '../core/inspection';
 import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
@@ -139,6 +140,9 @@ const GRAPH_SYNC_BATCH = 20;
 
 /** Demo items a reset builds side by side (each writes only its own item, its Jira issue and its properties). */
 const SEED_GROUP = 5;
+
+/** Page property the procedure keeper writes on each procedure page (its verdict, for CQL and reports). */
+const KEEPER_KEY = 'smartsnagfix-keeper';
 
 export class HandoverService {
   constructor(protected deps: Deps) {
@@ -998,43 +1002,55 @@ export class HandoverService {
   }
 
   /**
-   * The Confluence space page "Procedures, live": every procedure page as a strip of its steps, each step with how
-   * many items proved it and how many came back failing it, how often Rovo cited the procedure, and the versions the
-   * field wrote (approved procedure changes). Site staff only. Read only.
+   * The procedure keeper: keeps every procedure page in Confluence current with the field. For each page it sets the
+   * status lozenge (Proven in the field, or Needs review when 3 comebacks failed one step), records the verdict as a
+   * page property, and leaves one footer comment naming the failing step and items, only when that comment changed.
+   * Runs daily, after a comeback is marked and after a change is approved, and on request. Never edits the steps:
+   * a person approves any change to the procedure.
    */
-  async procedureAtlas(caller: Caller) {
+  async keepProcedures(): Promise<{ pages: number; review: string[]; commented: string[] }> {
+    const c = this.deps.confluence;
+    const [procs, pat, changes, { facts }] = await Promise.all([this.store.listProcedureCache(), this.patterns(''), this.procedureChanges(), this.graph.facts()]);
+    const review: string[] = [];
+    const commented: string[] = [];
+    let pages = 0;
+    for (const pr of procs) {
+      const mine = facts.filter((f) => f.procedure?.id === pr.procedureId);
+      const groups = (pat.procedures.find((x) => x.procedureId === pr.procedureId)?.groups ?? []).map((g) => ({ stepNo: g.stepNo, stepName: g.stepName, common: g.common, keys: g.comebacks.map((x) => x.issueKey) }));
+      const v = keeperVerdict({ procedureId: pr.procedureId, version: pr.version, items: mine.length, done: mine.filter((f) => f.done).length, groups, pendingChange: changes.some((x) => x.procedureId === pr.procedureId && x.status === 'draft') });
+      if (v.status === 'unused') continue;
+      try {
+        const last = await c.getPageProperty<{ status?: string; comment?: string }>(pr.pageId, KEEPER_KEY).catch(() => undefined);
+        await c.setContentState?.(pr.pageId, KEEPER_STATE[v.status].name, KEEPER_STATE[v.status].color);
+        pages++;
+        if (v.status === 'review') review.push(pr.procedureId);
+        // The comment is best effort: a refused comment never hides the verdict, and it is tried again next run.
+        let said = last?.value?.comment;
+        if (v.comment && v.comment !== said) {
+          try {
+            await c.addFooterComment?.(pr.pageId, v.comment);
+            said = v.comment;
+            commented.push(pr.procedureId);
+          } catch (e) {
+            console.warn(`keeper: comment on ${pr.procedureId} refused: ${String(e).slice(0, 300)}`);
+          }
+        }
+        await c.setPageProperty(pr.pageId, KEEPER_KEY, { ...v.property, comment: said ?? undefined, at: this.now() });
+      } catch (e) {
+        console.warn(`keeper: ${pr.procedureId} not updated: ${String(e).slice(0, 300)}`);
+      }
+    }
+    return { pages, review, commented };
+  }
+
+  /** keep-procedures (Rovo, and the Setup button): runs the keeper now. Site staff only. */
+  async keepProceduresNow(caller: Caller) {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'Site staff only.');
-      const [procs, { facts }, comebacks, changes] = await Promise.all([this.store.listProcedureCache(), this.graph.facts(), this.comebackFacts(), this.procedureChanges()]);
-      const hops = await Promise.all(facts.map((f) => this.store.getMeta<Hop[]>(hopsKey(f.issueKey)).catch(() => undefined)));
-      const procedures = procs
-        .sort((a, b) => a.procedureId.localeCompare(b.procedureId))
-        .map((pr) => {
-          const mine = facts.map((f, i) => ({ f, h: hops[i] ?? [] })).filter((x) => x.f.procedure?.id === pr.procedureId);
-          const back = comebacks.filter((c) => c.procedureId === pr.procedureId);
-          return {
-            procedureId: pr.procedureId,
-            title: pr.title,
-            url: pr.url,
-            version: pr.version,
-            items: mine.length,
-            done: mine.filter((x) => x.f.done).length,
-            comebacks: back.length,
-            cited: mine.reduce((n, x) => n + x.h.filter((h) => h.agent !== 'person' && (h.out?.text ?? '').includes(pr.procedureId)).length, 0),
-            steps: pr.steps.map((st) => ({
-              no: st.stepNo,
-              name: st.name,
-              critical: !!st.witness,
-              proven: mine.filter((x) => x.f.steps.some((y) => y.no === st.stepNo && y.proven)).length,
-              failed: back.filter((c) => c.stepId === st.stepId).map((c) => c.issueKey),
-            })),
-            history: changes
-              .filter((c) => c.procedureId === pr.procedureId)
-              .map((c) => ({ status: c.status, fromVersion: c.fromVersion, ...(c.toVersion ? { toVersion: c.toVersion } : {}), kind: c.kind ?? 'add-step', stepNo: c.stepNo, stepName: c.step?.name ?? '', comebacks: c.comebacks, at: c.decidedAt ?? c.proposedAt })),
-          };
-        });
-      return ok({ procedures });
+      const r = await this.keepProcedures();
+      const lines = [`Checked ${r.pages} procedure ${r.pages === 1 ? 'page' : 'pages'} in Confluence.`, r.review.length ? `Needs review: ${r.review.join(', ')}.` : 'Every used procedure is proven in the field.', ...(r.commented.length ? [`Commented on ${r.commented.join(', ')}.`] : [])];
+      return ok({ ...r, lines });
     });
   }
 
@@ -1087,6 +1103,8 @@ export class HandoverService {
       const live = await this.loadProcedure(change.pageId, true);
       const version = live.procedure?.version ?? page.version + 1;
       await save({ ...change, status: 'approved', ...decided, toVersion: version, stepNo: next.stepNo });
+      // The keeper re-checks the page under its new version (its lozenge and property); a failure never undoes the approval.
+      await this.keepProcedures().catch((e) => console.warn(`keeper after approval: ${String(e).slice(0, 200)}`));
       for (const k of change.comebacks) await this.store.addAudit(await this.audit(k, v.actorId, 'procedure_changed', { procedureId: change.procedureId, kind: change.kind ?? 'add-step', version, stepNo: next.stepNo, ...(change.tighten ? { from: change.tighten.fromText, to: change.tighten.toText } : {}) }));
       return ok({ status: 'approved' as const, version, url: live.procedure?.url ?? change.url, stepNo: next.stepNo });
     });

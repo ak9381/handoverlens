@@ -307,6 +307,10 @@ export interface Confluence {
   /** Setup and reset only. */
   createSpace(spaceKey: string, name: string): Promise<void>;
   updatePage(pageId: string, title: string, storage: string): Promise<void>;
+  /** The page's status lozenge (Confluence content state). The procedure keeper sets it. */
+  setContentState?(pageId: string, name: string, color: string): Promise<void>;
+  /** A footer comment on the page, as the app; page watchers are notified. */
+  addFooterComment?(pageId: string, text: string): Promise<void>;
 }
 
 /** Suggestions for an independent checker: teammates (Teamwork Graph) and people's names (people only, no apps). */

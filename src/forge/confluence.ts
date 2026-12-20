@@ -65,6 +65,19 @@ export class ForgeConfluence implements Confluence {
     return p ? { id: p.id, version: p.version?.number ?? 1, value: p.value } : undefined;
   }
 
+  /** Content state (the status lozenge): PUT /wiki/rest/api/content/{id}/state (write:confluence-content). */
+  async setContentState(pageId: string, name: string, color: string) {
+    const r = await this.call(route`/wiki/rest/api/content/${pageId}/state?status=current`, { method: 'PUT', body: JSON.stringify({ name, color }) });
+    if (!r.ok) throw new Error(`Confluence status write failed (${r.status}) ${(await r.text().catch(() => '')).slice(0, 200)}`.trim());
+  }
+
+  /** Footer comment: POST /wiki/rest/api/content as a comment on the page (write:confluence-content). */
+  async addFooterComment(pageId: string, text: string) {
+    const value = `<p>${text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`;
+    const r = await this.call(route`/wiki/rest/api/content`, { method: 'POST', body: JSON.stringify({ type: 'comment', container: { id: pageId, type: 'page' }, body: { storage: { value, representation: 'storage' } } }) });
+    if (!r.ok) throw new Error(`Confluence comment failed (${r.status}) ${(await r.text().catch(() => '')).slice(0, 200)}`.trim());
+  }
+
   async setPageProperty(pageId: string, key: string, value: unknown) {
     const cur = await this.getPageProperty(pageId, key);
     const r = cur
