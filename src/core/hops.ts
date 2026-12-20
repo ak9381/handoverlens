@@ -95,7 +95,7 @@ export function modelWords(model: string | undefined): string | undefined {
   if (!model) return undefined;
   if (/gemma/i.test(model)) return 'Gemma 4 26B, Workers AI';
   if (/mistral/i.test(model)) return 'Mistral Small 3.1 24B, Workers AI';
-  if (/^sample/i.test(model)) return 'A sample, no model ran';
+  if (/^sample/i.test(model)) return 'No model ran for this one';
   return model;
 }
 

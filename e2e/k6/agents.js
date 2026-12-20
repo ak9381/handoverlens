@@ -85,7 +85,7 @@ async function engineer() {
     await chk(page, (await text(page, '[data-testid="agent-wire-close"]')).trim() === 'Close', 'engineer: the top button reads Close');
     const wire = await text(page, '[data-testid="agent-wire"]');
     await chk(page, (await count(page, '[data-testid^="agent-wire-frame-"]')) === 6 && /Done as the procedure says/.test(wire), 'engineer: In holds the 6 frames and his words');
-    await chk(page, /Started by\s+A person's tap/.test(wire) && !/Ran on/.test(wire) && /Model\s+A sample, no model ran/.test(wire) && /May never\s+approve, sign or close/.test(wire), `engineer: the harness, as logged; the preview's sample reader ran nowhere, so no Ran on ("${wire.replace(/\s+/g, ' ').slice(0, 300)}")`);
+    await chk(page, /Started by\s+A person's tap/.test(wire) && !/Ran on/.test(wire) && /Model\s+No model ran for this one/.test(wire) && /May never\s+approve, sign or close/.test(wire), `engineer: the harness, as logged; the preview's sample reader ran nowhere, so no Ran on ("${wire.replace(/\s+/g, ' ').slice(0, 300)}")`);
     await chk(page, (await count(page, '[data-testid="agent-wire-took"]')) === 0, 'engineer: no time was logged, so no Took is drawn');
     await chk(page, /Green/.test(await text(page, '[data-testid="agent-wire-out"]')), 'engineer: Out is Green with its reason');
     await chk(page, !ROVO.test(wire), 'engineer: the AI check is never called Rovo');

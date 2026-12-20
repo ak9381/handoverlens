@@ -242,7 +242,11 @@ async function contextLost() {
   const { context, page } = await openPage(browser, HOME, READY, { name: 'site' });
   try {
     ok(await towerUp(page), 'context lost: the tower is up first');
-    await page.evaluate(() => document.querySelector('[data-testid="tower-canvas"] canvas').dispatchEvent(new Event('webglcontextlost', { cancelable: true })));
+    // The canvas listener attaches just after the tower draws: send the loss again until the grid shows (up to 5 tries).
+    for (let i = 0; i < 5 && !(await count(page, '[data-testid="flat-grid"]')); i++) {
+      await page.evaluate(() => document.querySelector('[data-testid="tower-canvas"] canvas')?.dispatchEvent(new Event('webglcontextlost', { cancelable: true })));
+      await page.waitForTimeout(2000);
+    }
     await page.locator('[data-testid="flat-grid"]').waitFor({ timeout: 15000 });
     ok((await count(page, '[data-testid="flat-grid"]')) === 1, 'context lost: the grid shows instead of a blank canvas');
     ok((await count(page, '[data-testid="reload-tower"]')) === 1, 'context lost: Reload the tower is offered');
