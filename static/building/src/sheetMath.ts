@@ -6,7 +6,7 @@ import { TRADE_NAMES } from '../../../src/core/scope';
 import { DONE_STATES } from '../../../src/core/state';
 import type { SnagState } from '../../../src/core/types';
 
-type Snag = { issueKey: string; state: SnagState; bucket: 'open' | 'fixing' | 'verified'; discipline: string; source: string; triage?: string; comeback?: true; severity?: 'cosmetic' | 'standard' | 'urgent'; urgent?: true; rawText?: string };
+type Snag = { issueKey: string; state: SnagState; bucket: 'open' | 'fixing' | 'verified'; discipline: string; source: string; triage?: string; comeback?: true; severity?: 'cosmetic' | 'standard' | 'urgent'; urgent?: true; rawText?: string; waitingOn?: string; rail?: string[] };
 type Unit = { unitId: string; floor: number; flat: string; snags: Snag[] };
 export type Late = { issueKey: string; unitId: string; daysLate: number };
 export type CrewRow = { unitId: string; crewClaimed?: number; crewAllowed?: number; crewOver?: number; status: string; withheldAmount?: number };
@@ -19,6 +19,19 @@ const FILTER_SAYS: Record<Exclude<FilterId, 'all'>, string> = { urgent: 'a criti
 const live = (s: Snag) => s.triage !== 'rejected';
 const open = (s: Snag) => live(s) && !DONE_STATES.includes(s.state);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * The re-walk in one sentence: "7 proven, 2 still open, 3 need a look." Need a look: the repair is in and a person
+ * checks it now (a step's video, claim or crew on the rail, the after photo, or sign-off). Still open: every other item not done.
+ */
+export function rewalkLine(units: Unit[]): string {
+  const all = units.flatMap((u) => u.snags).filter(live);
+  if (!all.length) return '';
+  const proven = all.filter((s) => DONE_STATES.includes(s.state)).length;
+  // A step on the rail that waits (a video, claim or crew check) is waiting on an engineer, as is the final check.
+  const look = all.filter((s) => open(s) && (s.state === 'chain_complete' || !!s.rail?.includes('wait') || /^QA: check/.test(s.waitingOn ?? ''))).length;
+  return `${proven} proven, ${all.length - proven - look} still open, ${look} ${look === 1 ? 'needs' : 'need'} a look.`;
+}
 
 /** The units a filter keeps solid. trade narrows any filter to the units with an open item of that trade. */
 /** keep: the tower's severity filter rule (Severity.tsx severityKeep); the core rule when absent. */

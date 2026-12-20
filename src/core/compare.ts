@@ -93,6 +93,13 @@ export const compareIsFor = (c: PhotoCompare | undefined, before: string, after:
 const WORDS: Record<CompareVerdict, string> = { looks_fixed: 'Looks fixed', still_there: 'Still there', cannot_tell: 'Cannot tell' };
 export const verdictWords = (v: CompareVerdict | undefined) => (v ? WORDS[v] : '');
 
+/**
+ * The item says the repair is done (ready to sign, signed or closed) but the AI check still sees the defect. A flag for
+ * the person deciding only: it never blocks the gate or changes the item.
+ */
+export const markedFixedStillVisible = (state: string, c: PhotoCompare | undefined): boolean =>
+  c?.status === 'ready' && c.verdict === 'still_there' && ['chain_complete', 'signed', 'closed'].includes(state);
+
 /** The check in one line, for Rovo and the Auditor: always labelled a suggestion, and the person decides. */
 export function compareLine(issueKey: string, c: PhotoCompare): string {
   if (c.status === 'pending') return `${issueKey}: the AI before and after check is running.`;

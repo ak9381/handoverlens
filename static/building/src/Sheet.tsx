@@ -24,7 +24,7 @@ import type { MoneyLens, RuleTone } from './Tower3D';
 import type { HomeLegal } from './Dashboard';
 import type { Summary } from './VpView';
 import type { Timeline } from './Replay';
-import { FILTER_WORD, crewLens, filterSentence, filterUnits, floorSentence, floorSums, ownersLens, scheduleLens, tradesOf, type CrewRow, type FilterId } from './sheetMath';
+import { FILTER_WORD, crewLens, filterSentence, filterUnits, floorSentence, floorSums, ownersLens, rewalkLine, scheduleLens, tradesOf, type CrewRow, type FilterId } from './sheetMath';
 
 const VpView = lazy(() => import('./VpView'));
 const RulesBlock = lazy(() => import('./RulesBlock'));
@@ -666,6 +666,7 @@ export default function Sheet(p: SheetProps) {
               <h1 ref={sentenceRef} className="hl-sentence" data-testid={noItemsNow ? 'tower-empty' : 'sheet-sentence'}>{noItemsNow ? 'No punch items yet. Raise the first one from a unit.' : sentence || ' '}</h1>
               {!noItemsNow && narrowed && <p className="hl-support" data-testid="filter-sentence">{narrowed}</p>}
               {!noItemsNow && support && <p className="hl-support">{support}</p>}
+              {lens === 'items' && !noItemsNow && <p className="hl-support" data-testid="rewalk-line">{rewalkLine(drawn)}</p>}
               {lens === 'items' && !noItemsNow && <ToneLegend units={drawn} picked={toneOnly} onPick={(t) => { setToneOnly(toneOnly === t ? null : t); setFilter('all'); }} />}
               {action && <button type="button" className="hl-btn primary" data-variant="primary" data-testid="sheet-open" onClick={action.go}>{action.word}</button>}
               {seeAll}

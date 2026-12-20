@@ -76,6 +76,13 @@ async function opensOnTower() {
     ok(!!red && turned.off < 0.5, `the tower opens with the red unit (${red}) turned to the camera (turn ${Number(turned.y).toFixed(2)}, wanted ${Number(turned.want).toFixed(2)})`);
     const lensRow = await page.evaluate(() => [...document.querySelectorAll('[data-testid="lenses"] button')].map((b) => b.textContent.trim()).join(' '));
     ok((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && lensRow === 'Items Money Rework Rules Agents Schedule Crew Owners', `one row of lenses along the stage, Items pressed (${lensRow})`);
+    // The re-walk in one sentence, from the same items the tower colors (PunchWalk's "7 signed off, 2 still open").
+    const rewalk = (await text(page, '[data-testid="rewalk-line"]')).trim();
+    const nums = /^(\d+) proven, (\d+) still open, (\d+) needs? a look\.$/.exec(rewalk);
+    const plan = await call(page, 'getPlanView', {});
+    const items = plan.ok ? plan.data.units.filter((u) => u.typeId !== 'common' && u.floor >= 1).flatMap((u) => u.snags).filter((s) => s.triage !== 'rejected').length : -1;
+    ok(!!nums && Number(nums[1]) + Number(nums[2]) + Number(nums[3]) === items,`one re-walk sentence in the title block adds up to every item ("${rewalk}", ${items} items)`);
+    ok(!/[–—·!]/.test(rewalk), 'the re-walk sentence has no dashes, middle dots or exclamation marks');
     const legend = (await text(page, '[data-testid="tone-legend"]')).replace(/\s+/g, ' ');
     ok(/Many open \d+ Some open \d+ All fixed \d+ No punch items \d+/.test(legend), `the legend names the four colors with counts ("${legend}")`);
     const e = await errs(page);

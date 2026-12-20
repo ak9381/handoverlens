@@ -149,6 +149,11 @@ async function suspicious() {
     const mark = await text(page, '[data-testid="inspect-mark-5"]');
     await chk(page, /^AI check: Suspicious\. /.test(mark), `suspicious: the mark and its reason ("${mark}")`);
     await chk(page, (await count(page, '[data-testid="inspect-5"] .hl-inspect-frame.marked')) === 1 && (await count(page, '[data-testid="decide-frames"] .hl-inspect-frame.marked')) === 1, 'suspicious: the frame the reason names is marked, on the card and in the step');
+    // Play this moment: a tap on the reason's frame opens that frame large on the card; a reason with no frame has no tap.
+    await page.locator('[data-testid="inspect-more-5"] summary').click();
+    await page.locator('[data-testid="inspect-5"] [data-testid="inspect-moment-6"]').click();
+    await chk(page, await until(page, () => document.querySelector('[data-testid="inspect-5"] [data-testid="inspect-big"]')?.dataset.frame === '6'), 'suspicious: a tap on "Frame 6." opens frame 6 large, the moment it was called out');
+    await chk(page, (await count(page, '[data-testid="inspect-5"] [data-testid^="inspect-moment-"]')) === 1, 'suspicious: only the reason that names a frame is a tap');
     await timed('eng-visit', () => page.getByTestId('inspect-visit-5').click(), visible(page, '[data-testid="inspect-clock-5"]'));
     const clock = await text(page, '[data-testid="inspect-clock-5"]');
     await chk(page, /^Visit due in 2[34] h\.$/.test(clock.trim()), `suspicious: a 24 hour clock shows ("${clock.trim()}")`);

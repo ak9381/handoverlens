@@ -4,23 +4,32 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { call } from './api';
 import { Icon } from './icons';
 import { coverSpot, type Spot } from './spot';
+import type { Region } from '@app/core/look';
 import './styles/clip.css';
 
-/** Wraps one photo: with a spot, the "pointed here" ring is drawn on it, following the photo's crop. */
-export function Ringed({ spot, children, className = '' }: { spot?: Spot; children: ReactNode; className?: string }) {
+/**
+ * Wraps one photo: with a spot, the "pointed here" ring is drawn on it, following the photo's crop. With a region (a
+ * photo read's box that passed lookRegion), a thin outline is drawn around the defect the same way.
+ */
+export function Ringed({ spot, region, children, className = '' }: { spot?: Spot; region?: Region; children: ReactNode; className?: string }) {
   const box = useRef<HTMLSpanElement>(null);
   const [at, setAt] = useState<Spot | null>(null);
+  const [out, setOut] = useState<{ a: Spot; b: Spot } | null>(null);
   useEffect(() => {
     const el = box.current;
-    if (!el || !spot) return setAt(null);
+    if (!el || (!spot && !region)) return (setAt(null), setOut(null));
     const place = () => {
       const img = el.querySelector('img');
       if (!img?.naturalWidth) return;
       const r = img.getBoundingClientRect();
       const b = el.getBoundingClientRect();
       if (!b.width || !b.height) return;
-      const p = coverSpot({ w: img.naturalWidth, h: img.naturalHeight }, { w: r.width, h: r.height }, spot);
-      setAt({ x: (r.left - b.left + p.x * r.width) / b.width, y: (r.top - b.top + p.y * r.height) / b.height });
+      const map = (s: Spot) => {
+        const p = coverSpot({ w: img.naturalWidth, h: img.naturalHeight }, { w: r.width, h: r.height }, s);
+        return { x: (r.left - b.left + p.x * r.width) / b.width, y: (r.top - b.top + p.y * r.height) / b.height };
+      };
+      if (spot) setAt(map(spot));
+      setOut(region ? { a: map(region), b: map({ x: region.x + region.w, y: region.y + region.h }) } : null);
     };
     place();
     // A photo's load event does not bubble: it is caught on the way down.
@@ -31,13 +40,15 @@ export function Ringed({ spot, children, className = '' }: { spot?: Spot; childr
       el.removeEventListener('load', place, true);
       ro?.disconnect();
     };
-  }, [spot?.x, spot?.y]);
-  if (!spot) return <>{children}</>;
+  }, [spot?.x, spot?.y, region?.x, region?.y, region?.w, region?.h]);
+  if (!spot && !region) return <>{children}</>;
   return (
     <span className={`hl-ringed ${className}`} ref={box} data-testid="ringed">
       {children}
-      {at && <i className="hl-ring" data-testid="spot-ring" title="Pointed here" style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }} />}
-      <span className="hl-sr" data-sr>The ring marks where the person pointed.</span>
+      {spot && at && <i className="hl-ring" data-testid="spot-ring" title="Pointed here" style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }} />}
+      {out && <i className="hl-region" data-testid="look-region" title="The photo read's outline" style={{ left: `${out.a.x * 100}%`, top: `${out.a.y * 100}%`, width: `${(out.b.x - out.a.x) * 100}%`, height: `${(out.b.y - out.a.y) * 100}%` }} />}
+      {spot && <span className="hl-sr" data-sr>The ring marks where the person pointed.</span>}
+      {region && <span className="hl-sr" data-sr>The outline marks the defect the photo read found.</span>}
     </span>
   );
 }

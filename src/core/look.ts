@@ -36,7 +36,17 @@ export type PhotoLook = {
   /** Timing, for the latency log: when the trigger started this round, and the Worker's model time (both models). */
   startedAt?: string;
   modelMs?: number;
+  /** Where the defect is on the raise photo (fractions of it), when a reader gives one. Drawn only if lookRegion passes it. */
+  region?: Region;
 };
+export type Region = { x: number; y: number; w: number; h: number };
+
+/** The read's outline, only when it is ready and the box sits wholly on the photo: no outline beats a wrong one. */
+export function lookRegion(l: Pick<PhotoLook, 'status' | 'region'> | undefined): Region | undefined {
+  const r = l?.status === 'ready' ? l.region : undefined;
+  if (!r || ![r.x, r.y, r.w, r.h].every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined;
+  return r.x >= 0 && r.y >= 0 && r.w > 0 && r.h > 0 && r.x + r.w <= 1 && r.y + r.h <= 1 ? r : undefined;
+}
 
 /** The Worker's answer for one round, as /look returns it. */
 export type LookReply = { seen: string; trade: string; hazard: boolean; question: string | null; confidence: number; model: string; ms?: number };

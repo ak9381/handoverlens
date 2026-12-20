@@ -4,7 +4,7 @@
 // The AI line above it is a suggestion only: QA or the owner decides, and the gate never reads it.
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { Phase, PhotoCompare, Spot } from '@app/core/compare';
-import { alignTarget, placement, verdictWords } from '@app/core/compare';
+import { alignTarget, markedFixedStillVisible, placement, verdictWords } from '@app/core/compare';
 import { illustrationUrl, isSeedPhoto, seedSampleUrl } from '@app/seed/illustrations';
 import { call } from './api';
 import './styles/beforeafter.css';
@@ -293,6 +293,8 @@ export function ItemBeforeAfter({ data, role }: { data: ItemData; role?: string 
       {/* The slider's own tags say before and after: the heading is for screen readers. */}
       <h3 className="hl-sr" data-sr>Before and after</h3>
       {team && <AiLine brief compare={compare} busy={busy} error={err} onCheck={canAsk ? () => run('qa', shown) : undefined} />}
+      {/* A flag for the person deciding: nothing is blocked or changed by it. */}
+      {team && markedFixedStillVisible(data.snag.state, compare) && <p className="hl-ba-flag" data-testid="ba-still-visible">Marked fixed, still visible.</p>}
       <PhaseJourney fold phases={phases} startEnds={!!latest} onPair={(b, a) => { setPair({ before: b, after: a }); setErr(null); }} more={team && aiSource(compare) ? <p className="hl-ba-note" data-testid="ba-ai-source">{aiSource(compare)}</p> : null} />
     </section>
   );

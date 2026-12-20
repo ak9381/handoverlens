@@ -487,6 +487,14 @@ export async function createMock() {
       cap.labels = [...new Set([...cap.labels, state === 'withdrawn' ? 'handoverlens-withdrawn' : 'handoverlens-sent'])];
       return svc.ingestCapture(key, String(p?.as ?? me.accountId));
     },
+    // Mock only: a stored photo read gains a region, as a reader that returns one would write it (no reader does today).
+    lookRegion: async (p) => {
+      const key = String(p?.issueKey ?? '');
+      const l = (await jira.getIssueProperty(key, LOOK_PROPERTY)) as PhotoLook | undefined;
+      if (!l) return { ok: false, error: { code: 'NOT_FOUND', message: `${key} has no photo read` } };
+      await jira.setIssueProperty(key, LOOK_PROPERTY, { ...l, region: p?.region });
+      return { ok: true, data: {} };
+    },
     // Mock only: the phone posts "SmartSnagFix answer: ..." as a comment, and the comment trigger runs the next round.
     lookAnswer: async (p) => {
       const key = String(p?.issueKey ?? '');

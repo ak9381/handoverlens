@@ -1,9 +1,9 @@
 // The video check on a critical step (docs/superpowers/specs/2026-12-18-site-engineer-inspection-design.md).
 // The contractor records up to 30 s and says what he did; the phone keeps 6 frames and the words, never the video.
 // The AI check marks it Green or Suspicious. The site engineer approves, visits within 24 hours, or rejects.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Inspection as Ins } from '@app/core/types';
-import { FRAME_PX, FRAMES, MAX_FINDING_PHOTOS, NOTE_MAX, TRANSCRIPT_MAX, VIDEO_MAX_S, clockWords, markLine, videoIn, visitClock } from '@app/core/inspection';
+import { FRAME_PX, FRAMES, MAX_FINDING_PHOTOS, NOTE_MAX, TRANSCRIPT_MAX, VIDEO_MAX_S, clockWords, markLine, reasonFrame, videoIn, visitClock } from '@app/core/inspection';
 import type { SnagChain } from '@app/service/service';
 import { call } from './api';
 import { usePhotoUrl } from './BeforeAfter';
@@ -137,12 +137,17 @@ function Frame({ photoKey, n, mark, onOpen, open, testid }: { photoKey: string; 
 
 function BigFrame({ photoKey, n }: { photoKey: string; n: number }) {
   const { url } = usePhotoUrl(photoKey);
-  return url ? <img className="hl-photo big hl-inspect-big" src={url} alt={`Frame ${n} of the video`} /> : null;
+  const img = useRef<HTMLImageElement>(null);
+  // A tap on a reason lower down jumps here: the moment comes into view.
+  useEffect(() => { img.current?.scrollIntoView?.({ block: 'nearest' }); }, [n, url]);
+  return url ? <img ref={img} className="hl-photo big hl-inspect-big" src={url} alt={`Frame ${n} of the video`} data-testid="inspect-big" data-frame={n} /> : null;
 }
 
 /** The video's frames in a row, the ones the AI check names marked; a tap opens one large under the row. */
-export function FrameStrip({ frames, named, testid }: { frames: string[]; named?: { frame?: number }[]; testid?: string }) {
-  const [open, setOpen] = useState<number | null>(null);
+export function FrameStrip({ frames, named, testid, at, onAt }: { frames: string[]; named?: { frame?: number }[]; testid?: string; /** The open frame, when the caller holds it. */ at?: number | null; onAt?: (n: number | null) => void }) {
+  const [own, setOwn] = useState<number | null>(null);
+  const open = at !== undefined ? at : own;
+  const setOpen = onAt ?? setOwn;
   const marked = new Set((named ?? []).map((x) => x.frame).filter((x): x is number => !!x));
   return (
     <>
@@ -160,6 +165,7 @@ export function FrameStrip({ frames, named, testid }: { frames: string[]; named?
  */
 export function CheckVideo({ data, stage: s, act, busy, decide }: { data: SnagChain; stage: Stage; act: Act; busy: boolean; decide: (visit: React.ReactNode) => React.ReactNode }) {
   const ins = s.record?.inspection as Ins | undefined;
+  const [at, setAt] = useState<number | null>(null);
   if (!videoIn(ins)) {
     return (
       <div className="hl-card-box" data-testid={`inspect-${s.seq}`}>
@@ -177,13 +183,17 @@ export function CheckVideo({ data, stage: s, act, busy, decide }: { data: SnagCh
         <span className="hl-inspect-dot" aria-hidden="true" />
         {markLine(ins)}
       </p>
-      <FrameStrip frames={frames} named={r?.reasons} />
+      <FrameStrip frames={frames} named={r?.reasons} at={at} onAt={setAt} />
       <details className="hl-inspect-more" data-testid={`inspect-more-${s.seq}`}>
         <summary>What he said and why</summary>
         <p className="hl-inspect-said">"{ins!.transcript}"</p>
         {!!r?.reasons.length && (
           <ul className="hl-inspect-reasons">
-            {r.reasons.map((x, i) => <li key={i}>{x.frame ? <b>Frame {x.frame}. </b> : x.quote ? <b>"{x.quote}" </b> : null}{x.text}</li>)}
+            {r.reasons.map((x, i) => {
+              // Play this moment: the reason's frame opens large above, where the video showed it.
+              const n = reasonFrame(x, frames.length);
+              return <li key={i}>{n ? <button type="button" className="hl-link hl-inspect-moment" data-testid={`inspect-moment-${n}`} aria-label={`Show frame ${n}`} onClick={() => setAt(n)}><b>Frame {n}.</b></button> : x.quote ? <b>"{x.quote}" </b> : null}{n ? ' ' : ''}{x.text}</li>;
+            })}
           </ul>
         )}
         {r?.look && <p>Look at: {r.look}</p>}
