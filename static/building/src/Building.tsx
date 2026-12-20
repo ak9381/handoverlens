@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { Result, Role } from '@app/core/types';
 import { TOWER, typeFor } from '@app/core/layout';
 import type { PlanView } from '@app/service/service';
+import { drive } from './AgentCursor';
 import { call, legalPart, loadDemoInParts, onScreen, useAfterWrite } from './api';
 import type { FlagView } from '@app/core/legalTypes';
 // The punch item drawer and the lists load after the tower: the landing paints without them.
@@ -154,7 +155,7 @@ export default function Building() {
   // An agent's open-screen moves this page while it is open (the same words as the link it gives).
   useEffect(() => {
     let off: () => void = () => undefined;
-    void onScreen((q) => {
+    void onScreen((q, agent) => void drive(agent, q, () => {
       const l = lensOf(q.get('tab'));
       if (l) setLens(l);
       setLines(q.has('lines'));
@@ -164,7 +165,7 @@ export default function Building() {
       setSnag(q.has('replay') ? null : q.get('snag'));
       setDoorsOpen(q.has('doors'));
       setSettingsOpen(q.has('settings'));
-    }).then((f) => (off = f)).catch(() => undefined);
+    })).then((f) => (off = f)).catch(() => undefined);
     return () => off();
   }, []);
 

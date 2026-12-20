@@ -980,3 +980,10 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 
 /* Photo thumb in list rows: square, 1 px photo edge, no corner. */
 .hl-thumb { display: inline-flex; align-items: center; justify-content: center; flex: none; object-fit: cover; border-radius: 0; outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; background: var(--hl-sunken); color: var(--hl-subtlest); }
+/* The agent cursor (AgentCursor.ts): ink arrow, the agent's mark and name on an ink tag; above every drawer. */
+.hl-acursor { position: fixed; left: 0; top: 0; z-index: 2147483000; pointer-events: none; opacity: 0; transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 250ms ease; }
+.hl-acursor.on { opacity: 1; }
+.hl-acursor .arrow { display: block; fill: var(--hl-text); stroke: var(--hl-surface); stroke-width: 1.5; }
+.hl-acursor .tag { position: absolute; left: 20px; top: 24px; display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px 4px 8px; background: var(--hl-text); color: var(--hl-on-ink); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 700; white-space: nowrap; }
+.hl-acursor .tag .hl-ag { stroke: currentColor; fill: none; stroke-width: 1.5; }
+.hl-acursor.press .arrow { transform: scale(0.85); transform-origin: 2px 2px; transition: transform 120ms ease; }

@@ -1,6 +1,6 @@
 // SmartSnagFix application service. Every public method returns a Result and never throws.
 // Check order in every write (doc 06): caller known -> separation of duties -> role -> state -> input.
-import { SCREENS, screenLink, type Screen, type ScreenTarget } from '../core/screens';
+import { SCREENS, driverOf, screenLink, type Screen, type ScreenTarget } from '../core/screens';
 import type {
   AuditEntry, CauseClass, Discipline, FixPlan, GateResult, MaterialRate, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Step, Unit, WorkOrder,
   Inspection,
@@ -3957,7 +3957,7 @@ export class HandoverService {
   }
 
   /** open-screen: a link that takes the person to a screen of the app. Agents only navigate; the person acts. */
-  async openScreen(caller: Caller, p: { screen?: unknown; issueKey?: unknown; unit?: unknown; floor?: unknown }): Promise<Result<{ screen: Screen; link: string }>> {
+  async openScreen(caller: Caller, p: { screen?: unknown; issueKey?: unknown; unit?: unknown; floor?: unknown; agent?: unknown }): Promise<Result<{ screen: Screen; link: string }>> {
     return this.safe(async () => {
       const screen = String(p?.screen ?? '').trim().toLowerCase() as Screen;
       if (!SCREENS.includes(screen)) return fail('VALIDATION', `Pick one screen: ${SCREENS.join(', ')}.`);
@@ -3983,12 +3983,12 @@ export class HandoverService {
       const url = await this.deps.towerUrl?.(l.query).catch(() => undefined);
       if (!url) return fail('NOT_FOUND', 'The SmartSnagFix page link is not available here.');
       // The page they have open moves now; the link is for a page that is not open.
-      await this.deps.pushScreen?.(caller.accountId, l.query).catch(() => undefined);
+      await this.deps.pushScreen?.(caller.accountId, l.query, driverOf(p?.agent)).catch(() => undefined);
       return ok({ screen, link: `[${l.words}](${url})` });
     });
   }
 
-  async explainBlock(caller: Caller, p: { issueKey: string }): Promise<Result<GateResult & { nextStep: string; severity?: Severity }>> {
+  async explainBlock(caller: Caller, p: { issueKey: string; agent?: unknown }): Promise<Result<GateResult & { nextStep: string; severity?: Severity }>> {
     return this.safe(async () => {
       const key = String(p?.issueKey ?? '').trim().toUpperCase();
       const c = await this.loadChain(key);
@@ -4006,7 +4006,7 @@ export class HandoverService {
       const at = `flat=${encodeURIComponent(c.snag.unitId)}&snag=${encodeURIComponent(key)}`;
       const tower = await this.deps.towerUrl?.(at).catch(() => undefined);
       // The page they have open flies to the item while the answer is read.
-      await this.deps.pushScreen?.(caller.accountId, at).catch(() => undefined);
+      await this.deps.pushScreen?.(caller.accountId, at, driverOf(p.agent)).catch(() => undefined);
       const towerLine = tower ? `\n[See ${key} on the tower](${tower})` : '';
       return ok({ ...g, explanationText: g.explanationText + towerLine + sevLine, nextStep: nextStepWords(wait, contractor), ...(sev ? { severity: sev } : {}) });
     });

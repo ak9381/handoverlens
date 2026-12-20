@@ -338,7 +338,7 @@ export type Deps = {
   /** Link to the SmartSnagFix tower page with a query (flat=, snag=), so an answer can show the item on the tower. */
   towerUrl?: (query: string) => Promise<string | undefined>;
   /** Moves the person's open SmartSnagFix page to a screen (Forge Realtime); absent in tests and mock mode. */
-  pushScreen?: (accountId: string, query: string) => Promise<void>;
+  pushScreen?: (accountId: string, query: string, agent: string) => Promise<void>;
   /** This installation's WhatsApp webtrigger URL (Forge webTrigger.getUrl). Absent in mock mode. */
   webhookUrl?: () => Promise<string | undefined>;
   confluence: Confluence;

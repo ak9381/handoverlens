@@ -325,7 +325,9 @@ export default function Sheet(p: SheetProps) {
   let action: { word: string; go: () => void; unit?: string } | null = null;
   if (lens === 'items') {
     sentence = top ? `${stepWords(top.what).replace(/\.$/, '')} in Unit ${unitNo(top.unitId)}.` : 'Nothing waits on you today.';
-    support = <>{mine.length} of <b data-testid="tower-open">{open}</b> open punch {open === 1 ? 'item waits' : 'items wait'} on you.</>;
+    support = mine.length === open
+      ? <><b data-testid="tower-open">{open}</b> open punch {open === 1 ? 'item waits' : 'items wait'} on you.</>
+      : <>{mine.length} of <b data-testid="tower-open">{open}</b> open punch {open === 1 ? 'item waits' : 'items wait'} on you.</>;
     if (top) action = { word: `Open Unit ${unitNo(top.unitId)}`, go: () => p.onOpenUnit(top.unitId, top.issueKey), unit: top.unitId };
   } else if (lens === 'schedule') {
     sentence = d ? schedule.sentence : ' ';
@@ -465,7 +467,7 @@ export default function Sheet(p: SheetProps) {
   const filterRow = noItemsNow ? null : (
     <div className="hl-filterrow" role="group" aria-label="Show units" data-testid="severity-filter" data-scroll-x>
       {(['all', 'urgent', 'standard', 'cosmetic', 'overdue', 'legal', 'money', 'rework', 'owner'] as FilterId[]).filter((f) => (f !== 'overdue' || roles.schedule) && (f !== 'legal' || roles.rules) && (f !== 'money' || roles.crew)).map((f) => {
-        const n = f === 'all' ? null : f === 'money' && !crew ? null : filterCount(f);
+        const n = f === 'all' || f === 'legal' ? null : f === 'money' && !crew ? null : filterCount(f);
         const word = f === 'urgent' ? 'Critical' : f === 'standard' || f === 'cosmetic' ? SEVERITY_WORDS[f] : FILTER_WORD[f];
         return (
           <button key={f} type="button" className="hl-filter" aria-pressed={!toneOnly && filter === f} data-testid={`sevf-${f}`} onClick={() => pickFilter(f)}>

@@ -36,3 +36,8 @@ export function screenLink(screen: Screen, t: ScreenTarget): { query: string; wo
 
 /** The person's own channel: an agent's open-screen moves the SmartSnagFix page they have open (Forge Realtime). */
 export const screenChannel = (accountId: string) => `ssf-screen-${accountId.replace(/[^A-Za-z0-9_-]/g, '-')}`;
+
+/** The agents that can drive the screen; the name only labels the cursor the person sees, it grants nothing. */
+export const DRIVERS = ['penn', 'janus', 'portia', 'iris'] as const;
+export type Driver = (typeof DRIVERS)[number];
+export const driverOf = (v: unknown): Driver => (DRIVERS.includes(String(v ?? '').toLowerCase() as Driver) ? (String(v).toLowerCase() as Driver) : 'penn');

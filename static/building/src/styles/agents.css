@@ -23,7 +23,7 @@
 .hl-achains polyline { fill: none; stroke: var(--hl-border-bold); stroke-width: 1; }
 .hl-achains polyline.lit { stroke-width: 2; }
 .hl-achain { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 0; min-height: 44px; padding: 0 var(--hl-s-100); border: 0; border-radius: var(--hl-r-xs); background: var(--hl-bg); color: var(--hl-text); font: inherit; text-align: left; white-space: nowrap; cursor: pointer; pointer-events: auto; transition: opacity var(--hl-dur-2) var(--hl-ease); }
-.hl-achain:hover { background: var(--hl-hover); }
+.hl-achain:not(.lit):hover { background: var(--hl-hover); }
 /* The chain opens on focus between press and release: its parts take no pointer, so the press stays on the button. */
 .hl-achain * { pointer-events: none; }
 .hl-achain:focus-visible { outline: 2px solid var(--hl-border-bold); outline-offset: 2px; }
@@ -71,7 +71,7 @@
 /* frames: the big one, then 6 thumbnails and his words */
 .hl-asheet .view { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 224px; gap: var(--hl-s-200); }
 .hl-abig { position: relative; margin: 0; min-height: 0; overflow: hidden; background: var(--hl-sunken); outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; }
-.hl-abig.none { min-height: 120px; }
+.hl-abig.none { display: none; }
 .hl-abig img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .hl-abig .hl-stamp { position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 8px; background: var(--hl-stamp); color: var(--hl-on-stamp); font: 400 12px/16px var(--hl-mono); }
 .hl-asheet .side { display: flex; flex-direction: column; gap: var(--hl-s-200); min-width: 0; }

@@ -35,5 +35,7 @@ export function Glyph({ g, size = 22 }: { g: string; size?: number }) {
   return <svg className={`hl-ag${g === 'person' ? ' person' : ''}`} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: GLYPH[g] ?? '' }} />;
 }
 export const Mark = ({ id, size }: { id: AgentId; size?: number }) => <Glyph g={AGENTS[id].glyph} size={size} />;
+/** A mark as SVG markup, for the agent cursor (drawn outside React). */
+export const markSvg = (id: AgentId) => `<svg class="hl-ag" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">${GLYPH[AGENTS[id].glyph] ?? ''}</svg>`;
 /** "Iris, photo check": the accessible name of a mark and its name together. */
 export const said = (id: AgentId) => `${AGENTS[id].name}, ${AGENTS[id].tag}`;

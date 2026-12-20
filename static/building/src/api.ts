@@ -255,14 +255,18 @@ export function useAfterWrite(read: () => void, oneCallName?: 'getHome') {
 export type ModuleKind = 'building' | 'panel' | 'admin' | 'portal' | 'gadget';
 
 /** An agent's open-screen arrives on the person's own channel; the page moves to that screen. */
-export async function onScreen(go: (q: URLSearchParams) => void): Promise<() => void> {
-  if (!isForge) return () => undefined;
+export async function onScreen(go: (q: URLSearchParams, agent: string) => void): Promise<() => void> {
+  // The preview has no Realtime: e2e checks and rehearsals play a move with window.__hlScreen('janus', 'flat=...').
+  if (!isForge) {
+    (window as unknown as { __hlScreen?: (agent: string, query: string) => void }).__hlScreen = (agent, query) => go(new URLSearchParams(query), agent);
+    return () => undefined;
+  }
   const { view, realtime } = await import('@forge/bridge');
   const ctx: any = await view.getContext();
   if (!ctx?.accountId) return () => undefined;
   const sub = await realtime.subscribeGlobal(screenChannel(String(ctx.accountId)), (p) => {
-    const query = typeof p === 'string' ? (JSON.parse(p) as { query?: string }).query : (p as { query?: string }).query;
-    go(new URLSearchParams(String(query ?? '')));
+    const m = (typeof p === 'string' ? JSON.parse(p) : p) as { query?: string; agent?: string };
+    go(new URLSearchParams(String(m.query ?? '')), String(m.agent ?? 'penn'));
   });
   return () => void sub.unsubscribe();
 }

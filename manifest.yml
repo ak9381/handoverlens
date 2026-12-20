@@ -1294,6 +1294,11 @@ modules:
           type: string
           required: true
           description: The Jira issue key of the punch item.
+        agent:
+          title: Agent
+          type: string
+          required: false
+          description: Your own name (penn, janus, portia or iris); it labels the cursor that moves the screen.
     - key: open-screen
       name: Open a screen
       function: act-open-screen
@@ -1321,6 +1326,11 @@ modules:
           type: string
           required: false
           description: The floor number, for floor.
+        agent:
+          title: Agent
+          type: string
+          required: false
+          description: Your own name (penn, janus, portia or iris); it labels the cursor that moves the screen.
     - key: list-claims
       name: List crew and material claims
       function: act-list-claims

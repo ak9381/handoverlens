@@ -88,6 +88,8 @@
 .hl-money-line b { font-family: var(--hl-mono); font-weight: var(--hl-fw-display); font-variant-numeric: tabular-nums; }
 /* The rule line inside the block sits on the block's left edge. */
 .hl-decision .hl-legal { margin: 0; }
+/* No rule here: the decision block says nothing about it (a finding is always a button). */
+.hl-decision .hl-legal:not(:has(button)) { display: none; }
 .hl-decision .hl-legal-row { padding-left: 0; padding-right: 0; }
 
 /* The band: the item's state, the gate's sentence and the close. Under a card it is one plain line. */

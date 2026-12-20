@@ -13,7 +13,7 @@
 .hl-stage-tower > .hl-board { position: absolute; inset: 0; height: auto; min-height: 0; border: 0; border-radius: 0; background: none; }
 .hl-sheet-stage .hl-canvas { inset: 0; }
 /* The floor numbers on the stage's right edge. */
-.hl-floorrail { top: 50%; right: var(--hl-s-200); transform: translateY(-50%); }
+.hl-floorrail { top: 50%; right: var(--hl-s-200); transform: translateY(-50%); border: 0; border-radius: 0; }
 .hl-board .hl-floorrail { right: var(--hl-s-200); }
 .hl-stage-foot { position: absolute; left: var(--hl-s-300); right: 84px; bottom: var(--hl-s-200); z-index: 2; display: grid; gap: var(--hl-s-100); justify-items: start; pointer-events: none; }
 .hl-stage-foot > * { pointer-events: auto; max-width: 100%; }
@@ -174,6 +174,8 @@
 /* The leader: a 1 px ink line from the unit the sentence is about to the sentence (spec 4, 7). */
 .hl-leader { position: absolute; inset: 0; z-index: 7; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .hl-leader polyline { fill: none; stroke: var(--hl-border-bold); stroke-width: 1; }
+/* A hidden leader hides its line too (the polyline sets its own visibility). */
+.hl-leader[visibility='hidden'] polyline { visibility: hidden; }
 @media (max-width: 1099px) {
   .hl-leader { display: none; }
   /* On a phone a short ink tick from the stage's lower edge to the sentence. */

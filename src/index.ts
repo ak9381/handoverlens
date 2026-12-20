@@ -53,7 +53,7 @@ async function towerUrl(query: string) {
 }
 // One read cache per invocation (src/service/memoStore.ts): Forge bills KVS reads by size.
 const kvs = () => memoStore(new KvsStore());
-const service = (mode: 'user' | 'app' = 'user', store = kvs()) => new HandoverService({ store, jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, towerUrl, pushScreen: async (id: string, query: string) => void (await publishGlobal(screenChannel(id), { query })), demoTools: process.env.HL_DEMO_TOOLS !== 'off', graph: new ForgeGraph(), ...(mode === 'user' ? { people: new ForgePeople() } : {}),
+const service = (mode: 'user' | 'app' = 'user', store = kvs()) => new HandoverService({ store, jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, towerUrl, pushScreen: async (id: string, query: string, agent: string) => void (await publishGlobal(screenChannel(id), { query, agent })), demoTools: process.env.HL_DEMO_TOOLS !== 'off', graph: new ForgeGraph(), ...(mode === 'user' ? { people: new ForgePeople() } : {}),
   // Approved fixers who ticked the consent box are published for the phone's public mode; a site turns it off with PUBLIC_DIRECTORY=off.
   ...(process.env.PUBLIC_DIRECTORY === 'off' ? {} : { publicDirectory: new ForgePublicDirectory() }),
   // The AI before and after check uses the photo read's Worker route; PHOTO_LOOK=off turns both off.
@@ -404,8 +404,8 @@ export const actVpBrief = async (p: ActionPayload, ctx: ActionContext) => out(Da
 // Read only: the phone capture's stored photo read (Gemma on Workers AI), for Rovo to explain. Rovo never sees the image.
 export const actPhotoRead = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'photo-read', p, ctx, await service().photoRead(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actItemThread = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'item-thread', p, ctx, await service().getItemThread(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
-export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'explain-block', p, ctx, await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
-export const actOpenScreen = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'open-screen', p, ctx, await service().openScreen(actionCaller(ctx), { screen: p.screen, issueKey: p.issueKey ? actionIssueKey(p) : '', unit: p.unit, floor: p.floor }));
+export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'explain-block', p, ctx, await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p), agent: p.agent }));
+export const actOpenScreen = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'open-screen', p, ctx, await service().openScreen(actionCaller(ctx), { screen: p.screen, issueKey: p.issueKey ? actionIssueKey(p) : '', unit: p.unit, floor: p.floor, agent: p.agent }));
 // Optional key: only the model's explicit input picks one item. Blank lists every item waiting on an engineer.
 export const actListClaims = async (p: ActionPayload, ctx: ActionContext) =>
   out(Date.now(), 'list-claims', p, ctx, await service().listClaims(actionCaller(ctx), { issueKey: String(p.issueKey ?? '').trim() ? actionIssueKey(p) : undefined }));

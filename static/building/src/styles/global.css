@@ -76,7 +76,7 @@ table.hl-flats td.hl-empty { height: auto; padding-top: var(--hl-s-150); padding
    trade menu stays in sight. */
 @media (min-width: 1100px) {
   .hl-app:has(> .hl-drawer) .hl-stage-foot { right: max(84px, calc(560px + var(--hl-s-300) - 30vw)); }
-  .hl-app:has(> .hl-drawer) .hl-filterrow { flex-wrap: wrap; }
+  .hl-app:has(> .hl-drawer) .hl-filterrow { display: none; }
 }
 
 /* ---------- touch and phone ---------- */
