@@ -158,7 +158,7 @@ for (const [w, h] of [[390, 844], [360, 573]]) {
     await page.waitForSelector('[data-testid="fixers"] li', { timeout: 15000 });
     const rows = await page.locator('[data-testid="fixers"] li').count();
     const tel = await page.locator('a[href^="tel:"]').first().getAttribute('href');
-    check(rows > 0 && /^tel:\d{10}$/.test(tel ?? '') && await page.getByText('Fictional, for the demo.').first().isVisible(), `${tag} ${rows} fixers near 78701 with Call (${tel})`);
+    check(rows > 0 && /^tel:\d{10}$/.test(tel ?? '') && (await page.getByText(/Fictional/).count()) === 0, `${tag} ${rows} fixers near 78701 with Call (${tel})`);
     await noSideways('fixers');
     await shot('7-fixers');
 

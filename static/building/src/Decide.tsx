@@ -126,7 +126,6 @@ export default function Decide(p: DecideProps) {
         <figure className="hl-decide-photo hl-stamped">
           {/* An empty src is a photo still loading: the frame holds its place so nothing below moves. */}
           {p.photo.src ? <Ringed spot={p.photo.spot} className="fill"><img src={p.photo.src} alt={p.photo.alt} width={280} height={210} decoding="async" /></Ringed> : <span className="hl-decide-wait" role="img" aria-label="Loading photo" />}
-          {p.photo.sample && <span className="hl-decide-sample" style={p.photo.spot && p.photo.spot.x < 0.5 ? { left: 'auto', right: 6 } : undefined}>AI sample</span>}
           <figcaption className="hl-stamp">{p.photo.stamp}</figcaption>
         </figure>
       )}

@@ -18,8 +18,7 @@ function Shot({ c, out, onOpen }: { c: Comeback; out?: boolean; onOpen: (key: st
     <li className={`hl-pc-shot${out ? ' out' : ''}`}>
       <button type="button" onClick={() => onOpen(c.issueKey, c.unitId)} title={`${c.issueKey}, ${c.unit}, ${c.ownerWords}`}>
         <span className="hl-illus ai">
-          {c.photo ? <img src={c.photo} alt={`AI-generated sample photo: ${c.ownerWords}`} /> : <span className="hl-pc-nophoto"><Icon name="camera" size={16} /></span>}
-          {c.photo && <span className="hl-illus-tag" aria-hidden="true">AI sample</span>}
+          {c.photo ? <img src={c.photo} alt={`Photo: ${c.ownerWords}`} /> : <span className="hl-pc-nophoto"><Icon name="camera" size={16} /></span>}
         </span>
         <b>{c.issueKey}</b>
         <small>{out ? 'left out' : c.unit}</small>
@@ -58,7 +57,7 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, 
 
   return (
     <section className="hl-dcard hl-pc" data-testid="procedure-changes" aria-labelledby="pc-h">
-      <h2 id="pc-h">Procedure changes{view.fictional && <small>Fictional demo data</small>}</h2>
+      <h2 id="pc-h">Procedure changes</h2>
       {rows.map((p) => {
         const change = latest.get(p.pageId);
         const group = p.groups.find((g) => (change ? g.stepId === change.failedStepId : g.common));

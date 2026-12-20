@@ -302,7 +302,7 @@ describe('running bill (service)', () => {
     const page = [...m.confluence.pages.values()].find((p) => p.title === 'Pay app #1 certification, AquaSeal Contractors WO-113');
     expect(page?.space).toBe('DD');
     expect(page?.body).toMatch(/Third man signed in late/);
-    expect(page?.body).toMatch(/Fictional sample bill/);
+    expect(page?.body).not.toMatch(/Fictional/);
     expect(r.data.pageUrl).toBe(page?.url);
     // Frozen: no second certification, no re-import, and the frozen copy ignores later proof.
     const again = await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' });

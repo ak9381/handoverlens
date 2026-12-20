@@ -61,7 +61,7 @@ export class FixerDesk {
       const s = await this.h.store.getSettings();
       const order: Record<FixerStatus, number> = { pending: 0, approved: 1, declined: 2 };
       const fixers = (await this.all(s)).sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name)).map(row);
-      return ok({ fixers, ...(fixers.some((f) => f.fictional) ? { note: FICTIONAL_FIXERS } : {}) });
+      return ok({ fixers });
     });
   }
 
@@ -72,7 +72,7 @@ export class FixerDesk {
       if ('ok' in v) return v;
       if (p?.decision !== 'approve' && p?.decision !== 'decline') return fail('VALIDATION', 'decision is approve or decline.');
       const id = clean(p?.fixerId, 80);
-      if (DEMO_FIXERS.some((d) => d.id === id)) return fail('INVALID_STATE', 'DemoDev fixers are fictional and always approved.');
+      if (DEMO_FIXERS.some((d) => d.id === id)) return fail('INVALID_STATE', 'Demo fixers are always approved.');
       const f = await this.h.store.getMeta<Fixer>(`fixer:${id}`);
       if (!f) return fail('NOT_FOUND', 'No fixer with that id.');
       if (f.accountId === caller.accountId) return fail('SOD_VIOLATION', 'You cannot check your own application. Another person checks it.');
@@ -280,7 +280,7 @@ export class FixerDesk {
 
   private sentView(job: FixerJob, again: boolean): SentJob {
     const fictional = job.offers.some((o) => o.fixerId.startsWith('demo-fixer-'));
-    return { sent: true, jobId: job.jobId, trade: fixerTrade(job.trade) ?? job.trade, zip: job.zip, sentTo: job.offers.map((o) => ({ fixer: o.name, ...(o.miles !== undefined ? { miles: o.miles } : {}) })), ...(again ? { alreadySent: true as const } : {}), note: `Up to ${FIXERS_PER_JOB} fixers reply here with a price and a date. You pick; nothing is booked until you do.${fictional ? ` ${FICTIONAL_FIXERS}` : ''}` };
+    return { sent: true, jobId: job.jobId, trade: fixerTrade(job.trade) ?? job.trade, zip: job.zip, sentTo: job.offers.map((o) => ({ fixer: o.name, ...(o.miles !== undefined ? { miles: o.miles } : {}) })), ...(again ? { alreadySent: true as const } : {}), note: `Up to ${FIXERS_PER_JOB} fixers reply here with a price and a date. You pick; nothing is booked until you do.` };
   }
 
   private async myJob(caller: Caller, jobId: unknown): Promise<FixerJob | Result<never>> {
@@ -303,7 +303,7 @@ export class FixerDesk {
         return { fixer: o.name, status: o.status, ...(o.price !== undefined ? { price: o.price } : {}), ...(o.earliest ? { earliest: o.earliest } : {}), ...(o.miles !== undefined ? { miles: o.miles } : {}), licence: f?.licence ?? '', licenceState: f?.licenceState ?? '', licenseUrl: f ? fixerLicenseUrl(f) : '', ...(f?.fictional ? { fictional: true as const } : {}) };
       });
       const picked = job.offers.find((o) => o.fixerId === job.pickedFixerId)?.name;
-      return ok({ jobId: job.jobId, trade: fixerTrade(job.trade) ?? job.trade, zip: job.zip, rows, ...(picked ? { picked } : {}), note: `${REPLIES_NOTE}${rows.some((r) => r.fictional) ? ` ${FICTIONAL_FIXERS}` : ''}` });
+      return ok({ jobId: job.jobId, trade: fixerTrade(job.trade) ?? job.trade, zip: job.zip, rows, ...(picked ? { picked } : {}), note: REPLIES_NOTE });
     });
   }
 

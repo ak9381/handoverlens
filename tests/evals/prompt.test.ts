@@ -220,7 +220,7 @@ describe('job E: who fixes this, for anyone', () => {
     expect(e).toContain('write exactly [Report it to your builder](ownerPortalUrl) when given');
     expect(e).toContain('"Report a problem in my home"');
     expect(e).toContain('then stop: no fixer list and no send offer.');
-    expect(e).toContain('"DemoDev contractors are fictional"');
+    expect(e).not.toContain('contractors are fictional');
   });
   // Live retest 15 Dec A10: "Report it to your builder" in plain text; the model skipped find-contractors for want of a ZIP.
   it('G1 (A10): on a builder warranty find-contractors is still called with no ZIP, and the reply is the link line or the help center', () => {

@@ -96,7 +96,6 @@ function PhotoDialog({ photo, onClose }: { photo: Shown; onClose: () => void }) 
   return (
     <dialog ref={dlg} className="hl-replay-dialog" onClose={onClose} data-testid="replay-photo-big">
       <img src={photo.src} alt={photo.alt} />
-      {photo.sample && <p>An AI sample photo stands in for the site photo in this demo.</p>}
       <button type="button" className="hl-btn" onClick={() => dlg.current?.close()} autoFocus>Close the photo</button>
     </dialog>
   );
@@ -111,7 +110,6 @@ function Photo({ ev, requestKey }: { ev: ReplayEvent | undefined; requestKey?: s
     <>
       <button type="button" className="hl-replay-photo" onClick={() => setBig(true)} data-testid="replay-photo" aria-label={`Open the ${p.alt.toLowerCase()}`}>
         <img src={p.src} alt="" />
-        {p.sample && <span className="hl-replay-sample">AI sample photo</span>}
       </button>
       {big && <PhotoDialog photo={p} onClose={() => setBig(false)} />}
     </>
@@ -311,7 +309,6 @@ export default function Replay({ onClose, actions, card, onItem, onTimeline, ...
             )}
             {big && modelPhoto && <PhotoDialog photo={modelPhoto} onClose={() => setBig(false)} />}
             {/* Inside the stage, over the room's floor line: it appears with the room without moving anything below. */}
-            {room?.sample && three && <p className="hl-replay-note" data-testid="replay-sample">Sample room layout, drawn for the demo. It is not a scan of this home.</p>}
           </div>
           <p className="hl-replay-caption" aria-live="polite" data-testid="replay-caption">
             {ev && (

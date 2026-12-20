@@ -99,9 +99,9 @@ const SCORE_NOTE = 'Counted from punch items and claims stored in SmartSnagFix. 
 const MUSTER_PHOTO_MAX = 230_000;
 const BOQ_NOTE = 'Done counts quantities on verified steps only; where the site engineer measured the quantity, the measure wins. Labor seen is the daily headcount on the days the item was worked. Justified is the quantity done over your norm, times your tolerance; SmartSnagFix certifies labor in half person-days, rounded down. Amounts use your schedule of values rates and the work order labor rate only. The billing engineer certifies.';
 
-/** The demo's rates are made up: say so wherever an amount shows. */
-export function ratesNote(s: Settings): { ratesNote?: string } {
-  return s.seededAt && !s.property ? { ratesNote: 'Fictional demo rates' } : {};
+/** No rates label: the README says the demo's rates are made up. Kept as a hook for a property's own note. */
+export function ratesNote(_s: Settings): { ratesNote?: string } {
+  return {};
 }
 
 /** The reviewer's role for the gate snapshot, which outside agents read: never a person's name. */
@@ -1118,7 +1118,7 @@ export class BillingDesk {
     if (!bill.sheet) return { pageError: 'Certify the bill first.' };
     try {
       const title = certPageTitle(bill.sheet);
-      const body = certPage(bill.sheet, this.h.nameOf(bill.certifiedBy, v).replace(/^You \((\w+)\)$/, 'the $1'), this.dayOf(s)(bill.certifiedAt ?? this.h.now()), bill.sample ? 'Fictional sample bill (DemoDev demo data).' : undefined);
+      const body = certPage(bill.sheet, this.h.nameOf(bill.certifiedBy, v).replace(/^You \((\w+)\)$/, 'the $1'), this.dayOf(s)(bill.certifiedAt ?? this.h.now()), undefined);
       // A page written before 14 Dec 2026 has the " · " title: update it in place under the new title.
       // Both titles at once: a first certification finds neither.
       const older = this.h.deps.confluence.findPageByTitle(s.spaceKey, certPageTitle(bill.sheet, ' · ')).then((page) => ({ page }), (e: unknown) => ({ e }));
@@ -1296,7 +1296,7 @@ export class BillingDesk {
     const rows = parseCsv(csv);
     const { lines } = linesFromCsv(rows, guessMapping(rows[0]));
     const s = await this.store.getSettings();
-    await this.store.putRunningBill({ key: raKey(woId, 'RA-1'), woId, billNo: 'RA-1', from, to, fileName: 'AquaSeal pay app 1 (fictional sample).csv', currency: s.currency ?? 'USD', lines, importedBy: by, importedAt, status: 'imported', sample: true });
+    await this.store.putRunningBill({ key: raKey(woId, 'RA-1'), woId, billNo: 'RA-1', from, to, fileName: 'AquaSeal pay app 1.csv', currency: s.currency ?? 'USD', lines, importedBy: by, importedAt, status: 'imported', sample: true });
   }
 
   /**
@@ -1335,7 +1335,7 @@ export class BillingDesk {
     const rows = parseCsv(csv);
     const { lines } = linesFromCsv(rows, guessMapping(rows[0]));
     const s = await this.store.getSettings();
-    await this.store.putRunningBill({ key: raKey(woId, 'RA-2'), woId, billNo: 'RA-2', from, to, fileName: 'AquaSeal pay app 2 SOV and labor (fictional sample).csv', currency: s.currency ?? 'USD', lines, importedBy: by, importedAt: this.h.now(), status: 'imported', sample: true });
+    await this.store.putRunningBill({ key: raKey(woId, 'RA-2'), woId, billNo: 'RA-2', from, to, fileName: 'AquaSeal pay app 2 SOV and labor.csv', currency: s.currency ?? 'USD', lines, importedBy: by, importedAt: this.h.now(), status: 'imported', sample: true });
   }
 
   /**

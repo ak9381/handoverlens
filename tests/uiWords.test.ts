@@ -21,11 +21,11 @@ describe('one vocabulary on every screen', () => {
     expect(ownerState({ label: 'Not a defect', tone: 'neutral' }).word).toBe('No defect');
   });
 
-  it('"Step photos are AI samples." only when every picture on the rail is one', () => {
-    expect(sampleNote([{ seq: 1, kind: 'sample' }, { seq: 2, kind: 'sample' }, { seq: 3, kind: 'none' }])).toBe('Step photos are AI samples.');
+  it('the rail names only its drawings; demo photos carry no label', () => {
+    expect(sampleNote([{ seq: 1, kind: 'sample' }, { seq: 2, kind: 'sample' }, { seq: 3, kind: 'none' }])).toBeNull();
     expect(sampleNote([{ seq: 1, kind: 'drawn' }])).toBe('Step pictures are illustrations.');
-    expect(sampleNote([{ seq: 1, kind: 'sample' }, { seq: 2, kind: 'sample' }, { seq: 3, kind: 'stored' }])).toBe('Steps 1 and 2 are AI samples.');
-    expect(sampleNote([{ seq: 1, kind: 'sample' }, { seq: 7, kind: 'drawn' }, { seq: 8, kind: 'drawn' }])).toBe('Step 1 is an AI sample. Steps 7 and 8 are illustrations.');
+    expect(sampleNote([{ seq: 1, kind: 'sample' }, { seq: 2, kind: 'sample' }, { seq: 3, kind: 'stored' }])).toBeNull();
+    expect(sampleNote([{ seq: 1, kind: 'sample' }, { seq: 7, kind: 'drawn' }, { seq: 8, kind: 'drawn' }])).toBe('Steps 7 and 8 are illustrations.');
     expect(sampleNote([{ seq: 1, kind: 'stored' }, { seq: 2, kind: 'none' }])).toBeNull();
   });
 

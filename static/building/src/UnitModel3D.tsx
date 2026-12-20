@@ -592,7 +592,7 @@ export default function UnitModel3D({ type: t, items, states: replayStates, curr
           <Marker key={it.issueKey} at={spots.get(it.issueKey)!} state={(states[it.issueKey] ?? it.state) as ReplayState} S={S} />
         ))}
         {people.map(([x, z], k) => <Figure key={k} x={x} z={z} S={S} />)}
-        {curBoard && <PhotoBoard board={curBoard} src={photo?.src} tag={photo?.sample ? 'AI sample photo' : undefined} reduced={reduced} hidden={sel === null} onOpen={onPhoto} S={S} onShown={setShown} />}
+        {curBoard && <PhotoBoard board={curBoard} src={photo?.src} reduced={reduced} hidden={sel === null} onOpen={onPhoto} S={S} onShown={setShown} />}
         <OrbitControls makeDefault enableDamping enablePan={false} minPolarAngle={0.25} maxPolarAngle={1.2} minDistance={2.5} maxDistance={Math.max(t.w, t.d) * 4} />
         <Rig
           goal={goal}

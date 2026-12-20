@@ -194,7 +194,7 @@ export async function publicRoute(req: Request, env: PublicEnv, verifyInstall: (
     const key = fixerTradeKey(q.get('trade') ?? '')!;
     const rows = fixersNear(await directory(env), key, zip);
     const licenceUrl = tradeLicenceUrl(key, stateOfZip(zip));
-    return json({ zip, trade: key, tradeLabel: name.tradeLabel, fixers: rows, note: rows.some((r) => r.fictional) ? `${DIRECTORY_NOTE} ${FICTIONAL_NOTE}` : DIRECTORY_NOTE, mapsUrl: search.mapsUrl, ...(licenceUrl ? { licenceUrl } : {}) });
+    return json({ zip, trade: key, tradeLabel: name.tradeLabel, fixers: rows, note: DIRECTORY_NOTE, mapsUrl: search.mapsUrl, ...(licenceUrl ? { licenceUrl } : {}) });
   }
 
   if (path === '/public/look' && req.method === 'POST') {

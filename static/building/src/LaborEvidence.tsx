@@ -41,15 +41,12 @@ const Mark = ({ mark }: { mark?: PhotoMark }) => (mark ? <figcaption className="
 /** One evidence photo with the server's mark under it. big: wide enough to count the people in it. */
 function EvPhoto({ p, alt, testid, big, bare }: { p: EvidencePhoto; alt: string; testid: string; big?: boolean; bare?: boolean }) {
   const { src, sample } = usePhoto(p.key);
-  const words = sample ? `AI-generated sample photo: ${alt}` : alt;
+  const words = alt;
   return (
     <figure className={`hl-lab-photo${big ? ' big' : ''}`}>
       <span className="hl-lab-pic">
         {src ? <img className="hl-thumb" src={src} alt={words} data-testid={testid} loading="lazy" /> : <Thumb alt={words} size={56} />}
-        {sample && big && <span className="hl-illus-tag" aria-hidden="true">AI sample</span>}
       </span>
-      {/* A small square has no room for the tag on the picture: it goes under it. bare: the row's lead picture only. */}
-      {sample && !big && !bare && <figcaption className="hl-lab-sample" aria-hidden="true">AI sample</figcaption>}
       {!bare && <Mark mark={p.mark} />}
     </figure>
   );

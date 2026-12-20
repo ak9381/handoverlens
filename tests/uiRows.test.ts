@@ -138,13 +138,13 @@ describe('row photo slot', () => {
     expect(out).toContain('No photo');
     expect(out).toContain('aria-label="No photo"');
   });
-  it('a seeded photo is labelled as a sample or an illustration, never passed off as a site photo', async () => {
+  it('a seeded photo reads as a photo or an illustration, with no sample label', async () => {
     const m = await rows();
     const p = m.seedPicture({ key: 'seed/HL-3/2', hint: 'Open up' });
-    expect(p && /^(AI-generated sample photo|Illustration): Open up$/.test(p.alt)).toBe(true);
+    expect(p && /^(Photo|Illustration): Open up$/.test(p.alt)).toBe(true);
     const out = html(React.createElement(m.default, { photo: { key: 'seed/HL-3/raised/resident-vanity', hint: 'Water by the vanity' } }));
-    expect(out).toContain('AI sample');
-    expect(out).toContain('alt="AI-generated sample photo: Water by the vanity"');
+    expect(out).not.toContain('AI sample');
+    expect(out).toContain('alt="Photo: Water by the vanity"');
     expect(m.seedPicture({ key: 'HL-3/abcdef', hint: 'x' })).toBeNull();
   });
   it('a stored photo holds its square while it loads (no layout shift)', async () => {

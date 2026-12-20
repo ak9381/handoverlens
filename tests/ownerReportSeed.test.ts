@@ -12,7 +12,7 @@ const IDX = SEED_SNAGS.findIndex((s) => s.ownerReport);
 const WORDS = 'Water on the floor in front of the vanity in the hall bath every morning. The bottom of the cabinet is swollen and peeling.';
 
 describe('the seeded owner report', () => {
-  it('is the last seed item: from the owner app, waiting for QA triage, with the owner photo, labelled fictional in Jira', async () => {
+  it('is the last seed item: from the owner app, waiting for QA triage, with the owner photo, with no fictional label in Jira', async () => {
     expect(IDX).toBe(SEED_SNAGS.length - 1);
     const m = makeService();
     expect((await m.svc.seedDemo(admin, {})).ok).toBe(true);
@@ -24,7 +24,8 @@ describe('the seeded owner report', () => {
     expect(existsSync('static/building/public/seed/resident-vanity.jpg')).toBe(true);
     const issue = m.jira.issues.get(key)!;
     expect(issue.summary).toMatch(/^\[Owner report\] /);
-    expect(issue.description).toMatch(/Reported by the homeowner through SmartSnagFix\. Needs QA triage\.\nFictional demo report: the owner, their words and the AI sample photo are made up for DemoDev\./);
+    expect(issue.description).toMatch(/^Reported by the homeowner through SmartSnagFix\. Needs QA triage\.\n\n/);
+    expect(issue.description).not.toMatch(/fictional|AI sample/i);
     expect((await m.store.listAudit(key)).find((a) => a.action === 'raised')).toMatchObject({ actor: 'tenant:A-07-0704', detail: { seeded: true, source: 'tenant', unitId: 'A-07-0704', room: 'Hall bath' } });
     // Waiting on QA, not on a contractor.
     const chain = await m.svc.getSnagChain(admin, { issueKey: key });

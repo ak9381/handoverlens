@@ -836,7 +836,7 @@ export class MaterialsDesk {
     if (resetStock) await this.store.putMeta(STOCK_KEY, { items: {}, moves: [] } satisfies Ledger);
     await this.openingStock();
     if (await this.store.getMaterialsPolicy()) return {};
-    const body = renderPolicyPage(DEMO_POLICY, 'Approved', 'Sample policy for the fictional DemoDev demo. Every name, limit and rate is made up.');
+    const body = renderPolicyPage(DEMO_POLICY, 'Approved', '');
     let page: { pageId: string; url: string; version: number; body: string } = { pageId: 'local-materials-policy', url: '', version: 1, body };
     if (s.spaceKey) {
       try {

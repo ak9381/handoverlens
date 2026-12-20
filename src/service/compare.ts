@@ -36,7 +36,7 @@ export class CompareDesk {
       // Only QA's own press runs a failed check again; a page open never spends a second call on the same photos.
       if (was.status === 'ready' || fresh || (was.status === 'error' && p.trigger !== 'qa')) return ok(was);
     }
-    if (isSeed(before) || isSeed(after)) return fail('VALIDATION', 'The demo photos are AI samples, so they are not sent to the model.');
+    if (isSeed(before) || isSeed(after)) return fail('VALIDATION', 'These demo photos are not sent to the model.');
     if (!this.h.looker?.compare) return fail('UNAVAILABLE', 'The AI check is off on this site.');
     if (stored && p.trigger !== 'qa' && !(await this.h.store.claimMeta(`compare:${issueKey}:${after}`, { at: this.h.now() }))) return was ? ok(was) : fail('CONFLICT', 'The check is already running.');
     const [b, a] = await Promise.all([this.h.store.getPhoto(before), this.h.store.getPhoto(after)]);

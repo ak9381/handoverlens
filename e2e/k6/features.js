@@ -897,7 +897,7 @@ export async function fixer() {
   try {
     const defect = 'water stain on the ceiling below a bath';
     const near = await call(page, 'findContractors', { trade: 'plumbing', defect, zip: '78741' });
-    ok(near.ok && near.data.matched && near.data.nearby.length > 0 && /fictional/.test(near.data.fictional) && near.data.publicSearch?.zip === '78741', `fixer: near the property, the DemoDev list and the Maps link for that ZIP (${near.ok ? near.data.nearby.length : near.error.message})`);
+    ok(near.ok && near.data.matched && near.data.nearby.length > 0 && near.data.fictional === undefined && near.data.publicSearch?.zip === '78741', `fixer: near the property, the DemoDev list and the Maps link for that ZIP (${near.ok ? near.data.nearby.length : near.error.message})`);
     const home = await call(page, 'findContractors', { trade: 'electrical', defect: 'loose switches hanging out, bare wires' });
     ok(home.ok && home.data.publicSearch?.mapsLine === '[Search for electricians near 78701 on Google Maps](https://www.google.com/maps/search/?api=1&query=electrician+near+78701)' && home.data.publicSearch.licenceLine === '[Check the license](https://www.tdlr.texas.gov/verify.htm)', `fixer: no ZIP given, the home ZIP's ready-made link lines (${home.ok ? home.data.publicSearch?.mapsLine : home.error.message})`);
     ok(home.ok && home.data.message === 'No company repair procedure matches this yet.' && home.data.tradeLabel === 'electrician' && home.data.licensed === true, `fixer: no match says so plainly, with the plain trade name (${home.ok ? home.data.message : ''})`);
@@ -954,7 +954,7 @@ export async function fixerNetwork() {
     await timed('fixer-tab', () => page.getByTestId('tab-fixers').click(), visible(page, '[data-testid="fixer-f-DCP-901"]'));
     const row = '[data-testid="fixer-f-DCP-901"]';
     ok((await text(page, `${row} [data-testid="fixer-licence"]`)) === 'License RC-20931 (TX)' && (await page.locator(`${row} [data-testid="fixer-lookup"]`).getAttribute('href')) === 'https://www.tdlr.texas.gov/verify.htm', 'fixer network: the row shows the license number beside the Texas lookup');
-    ok(/fictional/i.test(await text(page, '[data-testid="fixers-fictional"]')), 'fixer network: the DemoDev fixers are labelled fictional');
+    ok((await count(page, '[data-testid="fixers-fictional"]')) === 0, 'fixer network: no fictional label on the fixers');
     await timed('fixer-approve', () => page.locator(`${row} [data-testid="fixer-approve"]`).click(), () => until(page, () => document.querySelectorAll('[data-testid="fixers-waiting"] li').length === 0));
     ok((await text(page, `${row} [data-testid="fixer-status"]`)) === 'Approved', 'fixer network: approved, and moved into the network');
     // A resident with no tie to the builder sends the job (the Rovo action), then the fixer replies in the portal.

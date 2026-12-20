@@ -320,17 +320,12 @@ function Header({ s, certified }: { s: RunningBillSheet['sheet']; certified: boo
 }
 
 /**
- * One honesty label for the sheet: "Fictional bill and rates" on the demo's sample bill at its fictional rates. It keeps
- * both test ids: rates-note (the bill check's rates label) outside, ra-sample (the sample bill) inside.
+ * The sheet's rates note, when the property has one.
  */
 function Honesty({ sample, ratesNote }: { sample: boolean; ratesNote?: string }) {
-  if (!sample && !ratesNote) return null;
-  const text = sample && ratesNote ? 'Fictional bill and rates' : sample ? 'Fictional sample bill' : ratesNote;
-  return (
-    <span className="hl-tag none" data-testid={ratesNote ? 'rates-note' : undefined}>
-      {sample ? <span data-testid="ra-sample">{text}</span> : text}
-    </span>
-  );
+  // The demo bill carries no label (the README says the demo is made up); a property's own rates note still shows.
+  if (sample || !ratesNote) return null;
+  return <span className="hl-tag none" data-testid="rates-note">{ratesNote}</span>;
 }
 
 /** The rules pack fields a date needs: dates read in the property's zone. */

@@ -175,7 +175,6 @@ export default function RaiseCard({ units, onRaised, onTower }: { units: string[
               readFrom={trade === draft.trade ? 'rovo' : undefined}
               error={near?.error}
               onRetry={findNearby}
-              note={near?.data?.fictional}
             >
               {pick && !needsWhy && <p className="hl-nearby-pick" role="status" data-testid="nearby-pick"><b>{pick}</b> has the work order for this floor.</p>}
               {needsWhy && (

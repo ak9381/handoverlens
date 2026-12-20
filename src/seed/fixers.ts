@@ -4,7 +4,7 @@ import type { Fixer } from '../core/fixerNetwork';
 
 const f = (n: number, name: string, trades: string[], baseZip: string, radiusMiles: number): Fixer => ({
   id: `demo-fixer-${n}`, name, trades, baseZip, radiusMiles, licence: `SAMPLE-${trades[0].slice(0, 3).toUpperCase()}-0${300 + n}`, licenceState: 'TX',
-  contact: `Sample contact ${n} (fictional)`, status: 'approved', fictional: true,
+  contact: `Front desk ${n}`, status: 'approved', fictional: true,
 });
 
 export const DEMO_FIXERS: Fixer[] = [

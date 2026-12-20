@@ -63,7 +63,7 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .hl-vp-row .go { color: var(--hl-subtle); display: inline-flex; }
 
 .hl-vp-report { display: flex; flex-wrap: wrap; gap: var(--hl-s-150); align-items: center; }
-.hl-vp-how { margin: 0; }
+.hl-vp-how { margin: 0; flex-basis: 100%; order: -1; } /* first, on its own line: the report link that appears after a write never pushes it */
 .hl-vp-gadget { padding: var(--hl-s-150); gap: var(--hl-s-200); background: var(--hl-bg); min-height: 100%; }
 .hl-vp-gadget-head { margin: 0; }
 

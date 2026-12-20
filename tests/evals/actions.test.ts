@@ -595,7 +595,7 @@ describe('find-contractors', () => {
     expect((await call('find-contractors', { trade: 'roofer', defect: 'damp patch' })).data.publicSearch).toBeUndefined();
     await freshSite();
     const far = await call('find-contractors', { trade: 'plumbing', defect: 'water stain on the ceiling below a bath', zip: '10001' });
-    expect(far.data).toMatchObject({ matched: true, fictional: expect.stringContaining('fictional'), publicSearch: { trade: 'plumber', zip: '10001', mapsUrl: 'https://www.google.com/maps/search/?api=1&query=plumber+near+10001' } });
+    expect(far.data).toMatchObject({ matched: true, publicSearch: { trade: 'plumber', zip: '10001', mapsUrl: 'https://www.google.com/maps/search/?api=1&query=plumber+near+10001' } });
     // G2: no board on file for New York, so no license link at all.
     expect(far.data.publicSearch.licenceUrl).toBeUndefined();
     expect(far.data.publicSearch.licenceLine).toBeUndefined();
@@ -615,7 +615,8 @@ describe('fixer network: send-fixer-request, fixer-replies, pick-fixer', () => {
     await freshSite();
     await rolesOn();
     const r = await call('send-fixer-request', JOB, 'mallory');
-    expect(r.data).toMatchObject({ sent: true, jobId: 'FJ-1', trade: 'roofer', zip: '78701', sentTo: [{ fixer: 'Shinglecrest Roofing' }, { fixer: 'Raftmark Roofing' }], note: expect.stringContaining('DemoDev fixers are fictional') });
+    expect(r.data).toMatchObject({ sent: true, jobId: 'FJ-1', trade: 'roofer', zip: '78701', sentTo: [{ fixer: 'Shinglecrest Roofing' }, { fixer: 'Raftmark Roofing' }] });
+    expect(r.data.note).not.toMatch(/fictional/i);
     expect(r.data.sentTo[0].miles).toBeLessThan(r.data.sentTo[1].miles);
     expect(JSON.stringify(r.data)).not.toMatch(/recommend|best/i);
   });

@@ -562,7 +562,7 @@ async function loadFixers() {
 }
 
 function fixerRow(f: FixerRow, trade: string): HTMLElement {
-  const since = f.fictional ? 'Fictional, for the demo.' : f.since ? `On SmartSnagFix since ${month(f.since)}` : '';
+  const since = !f.fictional && f.since ? `On SmartSnagFix since ${month(f.since)}` : '';
   const mail = async () => {
     const subj = subject(trade, zip), body = mailBody(f.name, words, read?.seen ?? null, answers, zip);
     const file = lookBlob ? new File([lookBlob], 'problem.jpg', { type: 'image/jpeg' }) : null;

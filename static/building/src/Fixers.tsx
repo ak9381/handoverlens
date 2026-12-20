@@ -66,7 +66,7 @@ function Row({ f, busy, onDecide }: { f: FixerRow; busy: boolean; onDecide: (f: 
         <span className="hl-fixer-contact">{f.contact}</span>
       </div>
       <div className="hl-fixer-act">
-        <span className="hl-fixer-status" data-testid="fixer-status">{f.fictional ? 'Fictional sample' : STATUS[f.status]}</span>
+        <span className="hl-fixer-status" data-testid="fixer-status">{STATUS[f.status]}</span>
         {!f.fictional && f.status !== 'approved' && <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy} data-testid="fixer-approve" onClick={() => onDecide(f, 'approve')}>Approve</button>}
         {!f.fictional && f.status !== 'declined' && <button type="button" className="hl-btn" disabled={busy} data-testid="fixer-decline" onClick={() => onDecide(f, 'decline')}>Decline</button>}
       </div>

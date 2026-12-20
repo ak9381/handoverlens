@@ -653,7 +653,7 @@ async function fixerNetworkEdges() {
       r = await sideways(page);
       ok(r.scroll <= 0, `${w}px fixer job: no sideways scroll (${r.scroll}px${r.wide.length ? `: ${r.wide.join(', ')}` : ''})`);
     }
-    ok((await count(page, '[data-testid="fixer-demo"]')) === 1, 'fixer job: a fictional fixer\'s request says it is a demo reply');
+    ok((await count(page, '[data-testid="fixer-demo"]')) === 0, 'fixer job: no demo-reply label on a demo fixer\'s request');
     await page.getByTestId('job-decline').click();
     await page.getByTestId('job-status').waitFor();
     ok(/You declined this job/.test(await text(page, '[data-testid="job-status"]')), 'fixer job: decline is recorded');

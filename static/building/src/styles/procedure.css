@@ -33,7 +33,6 @@
 @media (max-width: 480px) {
   .hl-pc-shot button, .hl-pc-shot .hl-illus { width: 72px; }
   .hl-pc-shot .hl-illus { height: 54px; }
-  .hl-pc-shot .hl-illus-tag { right: 2px; bottom: 2px; white-space: nowrap; }
   .hl-pc-fold > summary { min-height: 44px; }
 }
 

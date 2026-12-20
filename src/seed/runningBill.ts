@@ -4,7 +4,7 @@
 // path is the same one a real bill takes (parse, guess the columns, check each line).
 export const DEMO_RA1_CSV = [
   'Sr,Description of work,Qty,Unit,Rate,Amount,Punch item,Step,Date',
-  ',Waterproofing and leak repairs (fictional sample bill),,,,,,,',
+  ',Waterproofing and leak repairs,,,,,,,',
   '1,"Labor, membrane crew, hall bath",5,person-day,$320.00,"$1,600.00",{HL10},6,{DAY}',
   '2,"Membrane, liquid applied",1.2,gal,$45.00,$54.00,{HL10},6,{DAY}',
   '3,"Leak repair at shower wall joint, first visit (lump sum)",1,item,$450.00,$450.00,{HL14},,',

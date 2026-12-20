@@ -80,7 +80,7 @@ describe('contractor scorecard (service)', () => {
     expect(aqua).toMatchObject({ claimsOver: 1, claimsWaiting: 1, claimsAccepted: 0, claimsSentBack: 0 });
     expect(aqua.withheld).toBe(3 * WORK_ORDERS.find((w) => w.woId === 'WO-113')!.labourRate!);
     expect(aqua.medianDaysToClose).toBeGreaterThan(0);
-    expect(r.data.ratesNote).toBe('Fictional demo rates');
+    expect(r.data.ratesNote).toBeUndefined();
     // Resolved on the server from a work order or a name.
     const volt = await m.svc.contractorScorecard(me, { woId: 'wo-121' });
     expect(volt.ok && volt.data.cards.map((c) => c.contractor)).toEqual(['VoltLine Electric']);

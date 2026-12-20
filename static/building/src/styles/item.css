@@ -46,7 +46,6 @@
 .hl-decide-photo img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: var(--hl-sunken); outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; }
 .hl-decide-photo .hl-decide-wait { display: block; width: 100%; aspect-ratio: 4 / 3; background: var(--hl-sunken); }
 .hl-decide-photo .hl-stamp { position: absolute; left: 0; right: 0; bottom: 0; padding: var(--hl-s-050) var(--hl-s-100); white-space: pre-line; font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: var(--hl-fw-strong); color: var(--hl-on-stamp); background: var(--hl-stamp); }
-.hl-decide-sample { position: absolute; left: var(--hl-s-050); top: var(--hl-s-050); padding: 0 var(--hl-s-050); font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: var(--hl-fw-strong); color: var(--hl-on-stamp); background: var(--hl-stamp); }
 @container item (min-width: 640px) {
   .hl-decide.has-photo { grid-template-columns: 240px minmax(0, 1fr); column-gap: var(--hl-s-300); align-items: start; }
   .hl-decide.has-photo > .hl-decide-sentence { grid-column: 2; grid-row: 1; }
@@ -251,7 +250,6 @@
 .hl-chain .hl-step-detail .hl-stamped .hl-illus.big { display: block; max-width: none; margin: 0; }
 .hl-chain .hl-step-detail .hl-stamped .hl-photo.big { display: block; width: 100%; max-width: none; height: auto; max-height: none; aspect-ratio: 4 / 3; object-fit: cover; margin: 0; border-radius: 0; outline: 0; }
 .hl-chain .hl-step-detail .hl-stamp { padding: var(--hl-s-050) var(--hl-s-150); }
-.hl-chain .hl-step-detail .hl-illus.ai.big .hl-illus-tag { left: var(--hl-s-100); top: var(--hl-s-100); right: auto; bottom: auto; line-height: var(--hl-lh-micro); }
 .hl-chain .hl-step-detail .hl-stamped:has(.hl-illus:not(.ai)) .hl-stamp { position: static; background: var(--hl-stamp); }
 .hl-chain .hl-step-detail .hl-stamped.drawn { max-width: 240px; }
 html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightness(0.8); }
