@@ -1076,7 +1076,7 @@ export class HandoverService {
     await this.store.putMeta(BASELINE_KEY, { ...((await this.store.getMeta<Record<string, Baseline | number>>(BASELINE_KEY)) ?? {}), ...entries });
   }
 
-  /** keep-procedures (Rovo, and the Setup button): runs the keeper now. Site staff only. */
+  /** keep-procedures (Rovo): runs the keeper now. Site staff only. */
   async keepProceduresNow(caller: Caller) {
     return this.safe(async () => {
       const v = await this.viewer(caller);

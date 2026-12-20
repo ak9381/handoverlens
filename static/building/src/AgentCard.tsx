@@ -34,9 +34,8 @@ function Photo({ k, hint, n, named, big, sel, onPick, testid }: { k: string; hin
   return <button type="button" className={`hl-aph${sel ? ' sel' : ''}`} aria-label={`Frame ${n}`} aria-pressed={sel} onClick={onPick} data-testid={testid}>{img}</button>;
 }
 
-/** The big frame's stamp: "Step 5, frame 6", and "AI sample" on the demo's own sample photos. */
+/** The big frame's stamp: "Step 5, frame 6". */
 function BigFrame({ k, hint, n, seq }: { k: string; hint?: string; n: number; seq?: number }) {
-  const { sample } = usePhotoUrl(k, hint);
   return (
     <figure className="hl-abig">
       <Photo k={k} hint={hint} n={n} big />

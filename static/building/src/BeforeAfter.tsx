@@ -14,8 +14,8 @@ export type PhotoReader = (photoKey: string) => Promise<string | null>;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const readStored: PhotoReader = (photoKey) => call<{ dataUrl?: string }>('getPhoto', { photoKey }).then((r) => (r.ok && r.data.dataUrl ? r.data.dataUrl : null));
 
-/** A photo's URL: the demo's AI sample (or its drawing) for a seeded key, else the stored photo. null: none. */
-export function usePhotoUrl(photoKey: string | undefined, hint?: string, read: PhotoReader = readStored): { url: string | null | undefined; sample: boolean } {
+/** A photo's URL: the demo's own photo (or its drawing) for a seeded key, else the stored photo. null: none. */
+export function usePhotoUrl(photoKey: string | undefined, hint?: string, read: PhotoReader = readStored): { url: string | null | undefined } {
   const [stored, setStored] = useState<{ key: string; url: string | null }>();
   const seed = photoKey && isSeedPhoto(photoKey) ? seedSampleUrl(photoKey, hint) ?? illustrationUrl(hint) : undefined;
   useEffect(() => {
@@ -26,9 +26,9 @@ export function usePhotoUrl(photoKey: string | undefined, hint?: string, read: P
       live = false;
     };
   }, [photoKey, seed]);
-  if (!photoKey) return { url: null, sample: false };
-  if (seed) return { url: seed, sample: true };
-  return { url: stored?.key === photoKey ? stored.url : undefined, sample: false };
+  if (!photoKey) return { url: null };
+  if (seed) return { url: seed };
+  return { url: stored?.key === photoKey ? stored.url : undefined };
 }
 
 /** One half: a stored or seeded photo by its key, or a photo just taken (src, not saved yet). */
@@ -37,10 +37,9 @@ export type Side = { photoKey?: string; src?: string; hint?: string; label: stri
 function Layer({ side, to, which, read, ring }: { side: Side; to?: Spot; which: 'before' | 'after'; read?: PhotoReader; ring: boolean }) {
   const got = usePhotoUrl(side.src ? undefined : side.photoKey, side.hint, read);
   const url = side.src ?? got.url;
-  const sample = !side.src && got.sample;
   const p = placement(side.spot, to);
   return (
-    <div className={`hl-ba-layer ${which}`} data-testid={`ba-${which}`} data-sample={sample || undefined}>
+    <div className={`hl-ba-layer ${which}`} data-testid={`ba-${which}`}>
       {url ? (
         <img src={url} alt={`${which === 'before' ? 'Before' : 'After'}: ${side.label}`} draggable={false} style={p.scale === 1 ? undefined : { transform: `translate(${p.tx * 100}%, ${p.ty * 100}%) scale(${p.scale})` }} />
       ) : (
@@ -60,7 +59,6 @@ function Layer({ side, to, which, read, ring }: { side: Side; to?: Spot; which: 
 export function CompareSlider({ before, after, read, testid = 'ba-slider', middle }: { before: Side; after: Side; read?: PhotoReader; testid?: string; middle?: boolean }) {
   // A ringed spot on the before photo alone opens the slider on it, so the defect shows first.
   const [split, setSplit] = useState(() => (before.spot && !after.spot ? clamp(Math.round(before.spot.x * 100) + (middle ? 10 : 15), 50, middle ? 70 : 85) : 50));
-  const sample = [before, after].some((x) => !x.src && isSeedPhoto(x.photoKey));
   const frame = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const to = before.spot && after.spot ? { x: alignTarget(before.spot.x, after.spot.x), y: alignTarget(before.spot.y, after.spot.y) } : undefined;

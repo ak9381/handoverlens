@@ -21,8 +21,8 @@ import './styles/labor.css';
 const workers = (n: number) => `${n} ${n === 1 ? 'worker' : 'workers'}`;
 
 // ---------- photos ----------
-/** A stored evidence photo, or for the seeded demo its AI sample file. */
-function usePhoto(key: string): { src?: string; sample: boolean } {
+/** A stored evidence photo, or for the seeded demo its own file. */
+function usePhoto(key: string): string | undefined {
   const seed = key.startsWith('seed/') ? `./seed/${key.split('/').pop()}.jpg` : undefined;
   const [src, setSrc] = useState<string | undefined>(seed);
   useEffect(() => {
@@ -33,14 +33,14 @@ function usePhoto(key: string): { src?: string; sample: boolean } {
       live = false;
     };
   }, [key]);
-  return { src, sample: !!seed };
+  return src;
 }
 
 const Mark = ({ mark }: { mark?: PhotoMark }) => (mark ? <figcaption className="hl-lab-mark" data-testid="labor-mark">{MARK_TEXT[mark]}</figcaption> : null);
 
 /** One evidence photo with the server's mark under it. big: wide enough to count the people in it. */
 function EvPhoto({ p, alt, testid, big, bare }: { p: EvidencePhoto; alt: string; testid: string; big?: boolean; bare?: boolean }) {
-  const { src, sample } = usePhoto(p.key);
+  const src = usePhoto(p.key);
   const words = alt;
   return (
     <figure className={`hl-lab-photo${big ? ' big' : ''}`}>

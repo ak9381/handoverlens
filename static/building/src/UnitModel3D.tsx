@@ -41,8 +41,8 @@ function aoTexture(): THREE.CanvasTexture {
   return aoTex;
 }
 
-/** A photo as a texture: cropped to the board's 4:3, at most 1024 px wide, with its sample tag drawn in when it has one. */
-function photoTexture(src: string, tag?: string): Promise<THREE.CanvasTexture> {
+/** A photo as a texture: cropped to the board's 4:3, at most 1024 px wide. */
+function photoTexture(src: string): Promise<THREE.CanvasTexture> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.decoding = 'async';
@@ -61,15 +61,6 @@ function photoTexture(src: string, tag?: string): Promise<THREE.CanvasTexture> {
       g.fillStyle = paper;
       g.fillRect(0, 0, W, Hh);
       g.drawImage(img, (W - iw * k) / 2, (Hh - ih * k) / 2, iw * k, ih * k);
-      if (tag) {
-        g.font = `700 40px ${getComputedStyle(document.body).fontFamily || 'sans-serif'}`;
-        const tw = g.measureText(tag).width;
-        g.fillStyle = css.getPropertyValue('--hl-stamp').trim();
-        g.fillRect(20, Hh - 80, tw + 36, 60);
-        g.fillStyle = paper;
-        g.textBaseline = 'middle';
-        g.fillText(tag, 38, Hh - 50);
-      }
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 8;
@@ -166,7 +157,7 @@ function Figure({ x, z, S }: { x: number; z: number; S: Palette }) {
 const toCam = new THREE.Vector3();
 
 /** The photo in a thin ink frame. A new photo fades in over the last one (cut with reduced motion). */
-function PhotoBoard({ board, src, tag, reduced, hidden, onOpen, S, onShown }: { board: Board; src?: string; tag?: string; reduced: boolean; hidden: boolean; onOpen: () => void; S: Palette; onShown: (src: string | null) => void }) {
+function PhotoBoard({ board, src, reduced, hidden, onOpen, S, onShown }: { board: Board; src?: string; reduced: boolean; hidden: boolean; onOpen: () => void; S: Palette; onShown: (src: string | null) => void }) {
   const cache = useRef(new Map<string, Promise<THREE.CanvasTexture>>());
   const [layers, setLayers] = useState<{ src: string; tex: THREE.CanvasTexture; born: number }[]>([]);
   const mats = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
@@ -178,9 +169,8 @@ function PhotoBoard({ board, src, tag, reduced, hidden, onOpen, S, onShown }: { 
       return;
     }
     let live = true;
-    const k = `${src}#${tag ?? ''}`;
-    if (!cache.current.has(k)) cache.current.set(k, photoTexture(src, tag));
-    cache.current.get(k)!.then(
+    if (!cache.current.has(src)) cache.current.set(src, photoTexture(src));
+    cache.current.get(src)!.then(
       (tex) => {
         if (!live) return;
         setLayers((ls) => [...ls.filter((l) => l.src !== src).slice(-1), { src, tex, born: performance.now() }]);
@@ -191,7 +181,7 @@ function PhotoBoard({ board, src, tag, reduced, hidden, onOpen, S, onShown }: { 
     return () => {
       live = false;
     };
-  }, [src, tag]);
+  }, [src]);
   // Once the new photo is in, the one under it goes.
   useEffect(() => {
     if (layers.length < 2) return;
@@ -368,7 +358,7 @@ export type UnitModelProps = {
   /** The item the replay is on at this moment (its photo, its crew). */
   current: string;
   crew: number;
-  photo?: { src: string; sample: boolean };
+  photo?: { src: string };
   playing: boolean;
   reduced: boolean;
   onPhoto: () => void;

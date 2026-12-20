@@ -60,14 +60,13 @@ export function ReplayButton(props: Source) {
   );
 }
 
-function photoOf(ev: ReplayEvent | undefined): { key: string; src?: string; sample: boolean } | undefined {
+function photoOf(ev: ReplayEvent | undefined): { key: string; src?: string } | undefined {
   if (!ev?.photoKey) return undefined;
-  if (!isSeedPhoto(ev.photoKey)) return { key: ev.photoKey, sample: false };
-  const sample = seedSampleUrl(ev.photoKey, ev.name);
-  return { key: ev.photoKey, src: sample ?? illustrationUrl(ev.name), sample: !!sample };
+  if (!isSeedPhoto(ev.photoKey)) return { key: ev.photoKey };
+  return { key: ev.photoKey, src: seedSampleUrl(ev.photoKey, ev.name) ?? illustrationUrl(ev.name) };
 }
 
-type Shown = { src: string; sample: boolean; alt: string };
+type Shown = { src: string; alt: string };
 
 /** The photo of an event: a stored photo read once per key, or the demo's labelled sample. requestKey: the crew portal's replay, which reads through its own call. */
 export function usePhoto(ev: ReplayEvent | undefined, requestKey?: string): Shown | undefined {
@@ -84,7 +83,7 @@ export function usePhoto(ev: ReplayEvent | undefined, requestKey?: string): Show
   const src = p?.src ?? (p ? stored[p.key] : undefined);
   if (!p || !src) return undefined;
   const alt = `Photo of ${ev?.stepNo ? `step ${ev.stepNo}` : ev?.issueKey ?? ''}${ev?.name ? `: ${ev.name}` : ''}`.trim();
-  return { src, sample: p.sample, alt };
+  return { src, alt };
 }
 
 /** The photo full size, over the page. */
