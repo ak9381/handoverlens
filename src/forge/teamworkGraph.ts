@@ -53,6 +53,21 @@ export class ForgeGraph implements GraphSink {
     if (!r.ok) throw new Error(`Teamwork Graph refused the delete (HTTP ${r.status}). ${(await r.text().catch(() => '')).slice(0, 400)}`.trim());
   }
 
+  /** graph.getObjectByExternalId's request (5.5.0): POST /entities/query with the external ids (read:object:jira). */
+  async getDocuments(connectionId: string, ids: string[]): Promise<{ id: string; text: string; updatedAt?: string }[]> {
+    const r = await __fetchProduct({ provider: 'app', remote: 'stargate', type: 'fpp' })(`${base()}/entities/query`, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'application/json', 'Atl-Connection-Id': connectionId },
+      body: JSON.stringify({ entityType: 'atlassian:document', entityIds: ids }),
+    });
+    if (!r.ok) throw new Error(`Teamwork Graph refused the read (HTTP ${r.status}). ${(await r.text().catch(() => '')).slice(0, 400)}`.trim());
+    const text = await r.text();
+    type Entity = { externalId?: string; id?: string; lastUpdatedAt?: string; 'atlassian:document'?: { content?: { text?: string } } };
+    const b = (text ? JSON.parse(text) : {}) as { entities?: Entity[] };
+    return (b.entities ?? []).map((e) => ({ id: String(e.externalId ?? e.id ?? ''), text: e['atlassian:document']?.content?.text ?? '', ...(e.lastUpdatedAt ? { updatedAt: String(e.lastUpdatedAt) } : {}) }));
+  }
+
   /** graph.mapUsers's request (5.4.2): POST /usermappings, externalId to accountId, 1 to 100 per call. */
   async mapUsers(connectionId: string, accountIds: string[], now: string) {
     const seq = Date.parse(now) || 0;

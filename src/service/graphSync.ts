@@ -8,12 +8,24 @@ import { tradeName } from '../core/scope';
 import { unitWords } from '../core/property';
 import type { ComebackStep } from '../core/comebacks';
 import { retainageLine, type WoRetention } from '../core/retention';
-import { approvalLines, batches, BILLING_GROUP, crossBuilding, graphIds, graphObjects, moneyLines, moneyObject, workOrderObject, type CrewDecision, type Decision, type GraphObject, type ItemFact, type MoneyFact, type WoItem } from '../core/graphMap';
+import { approvalLines, batches, BILLING_GROUP, crossBuilding, graphIds, graphObjects, itemText, moneyLines, moneyObject, workOrderObject, type CrewDecision, type Decision, type GraphObject, type ItemFact, type MoneyFact, type WoItem } from '../core/graphMap';
 import { billLabel } from '../core/runningBill';
 import type { HeldLine } from '../core/vpTypes';
 import type { LegalFlag } from '../core/legalTypes';
 import type { AuditEntry, FixPlan, Procedure, Snag, StageRecord, Unit, WorkOrder } from '../core/types';
 import type { Deps, Settings, Store } from './ports';
+import { hopsKey, type Hop } from '../core/hops';
+
+/** The last agent answers on an item as memory lines (agent name, day, its answer), newest last. */
+export function agentNotes(hops: Hop[], max = AGENT_NOTES_MAX): Decision[] {
+  return hops
+    .filter((h) => h.agent !== 'person' && h.out?.text)
+    .slice(-max)
+    .map((h) => ({ kind: 'agent_note' as const, by: h.agent[0].toUpperCase() + h.agent.slice(1), at: h.at, line: h.out!.text!.replace(/\s+/g, ' ').slice(0, 240) }));
+}
+const AGENT_NOTES_MAX = 6;
+/** People's decisions on the record; the agents' notes are memory, not decisions. */
+const decisionCount = (f: ItemFact) => (f.decisions ?? []).filter((d) => d.kind !== 'agent_note').length;
 
 type Chain = { snag: Snag; plan?: FixPlan; records: StageRecord[]; procedure?: Procedure };
 export type GraphConnection = { connectionId: string; name?: string; at: string };
@@ -127,21 +139,24 @@ export class GraphDesk {
   }
 
   /** Facts for these chains, with each item's decisions read from its audit log and named once for the batch. */
-  private async factsOf(chains: Chain[], x: Ctx): Promise<ItemFact[]> {
+  private async factsOf(chains: Chain[], x: Ctx, notes = false): Promise<ItemFact[]> {
     const [audits, legal] = await Promise.all([Promise.all(chains.map((c) => this.h.store.listAudit(c.snag.issueKey))), this.h.store.getLegal().then((l) => l.flags).catch(() => [] as LegalFlag[])]);
     const flags = chains.map((c) => itemFlags(c, legal));
+    const hops = notes ? await Promise.all(chains.map((c) => this.h.store.getMeta<Hop[]>(hopsKey(c.snag.issueKey)).catch(() => undefined))) : [];
     const ds = chains.map((c, i) => [...decisionsOf(c, audits[i]), ...legalDecisions(flags[i])].sort((a, b) => a.at.localeCompare(b.at)).slice(-DECISIONS_MAX));
     const names = await this.h.names([...new Set(ds.flat().map((d) => d.by))], x.s);
     const who = (by: string) => names[by] ?? (by === 'confluence-edit' ? 'a Confluence edit' : 'a teammate');
-    return chains.map((c, i) => ({ ...this.fact(c, x, ds[i].map((d) => ({ ...d, by: who(d.by) }))), ...(flags[i].some(isOpen) ? { legalOpen: true } : {}) }));
+    // The agents' memory: what each agent last said about the item, so any agent (or Rovo Search) reads it back.
+    return chains.map((c, i) => ({ ...this.fact(c, x, [...ds[i].map((d) => ({ ...d, by: who(d.by) })), ...agentNotes(hops[i] ?? [])]), ...(flags[i].some(isOpen) ? { legalOpen: true } : {}) }));
   }
 
   /** Facts for these items (every stored item when keys is absent). */
-  async facts(keys?: string[]): Promise<{ facts: ItemFact[]; ctx: Ctx }> {
+  /** notes: also the agents' last answers (the graph record and graph-memory), not the pattern reports. */
+  async facts(keys?: string[], notes = false): Promise<{ facts: ItemFact[]; ctx: Ctx }> {
     const x = await this.ctx();
     const want = keys ?? (await this.h.store.listSnags()).map((s) => s.issueKey);
     const chains = (await Promise.all(want.map((k) => this.h.loadChain(k)))).filter((c): c is Chain => !!c);
-    return { facts: await this.factsOf(chains, x), ctx: x };
+    return { facts: await this.factsOf(chains, x, notes), ctx: x };
   }
 
   /** After a chain write (publishGate) or a refused close. One push for the item and its parents. */
@@ -149,7 +164,7 @@ export class GraphDesk {
     const conn = await this.connection();
     if (!conn) return;
     const x = await this.ctx();
-    await this.push(await this.factsOf([c], x), x, conn);
+    await this.push(await this.factsOf([c], x, true), x, conn);
   }
 
   /** A work order's crew evidence or pay apps changed: its record (and its money records, when on) go up again. */
@@ -227,7 +242,7 @@ export class GraphDesk {
   async syncKeys(keys?: string[]): Promise<{ pushed: number; failed: number }> {
     if (!(await this.connection())) return { pushed: 0, failed: 0 };
     if (!keys) await this.syncBillingGroup();
-    const { facts, ctx } = await this.facts(keys);
+    const { facts, ctx } = await this.facts(keys, true);
     return this.push(facts, ctx);
   }
 
@@ -298,7 +313,7 @@ export class GraphDesk {
       const went = group.filter((f) => sent && !rejected.has(graphIds.item(f.issueKey)));
       for (const f of group) if (!went.includes(f)) failed.push(f.issueKey);
       await Promise.all([
-        ...went.map((f) => this.h.store.putMeta(`${ITEM_PREFIX}${f.issueKey}`, { at: now, ...(f.contractor ? { contractor: f.contractor } : {}), building: f.building, ...(f.decisions?.length ? { decisions: f.decisions.length } : {}) })),
+        ...went.map((f) => this.h.store.putMeta(`${ITEM_PREFIX}${f.issueKey}`, { at: now, ...(f.contractor ? { contractor: f.contractor } : {}), building: f.building, ...(decisionCount(f) ? { decisions: decisionCount(f) } : {}) })),
         sent ? this.noteMoney(money, [...rejected]) : undefined,
       ]);
       pushed += went.length;
@@ -341,6 +356,29 @@ export class GraphDesk {
       ...(sync?.at ? { lastAt: sync.at } : {}),
       ...(sync?.error ? { lastError: sync.error } : {}),
     };
+  }
+
+  /**
+   * graph-memory: what the team and the agents already decided and said about one item, read back from its Teamwork
+   * Graph record. Until the connector is connected (or when the read fails) the same record is built from SmartSnagFix,
+   * and the answer says which.
+   */
+  async recall(issueKey: string): Promise<{ issueKey: string; source: 'teamwork-graph' | 'smartsnagfix'; lines: string[]; note?: string }> {
+    const conn = await this.connection();
+    let note: string | undefined;
+    if (conn && this.h.deps.graph?.getDocuments) {
+      try {
+        const [doc] = await this.h.deps.graph.getDocuments(conn.connectionId, [graphIds.item(issueKey)]);
+        if (doc?.text) return { issueKey, source: 'teamwork-graph', lines: doc.text.split('\n').filter(Boolean) };
+        note = 'Not in Teamwork Graph yet; read from SmartSnagFix.';
+      } catch (e) {
+        console.warn(`twg recall failed: ${String(e).slice(0, 300)}`);
+        note = 'Teamwork Graph did not answer; read from SmartSnagFix.';
+      }
+    }
+    const { facts } = await this.facts([issueKey], true);
+    if (!facts[0]) return { issueKey, source: 'smartsnagfix', lines: [], note: 'No such punch item.' };
+    return { issueKey, source: 'smartsnagfix', lines: itemText(facts[0]).split('\n'), note: note ?? 'Not connected to Teamwork Graph yet; read from SmartSnagFix.' };
   }
 
   /** graph-patterns: the cross-building view over the same facts the graph holds. */

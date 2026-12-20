@@ -513,4 +513,11 @@ export class FakeGraph {
   async setGroup(_connectionId: string, externalId: string, displayName: string, memberIds: string[]) {
     this.groups.set(externalId, { displayName, members: memberIds });
   }
+  async getDocuments(_connectionId: string, ids: string[]) {
+    if (this.failNext > 0) { this.failNext--; throw new Error('Network request failed'); }
+    return ids.flatMap((id) => {
+      const o = this.objects.get(id) as { 'atlassian:document'?: { content?: { text?: string } } } | undefined;
+      return o ? [{ id, text: o['atlassian:document']?.content?.text ?? '' }] : [];
+    });
+  }
 }

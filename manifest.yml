@@ -690,6 +690,7 @@ modules:
         - propose-triage-change
         - comeback-patterns
         - graph-patterns
+        - graph-memory
         - propose-procedure-change
         - item-thread
         - vp-brief
@@ -712,6 +713,7 @@ modules:
       actions:
         - legal-check
         - legal-flags
+        - graph-memory
         - open-screen
     - key: hl-janus
       name: SmartSnagFix Janus
@@ -723,6 +725,7 @@ modules:
         - Show me this item on the tower
       actions:
         - explain-block
+        - graph-memory
         - open-screen
     - key: hl-iris
       name: SmartSnagFix Iris
@@ -735,6 +738,7 @@ modules:
       actions:
         - photo-read
         - item-thread
+        - graph-memory
         - open-screen
   # Assignable agent: assign a punch item to "SmartSnagFix Auditor" (or @mention it) and it replies with what's
   # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
@@ -1004,6 +1008,18 @@ modules:
           type: string
           required: false
           description: comebacks (blank), approvals (who approved, refused or signed), or money (money withheld per pay app, retainage per floor).
+    - key: graph-memory
+      name: What the team and agents already know about an item
+      function: act-graph-memory
+      actionVerb: GET
+      description: Read only. One punch item's memory as Teamwork Graph holds it, every decision (who approved, refused,
+        signed) and what each agent last said. Call it first on any question about an item. Say where it was read from.
+      inputs:
+        issueKey:
+          title: Punch item key
+          type: string
+          required: true
+          description: The Jira key of the punch item.
     - key: propose-procedure-change
       name: Propose a procedure change
       function: act-procedure-change
@@ -1548,6 +1564,8 @@ modules:
       handler: index.actPickFixer
     - key: act-graph-patterns
       handler: index.actGraphPatterns
+    - key: act-graph-memory
+      handler: index.actGraphMemory
     - key: act-legal-check
       handler: index.actLegalCheck
     - key: act-legal-flags

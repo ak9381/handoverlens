@@ -154,7 +154,8 @@ const CEILING: Record<string, number> = {
   // 18 Dec (legal agent): +1 KB, the Rules lens reads the legal key once (empty, billed 1 KB).
   'tower dashboard load (getHome, one call)': 183296,
   // 16 Dec: +41 KB, each item's audit log is read for its decisions (who approved, witnessed, signed, refused).
-  'Teamwork Graph sync': 239616,
+  // 20 Dec: +11 KB, each item's agent hops are read once so what the agents said becomes memory on its graph record.
+  'Teamwork Graph sync': 251904,
   // New 16 Dec. approvals reads every chain and audit log, as the comebacks topic always has; money reads the bill
   // snapshots; a refused close pushes its item with the parents' context (units, items, procedures).
   'Rovo graph-patterns approvals': 230400,
@@ -182,7 +183,8 @@ const CEILING: Record<string, number> = {
   'site rules draft (HOA)': 4096,
   'site rules pin (no such page)': 4096,
   // 18 Dec (Agents lens): +2 KB, Penn's hop on the item (its snag, its hop log and the lens index, one read each).
-  'Rovo legal-check (an item)': 10240,
+  // 20 Dec: +1 KB, the item's graph push reads its agent hops (memory).
+  'Rovo legal-check (an item)': 11264,
   // New 18 Dec (Agents lens, measured plus about 10%): the lens reads the hop index once; the job card is the chain load
   // the unit stage makes plus the item's hop log.
   'Agents lens (getAgentsLens)': 4096,

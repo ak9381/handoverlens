@@ -517,6 +517,21 @@ export class HandoverService {
     });
   }
 
+  /**
+   * graph-memory (Rovo, read only): one item's record as Teamwork Graph holds it, with every decision and what each
+   * agent last said, so an agent starts from the team's memory. Site staff only.
+   */
+  async graphMemory(caller: Caller, p: { issueKey?: unknown }) {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'The site team reads the item memory.');
+      const key = String(p?.issueKey ?? '').trim().toUpperCase();
+      if (!/^[A-Z][A-Z0-9]+-\d+$/.test(key)) return fail('VALIDATION', 'Give a punch item key, for example HL-30.');
+      if (!(await this.store.getSnag(key))) return fail('NOT_FOUND', `${key} is not a SmartSnagFix punch item.`);
+      return ok(await this.graph.recall(key));
+    });
+  }
+
   /** Money status records in Teamwork Graph (billing group only). Jira admins; off until the owner turns it on. */
   async setGraphMoney(caller: Caller, p: { on: boolean }): Promise<Result<GraphSyncStatus>> {
     return this.safe(async () => {
@@ -4811,6 +4826,8 @@ export class HandoverService {
       const head = prev ? { who: prev.who, ...(prev.step ? { step: prev.step } : {}) } : {};
       const hop: Hop = { agent: 'penn', at: e.at, ranOn: 'forge', ...(e.ms !== undefined && !e.sample ? { ms: e.ms } : {}), in: { params: e.input ?? `action: ${e.action}` }, out: { ...(e.kind === 'ok' ? {} : { mark: 'refused' as const }), text: `${e.action}: ${e.summary}` }, ...(e.sample ? { sample: true } : {}) };
       await appendHops(this.store, e.issueKey, [hop], { unitId: snag.unitId, state: HOP_STATE[statusBucket(snag.state)], ...head });
+      // The answer becomes memory on the item's Teamwork Graph record (a no-op until the connector is connected).
+      if (!e.sample) await this.graph.syncKeys([e.issueKey]).catch(() => undefined);
     } catch {
       /* the lens misses one hop */
     }

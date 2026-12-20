@@ -326,6 +326,8 @@ export interface GraphSink {
   mapUsers(connectionId: string, accountIds: string[], now: string): Promise<void>;
   /** One group and its members by external id (a GROUP principal in an object's permissions names it). */
   setGroup(connectionId: string, externalId: string, displayName: string, memberIds: string[]): Promise<void>;
+  /** Reads back document objects the connector wrote, by external id (at most 100): the agents' memory. */
+  getDocuments?(connectionId: string, ids: string[]): Promise<{ id: string; text: string; updatedAt?: string }[]>;
 }
 
 export type Deps = {

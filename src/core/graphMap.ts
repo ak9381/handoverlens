@@ -19,7 +19,7 @@ const BILLING_ONLY = [{ accessControls: [{ principals: [{ type: 'GROUP', id: BIL
 
 /** One decision on a punch item. by: a display name, never an account id or email. */
 export type Decision = {
-  kind: 'plan_approved' | 'step_recorded' | 'step_witnessed' | 'step_witness_rejected' | 'claim_accepted' | 'claim_sent_back' | 'signed' | 'close_refused' | 'recheck_comeback' | 'legal_flag' | 'legal_ack';
+  kind: 'plan_approved' | 'step_recorded' | 'step_witnessed' | 'step_witness_rejected' | 'claim_accepted' | 'claim_sent_back' | 'signed' | 'close_refused' | 'recheck_comeback' | 'legal_flag' | 'legal_ack' | 'agent_note';
   by: string;
   at: string;
   step?: number;
@@ -121,6 +121,7 @@ export function decisionLine(d: Decision): string {
     case 'recheck_comeback': return `Re-check by ${d.by} on ${day(d.at)} found it not fixed${d.comeback ? `, comeback ${d.comeback} raised` : ''}.`;
     case 'legal_flag': return `Legal flag raised by ${d.by} on ${day(d.at)}: ${d.line ?? ''}`.trimEnd();
     case 'legal_ack': return `Legal flag acknowledged by ${d.by} on ${day(d.at)}: ${d.line ?? ''}`.trimEnd();
+    case 'agent_note': return `Agent ${d.by} on ${day(d.at)}: ${d.line ?? ''}`.trimEnd();
   }
 }
 
@@ -128,6 +129,7 @@ function decisionLabels(ds: Decision[]): string[] {
   const out = ds.flatMap((d) => {
     const who = slug(d.by);
     switch (d.kind) {
+      case 'agent_note': return [`agent:${who}`];
       case 'plan_approved': return [`approved-by:${who}`];
       case 'step_witnessed': return [`step-approved-by:${who}`];
       case 'step_witness_rejected': return [`step-${d.step}-failed`];

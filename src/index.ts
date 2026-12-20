@@ -391,6 +391,8 @@ export const actComebackPatterns = async (p: ActionPayload, ctx: ActionContext) 
 // Read only: comebacks per contractor and trade across every building, from the same records SmartSnagFix pushes to Teamwork Graph.
 export const actGraphPatterns = async (p: ActionPayload, ctx: ActionContext) =>
   out(Date.now(), 'graph-patterns', p, ctx, await service().graphPatterns(actionCaller(ctx), { trade: p.trade ? String(p.trade) : undefined, contractor: p.contractor ? String(p.contractor) : undefined, topic: p.topic ? String(p.topic) : undefined }));
+// Read only: one item's memory (decisions and what each agent said), read back from its Teamwork Graph record.
+export const actGraphMemory = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'graph-memory', p, ctx, await service().graphMemory(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actProposeProcedureChange = async (p: ActionPayload, ctx: ActionContext) =>
   out(Date.now(), 'propose-procedure-change', p, ctx, await service().proposeProcedureChange(actionCaller(ctx), { kind: p.kind, procedureId: p.procedureId, stepName: p.stepName, evidence: p.evidence, limit: p.limit, to: p.to, comebackKeys: p.comebackKeys, reading: p.reading }));
 // Fixer network: send one job to the nearest approved fixers (CREATE, confirmed), read their replies, record the pick.
