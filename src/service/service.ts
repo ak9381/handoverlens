@@ -145,6 +145,8 @@ const SEED_GROUP = 5;
 const KEEPER_KEY = 'smartsnagfix-keeper';
 /** procedureId to the last version a person approved (or the demo wrote). */
 const BASELINE_KEY = 'procedureBaseline';
+/** How long a new Jira issue may be missing from search before the demo load makes it again. */
+const SEARCH_LAG_MS = 90_000;
 type ProposeInput = { kind?: unknown; procedureId?: unknown; stepName?: unknown; evidence?: unknown; comebackKeys?: unknown; reading?: unknown; limit?: unknown; to?: unknown };
 /** The demo's waiting procedure change (fictional words): a step that seals the joint the 3 comebacks failed at. */
 const DEMO_DRAFT = { procedureId: 'MS-WP-03', stepName: 'Seal the shower wall joint with backer rod and sealant, then flood test', evidence: 'Photos of the backer rod, the sealant and the flood test', reading: 'All three came back where the tile meets the tub or shower: the grout at that joint cracked.' };
@@ -5466,13 +5468,19 @@ export class HandoverService {
     const keys = [...(s.seedDraft?.keys ?? [])];
     const texts = SEED_SNAGS.map((sn) => seedIssueText(sn, findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!));
     if (s.seedDraft?.creating?.length) {
-      // shortcut: Jira search can lag a few seconds behind a create; a retry within that time could make one again.
       const found = await this.deps.jira.findIssuesBySummary(s.projectKey, s.seedDraft.creating.map((i) => texts[i].summary));
       for (const i of s.seedDraft.creating) if (found[texts[i].summary]) keys[i] = found[texts[i].summary];
+      // Jira search can lag behind a create: within a minute and a half of asking, an item not found yet is waited for,
+      // never made again (the press after that finds it). The page says to try again in a minute.
+      const lagging = s.seedDraft.creating.some((i) => !keys[i]);
+      if (lagging && s.seedDraft.at && Date.parse(this.now()) - Date.parse(s.seedDraft.at) < SEARCH_LAG_MS) {
+        await this.store.putSettings({ ...s, seedDraft: { ...s.seedDraft, keys } });
+        throw new Error('Jira search has not caught up with the punch items it just made');
+      }
     }
     const missing = SEED_SNAGS.map((_, i) => i).filter((i) => !keys[i]).slice(0, count);
     if (missing.length) {
-      await this.store.putSettings({ ...s, seedDraft: { keys, creating: missing } });
+      await this.store.putSettings({ ...s, seedDraft: { keys, creating: missing, at: this.now() } });
       const made = await this.deps.jira.createIssues(s.projectKey, s.issueTypeName || 'Task', missing.map((i) => texts[i]));
       missing.forEach((i, j) => (keys[i] = made[j]));
     }

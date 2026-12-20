@@ -156,6 +156,26 @@ describe('Try the demo on a brand new, slow site', () => {
     await demoComplete(m);
   }, 60_000);
 
+  it('pressed again while Jira search still lags behind the batch it made: it waits, never makes an issue twice', async () => {
+    const m = slowSite();
+    m.fail.at = 'createIssues';
+    m.fail.times = 1;
+    m.fail.after = true;
+    let t = Date.parse('2026-12-21T10:00:00.000Z');
+    (m.svc as unknown as { deps: { now: () => string } }).deps.now = () => new Date(t).toISOString();
+    expect((await loadDemo(m.call, () => undefined)).error).toBeDefined();
+    // Search does not list the new issues yet, 20 s later.
+    const find = m.jira.findIssuesBySummary.bind(m.jira);
+    m.jira.findIssuesBySummary = async () => ({});
+    t += 20_000;
+    expect((await loadDemo(m.call, () => undefined)).error).toMatch(/could not finish that just now/);
+    // A minute later search has caught up: the load finishes with every issue made once.
+    m.jira.findIssuesBySummary = find;
+    t += 60_000;
+    expect((await loadDemo(m.call, () => undefined)).error).toBeUndefined();
+    await demoComplete(m);
+  }, 60_000);
+
   it('stopped while building the chains: setup says not ready, Done waits, and the next press finishes it', async () => {
     const m = slowSite();
     m.fail.at = 'updateIssue';
