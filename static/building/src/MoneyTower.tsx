@@ -22,6 +22,7 @@ import { Icon } from './icons';
 import { LaborTrail } from './LaborEvidence';
 import RowThumb from './Rows';
 import { Drawer } from './Prims';
+import { Skeleton } from './ui';
 import type { MoneyKind, MoneyLens, MoneyPaint } from './Tower3D';
 import { billWords, payApp, plural } from './words';
 import './styles/money.css';
@@ -386,7 +387,7 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
   return (
     <section className="hl-money" data-testid="money-tower" data-state="rest" aria-busy={!loaded || undefined}>
       {gridEl}
-      <h1 className="hl-sentence" data-testid="money-headline" tabIndex={-1}>{head}</h1>
+      <h1 className="hl-sentence" data-testid="money-headline" tabIndex={-1}>{head === ' ' ? <Skeleton width="80%" height={28} /> : head}</h1>
       {err && loaded && <button type="button" className="hl-link hl-money-retry" data-testid="money-retry" onClick={() => { setErr(null); setLoaded(false); setTick((t) => t + 1); }}>Try again</button>}
       {/* The retainage bands on the tower, in words for a screen reader (the drawer has the floors in full). */}
       {kept && <span className="hl-sr" data-sr>{kept.workorders.flatMap((w) => w.floors.filter((f) => f.state !== 'released').map((f) => `Retainage on ${floorWords(f.floor)}: ${m(f.held)} ${f.state === 'releasable' ? 'can be released' : 'is held'}.`)).join(' ')}</span>}

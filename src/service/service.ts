@@ -3969,7 +3969,10 @@ export class HandoverService {
       // Severity, when a person set one, closes the explanation (Rovo relays the lines as given).
       const sev = c.snag.severity ? severityOf(c.snag) : undefined;
       const sevLine = sev ? `\nSeverity: ${SEVERITY_WORDS[sev]}.${suggestsQuickFix(c.snag) && !c.records.length ? ' A quick fix may do instead of the full procedure; QA decides.' : ''}` : '';
-      return ok({ ...g, explanationText: g.explanationText + sevLine, nextStep: nextStepWords(wait, contractor), ...(sev ? { severity: sev } : {}) });
+      // The answer ends on the tower: the unit opens with this item's panel (Jira passes flat and snag to the page).
+      const tower = await this.deps.towerUrl?.(`flat=${encodeURIComponent(c.snag.unitId)}&snag=${encodeURIComponent(key)}`).catch(() => undefined);
+      const towerLine = tower ? `\n[See ${key} on the tower](${tower})` : '';
+      return ok({ ...g, explanationText: g.explanationText + towerLine + sevLine, nextStep: nextStepWords(wait, contractor), ...(sev ? { severity: sev } : {}) });
     });
   }
 

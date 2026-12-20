@@ -321,7 +321,8 @@ describe('explain-block', () => {
     expect(lines.filter((l) => l.includes('[MS-WP-03, step 6]('))).toHaveLength(1);
     expect(lines.filter((l) => l.includes('claimed 5 crew, allowance 2'))).toHaveLength(1);
     expect(r.data.explanationText).not.toMatch(/missing|record the missing|record steps|not recorded/i);
-    expect(lines.at(-1)).toBe('An engineer (QA or an approver) who did not record the step accepts it with a reason or sends it back.');
+    expect(lines.at(-2)).toBe('An engineer (QA or an approver) who did not record the step accepts it with a reason or sends it back.');
+    expect(lines.at(-1)).toMatch(/^\[See HL-10 on the tower\]\(.+flat=.+&snag=HL-10\)$/);
     expect(r.data.nextStep).toBe('Waiting on QA: check the claim on step 6.');
   });
   it('the agent prompt keeps each step named outside its link and quotes the explanation line by line', () => {

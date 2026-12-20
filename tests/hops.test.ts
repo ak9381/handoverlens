@@ -118,6 +118,14 @@ describe('the hop writes on the service', () => {
     expect((await m.svc.validateClose(closed.issueKey)).result).toBe(true);
     expect(await m.store.getMeta(hopsKey(closed.issueKey))).toBeUndefined();
   });
+  it("Penn's answer ends on the tower: a link opens the item's unit with its panel", async () => {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    (m.svc as unknown as { deps: { towerUrl: (q: string) => Promise<string> } }).deps.towerUrl = async (q) => `https://site/jira/apps/a/e?${q}`;
+    const r = await m.svc.explainBlock(me, { issueKey: 'HL-3' });
+    const unitId = (await m.store.getSnag('HL-3'))!.unitId;
+    expect(r.ok && r.data.explanationText.split('\n')).toContain(`[See HL-3 on the tower](https://site/jira/apps/a/e?flat=${unitId}&snag=HL-3)`);
+  });
   it('a Rovo action that names an item adds one Penn hop with its input and answer', async () => {
     const m = makeService();
     await m.svc.seedDemo(me, {});

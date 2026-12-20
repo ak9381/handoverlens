@@ -335,6 +335,8 @@ export type Deps = {
   jiraAdmin?: JiraAdmin;
   /** Link to this app's project page on the site (for the room scan's "raise it" link). */
   appPageUrl?: (projectKey: string) => Promise<string | undefined>;
+  /** Link to the SmartSnagFix tower page with a query (flat=, snag=), so an answer can show the item on the tower. */
+  towerUrl?: (query: string) => Promise<string | undefined>;
   /** This installation's WhatsApp webtrigger URL (Forge webTrigger.getUrl). Absent in mock mode. */
   webhookUrl?: () => Promise<string | undefined>;
   confluence: Confluence;

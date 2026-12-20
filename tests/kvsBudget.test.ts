@@ -165,8 +165,7 @@ const CEILING: Record<string, number> = {
   'issue panel open (getIssuePanel, one call)': 63488,
   'unit open (3D)': 34816,
   // New 15 Dec (deleted work items): the item's bill part, its work order's snapshot summed again, its link rows.
-  // 19 Dec: +1 KB, the seed's dated rows grow with today's date (29,866 bytes on 19 Dec with no code change).
-  'issue deleted event': 30720,
+  'issue deleted event': 29696,
   'issue deleted in another project': 1024,
   'phone capture (create+photo update events)': 19456,
   // 18 Dec (legal agent): +1 KB, the daily check of pinned site rules pages reads the legal key once (empty, billed 1 KB).
@@ -248,6 +247,11 @@ async function measure(job: () => Promise<unknown>) {
   await job().catch((e) => { tally.error = String(e); });
   return tally;
 }
+
+// The seed's rows carry dates, so bytes drift day by day: the clock stands on the day the ceilings were measured.
+// Only Date is faked; timers stay real (the harness awaits real promises).
+vi.useFakeTimers({ toFake: ['Date'] });
+vi.setSystemTime(new Date('2026-12-18T06:00:00Z'));
 
 describe('KVS read budget', () => {
   it('measures every journey, resolver, Rovo action and trigger', async () => {

@@ -38,9 +38,20 @@ async function appPageUrl(projectKey: string) {
     return undefined;
   }
 }
+/** The SmartSnagFix tower page on this site: /jira/apps/{appId}/{environmentId}?{query}. */
+async function towerUrl(query: string) {
+  try {
+    const ctx = getAppContext();
+    const id = (ari: string) => ari.split('/').pop() ?? '';
+    const base = await new ForgeJira('app').siteUrl();
+    return `${base}/jira/apps/${id(String(ctx.appAri))}/${id(String(ctx.environmentAri))}?${query}`;
+  } catch {
+    return undefined;
+  }
+}
 // One read cache per invocation (src/service/memoStore.ts): Forge bills KVS reads by size.
 const kvs = () => memoStore(new KvsStore());
-const service = (mode: 'user' | 'app' = 'user', store = kvs()) => new HandoverService({ store, jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, demoTools: process.env.HL_DEMO_TOOLS !== 'off', graph: new ForgeGraph(), ...(mode === 'user' ? { people: new ForgePeople() } : {}),
+const service = (mode: 'user' | 'app' = 'user', store = kvs()) => new HandoverService({ store, jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, towerUrl, demoTools: process.env.HL_DEMO_TOOLS !== 'off', graph: new ForgeGraph(), ...(mode === 'user' ? { people: new ForgePeople() } : {}),
   // Approved fixers who ticked the consent box are published for the phone's public mode; a site turns it off with PUBLIC_DIRECTORY=off.
   ...(process.env.PUBLIC_DIRECTORY === 'off' ? {} : { publicDirectory: new ForgePublicDirectory() }),
   // The AI before and after check uses the photo read's Worker route; PHOTO_LOOK=off turns both off.

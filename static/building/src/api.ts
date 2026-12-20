@@ -263,9 +263,10 @@ export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: st
       /* theme optional */
     }
     // The VP tab opened from the gadget arrives as ?tab=vp on the host page; the dashboard reads the tab from this frame.
-    // list rides with it: the gadget's Ask lands on the Rework lens with its rules list open.
+    // list rides with it: the gadget's Ask lands on the Rework lens with its rules list open. flat and snag come from
+    // Penn's "See it on the tower" link: the unit opens with the item's panel.
     const host = new URLSearchParams(String(ctx?.extension?.location ?? '').split('?')[1] ?? '');
-    for (const k of ['tab', 'list']) {
+    for (const k of ['tab', 'list', 'flat', 'snag']) {
       const v = host.get(k);
       if (v && !new URLSearchParams(location.search).has(k)) history.replaceState(history.state, '', `${location.pathname}${location.search ? `${location.search}&` : '?'}${k}=${encodeURIComponent(v)}`);
     }
