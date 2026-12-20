@@ -11,7 +11,7 @@ Files: `tests/evals/actions.test.ts` (the cases), `tests/evals/harness.ts` (the 
 ## What is evaluated
 
 - **The caller comes from the context.** For every action, a call from someone with no SmartSnagFix role that names the admin's accountId in its inputs gives exactly the same result as the same call without it, and is refused (the property book is read as the asking user, so it needs no role, and the result still does not change).
-- **Same input, same result.** Every action runs 3 times on 3 fresh sites; the results must match exactly, apart from clock times and the site's random door code secret. All 21 handlers are rule code with no model inside, so this is the only nondeterminism there is.
+- **Same input, same result.** Every action runs 3 times on 3 fresh sites; the results must match exactly, apart from clock times and the site's random door code secret. All 34 handlers are rule code with no model inside, so this is the only nondeterminism there is.
 - **Refusals for bad input.** A step id from another procedure, a missing required step, steps out of order, a cause outside the fixed list ("act of god"), a 401 character note, a blank country, a unit type with no rooms, empty defect words, an unknown issue key or page id, a look-alike procedure page in another space, a report on an open item.
 - **Citations present.** Every action that answers from a procedure, a policy or a Confluence page carries a page link; each missing step and each claim is cited to its step number.
 - **No money decided by the model.** Who pays comes from the fixed table for each of the five causes; a payer, amount or status in the inputs is ignored. Pay app #1 for WO-113 reads Billed $2,754 and Certifiable $694 (demo rates) whatever amounts the inputs carry.
@@ -22,7 +22,9 @@ Files: `tests/evals/actions.test.ts` (the cases), `tests/evals/harness.ts` (the 
 
 One finding while writing these: "Create the handover report" let a caller with no SmartSnagFix role write the report page. It now refuses them, like every other action.
 
-## Results (14 Dec 2026)
+## Results (21 Dec 2026)
+
+All 34 actions in `manifest.yml`. A case that names an action (a prompt rule that sends the agent to it, too) is counted on that action's row.
 
 | Action | Cases | Passed |
 |---|---|---|
@@ -30,28 +32,43 @@ One finding while writing these: "Create the handover report" let a caller with 
 | find-procedure | 6 | 6 |
 | get-procedure | 6 | 6 |
 | save-proposal | 11 | 11 |
-| explain-block | 11 | 11 |
+| explain-block | 17 | 17 |
+| open-screen | 2 | 2 |
 | list-claims | 6 | 6 |
-| bill-statement | 5 | 5 |
-| contractor-scorecard | 4 | 4 |
+| bill-statement | 6 | 6 |
+| contractor-scorecard | 6 | 6 |
 | draft-payer | 9 | 9 |
 | draft-local-rules | 6 | 6 |
-| find-contractors | 7 | 7 |
+| find-contractors | 18 | 18 |
 | draft-material-request | 5 | 5 |
 | explain-materials | 4 | 4 |
 | materials-policy | 4 | 4 |
 | propose-layouts | 5 | 5 |
 | read-property-book | 12 | 12 |
 | create-handover-report | 4 | 4 |
-| resident-brief | 13 | 13 |
+| resident-brief | 9 | 9 |
 | propose-triage-change | 2 | 2 |
 | comeback-patterns | 5 | 5 |
-| propose-procedure-change | 9 | 9 |
+| propose-procedure-change | 11 | 11 |
+| keep-procedures | 2 | 2 |
+| graph-memory | 2 | 2 |
+| graph-patterns | 15 | 15 |
+| item-thread | 7 | 7 |
+| photo-read | 7 | 7 |
+| vp-brief | 5 | 5 |
+| walk-answers | 17 | 17 |
+| send-fixer-request | 7 | 7 |
+| fixer-replies | 2 | 2 |
+| pick-fixer | 2 | 2 |
+| legal-check | 5 | 5 |
+| legal-flags | 2 | 2 |
 | Jira's Done check | 3 | 3 |
+| Resident briefs (tests/evals.resident.test.ts) | 6 | 6 |
 | Auditor reply (rules only) | 6 | 6 |
-| Agent instructions (prompt, skill, action text) | 15 | 15 |
-| Every manifest action has evals | 1 | 1 |
-| **Total** | **164** | **164** |
+| Seeded crew days | 14 | 14 |
+| Agent instructions (Penn, the four specialists, skills, action text) | 52 | 52 |
+| Job E reply wording and coverage | 3 | 3 |
+| **Total** | **316** | **316** |
 
 Each action's count includes its 2 checks across all actions (caller from context, 3 runs agree) and, for the citing actions, the citation check.
 

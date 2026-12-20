@@ -152,6 +152,9 @@ function Settle({ kick, deps }: { kick: { current: () => void }; deps: unknown[]
   return null;
 }
 
+/** The GPU dropped the tower (a screen recorder and Rovo on a laptop): the page shows the grid and offers the tower again. */
+const towerLost = () => window.dispatchEvent(new Event('ssf-tower-lost'));
+
 function FpsWatch({ onSlow }: { onSlow: () => void }) {
   const s = useRef({ dts: [] as number[], t: 0, skip: 10, done: false });
   useFrame((_, dt) => {
@@ -906,7 +909,7 @@ export default function Tower3D(props: TowerProps) {
   }, [props.dragState, props.rotation]);
   return (
     <div ref={wrap} className="hl-canvas" data-testid="tower-canvas" data-colors={drawn} data-solid={solidIds} data-retain={money?.floors ? JSON.stringify(money.floors) : undefined}>
-      <Canvas shadows frameloop={props.paused || hidden ? 'never' : 'demand'} dpr={dprCap()} camera={{ fov: 34, near: 1, far: 900, position: [98, 54, 98] }} gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }} onCreated={({ scene }) => { const w = window as unknown as { __hlTower3d?: THREE.Scene; __hlCanvases?: number }; w.__hlTower3d = scene; w.__hlCanvases = (w.__hlCanvases ?? 0) + 1; }} onPointerMissed={() => props.onHover(null)}>
+      <Canvas shadows frameloop={props.paused || hidden ? 'never' : 'demand'} dpr={dprCap()} camera={{ fov: 34, near: 1, far: 900, position: [98, 54, 98] }} gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }} onCreated={({ scene, gl }) => { const w = window as unknown as { __hlTower3d?: THREE.Scene; __hlCanvases?: number }; w.__hlTower3d = scene; w.__hlCanvases = (w.__hlCanvases ?? 0) + 1; gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); towerLost(); props.onSlow(); }); }} onPointerMissed={() => props.onHover(null)}>
         <fog attach="fog" args={[S.sky, 160, 420]} />
         <hemisphereLight args={[S.hemiSky, S.hemiGround, S.hemi]} />
         <directionalLight position={[60, 110, 40]} intensity={S.sun} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-80} shadow-camera-right={80} shadow-camera-top={90} shadow-camera-bottom={-40} shadow-bias={-0.0004} />

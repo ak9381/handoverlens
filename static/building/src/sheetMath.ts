@@ -5,6 +5,7 @@ import { severityOf } from '../../../src/core/severity';
 import { TRADE_NAMES } from '../../../src/core/scope';
 import { DONE_STATES } from '../../../src/core/state';
 import type { SnagState } from '../../../src/core/types';
+import { plural } from './words';
 
 type Snag = { issueKey: string; state: SnagState; bucket: 'open' | 'fixing' | 'verified'; discipline: string; source: string; triage?: string; comeback?: true; severity?: 'cosmetic' | 'standard' | 'urgent'; urgent?: true; rawText?: string; waitingOn?: string; rail?: string[] };
 type Unit = { unitId: string; floor: number; flat: string; snags: Snag[] };
@@ -18,7 +19,6 @@ const FILTER_SAYS: Record<Exclude<FilterId, 'all'>, string> = { urgent: 'a criti
 
 const live = (s: Snag) => s.triage !== 'rejected';
 const open = (s: Snag) => live(s) && !DONE_STATES.includes(s.state);
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * The re-walk in one sentence: "7 proven, 2 still open, 3 need a look." Need a look: the repair is in and a person

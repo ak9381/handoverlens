@@ -18,7 +18,8 @@ const POLL_FOR_MS = 3 * 60_000;
 const CHAINS = 6;
 /** A node's width in an opened chain at 1100 px and wider (agents.css .hl-achain.lit .n). */
 const NODE_W = 104;
-export const unitNo = (unitId: string) => unitId.split('-')[2] ?? unitId;
+export { unitNo } from './words';
+import { unitNo } from './words';
 const narrowNow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 1099px)').matches;
 
 /** The lens's data: the units agents touched, the error in the service's own words, and the unit that just arrived. */

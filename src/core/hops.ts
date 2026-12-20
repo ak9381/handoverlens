@@ -36,6 +36,13 @@ export const INDEX_MAX = 24;
 export const INDEX_TTL_DAYS = 2;
 export const HOPS_INDEX = 'hops:index';
 export const hopsKey = (issueKey: string) => `hops:${issueKey}`;
+/**
+ * Actions whose answer is money (bill totals, holds, retainage, who pays): never an item's hop. Hops become agent notes
+ * on the item's Teamwork Graph record, which every licensed user can read; money is for the billing group only.
+ */
+export const MONEY_ACTIONS: ReadonlySet<string> = new Set(['bill-statement', 'contractor-scorecard', 'vp-brief', 'draft-payer', 'graph-patterns']);
+/** True when a hop's text is a money action's answer (hops saved before 21 Dec can hold one). */
+export const isMoneyHop = (h: Hop) => [...MONEY_ACTIONS].some((a) => h.out?.text?.startsWith(`${a}:`));
 
 /** Every string clipped, at most 3 reasons and 6 frames: a hop stays under about 700 bytes. */
 export function clipHop(h: Hop): Hop {

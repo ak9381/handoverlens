@@ -42,7 +42,8 @@ export type Settings = {
    * A fresh demo's issues while they are being made, a batch per call: keys[i] is seed item i's issue once made, and
    * creating lists the items Jira is being asked for right now (a retry finds those by summary instead of making them twice).
    */
-  seedDraft?: { keys: string[]; creating?: number[] };
+  /** at: when Jira was last asked to create the batch in creating (its search can lag behind). */
+  seedDraft?: { keys: string[]; creating?: number[]; at?: string };
   /** Outside demo mode: which contractor company each contractor account works for. */
   companyMap?: Record<string, string>;
   /** Unit types and rooms Rovo read from a drawing. A draft only: setup applies it when a person presses "Use these". */

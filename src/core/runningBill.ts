@@ -12,6 +12,7 @@ import type { LabourDay } from './muster';
 import { csvField, money } from './bill';
 import { boqLine, boqPools, type BoqProof } from './boq';
 import { isLabourUnit, normUnit } from './units';
+import { esc } from './html';
 export { isLabourUnit, normUnit } from './units';
 
 // ---------- CSV ----------
@@ -253,7 +254,6 @@ export function checkLines(raw: unknown): { ok: true; lines: RaLine[] } | { ok: 
 
 // ---------- reconcile ----------
 export type RaKind = 'labour' | 'material' | 'item' | 'other' | 'boq';
-export const RA_REASONS = ['not seen on site', 'over allowance not accepted', 'no headcount that day', 'step not verified', 'no matching proof'] as const;
 
 /** Quantity certified on earlier sheets, and on which ("RA-1, RA-2"). */
 export type PriorQty = { qty: number; on: string };
@@ -666,7 +666,6 @@ export function sheetSummary(s: CertSheet, status: string): string {
   return `${billLabel(s.billNo)} for ${s.contractor} ${s.woId} (${status}): ${sheetTotalsLine(s)}.${holds.length ? ` ${holds.join('. ')}.` : ' Nothing held.'}${ret}`;
 }
 
-const esc = (t: unknown) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** "Pay app #1 certification, AquaSeal Contractors WO-113". Pages written before 14 Dec 2026 used " · " (pass it as `sep`). */
 export const certPageTitle = (s: Pick<CertSheet, 'billNo' | 'contractor' | 'woId'>, sep = ', ') => `${billLabel(s.billNo)} certification${sep}${s.contractor} ${s.woId}`;
@@ -712,7 +711,6 @@ export type RaBill = {
   sample?: boolean;
 };
 export const raKey = (woId: string, billNo: string) => `${woId}#${billNo}`;
-export const BILL_NO = /^RA-\d{1,4}$/;
 
 /**
  * The bill number a file names, if it names one: "aquaseal-ra3.csv", "AquaSeal pay app 3 (fictional sample).csv" and

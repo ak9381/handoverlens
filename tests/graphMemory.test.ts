@@ -31,7 +31,10 @@ describe('graph-memory', () => {
     const { svc, store, graph } = await site();
     await store.putMeta(CONNECTION_KEY, { connectionId: 'c1', at: '2026-12-15' });
     const r = await svc.explainBlock(ME, { issueKey: 'HL-3' });
+    const pushes = graph.calls.length;
     await svc.notePenn(activityEntry('explain-block', 'HL-3', ME.accountId, r, '2026-12-18T09:47:00.000Z', 420, 'issueKey: HL-3'));
+    // The answer path never pushes to the graph; graph-memory pushes a queued note before it reads.
+    expect(graph.calls.length).toBe(pushes);
     const mem = await svc.graphMemory(ME, { issueKey: 'HL-3' });
     expect(mem.ok && mem.data.source).toBe('teamwork-graph');
     expect(mem.ok && mem.data.lines.some((l) => /^Agent Penn on 2026-12-18: explain-block: Can't close yet/.test(l))).toBe(true);

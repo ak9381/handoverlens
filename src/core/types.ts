@@ -45,6 +45,15 @@ export type Result<T> =
   | { ok: false; error: { code: ErrorCode; message: string; details?: unknown } };
 
 export const ok = <T>(data: T): Result<T> => ({ ok: true, data });
+/**
+ * An unexpected error as a sentence a person (or an agent quoting it) can use: the raw text goes to the log only,
+ * never to the screen or to Rovo (it can hold request ids, timings or stack text).
+ */
+export function internalFail<T = never>(e: unknown): Result<T> {
+  console.error('[ssf] internal', (e instanceof Error ? e.message : String(e)).slice(0, 300));
+  return fail('INTERNAL', 'SmartSnagFix could not finish that just now. Try again in a minute.');
+}
+
 export const fail = <T = never>(code: ErrorCode, message: string, details?: unknown): Result<T> => ({
   ok: false,
   error: { code, message, ...(details === undefined ? {} : { details }) },

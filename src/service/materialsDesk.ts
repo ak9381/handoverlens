@@ -568,23 +568,6 @@ export class MaterialsDesk {
     });
   }
 
-  /** Stock arriving at the site store. Quantities only. */
-  async receiveStock(caller: Caller, p: { name: unknown; unit: unknown; qty: unknown; note?: unknown }): Promise<Result<{ item: StockItem }>> {
-    return this.h.safe(async () => {
-      const v = await this.storeStaff(caller, 'record stock');
-      if ('ok' in v) return v;
-      const name = text(p?.name, 80);
-      const unit = text(p?.unit, 20);
-      const qty = typeof p?.qty === 'number' ? p.qty : Number(String(p?.qty ?? '').trim() || Number.NaN);
-      if (!name || !unit) return fail('VALIDATION', 'Give the material and its unit, for example Membrane in gal.');
-      if (!Number.isFinite(qty) || qty <= 0 || qty > 1_000_000) return fail('VALIDATION', `Enter the ${name} quantity received in ${unit}, above 0.`);
-      const note = text(p?.note, 200);
-      await this.move({ kind: 'receive', name, unit, qty: round2(qty), at: this.h.now(), by: v.actorId, ...(note ? { note } : {}) });
-      const it = (await this.ledger()).items[matKey({ name, unit })];
-      return ok({ item: { ...it, onHand: MaterialsDesk.onHand(it) } });
-    });
-  }
-
   /**
    * The issue slip: site staff record what the store handed to the contractor for this punch item. Only approved
    * quantities, and no more than the store holds where its stock is counted.

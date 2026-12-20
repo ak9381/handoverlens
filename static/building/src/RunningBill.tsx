@@ -319,26 +319,17 @@ function Header({ s, certified }: { s: RunningBillSheet['sheet']; certified: boo
   );
 }
 
-/**
- * The sheet's rates note, when the property has one.
- */
-function Honesty({ sample, ratesNote }: { sample: boolean; ratesNote?: string }) {
-  // The demo bill carries no label (the README says the demo is made up); a property's own rates note still shows.
-  if (sample || !ratesNote) return null;
-  return <span className="hl-tag none" data-testid="rates-note">{ratesNote}</span>;
-}
-
 /** The rules pack fields a date needs: dates read in the property's zone. */
 export type DateRules = Pick<RulesPack, 'locale' | 'timeZone'>;
 
 /** onShown: which bill is on screen, so the bill check above can name it. onReady: the list and the open bill have
  * loaded (or failed), so what the bill check puts under this card can appear without being pushed down. */
-/** ratesNote: the demo's fictional rates label, merged into the sheet's own tag. onNote: how the sheet is worked out,
+/** onNote: how the sheet is worked out,
  * said once at the foot of the bill check. */
 export type BillSeed = { list: RunningBillList; sheet: RunningBillSheet | null };
 
 /** seed: the pay app list and sheet the Money lens already read for this work order: shown at once, not read again. */
-export default function RunningBill({ woId, refreshKey, onChanged, onShown, onReady, onNote, ratesNote, rules, claims, trail, onClaimDecided, seed }: { seed?: BillSeed | null; woId: string; refreshKey: number; onChanged?: () => void; onShown?: (billNo: string | null) => void; onReady?: () => void; onNote?: (note: string | null) => void; ratesNote?: string; rules?: DateRules; claims?: BillRow[]; trail?: (day: string) => ReactNode; onClaimDecided?: () => void }) {
+export default function RunningBill({ woId, refreshKey, onChanged, onShown, onReady, onNote, rules, claims, trail, onClaimDecided, seed }: { seed?: BillSeed | null; woId: string; refreshKey: number; onChanged?: () => void; onShown?: (billNo: string | null) => void; onReady?: () => void; onNote?: (note: string | null) => void; rules?: DateRules; claims?: BillRow[]; trail?: (day: string) => ReactNode; onClaimDecided?: () => void }) {
   const seeded = seed && seed.list.woId === woId ? seed : null;
   const [list, setList] = useState<RunningBillList | null>(seeded?.list ?? null);
   const [pick, setPick] = useState<string | null>(seeded?.sheet?.sheet.billNo ?? null);
@@ -420,7 +411,7 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, onRe
       {s && sheet && !mapping && (
         <div className="hl-ra-sheet" data-testid="ra-sheet">
           <div className="hl-bill-head">
-            <span>{payApp(s.billNo)}{s.from || s.to ? <small className="hl-bill-record">, {s.from ? fmtDate(`${s.from}T12:00:00Z`) : ''} to {s.to ? fmtDate(`${s.to}T12:00:00Z`) : ''}</small> : null}<Honesty sample={!!sheet.sample} ratesNote={ratesNote} /></span>
+            <span>{payApp(s.billNo)}{s.from || s.to ? <small className="hl-bill-record">, {s.from ? fmtDate(`${s.from}T12:00:00Z`) : ''} to {s.to ? fmtDate(`${s.to}T12:00:00Z`) : ''}</small> : null}</span>
           </div>
           <Header s={s} certified={sheet.status === 'certified'} />
           {s.cumulative && <Account c={s.cumulative} currency={s.currency} />}

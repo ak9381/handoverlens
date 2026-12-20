@@ -3,6 +3,7 @@
 // be read cleanly is refused, never guessed at. Every number needs a source; "not found" blocks approval.
 import { parse } from 'node-html-parser';
 import type { RuleClock, RulesPack } from './rules';
+import { esc } from './html';
 
 export const NOT_FOUND = 'not found';
 const FIELDS = ['label', 'dueDays', 'dueLabel', 'coverYears', 'coverLabel', 'handoverWord', 'locale', 'timeZone', 'footer'] as const;
@@ -12,7 +13,6 @@ const OPTIONAL = ['retainagePct', 'retainageReleaseDays', 'cureDays', 'proofAskD
 type Optional = (typeof OPTIONAL)[number];
 export type RulesDraft = { [K in Field]: string } & { [K in Optional]?: string } & { clocks: (Omit<RuleClock, 'days'> & { days: number | string })[] };
 
-const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function draftFromPack(p: RulesPack): RulesDraft {
   return {

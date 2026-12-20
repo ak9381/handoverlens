@@ -157,7 +157,7 @@ export default function Rates() {
   return (
     <section className="hl-set-sec hl-rates" data-testid="rates" aria-labelledby="rates-h">
       <div className="hl-set-sechead">
-        <h3 id="rates-h">Rates {d.ratesNote && <span className="hl-tag none">{d.ratesNote}</span>}</h3>
+        <h3 id="rates-h">Rates</h3>
         {d.canEdit && (
           <div className="hl-rate-cur">
             <label htmlFor="rate-cur">Currency</label>

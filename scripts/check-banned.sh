@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 LIST="docs/private/banned-names.txt"
 if [[ ! -f "$LIST" ]]; then
-  echo "check-banned: $LIST not found. Create it first: one real name per line that must never appear in the repo (see SETUP.md step 3). It is gitignored."; exit 1
+  echo "check-banned: $LIST not found. Create it first: one real name per line that must never appear in the repo (fictional demo data only: no real builder, client or site name). It is gitignored."; exit 1
 fi
 names=$(grep -v '^[[:space:]]*\(#\|$\)' "$LIST" || true)
 [[ -z "$names" ]] && { echo "check-banned: list is empty"; exit 1; }

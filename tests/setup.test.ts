@@ -110,8 +110,9 @@ describe('demo in batches (Forge stops calls at 25 s)', () => {
       from = r.data.next;
       calls++;
     }
-    // The first batch also puts the pages back (2 items), then 5 a call, then the bills and the book on their own.
-    expect(calls).toBe(7);
+    // The first batch also puts the pages back (2 items), then 5 a call, then the bills and the book on their own,
+    // then the procedure keeper on its own.
+    expect(calls).toBe(8);
     const states = async (m: typeof a) => (await m.store.listSnags()).map((x) => [x.issueKey, x.state]).sort();
     expect(await states(b)).toEqual(await states(a));
     const g = await b.svc.getSnagChain(admin, { issueKey: 'HL-3' });

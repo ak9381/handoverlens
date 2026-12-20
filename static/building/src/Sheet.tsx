@@ -32,6 +32,7 @@ const UnitView = lazy(() => import('./UnitView'));
 const ProofStrip = lazy(() => import('./ProofStrip'));
 const MoneyBlock = lazy(() => import('./MoneyTower'));
 import { AgentChains, AgentsSheet, lensSentence as agentsSentence, unitNo as agentUnitNo, useAgentsLens } from './AgentsLens';
+import { unitNo } from './words';
 
 // Mock mode only: the turn rule the e2e checks compare against, so they run on a production preview too.
 if (typeof window !== 'undefined' && new URLSearchParams(location.search).has('mock')) (window as unknown as { __hlTone?: unknown }).__hlTone = { turnToFace, turnToShow };
@@ -39,7 +40,6 @@ if (typeof window !== 'undefined' && new URLSearchParams(location.search).has('m
 /** The lenses drawn on the sheet's own tower. */
 export type SheetLens = 'items' | 'money' | 'vp' | 'rules' | 'schedule' | 'crew' | 'owners' | 'agents';
 type Approval = Data['approvals'][number];
-const unitNo = (unitId: string) => unitId.split('-')[2] ?? unitId;
 const stepWords = (what: string) => what.replace(/\bstage\b/g, 'step');
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const narrowNow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 1099px)').matches;

@@ -454,11 +454,7 @@ describe('issue slip, crew receipt, returns and the site store', () => {
     expect(await membrane()).toMatchObject({ returned: 0.5, onHand: 11 });
     expect(code(await svc.returnMaterials(priya, { issueKey: ITEM, ...MEMBRANE, qty: 1.5 }))).toBe('VALIDATION');
     expect(code(await svc.returnMaterials(ravi, { issueKey: ITEM, ...MEMBRANE, qty: 0.5 }))).toBe('FORBIDDEN_ROLE');
-    expect(must(await svc.receiveStock(priya, { name: 'Conduit', unit: 'ft', qty: '40' })).item).toMatchObject({ received: 40, onHand: 40 });
-    for (const bad of [{ name: '', unit: 'ft', qty: 1 }, { name: 'Conduit', unit: 'ft', qty: 0 }, { name: 'Conduit', unit: 'ft', qty: 'lots' }]) expect(code(await svc.receiveStock(priya, bad))).toBe('VALIDATION');
     for (const who of [ravi]) expect(code(await svc.getStock(who))).toBe('FORBIDDEN_ROLE');
-    expect(code(await svc.receiveStock(ravi, { name: 'Conduit', unit: 'ft', qty: 1 }))).toBe('FORBIDDEN_ROLE');
-    expect(must(await svc.getStock(meera)).moves[0]).toMatchObject({ kind: 'receive', name: 'Conduit' });
   });
 
   it('Reset DemoDev puts the sample store back to its opening stock', async () => {
@@ -466,7 +462,8 @@ describe('issue slip, crew receipt, returns and the site store', () => {
     const { svc } = ctx;
     await svc.seedDemo(admin, {});
     await svc.setActingRole(admin, { role: 'qa' });
-    must(await svc.receiveStock(admin, { ...MEMBRANE, qty: 5 }));
+    // Stock that arrived during a take (the store's own move; no screen records a receipt).
+    await (svc as unknown as { materials: { move: (m: object) => Promise<void> } }).materials.move({ kind: 'receive', ...MEMBRANE, qty: 5, at: '2026-12-21T00:00:00.000Z', by: 'x' });
     expect(must(await svc.getStock(admin)).items.find((i) => i.name === 'Membrane')).toMatchObject({ received: 17 });
     must(await svc.resetDemo(admin));
     expect(must(await svc.getStock(admin)).items.map((i) => `${i.name} ${i.onHand}`)).toEqual(['Membrane 12', 'Thinset 20']);

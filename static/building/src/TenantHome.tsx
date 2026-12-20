@@ -182,7 +182,7 @@ function UnitPins({ drawing, snags }: { drawing: NonNullable<TenantView['drawing
 
 /** A problem's one photo, when there is no second one to set it against. */
 function OnePhoto({ photo }: { photo: NonNullable<TenantSnag['photo']> }) {
-  const { url, sample } = usePhotoUrl(photo.photoKey, photo.hint);
+  const { url } = usePhotoUrl(photo.photoKey, photo.hint);
   if (!url) return null;
   return (
     <figure className="hl-tproof-one">

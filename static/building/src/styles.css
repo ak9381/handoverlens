@@ -143,7 +143,7 @@ table.hl-flats tr { cursor: pointer; }
 .hl-chain .raw { margin: 12px 0; padding: 10px 12px; background: var(--hl-neutral-soft); border-radius: var(--hl-r-md); font-size: var(--hl-fs-body); }
 .hl-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .hl-spread { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-/* An honesty or source label ("Sample 3D room"): plain words beside what it labels, never a pill. */
+/* A source label ("3D room", "iPhone LiDAR scan"): plain words beside what it labels, never a pill. */
 .hl-honest { flex: none; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 700; color: var(--hl-subtle); }
 .hl-gate { margin: 14px 0; border: 2px solid var(--hl-open); border-radius: var(--hl-r-md); background: var(--hl-raised); padding: 12px 14px; }
 .hl-gate.ok { border-color: var(--hl-verified); }

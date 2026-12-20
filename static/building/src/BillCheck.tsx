@@ -18,7 +18,7 @@ import { unitWords } from '@app/core/property';
 import type { DateRules } from './RunningBill';
 import { call, isForge, openIssue } from './api';
 import { download } from './download';
-import { billWords, payApp, wastageWords } from './words';
+import { billWords, payApp, plural, wastageWords } from './words';
 import RunningBill, { HeldClaim, type BillSeed } from './RunningBill';
 import { BoqCards, FoldLine, heldWords } from './BoqCards';
 import { Icon, type IconName } from './icons';
@@ -39,7 +39,6 @@ export function billOrder(statements: BillStatement[]): BillStatement[] {
   const attention = (s: BillStatement) => (s.counts.waiting ?? 0) * 2 + (s.counts.sent_back ?? 0) + (s.amounts.withheld > 0 ? 1 : 0);
   return statements.filter((s) => s.rows.length).sort((a, b) => attention(b) - attention(a));
 }
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const dayDate = (day: string) => fmtDate(`${day}T12:00:00Z`);
 const shortDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
@@ -359,10 +358,9 @@ export default function BillCheck({ refreshKey, rules, initial, seed, onReady, o
   useEffect(() => {
     if (settled) onReady?.();
   }, [settled, onReady]);
-  const ratesHere = !!data?.ratesNote && !(shown && raReady === shown.woId && raShown);
   return (
     <section className="hl-dcard wide" data-testid="bill-check">
-      <h2 title={data?.musters ? 'Your rates times what was seen on site and accepted' : 'Your rates times what an engineer accepted'}>Pay app lines {ratesHere && <span className="hl-tag none" data-testid="rates-note">{data?.ratesNote}</span>}</h2>
+      <h2 title={data?.musters ? 'Your rates times what was seen on site and accepted' : 'Your rates times what an engineer accepted'}>Pay app lines</h2>
       {err && <div className="hl-cq-empty">{err}</div>}
       {!data && !err && <div className="hl-cq-empty" data-testid="bill-loading">Working out the bills…</div>}
       {data && !list.length && <div className="hl-cq-empty">No crew or material claims recorded yet.</div>}
@@ -390,7 +388,7 @@ export default function BillCheck({ refreshKey, rules, initial, seed, onReady, o
       {shown && (
         <div className="hl-bill" data-testid="bill-open">
           {/* One headline per work order: the contractor's pay application. Everything under it is one line until tapped. */}
-          <RunningBill key={`r-${shown.woId}`} seed={seed} woId={shown.woId} refreshKey={refreshKey} rules={rules} ratesNote={data?.ratesNote} onShown={setRaShown} onNote={setRaNote} onReady={() => setRaReady(shown.woId)} onChanged={() => { onChanged?.(); setBillBump((n) => n + 1); }} claims={shown.rows} trail={(day) => { const d = shown.labour?.days.find((x) => x.day === day && x.evidence?.length); return d ? <LaborTrail d={d} timeZone={rules?.timeZone} testid={`ra-trail-${day}`} /> : null; }} onClaimDecided={onDecided} />
+          <RunningBill key={`r-${shown.woId}`} seed={seed} woId={shown.woId} refreshKey={refreshKey} rules={rules} onShown={setRaShown} onNote={setRaNote} onReady={() => setRaReady(shown.woId)} onChanged={() => { onChanged?.(); setBillBump((n) => n + 1); }} claims={shown.rows} trail={(day) => { const d = shown.labour?.days.find((x) => x.day === day && x.evidence?.length); return d ? <LaborTrail d={d} timeZone={rules?.timeZone} testid={`ra-trail-${day}`} /> : null; }} onClaimDecided={onDecided} />
           {raReady === shown.woId && (<>
           <section className="hl-bill-claims" aria-label={`Step claims on ${shown.woId}`} data-testid="bill-claims">
             <FoldLine what="Step claims" amount={heldWords(shown.amounts.withheld, shown.amounts.priced > 0, shown.currency)} open={claimsOpen === shown.woId} onToggle={() => setClaimsOpen(claimsOpen === shown.woId ? null : shown.woId)} controls={`claims-${shown.woId}`} testid="bill-wo-totals" />
@@ -408,7 +406,7 @@ export default function BillCheck({ refreshKey, rules, initial, seed, onReady, o
             {shown.recovery && <Recovery r={shown.recovery} woId={shown.woId} currency={shown.currency} />}
           </section>
           <BoqCards woId={shown.woId} refreshKey={refreshKey + billBump} />
-          {data && <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{raNote ? `${raNote} ` : ''}{billWords(data.note)}{data.ratesNote ? ` ${data.ratesNote}.` : ''}</p></details>}
+          {data && <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{raNote ? `${raNote} ` : ''}{billWords(data.note)}</p></details>}
           </>)}
         </div>
       )}

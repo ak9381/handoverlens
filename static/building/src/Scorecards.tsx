@@ -35,7 +35,7 @@ export function ContractorRecord({ id, cards, d, onOpenSnag }: { id: string; car
     <div className="hl-score-more" id={id} data-testid="score-open">
       {cards.map((c) => (
         <div key={c.discipline}>
-          <b>{c.trade}</b>, {c.line}, {c.detail}{c.withheld !== undefined && d.ratesNote ? ` (${d.ratesNote.toLowerCase()})` : ''}
+          <b>{c.trade}</b>, {c.line}, {c.detail}
           {c.chargeLine && (
             <div className="hl-score-ledger" data-testid="score-ledger">
               <b>Back-charges</b>: {c.chargeLine.slice(c.contractor.length + 2)}

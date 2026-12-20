@@ -14,12 +14,12 @@ import type { HeldLine } from '../core/vpTypes';
 import type { LegalFlag } from '../core/legalTypes';
 import type { AuditEntry, FixPlan, Procedure, Snag, StageRecord, Unit, WorkOrder } from '../core/types';
 import type { Deps, Settings, Store } from './ports';
-import { hopsKey, type Hop } from '../core/hops';
+import { hopsKey, isMoneyHop, type Hop } from '../core/hops';
 
 /** The last agent answers on an item as memory lines (agent name, day, its answer), newest last. */
 export function agentNotes(hops: Hop[], max = AGENT_NOTES_MAX): Decision[] {
   return hops
-    .filter((h) => h.agent !== 'person' && h.out?.text)
+    .filter((h) => h.agent !== 'person' && h.out?.text && !isMoneyHop(h))
     .slice(-max)
     .map((h) => ({ kind: 'agent_note' as const, by: h.agent[0].toUpperCase() + h.agent.slice(1), at: h.at, line: h.out!.text!.replace(/\s+/g, ' ').slice(0, 240) }));
 }
@@ -269,6 +269,11 @@ export class GraphDesk {
     return want.length ? this.syncKeys(want) : { pushed: 0, failed: 0 };
   }
 
+  /** An item to push with the daily retry, when the graph is connected: what an agent said, off the answer's path. */
+  async later(issueKey: string): Promise<void> {
+    if (await this.connection()) await this.queue([issueKey]);
+  }
+
   /** Items left for the daily retry (a first push that ran out of time). */
   async queue(keys: string[]): Promise<void> {
     if (!keys.length) return;
@@ -368,6 +373,9 @@ export class GraphDesk {
     let note: string | undefined;
     if (conn && this.h.deps.graph?.getDocuments) {
       try {
+        // An agent answer queued off the answer path (later) goes up first, so memory is never a day behind.
+        const pending = (await this.h.store.getMeta<string[]>(PENDING_KEY)) ?? [];
+        if (pending.includes(issueKey) && !(await this.syncKeys([issueKey])).failed) await this.h.store.putMeta(PENDING_KEY, pending.filter((k) => k !== issueKey));
         const [doc] = await this.h.deps.graph.getDocuments(conn.connectionId, [graphIds.item(issueKey)]);
         if (doc?.text) return { issueKey, source: 'teamwork-graph', lines: doc.text.split('\n').filter(Boolean) };
         note = 'Not in Teamwork Graph yet; read from SmartSnagFix.';

@@ -17,7 +17,7 @@ export default function VpGadget() {
         <p className="hl-empty">{EMPTY}</p>
       ) : (
         <>
-          <p className="hl-vp-gadget-head"><b>{s.projectName}</b>{s.ratesNote ? `, ${s.ratesNote}` : ''}</p>
+          <p className="hl-vp-gadget-head"><b>{s.projectName}</b></p>
           <VpStrip s={s} onKey={onKey} />
           <Discrepancies list={s.discrepancies} onKey={onKey} onNoRovo={() => void openVpTab()} />
           <ContractorRows list={s.contractors} onKey={onKey} />

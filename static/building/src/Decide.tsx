@@ -11,7 +11,7 @@ import { WhyDisabled } from './ui';
 export type DecideProps = {
   issueKey: string;
   sentence: string; // one sentence, no dash
-  photo?: { src: string; stamp: string; sample?: boolean; alt: string; /** Where the person pointed on the photo. */ spot?: { x: number; y: number } };
+  photo?: { src: string; stamp: string; alt: string; /** Where the person pointed on the photo. */ spot?: { x: number; y: number } };
   reading?: { value: number; unit: string; limit: number; op: '<=' | '>=' };
   cite?: { code: string; step: number; href?: string; /** The step's name: the line's words (the code and step go in its title). */ name?: string };
   who?: string; // "Ray Kim recorded it"

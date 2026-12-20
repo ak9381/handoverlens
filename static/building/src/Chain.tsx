@@ -56,7 +56,7 @@ import type { NearbyContractor } from '@app/core/nearby';
 import { findWorkOrder, TRADE_NAMES } from '@app/core/scope';
 import { FieldFixes, RecheckCard } from './Recheck';
 import { ClipPlay, Ringed } from './Clip';
-import { labelCorner, type Spot } from './spot';
+import type { Spot } from './spot';
 import { ItemBeforeAfter } from './BeforeAfter';
 import { DamageCard, DamageLinks } from './Damage';
 import { DisputeDecide, DisputeLine } from './Dispute';
@@ -2270,7 +2270,7 @@ function AssignBox({ data, role, busy, act }: TabProps) {
         </select>
         <button className={`hl-btn${listOnly ? ' primary' : ''}`} data-variant={(listOnly) ? 'primary' : undefined} disabled={busy || !wo} onClick={() => act('assignContractor', { woId: wo }, 'The contractor is assigned.')}>Assign</button>
       </div>
-      {picked && <p className="hl-assign-record" data-testid="assign-record">{picked.contractor}: {picked.line}, {picked.detail}{picked.withheld !== undefined && scores?.ratesNote ? ` (${scores.ratesNote.toLowerCase()})` : ''}</p>}
+      {picked && <p className="hl-assign-record" data-testid="assign-record">{picked.contractor}: {picked.line}, {picked.detail}</p>}
     </>
   ) : (
     <p className="hl-field-help" data-testid="assign-none">No work order covers {TRADE[trade] ?? trade} yet. Add a {TRADE[trade] ?? trade} contractor in Settings.</p>

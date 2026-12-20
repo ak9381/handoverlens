@@ -5,7 +5,7 @@ import type {
   AuditEntry, CauseClass, Discipline, FixPlan, GateResult, MaterialRate, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Step, Unit, WorkOrder,
   Inspection,
 } from '../core/types';
-import { CAUSE_CLASSES, DEMO_ROLES, DISCIPLINES, PERSONAS, ROLES, fail, ok, readRole, readRoleMap } from '../core/types';
+import { CAUSE_CLASSES, DEMO_ROLES, DISCIPLINES, PERSONAS, ROLES, fail, internalFail, ok, readRole, readRoleMap } from '../core/types';
 import { coverFor, dueFor, dueWords, externalView, fmtDate, liabilityEnds, orderTenantHistory, TENANT_HISTORY_STAGE, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
 import { RULES, rulesFor, type RulesPack } from '../core/rules';
 import { musterKey, siteDay } from '../core/muster';
@@ -20,7 +20,7 @@ import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, overAllowance, witnessHeadcount } from '../core/claim';
 import { formatLimit } from '../core/limit';
 import { keeperVerdict, KEEPER_STATE } from '../core/keeper';
-import { appendHops, limitWords, HOPS_INDEX, hopsKey, type Hop, type HopState, type HopUnit, type HopWho } from '../core/hops';
+import { appendHops, limitWords, HOPS_INDEX, MONEY_ACTIONS, hopsKey, type AgentId, type Hop, type HopState, type HopUnit, type HopWho } from '../core/hops';
 import { contractorAudit, forContractor, rejectReason, usedPhotos, FRAMES, MAX_FINDING_PHOTOS, NOTE_MAX, TRANSCRIPT_MAX, approveBlock, cleanReasons, videoIn, visitClock, visitDue } from '../core/inspection';
 import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
 import { claimLines, type ClaimLine } from '../core/claimLines';
@@ -145,6 +145,15 @@ const SEED_GROUP = 5;
 const KEEPER_KEY = 'smartsnagfix-keeper';
 /** procedureId to the last version a person approved (or the demo wrote). */
 const BASELINE_KEY = 'procedureBaseline';
+/** How long a new Jira issue may be missing from search before the demo load makes it again. */
+const SEARCH_LAG_MS = 90_000;
+type ProposeInput = { kind?: unknown; procedureId?: unknown; stepName?: unknown; evidence?: unknown; comebackKeys?: unknown; reading?: unknown; limit?: unknown; to?: unknown };
+/** The demo's waiting procedure change (fictional words): a step that seals the joint the 3 comebacks failed at. */
+const DEMO_DRAFT = { procedureId: 'MS-WP-03', stepName: 'Seal the shower wall joint with backer rod and sealant, then flood test', evidence: 'Photos of the backer rod, the sealant and the flood test', reading: 'All three came back where the tile meets the tub or shower: the grout at that joint cracked.' };
+/** A procedure page's approved body: its version and the hash of its storage body. */
+type Baseline = { v: number; h: string };
+const bodyHash = (body: string) => sha256Hex(new TextEncoder().encode(body) as Uint8Array<ArrayBuffer>);
+const baselineOf = async (p: { version: number; body: string }): Promise<Baseline> => ({ v: p.version, h: await bodyHash(p.body) });
 
 export class HandoverService {
   constructor(protected deps: Deps) {
@@ -553,8 +562,7 @@ export class HandoverService {
     try {
       return await fn();
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return fail('INTERNAL', `Something went wrong: ${msg}`);
+      return internalFail(e);
     }
   }
 
@@ -918,10 +926,17 @@ export class HandoverService {
    * crew or material; to: the new number), and the rules in core/comebacks refuse anything looser. The cited comebacks
    * must be exactly one group the rules made (3 or more on one failed step). Changes nothing else.
    */
-  async proposeProcedureChange(caller: Caller, p: { kind?: unknown; procedureId?: unknown; stepName?: unknown; evidence?: unknown; comebackKeys?: unknown; reading?: unknown; limit?: unknown; to?: unknown }, source: 'agent' | 'user' = 'agent') {
+  async proposeProcedureChange(caller: Caller, p: ProposeInput, source: 'agent' | 'user' = 'agent') {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA or the approving engineer proposes a procedure change. Nothing was saved.');
+      return this.proposeAs(v.actorId, p, source);
+    });
+  }
+
+  /** A draft procedure change by actorId (the role is checked by the caller). */
+  private async proposeAs(actorId: string, p: ProposeInput, source: 'agent' | 'user') {
+    return this.safe(async () => {
       const kind = p?.kind === undefined || p.kind === null || p.kind === '' ? 'add-step' : p.kind;
       if (kind !== 'add-step' && kind !== 'tighten-limit') return fail('VALIDATION', 'kind must be add-step or tighten-limit. Nothing was saved.');
       const name = String(p?.stepName ?? '').replace(/\s+/g, ' ').trim();
@@ -946,6 +961,7 @@ export class HandoverService {
       const proc = (await this.loadProcedure(pat.pageId, true)).procedure;
       if (!proc) return fail('NOT_FOUND', 'The procedure page could not be read. Nothing was saved.');
       const failed = proc.steps.find((x) => x.stepId === group.stepId);
+      const raw = await this.deps.confluence.getPage(proc.pageId).catch(() => undefined);
       let edit: Pick<ProcedureChange, 'kind' | 'step' | 'stepNo' | 'tighten'> = { kind: 'add-step', step: { name, trade: failed?.trade ?? '', kind: 'work', required: true, beforeClosing: true, witness: false, evidence, limit: null }, stepNo: proc.steps.length + 1 };
       if (kind === 'tighten-limit') {
         if (!failed) return fail('NOT_FOUND', `Step ${group.stepNo} is not on the page any more. Nothing was saved.`);
@@ -964,15 +980,16 @@ export class HandoverService {
         title: proc.title,
         url: proc.url,
         fromVersion: proc.version,
+        ...(raw?.version === proc.version ? { fromHash: await bodyHash(raw.body) } : {}),
         failedStepId: group.stepId,
         reading,
         comebacks: group.comebacks.map((c) => c.issueKey),
         status: 'draft',
-        proposedBy: v.actorId,
+        proposedBy: actorId,
         proposedAt: this.now(),
       };
       await this.store.putMeta('procedureChanges', [...all, change]);
-      for (const k of change.comebacks) await this.store.addAudit(await this.audit(k, v.actorId, 'procedure_change_proposed', { procedureId: change.procedureId, kind: change.kind, source, ...(change.tighten ? { from: change.tighten.fromText, to: change.tighten.toText } : {}) }));
+      for (const k of change.comebacks) await this.store.addAudit(await this.audit(k, actorId, 'procedure_change_proposed', { procedureId: change.procedureId, kind: change.kind, source, ...(change.tighten ? { from: change.tighten.fromText, to: change.tighten.toText } : {}) }));
       return ok({ status: 'draft' as const, id: change.id, kind: change.kind!, procedureId: change.procedureId, stepNo: change.stepNo, comebacks: change.comebacks, ...(change.tighten ? { from: change.tighten.fromText, to: change.tighten.toText } : {}), note: 'Saved as a draft. A different person with the approver role approves it in SmartSnagFix.' });
     });
   }
@@ -1012,54 +1029,54 @@ export class HandoverService {
    */
   async keepProcedures(): Promise<{ pages: number; review: string[]; commented: string[] }> {
     const c = this.deps.confluence;
-    const [procs, pat, changes, { facts }] = await Promise.all([this.store.listProcedureCache(), this.patterns(''), this.procedureChanges(), this.graph.facts()]);
-    const review: string[] = [];
-    const commented: string[] = [];
-    let pages = 0;
-    // The last version a person approved (or the demo wrote): a later version was saved outside the approval.
-    const baseline = (await this.store.getMeta<Record<string, number>>(BASELINE_KEY)) ?? {};
-    let baselineChanged = false;
-    for (const pr of procs) {
-      const mine = facts.filter((f) => f.procedure?.id === pr.procedureId);
+    const [procs, pat, changes, snags] = await Promise.all([this.store.listProcedureCache(), this.patterns(''), this.procedureChanges(), this.store.listSnags()]);
+    // The body a person approved (or the demo wrote). Drift is a different body, never a new version number: the
+    // keeper's own status write makes a new version with the same body. A stored number is from before 21 Dec.
+    const baseline = (await this.store.getMeta<Record<string, Baseline | number>>(BASELINE_KEY)) ?? {};
+    const firstSight: Record<string, Baseline> = {};
+    const done = await Promise.all(procs.map(async (pr) => {
+      const mine = snags.filter((s) => s.procedureId === pr.procedureId);
       const groups = (pat.procedures.find((x) => x.procedureId === pr.procedureId)?.groups ?? []).map((g) => ({ stepNo: g.stepNo, stepName: g.stepName, common: g.common, keys: g.comebacks.map((x) => x.issueKey) }));
       const live = await c.getPage(pr.pageId).catch(() => undefined);
       const version = live?.version ?? pr.version;
-      if (baseline[pr.procedureId] === undefined) (baseline[pr.procedureId] = version), (baselineChanged = true);
-      const approved = baseline[pr.procedureId];
-      const edited = version > approved ? { version, approved, by: live?.versionBy ? ((await this.graphNames([live.versionBy], await this.store.getSettings()).catch(() => ({} as Record<string, string>)))[live.versionBy] ?? 'a teammate') : 'a teammate', on: this.now().slice(0, 10) } : undefined;
-      const v = keeperVerdict({ procedureId: pr.procedureId, version, items: mine.length, done: mine.filter((f) => f.done).length, groups, pendingChange: changes.some((x) => x.procedureId === pr.procedureId && x.status === 'draft'), ...(edited ? { edited } : {}) });
-      if (v.status === 'unused') continue;
+      let base = baseline[pr.procedureId];
+      if (live && typeof base !== 'object') base = firstSight[pr.procedureId] = await baselineOf(live);
+      const edited = live && typeof base === 'object' && (await bodyHash(live.body)) !== base.h ? { approved: base.v } : undefined;
+      const v = keeperVerdict({ procedureId: pr.procedureId, version, items: mine.length, done: mine.filter((s) => DONE_STATES.includes(s.state)).length, groups, pendingChange: changes.some((x) => x.procedureId === pr.procedureId && x.status === 'draft'), ...(edited ? { edited } : {}) });
+      if (v.status === 'unused') return undefined;
       try {
         const last = await c.getPageProperty<{ status?: string; comment?: string }>(pr.pageId, KEEPER_KEY).catch(() => undefined);
         await c.setContentState?.(pr.pageId, KEEPER_STATE[v.status].name, KEEPER_STATE[v.status].color);
-        pages++;
-        if (v.status === 'review' || v.status === 'edited') review.push(pr.procedureId);
         // The comment is best effort: a refused comment never hides the verdict, and it is tried again next run.
         let said = last?.value?.comment;
+        let commented = false;
         if (v.comment && v.comment !== said) {
           try {
             await c.addFooterComment?.(pr.pageId, v.comment);
             said = v.comment;
-            commented.push(pr.procedureId);
+            commented = true;
           } catch (e) {
             console.warn(`keeper: comment on ${pr.procedureId} refused: ${String(e).slice(0, 300)}`);
           }
         }
         await c.setPageProperty(pr.pageId, KEEPER_KEY, { ...v.property, comment: said ?? undefined, at: this.now() });
+        return { id: pr.procedureId, review: v.status === 'review' || v.status === 'edited', commented };
       } catch (e) {
         console.warn(`keeper: ${pr.procedureId} not updated: ${String(e).slice(0, 300)}`);
+        return undefined;
       }
-    }
-    if (baselineChanged) await this.store.putMeta(BASELINE_KEY, baseline);
-    return { pages, review, commented };
+    }));
+    if (Object.keys(firstSight).length) await this.setBaselines(firstSight);
+    const hit = done.filter((d) => !!d);
+    return { pages: hit.length, review: hit.filter((d) => d.review).map((d) => d.id), commented: hit.filter((d) => d.commented).map((d) => d.id) };
   }
 
-  /** Records the version a person approved (or the demo wrote) as the procedure's baseline for the keeper. */
-  private async approvedVersion(procedureId: string, version: number) {
-    await this.store.putMeta(BASELINE_KEY, { ...((await this.store.getMeta<Record<string, number>>(BASELINE_KEY)) ?? {}), [procedureId]: version });
+  /** Records the body a person approved (or the demo wrote) as each procedure's keeper baseline, in one write. */
+  private async setBaselines(entries: Record<string, Baseline>) {
+    await this.store.putMeta(BASELINE_KEY, { ...((await this.store.getMeta<Record<string, Baseline | number>>(BASELINE_KEY)) ?? {}), ...entries });
   }
 
-  /** keep-procedures (Rovo, and the Setup button): runs the keeper now. Site staff only. */
+  /** keep-procedures (Rovo): runs the keeper now. Site staff only. */
   async keepProceduresNow(caller: Caller) {
     return this.safe(async () => {
       const v = await this.viewer(caller);
@@ -1093,7 +1110,11 @@ export class HandoverService {
         if (!v.demoMode || p.demoOverride !== true) return fail('SOD_VIOLATION', 'You proposed this change (Rovo saved it for you), so a different approving engineer has to approve it.', v.demoMode ? { demoOverride: true, what: 'approve a change you proposed' } : undefined);
         await this.store.addAudit(await this.audit(change.comebacks[0], v.actorId, 'demo_override', { what: 'approve a change you proposed' }));
       }
-      const save = (c: ProcedureChange) => this.store.putMeta('procedureChanges', all.map((x) => (x.id === c.id ? c : x)));
+      // Read again just before the write: a draft saved while the approval talked to Confluence is kept.
+      const save = async (c: ProcedureChange) => {
+        this.store.fresh?.();
+        await this.store.putMeta('procedureChanges', (await this.procedureChanges()).map((x) => (x.id === c.id ? c : x)));
+      };
       const decided = { decidedBy: v.actorId, decidedAt: this.now() };
       if (p.decision === 'reject') {
         await save({ ...change, status: 'rejected', ...decided });
@@ -1105,7 +1126,9 @@ export class HandoverService {
       if (moved.length) return fail('CONFLICT', `QA corrected the failed step on ${moved.join(', ')} since this draft, so it no longer cites one group. Reject this one and ask again; nothing changed.`);
       const page = await this.deps.confluence.getPage(change.pageId);
       if (!page) return fail('NOT_FOUND', 'The procedure page is gone, so nothing changed.');
-      if (page.version !== change.fromVersion) return fail('CONFLICT', `${change.procedureId} changed since the draft (now version ${page.version}). Reject this one and ask again; nothing changed.`);
+      // The keeper's status lozenge saves a new version with the same body: only a changed body is someone's edit.
+      const sameBody = change.fromHash !== undefined && (await bodyHash(page.body)) === change.fromHash;
+      if (page.version !== change.fromVersion && !sameBody) return fail('CONFLICT', `${change.procedureId} changed since the draft (now version ${page.version}). Reject this one and ask again; nothing changed.`);
       const tighten = change.kind === 'tighten-limit';
       const next = tighten ? { ...replaceStepInPage(page.body, change.stepNo!, change.step), stepNo: change.stepNo! } : appendStepToPage(page.body, change.step);
       if (!next.ok) return fail('VALIDATION', `The page could not take the ${tighten ? 'new limit' : 'step'}: ${next.error}, so nothing changed.`);
@@ -1122,7 +1145,8 @@ export class HandoverService {
       const live = await this.loadProcedure(change.pageId, true);
       const version = live.procedure?.version ?? page.version + 1;
       await save({ ...change, status: 'approved', ...decided, toVersion: version, stepNo: next.stepNo });
-      await this.approvedVersion(change.procedureId, version);
+      const approved = await this.deps.confluence.getPage(change.pageId).catch(() => undefined);
+      await this.setBaselines({ [change.procedureId]: approved ? await baselineOf(approved) : { v: version, h: await bodyHash(next.storage) } });
       // The keeper re-checks the page under its new version (its lozenge and property); a failure never undoes the approval.
       await this.keepProcedures().catch((e) => console.warn(`keeper after approval: ${String(e).slice(0, 200)}`));
       for (const k of change.comebacks) await this.store.addAudit(await this.audit(k, v.actorId, 'procedure_changed', { procedureId: change.procedureId, kind: change.kind ?? 'add-step', version, stepNo: next.stepNo, ...(change.tighten ? { from: change.tighten.fromText, to: change.tighten.toText } : {}) }));
@@ -1297,7 +1321,6 @@ export class HandoverService {
   returnMaterials(caller: Caller, p: Parameters<MaterialsDesk['returnMaterials']>[1]) { return this.materials.returnMaterials(caller, p); }
   decideRecovery(caller: Caller, p: Parameters<MaterialsDesk['decideRecovery']>[1]) { return this.materials.decideRecovery(caller, p); }
   getStock(caller: Caller) { return this.materials.getStock(caller); }
-  receiveStock(caller: Caller, p: Parameters<MaterialsDesk['receiveStock']>[1]) { return this.materials.receiveStock(caller, p); }
   getMaterialsPolicy(caller: Caller) { return this.materials.getMaterialsPolicy(caller); }
   draftMaterialsPolicy(caller: Caller) { return this.materials.draftMaterialsPolicy(caller); }
   approveMaterialsPolicy(caller: Caller, p: { demoOverride?: boolean } = {}) { return this.materials.approveMaterialsPolicy(caller, p); }
@@ -4069,8 +4092,8 @@ export class HandoverService {
         const steps = g.missing.filter((m) => m.seq !== undefined).slice(0, 10).map((m) => ({ no: m.citation?.stepNo ?? m.seq!, ...(m.name ? { name: m.name } : {}) }));
         const e = await this.audit(c.snag.issueKey, v.actorId, 'close_refused', { missing: g.missing.length, ...(steps.length ? { steps } : {}) });
         await this.store.addAudit(e);
-        await this.noteHops(c, [this.janusHop(c, g, { kind: 'panel' })]);
-        await this.graph.chainChanged(c).catch(() => undefined);
+        // Side by side, not one after the other: the person is waiting on the refusal.
+        await Promise.all([this.noteHops(c, [this.janusHop(c, g, { kind: 'panel' })]), this.graph.chainChanged(c).catch(() => undefined)]);
       }
       return ok(g);
     });
@@ -4108,25 +4131,31 @@ export class HandoverService {
     });
   }
 
-  async explainBlock(caller: Caller, p: { issueKey: string; agent?: unknown }): Promise<Result<GateResult & { nextStep: string; severity?: Severity }>> {
+  /** quiet: the demo's own sample call (Reset): no screen moves for a call nobody asked for. Never a Rovo input. */
+  async explainBlock(caller: Caller, p: { issueKey: string; agent?: unknown; quiet?: boolean }): Promise<Result<GateResult & { nextStep: string; severity?: Severity }>> {
     return this.safe(async () => {
       const key = String(p?.issueKey ?? '').trim().toUpperCase();
-      const c = await this.loadChain(key);
+      if (!/^[A-Z][A-Z0-9]+-\d+$/.test(key)) return fail('VALIDATION', 'Give a punch item key, for example HL-30.');
+      // The independent reads start together: this is the answer a person waits on in Rovo.
+      const [c, viewer] = await Promise.all([this.loadChain(key), this.viewer(caller)]);
       if (!c) return fail('NOT_FOUND', await this.notAnItemWords(key), { notInHoldpoint: true });
-      const blocked = await this.guard(await this.viewer(caller), c.snag);
+      const blocked = await this.guard(viewer, c.snag);
       if (blocked) return blocked;
+      // The answer ends on the tower: the unit opens with this item's panel (Jira passes flat and snag to the page).
+      const at = `flat=${encodeURIComponent(c.snag.unitId)}&snag=${encodeURIComponent(key)}`;
+      // The page they have open flies to the item while the answer is read.
+      const [wos, tower] = await Promise.all([
+        this.store.listWorkOrders(),
+        this.deps.towerUrl?.(at).catch(() => undefined),
+        p.quiet ? undefined : this.deps.pushScreen?.(caller.accountId, at, driverOf(p.agent)).catch(() => undefined),
+      ]);
       // Who acts next, in the panel's own words, so Rovo names the contractor that records a step and never guesses a role.
       const wait = c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stageStatuses(c));
-      const contractor = (await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId)?.contractorName;
+      const contractor = wos.find((w) => w.woId === c.snag.woId)?.contractorName;
       const g = evaluateGate(c, { now: this.now() });
       // Severity, when a person set one, closes the explanation (Rovo relays the lines as given).
       const sev = c.snag.severity ? severityOf(c.snag) : undefined;
       const sevLine = sev ? `\nSeverity: ${SEVERITY_WORDS[sev]}.${suggestsQuickFix(c.snag) && !c.records.length ? ' A quick fix may do instead of the full procedure; QA decides.' : ''}` : '';
-      // The answer ends on the tower: the unit opens with this item's panel (Jira passes flat and snag to the page).
-      const at = `flat=${encodeURIComponent(c.snag.unitId)}&snag=${encodeURIComponent(key)}`;
-      const tower = await this.deps.towerUrl?.(at).catch(() => undefined);
-      // The page they have open flies to the item while the answer is read.
-      await this.deps.pushScreen?.(caller.accountId, at, driverOf(p.agent)).catch(() => undefined);
       const towerLine = tower ? `\n[See ${key} on the tower](${tower})` : '';
       return ok({ ...g, explanationText: g.explanationText + towerLine + sevLine, nextStep: nextStepWords(wait, contractor), ...(sev ? { severity: sev } : {}) });
     });
@@ -4895,18 +4924,20 @@ export class HandoverService {
    * Penn's hop: a Rovo action call that named an item (src/index.ts out, and the preview's simulated calls). Our action's
    * input and answer only, never what Rovo was asked in chat. One snag read, then the log's own two reads and writes.
    */
-  async notePenn(e: ActivityEntry): Promise<void> {
-    if (!e.issueKey) return;
+  async notePenn(e: ActivityEntry, agent: AgentId = 'penn'): Promise<void> {
+    // No hop for a money answer: hops reach every licensed user through the item's Teamwork Graph record.
+    if (!e.issueKey || MONEY_ACTIONS.has(e.action)) return;
     try {
       const snag = await this.store.getSnag(e.issueKey);
       if (!snag) return;
       // An item no agent has lit yet keeps the hop in its own log only: working out who it waits on would load the chain.
       const prev = ((await this.store.getMeta<HopUnit[]>(HOPS_INDEX)) ?? []).find((r) => r.issueKey === e.issueKey);
       const head = prev ? { who: prev.who, ...(prev.step ? { step: prev.step } : {}) } : {};
-      const hop: Hop = { agent: 'penn', at: e.at, ranOn: 'forge', ...(e.ms !== undefined && !e.sample ? { ms: e.ms } : {}), in: { params: e.input ?? `action: ${e.action}` }, out: { ...(e.kind === 'ok' ? {} : { mark: 'refused' as const }), text: `${e.action}: ${e.summary}` }, ...(e.sample ? { sample: true } : {}) };
+      const hop: Hop = { agent, at: e.at, ranOn: 'forge', ...(e.ms !== undefined && !e.sample ? { ms: e.ms } : {}), in: { params: e.input ?? `action: ${e.action}` }, out: { ...(e.kind === 'ok' ? {} : { mark: 'refused' as const }), text: `${e.action}: ${e.summary}` }, ...(e.sample ? { sample: true } : {}) };
       await appendHops(this.store, e.issueKey, [hop], { unitId: snag.unitId, state: HOP_STATE[statusBucket(snag.state)], ...head });
-      // The answer becomes memory on the item's Teamwork Graph record (a no-op until the connector is connected).
-      if (!e.sample) await this.graph.syncKeys([e.issueKey]).catch(() => undefined);
+      // The answer reaches the item's Teamwork Graph record with its next push (a chain write or the daily retry), never
+      // here: a graph push in the answer path made every Rovo answer wait seconds.
+      if (!e.sample) await this.graph.later(e.issueKey);
     } catch {
       /* the lens misses one hop */
     }
@@ -4981,9 +5012,15 @@ export class HandoverService {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'Agent activity is for the site team.');
-      const list = await listActivity(this.store);
+      const [list, snags] = await Promise.all([listActivity(this.store), this.store.listSnags()]);
+      const byKey = new Map(snags.map((sn) => [sn.issueKey, sn]));
+      // The plan and payer only for the rows that show them (a proposal's or a who-pays draft's checkpoint).
       const keys = [...new Set(list.flatMap((e) => (e.issueKey ? [e.issueKey] : [])))];
-      const items = new Map(await Promise.all(keys.map(async (k) => [k, { snag: await this.store.getSnag(k), plan: await this.store.getPlan(k), payer: await this.store.getPayer(k) }] as const)));
+      const wants = (k: string, action: string) => list.some((e) => e.issueKey === k && e.action === action && e.kind === 'ok');
+      const items = new Map(await Promise.all(keys.map(async (k) => {
+        const [plan, payer] = await Promise.all([wants(k, 'save-proposal') ? this.store.getPlan(k) : undefined, wants(k, 'draft-payer') ? this.store.getPayer(k) : undefined]);
+        return [k, { snag: byKey.get(k), plan, payer }] as const;
+      })));
       // A row about a key that is no punch item (deleted in Jira, or never brought in) is not shown; Reset and the delete clear them.
       const kept = list.filter((e) => !e.issueKey || !!items.get(e.issueKey)?.snag);
       const totals = activityTotals(kept, (k) => items.get(k)?.snag, lookDiscipline);
@@ -5430,13 +5467,19 @@ export class HandoverService {
     const keys = [...(s.seedDraft?.keys ?? [])];
     const texts = SEED_SNAGS.map((sn) => seedIssueText(sn, findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!));
     if (s.seedDraft?.creating?.length) {
-      // shortcut: Jira search can lag a few seconds behind a create; a retry within that time could make one again.
       const found = await this.deps.jira.findIssuesBySummary(s.projectKey, s.seedDraft.creating.map((i) => texts[i].summary));
       for (const i of s.seedDraft.creating) if (found[texts[i].summary]) keys[i] = found[texts[i].summary];
+      // Jira search can lag behind a create: within a minute and a half of asking, an item not found yet is waited for,
+      // never made again (the press after that finds it). The page says to try again in a minute.
+      const lagging = s.seedDraft.creating.some((i) => !keys[i]);
+      if (lagging && s.seedDraft.at && Date.parse(this.now()) - Date.parse(s.seedDraft.at) < SEARCH_LAG_MS) {
+        await this.store.putSettings({ ...s, seedDraft: { ...s.seedDraft, keys } });
+        throw new Error('Jira search has not caught up with the punch items it just made');
+      }
     }
     const missing = SEED_SNAGS.map((_, i) => i).filter((i) => !keys[i]).slice(0, count);
     if (missing.length) {
-      await this.store.putSettings({ ...s, seedDraft: { keys, creating: missing } });
+      await this.store.putSettings({ ...s, seedDraft: { keys, creating: missing, at: this.now() } });
       const made = await this.deps.jira.createIssues(s.projectKey, s.issueTypeName || 'Task', missing.map((i) => texts[i]));
       missing.forEach((i, j) => (keys[i] = made[j]));
     }
@@ -5467,6 +5510,13 @@ export class HandoverService {
       // Forge calls stop at 25 s, so the page resets in batches of count items. The first batch also puts the pages back,
       // so it builds only 2 items; the bills and the property book get a call of their own after the last items.
       const batched = p?.count !== undefined;
+      const here0 = () => this.store.getMeta<string[]>(JIRA_DELETED).then((g) => keys.filter((k) => !(g ?? []).includes(k)).length);
+      // The keeper's own call after the last batch (from past the last item): Confluence is slow, so it never rides a batch.
+      if (Number(p?.from ?? 0) > keys.length) {
+        await this.keepProcedures().catch((e) => console.warn(`keeper after reset: ${String(e).slice(0, 200)}`));
+        const n = await here0();
+        return ok({ reset: 0, wowIssueKey: s.wowIssueKey, total: n, done: n });
+      }
       const clock = this.deps.clockMs ?? Date.now;
       const started = clock();
       const from = Math.max(0, Math.floor(Number(p?.from ?? 0)));
@@ -5493,16 +5543,26 @@ export class HandoverService {
       }
       // The pages go back to their seeded text, so procedure changes approved since are forgotten with them.
       if (first) await this.store.putMeta('procedureChanges', []);
-      await Promise.all((first ? PROCEDURES : []).map(async (def) => {
+      const written = await Promise.all((first ? PROCEDURES : []).map(async (def) => {
         const pageId = s.procedurePageIds?.[def.procedureId];
-        if (pageId && !pageId.startsWith('local-')) {
-          await this.deps.confluence.updatePage(pageId, def.title, renderProcedurePage(def));
-          const back = await this.loadProcedure(pageId, true);
-          if (back.procedure) await this.approvedVersion(def.procedureId, back.procedure.version);
-        }
+        if (!pageId || pageId.startsWith('local-')) return [];
+        await this.deps.confluence.updatePage(pageId, def.title, renderProcedurePage(def));
+        await this.loadProcedure(pageId, true);
+        const page = await this.deps.confluence.getPage(pageId);
+        return page ? [[def.procedureId, await baselineOf(page)] as const] : [];
       }));
+      // One write after both pages: two writes in parallel would each drop the other's baseline.
+      if (written.flat().length) await this.setBaselines(Object.fromEntries(written.flat()));
       // Items deleted in Jira before this listened are forgotten first (once per reset); a deleted demo item is skipped.
       const removedDeleted = first ? await this.sweepDeleted() : 0;
+      // A take's comebacks on demo items (a re-check that failed, an owner's "No") stop counting as comebacks, so every
+      // take starts the same: Unit 0504 asks "Is it fixed?" again and MS-WP-03 counts its 3 seeded comebacks. The items
+      // themselves stay (people may have worked them); only the link to the demo item goes.
+      if (first && !s.property) {
+        const seeded = new Set(keys);
+        const takes = (await this.store.listSnags()).filter((x) => !seeded.has(x.issueKey) && x.comebackOf && seeded.has(x.comebackOf));
+        if (takes.length) await this.store.atomically(takes.map((x) => ({ kind: 'snag' as const, value: { ...x, comebackOf: undefined } })));
+      }
       if (first) await this.clearLeftovers();
       // A reset demo is a new run: Agent activity starts over, and the last part writes the demo's sample calls again.
       if (first) await this.clearActivity();
@@ -5553,23 +5613,41 @@ export class HandoverService {
           if (free.size) await this.billing.seedMusters(keys, seededSeen(keys), SEED_ACTORS.qa, { woId, days: free });
         }
         if (built.length) await this.billing.refreshAll();
-        if (to >= keys.length) await this.seedComebackSteps(keys);
+        if (to >= keys.length) {
+          await this.seedComebackSteps(keys);
+          await this.seedProcedureDraft();
+          if (!batched) await this.keepProcedures().catch((e) => console.warn(`keeper after the demo load: ${String(e).slice(0, 200)}`));
+        }
       } else if (finish) {
         await this.store.putSettings({ ...(await this.store.getSettings()), seedKeys: keys, seededAt: this.now() });
         // The bills and the demo's property book side by side: the book only writes Confluence and its own settings field.
         // (A site with no Confluence space has no book to write.)
         // Agent activity's sample calls read single items only, so they run beside the bills too.
         // The DemoDev site rules pages, pinned, with the one acknowledged flag on WO-121, beside them.
-        await Promise.all([this.seedBilling(keys).then(() => this.seedComebackSteps(keys)), new PropertyBook(this.deps).writeDemoBook(caller), this.seedActivity(caller, keys.filter((k) => !gone.has(k))), this.seedDemoLegal(s)]);
+        await Promise.all([this.seedBilling(keys).then(() => this.seedComebackSteps(keys)).then(() => this.seedProcedureDraft()), new PropertyBook(this.deps).writeDemoBook(caller), this.seedActivity(caller, keys.filter((k) => !gone.has(k))), this.seedDemoLegal(s)]);
+        // The keeper once, so MS-WP-03 shows Needs review right away: here unbatched, else in its own call (next below).
+        if (!batched) await this.keepProcedures().catch((e) => console.warn(`keeper after reset: ${String(e).slice(0, 200)}`));
         // Every punch item ends in Teamwork Graph: one whose record went missing (or whose push never landed) goes up now.
         await this.graph.syncMissing(keys.filter((k) => !gone.has(k))).catch(() => undefined);
       }
-      const next = to < keys.length ? Math.max(to, from) : !add && !finish ? keys.length : undefined;
+      // After the last part, one more call runs the keeper on its own (from keys.length + 1).
+      const next = to < keys.length ? Math.max(to, from) : !add && !finish ? keys.length : batched ? keys.length + 1 : undefined;
       // total and done count the demo items here now (one deleted in Jira stays forgotten); next is a place in the seed's keys.
       const here = keys.filter((k) => !gone.has(k));
       const done = keys.slice(0, next ?? keys.length).filter((k) => !gone.has(k)).length;
       return ok({ reset: Math.max(0, to - from), wowIssueKey: s.wowIssueKey, total: here.length, done, ...(next !== undefined ? { next } : {}), ...(removedDeleted ? { removedDeleted } : {}) });
     });
+  }
+
+  /**
+   * The demo's one procedure change waiting on the approver: MS-WP-03's shower wall joint, from its 3 seeded comebacks,
+   * proposed by the seed QA (Paula Nash), so whoever approves it in the demo is a different person. No-op when one waits.
+   */
+  private async seedProcedureDraft(): Promise<void> {
+    const group = (await this.patterns(DEMO_DRAFT.procedureId)).procedures[0]?.groups.find((g) => g.common);
+    if (!group) return;
+    const r = await this.proposeAs(SEED_ACTORS.qa, { ...DEMO_DRAFT, comebackKeys: group.comebacks.map((c) => c.issueKey).join(',') }, 'user');
+    if (!r.ok && r.error.code !== 'INVALID_STATE') console.warn(`demo procedure draft: ${r.error.message.slice(0, 200)}`);
   }
 
   /** The failed step QA marked on each seeded comeback (fictional), by issue key: what the comeback patterns group. */
@@ -5675,7 +5753,7 @@ export class HandoverService {
     const paid = SEED_SNAGS.map((sn, i) => (sn.target === 'closed' ? s.seedKeys?.[i] : undefined)).find((k) => k && keys.includes(k));
     const calls: [string, string | undefined, number, () => Promise<Result<unknown>>][] = [
       ['find-procedure', wow, 2300, () => this.findProcedureFor(caller, { query: 'water seeping at the baseboard outside the shower', discipline: 'plumbing' })],
-      ['explain-block', wow, 1100, () => this.explainBlock(caller, { issueKey: wow! })],
+      ['explain-block', wow, 1100, () => this.explainBlock(caller, { issueKey: wow!, quiet: true })],
       ['save-proposal', wow, 1700, () => this.saveProposal(caller, { issueKey: wow!, pageId, stepIds: '1,8', causeClass: 'workmanship', causeNote: 'Sealant only.' }, 'agent')],
       ['list-claims', wow, 1400, () => this.listClaims(caller, { issueKey: wow! })],
       ['draft-payer', paid, 1300, () => this.draftPayerFor(caller, { issueKey: paid! })],

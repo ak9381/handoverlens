@@ -52,7 +52,7 @@ export type BillingHost = {
 
 /** One labor day with workers not seen on site or crew evidence, as the evidence list shows it. */
 export type LaborDayView = { woId: string; contractor: string; day: string; claimed: number; seen: number; notSeen: number; withheld?: number; currency: string; state: LaborAsk['state'] | 'clear'; reason?: string; text: string; line: string; issueKeys: string[]; evidence: EvidenceView[] };
-export type LaborEvidenceList = { days: LaborDayView[]; canReview: boolean; canSend: boolean; ratesNote?: string };
+export type LaborEvidenceList = { days: LaborDayView[]; canReview: boolean; canSend: boolean};
 /** A photo the contractor sends with crew evidence: the bytes as a data URL and the capture time the device read. */
 export type EvidenceUpload = { dataUrl?: unknown; capturedAt?: unknown };
 export type EvidenceInput = { woId?: unknown; day?: unknown; photos?: unknown; sheet?: unknown; names?: unknown; note?: unknown };
@@ -81,14 +81,14 @@ type WoData = { wo: WorkOrder; s: Settings; parts: BillPart[]; musters: Muster[]
 const inDays = (day: string, r: { from?: string; to?: string }) => (!r.from || day >= r.from) && (!r.to || day <= r.to);
 const ranged = (r: { from?: string; to?: string }) => !!(r.from || r.to);
 
-export type BillStatements = { statements: BillStatement[]; note: string; ratesNote?: string; musters: boolean; boq?: BoqStatus[] };
-export type BoqView = { woId: string; contractor: string; currency: string; items: BoqItem[]; tolerance: number; canEdit: boolean; procedures: { procedureId: string; quantities: { name: string; unit: string }[] }[]; ratesNote?: string };
-export type BoqStatus = { woId: string; contractor: string; currency: string; tolerance: number; billNo?: string; billStatus?: RaBill['status']; from?: string; to?: string; cards: BoqCard[]; note: string; ratesNote?: string };
-export type RatesView = { currency: string; canEdit: boolean; ratesNote?: string; /** The rule pack's default retainage, when it claims one. */ retainageDefault?: number; /** The setting rules and work order flags (the page runs the same check as the number is typed). */ legal?: RatesLegal; workorders: { woId: string; contractor: string; trade: string; labourRate?: number; retentionPct?: number; materialRates: MaterialRate[]; materials: { name: string; unit: string }[] }[] };
-export type Scorecards = { cards: Scorecard[]; currency: string; note: string; ratesNote?: string };
+export type BillStatements = { statements: BillStatement[]; note: string; musters: boolean; boq?: BoqStatus[] };
+export type BoqView = { woId: string; contractor: string; currency: string; items: BoqItem[]; tolerance: number; canEdit: boolean; procedures: { procedureId: string; quantities: { name: string; unit: string }[] }[]};
+export type BoqStatus = { woId: string; contractor: string; currency: string; tolerance: number; billNo?: string; billStatus?: RaBill['status']; from?: string; to?: string; cards: BoqCard[]; note: string};
+export type RatesView = { currency: string; canEdit: boolean; /** The rule pack's default retainage, when it claims one. */ retainageDefault?: number; /** The setting rules and work order flags (the page runs the same check as the number is typed). */ legal?: RatesLegal; workorders: { woId: string; contractor: string; trade: string; labourRate?: number; retentionPct?: number; materialRates: MaterialRate[]; materials: { name: string; unit: string }[] }[] };
+export type Scorecards = { cards: Scorecard[]; currency: string; note: string};
 export type MusterRow = { woId: string; contractor: string; trade: string; work: string; /** The roster's names to tick (never the phones). */ roster: string[]; /** Pre-fill for the count: today's saved count, else the last count before today, else the crew claimed today, else 0. */ suggest: number; muster?: { headcount: number; names?: string[]; recordedAt: string; by: string; edits: number; photo: boolean; /** The crew photo's stored key, for the card's thumbnail (QA only gets rows). */ photoKey?: string } };
 export type MusterToday = { day: string; on: boolean; rows: MusterRow[] };
-export type RetainageView = { workorders: (WoRetention & { line: string })[]; canRelease: boolean; note: string; source?: string; url?: string; ratesNote?: string };
+export type RetainageView = { workorders: (WoRetention & { line: string })[]; canRelease: boolean; note: string; source?: string; url?: string};
 const RELEASES = 'retainage:';
 const RETAIN_NOTE = 'Indicative, not legal advice. Retainage is held from each certified pay application at the percentage on the work order. The billing engineer releases a floor once every punch item there is proven.';
 export type RunningBillList = { woId: string; canImport: boolean; nextBillNo: string; bills: { billNo: string; status: RaBill['status']; importedAt: string; certifiedAt?: string; certifiedBy?: string; from?: string; to?: string; lines: number; sample?: boolean }[] };
@@ -99,10 +99,6 @@ const SCORE_NOTE = 'Counted from punch items and claims stored in SmartSnagFix. 
 const MUSTER_PHOTO_MAX = 230_000;
 const BOQ_NOTE = 'Done counts quantities on verified steps only; where the site engineer measured the quantity, the measure wins. Labor seen is the daily headcount on the days the item was worked. Justified is the quantity done over your norm, times your tolerance; SmartSnagFix certifies labor in half person-days, rounded down. Amounts use your schedule of values rates and the work order labor rate only. The billing engineer certifies.';
 
-/** No rates label: the README says the demo's rates are made up. Kept as a hook for a property's own note. */
-export function ratesNote(_s: Settings): { ratesNote?: string } {
-  return {};
-}
 
 /** The reviewer's role for the gate snapshot, which outside agents read: never a person's name. */
 export function reviewerRole(actor: string, s: Settings): string {
@@ -370,7 +366,7 @@ export class BillingDesk {
         statements = data.map((d) => this.statementFrom(d, range));
         boq = data.filter((d) => d.wo.boq?.length).map((d) => this.boqStatusFrom(d, range));
       }
-      return ok({ statements, note: on ? BILL_NOTE_MUSTER : BILL_NOTE, musters: on, ...ratesNote(settings), ...(boq.length ? { boq } : {}) });
+      return ok({ statements, note: on ? BILL_NOTE_MUSTER : BILL_NOTE, musters: on, ...(boq.length ? { boq } : {}) });
     });
   }
 
@@ -399,7 +395,7 @@ export class BillingDesk {
         const charges = led?.rows.filter((r) => c.woIds.includes(r.woId)) ?? [];
         return charges.length ? { ...c, charges, chargeLine: led!.lines[c.contractor] } : c;
       });
-      return ok({ cards, currency, note: SCORE_NOTE, ...ratesNote(settings) });
+      return ok({ cards, currency, note: SCORE_NOTE });
     });
   }
 
@@ -426,7 +422,7 @@ export class BillingDesk {
         materials: materialsOf(String(w.discipline)),
       }));
       const def = this.h.rules(settings).retainage?.pct;
-      return ok({ currency: settings.currency ?? 'USD', canEdit, workorders, ...(def !== undefined ? { retainageDefault: def } : {}), ...ratesNote(settings), legal: await this.h.legal.ratesLegal(v) });
+      return ok({ currency: settings.currency ?? 'USD', canEdit, workorders, ...(def !== undefined ? { retainageDefault: def } : {}), legal: await this.h.legal.ratesLegal(v) });
     });
   }
 
@@ -603,7 +599,7 @@ export class BillingDesk {
           }
         }
       }
-      return ok({ days, canReview: v.persona === 'developer' && v.role === 'qa', canSend: v.persona === 'contractor', ...ratesNote(s) });
+      return ok({ days, canReview: v.persona === 'developer' && v.role === 'qa', canSend: v.persona === 'contractor' });
     });
   }
 
@@ -836,7 +832,7 @@ export class BillingDesk {
       const [wos, canRelease] = await Promise.all([this.visibleWorkOrders(v), v.persona === 'developer' && v.role !== 'contractor' && (v.role === 'approver' || this.h.deps.jira.isAdmin(caller.accountId))]);
       const rule = this.h.rules(s).retainage;
       const list = await this.retentionFor(wos, s);
-      return ok({ workorders: list.map((r) => ({ ...r, line: retainageLine(r) })), canRelease: !!canRelease, note: rule?.note ?? RETAIN_NOTE, ...(rule ? { source: rule.source, ...(rule.url ? { url: rule.url } : {}) } : {}), ...ratesNote(s) });
+      return ok({ workorders: list.map((r) => ({ ...r, line: retainageLine(r) })), canRelease: !!canRelease, note: rule?.note ?? RETAIN_NOTE, ...(rule ? { source: rule.source, ...(rule.url ? { url: rule.url } : {}) } : {}) });
     });
   }
 
@@ -1174,7 +1170,7 @@ export class BillingDesk {
       const procedures = (await this.store.listProcedureCache())
         .filter((pr) => pr.discipline === wo.discipline)
         .map((pr) => ({ procedureId: pr.procedureId, quantities: pr.steps.filter((st) => st.quantity).map((st) => st.quantity!).filter((q, i, a) => a.findIndex((x) => x.unit === q.unit) === i) }));
-      return ok({ woId: wo.woId, contractor: wo.contractorName, currency: s.currency ?? 'USD', items: wo.boq ?? [], tolerance: wo.boqTolerance ?? DEFAULT_TOLERANCE, canEdit: await this.canEditBoq(caller, v), procedures, ...ratesNote(s) });
+      return ok({ woId: wo.woId, contractor: wo.contractorName, currency: s.currency ?? 'USD', items: wo.boq ?? [], tolerance: wo.boqTolerance ?? DEFAULT_TOLERANCE, canEdit: await this.canEditBoq(caller, v), procedures });
     });
   }
 
@@ -1240,7 +1236,7 @@ export class BillingDesk {
     const proof = this.boqProofFrom(d, ranged(range) ? range : bill?.to ? { to: bill.to } : {}, bill?.billNo);
     const lines = !bill ? [] : bill.status === 'certified' && bill.sheet ? bill.sheet.lines : this.liveSheetFrom(d, bill).lines;
     const currency = bill?.currency ?? s.currency ?? 'USD';
-    return { woId: wo.woId, contractor: wo.contractorName, currency, tolerance: proof.tolerance, ...(bill ? { billNo: bill.billNo, billStatus: bill.status } : {}), ...period, cards: boqCards(proof, lines, currency), note: BOQ_NOTE, ...ratesNote(s) };
+    return { woId: wo.woId, contractor: wo.contractorName, currency, tolerance: proof.tolerance, ...(bill ? { billNo: bill.billNo, billStatus: bill.status } : {}), ...period, cards: boqCards(proof, lines, currency), note: BOQ_NOTE };
   }
 
   /** What SmartSnagFix proved for a work order's BOQ in a period: quantity done and signed, and labour seen, per item. */

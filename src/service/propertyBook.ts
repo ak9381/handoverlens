@@ -3,7 +3,7 @@
 import { BOOK_LABEL, BOOK_PROPERTY_KEY, bookAnswer, bookEntries, diffRooms, renderBookPage, roomsOnPage, type BookAnswer, type BookChange, type BookEntry, type BookFacts, type BookPage, type BookPageChanges, type BookRead, type UnitTypeFacts } from '../core/propertyBook';
 import { parseLayoutTypes, type Property } from '../core/property';
 import { demoProperty } from '../seed/demodev';
-import { fail, ok, type Result } from '../core/types';
+import { fail, internalFail, ok, type Result } from '../core/types';
 import type { Caller, Deps, Settings } from './ports';
 
 export class PropertyBook {
@@ -31,7 +31,7 @@ export class PropertyBook {
     try {
       return await fn();
     } catch (e) {
-      return fail('INTERNAL', `Something went wrong: ${e instanceof Error ? e.message : String(e)}`);
+      return internalFail(e);
     }
   }
 

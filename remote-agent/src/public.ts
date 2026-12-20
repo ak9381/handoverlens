@@ -205,11 +205,12 @@ export async function publicRoute(req: Request, env: PublicEnv, verifyInstall: (
     if (!look) return json({ error: 'The photo reader is not set up.' }, 503);
     const who = await callerKey(ip, day);
     const usedUp = () => json({ error: 'The photo read is used up for today.' }, 429);
-    // Every round is a model call, so every round counts against the day's total for everyone (bounds the Workers AI bill).
-    if (!(await take(env.STATE, `pub:looks:${day}`, Number(env.PUBLIC_LOOKS_TOTAL_PER_DAY ?? '500')))) return usedUp();
+    // The caller's own limit first: a caller over it never uses a slot of the day's total.
     if (ask.round === 1) {
       if (!(await take(env.STATE, `pub:look:${who}`, Number(env.PUBLIC_LOOKS_PER_DAY ?? '10')))) return usedUp();
     } else if (!(await take(env.STATE, `pub:round:${who}`, Number(env.PUBLIC_ROUNDS_PER_DAY ?? '20')))) return usedUp();
+    // Every round is a model call, so every round counts against the day's total for everyone (bounds the Workers AI bill).
+    if (!(await take(env.STATE, `pub:looks:${day}`, Number(env.PUBLIC_LOOKS_TOTAL_PER_DAY ?? '500')))) return usedUp();
     const input: LookInput = ask.round === 1
       ? { frame: ask.image, ...(ask.pin ? { pin: ask.pin } : {}), words: ask.words, room: 'a room at home' }
       : { words: ask.words, room: 'a room at home', seen: ask.seen, history: ask.answers };

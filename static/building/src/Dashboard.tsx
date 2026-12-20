@@ -20,6 +20,7 @@ import RowThumb, { byDecision, fromPhone, overdueWords, type Decision } from './
 import { ClipRow } from './Clip';
 import type { FlagView } from '@app/core/legalTypes';
 import { LensRow, type SheetLens } from './Sheet';
+import { unitNo } from './words';
 
 export type DashTab = 'site' | 'overview' | 'agent';
 /** getHome's legal part with the floors each work order covers, for the Rules lens. Absent: no lens. */
@@ -57,7 +58,6 @@ function waited(since: string): { short: string; long: string } {
 type Approval = Data['approvals'][number];
 type WaitRow = { kind: 'one'; a: Approval } | { kind: 'group'; id: string; role: Approval['role']; what: string; items: Approval[] };
 const stepWords = (what: string) => what.replace(/\bstage\b/g, 'step');
-const unitNo = (unitId: string) => unitId.split('-')[2];
 
 /**
  * The waiting list, with the same job on three or more punch items folded into one row ("Ask the agent for a fix

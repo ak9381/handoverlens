@@ -8,7 +8,6 @@ export const FRAMES = 6;
 export const VIDEO_MAX_S = 30;
 /** Each frame: at most this side and this many bytes, JPEG, no EXIF (the phone re-encodes it). */
 export const FRAME_PX = 768;
-export const FRAME_BYTES = 170_000;
 /** The contractor's spoken (or typed) explanation, as text. */
 export const TRANSCRIPT_MAX = 1000;
 /** Visit findings: up to this many app camera photos and one line. */

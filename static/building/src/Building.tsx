@@ -89,6 +89,14 @@ export default function Building() {
   const [onboard, setOnboard] = useState<'start' | 'wizard' | null>(null);
   const [startBusy, setStartBusy] = useState(false);
   const [startErr, setStartErr] = useState<string | undefined>();
+  const [startFailed, setStartFailed] = useState<{ label: string; detail: string }[] | undefined>();
+  // The GPU dropped the 3D tower (Tower3D's 'ssf-tower-lost'): the grid shows, with a button to draw the tower again.
+  const [towerLost, setTowerLost] = useState(false);
+  useEffect(() => {
+    const lost = () => { setTowerLost(true); setGrid(true); };
+    window.addEventListener('ssf-tower-lost', lost);
+    return () => window.removeEventListener('ssf-tower-lost', lost);
+  }, []);
   const [startNow, setStartNow] = useState<string | undefined>();
   const [settingsOpen, setSettingsOpen] = useState(() => new URLSearchParams(location.search).has('settings'));
   const [doorsOpen, setDoorsOpen] = useState(() => new URLSearchParams(location.search).has('doors'));
@@ -318,14 +326,20 @@ export default function Building() {
         error={startErr}
         progress={startNow}
         unfinished={!!view.demoUnfinished}
+        failed={startFailed}
+        onOpen={async () => { setStartFailed(undefined); setOnboard(null); await load(); }}
         onSetup={() => setOnboard('wizard')}
         onDemo={async () => {
           setStartBusy(true);
           setStartErr(undefined);
+          setStartFailed(undefined);
           const r = await loadDemoInParts(setStartNow);
           setStartBusy(false);
           setStartNow(undefined);
           if (r.error) return setStartErr(r.error);
+          // A step setup could not do keeps this screen up with its manual line (the Admin page says the same).
+          const failed = r.steps.filter((x) => !x.ok);
+          if (failed.length) return setStartFailed(failed);
           setOnboard(null);
           await load();
         }}
@@ -339,6 +353,7 @@ export default function Building() {
     <div className="hl-tools">
       <button type="button" className="hl-tool" data-testid="open-doors" onClick={() => setDoorsOpen(true)}><Icon name="key" size={18} /><span>Door codes</span></button>
       <button type="button" className="hl-tool" data-testid="open-settings" onClick={() => setSettingsOpen(true)}><Icon name="sliders" size={18} /><span>Settings</span></button>
+      {towerLost && <button type="button" className="hl-tool" data-testid="reload-tower" onClick={() => { setTowerLost(false); setGrid(false); }}><Icon name="cube" size={18} /><span>Reload the tower</span></button>}
     </div>
   );
   const empty = !view.units.some((u) => u.snags.length);

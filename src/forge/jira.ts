@@ -362,10 +362,12 @@ export class ForgeJira implements Jira {
     if (!r.ok) throw new Error(`Description update failed (${r.status})`);
   }
 
-  async siteUrl() {
-    const res = await api.asApp().requestJira(route`/rest/api/3/serverInfo`, { headers: { Accept: 'application/json' } });
-    const body = (await res.json()) as { baseUrl?: string };
-    return body.baseUrl ?? '';
+  private site?: Promise<string>;
+  /** Asked once per instance (one invocation): one explain-block asked serverInfo three times. */
+  siteUrl(): Promise<string> {
+    this.site ??= api.asApp().requestJira(route`/rest/api/3/serverInfo`, { headers: { Accept: 'application/json' } }).then(async (res) => ((await res.json()) as { baseUrl?: string }).baseUrl ?? '');
+    this.site.catch(() => (this.site = undefined));
+    return this.site;
   }
 }
 

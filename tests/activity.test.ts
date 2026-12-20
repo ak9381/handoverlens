@@ -91,13 +91,15 @@ describe('rows never drop', () => {
     expect(new Set(list.map((e) => e.issueKey)).size).toBe(40);
   });
 
-  it('newest first by time, and only the last 200 are kept in storage', async () => {
+  it('newest first by time, and only the last 50 are kept in storage once a call prunes', async () => {
     const store = new MemoryStore();
-    for (let i = 0; i < 230; i++) await recordActivity(store, row(i, new Date(Date.parse(AT) + i * 1000).toISOString()));
+    for (let i = 0; i < 230; i++) await recordActivity(store, row(i, new Date(Date.parse(AT) + i * 1000).toISOString()), false);
+    expect((await listActivity(store))).toHaveLength(ACTIVITY_MAX);
+    await recordActivity(store, row(229, new Date(Date.parse(AT) + 229 * 1000).toISOString()), true);
     const list = await listActivity(store);
     expect(list).toHaveLength(ACTIVITY_MAX);
     expect(list[0].issueKey).toBe('HL-229');
-    expect(list.at(-1)!.issueKey).toBe('HL-30');
+    expect(list.at(-1)!.issueKey).toBe('HL-181');
     expect([...store.meta.keys()].filter((k) => k.startsWith('activity:'))).toHaveLength(ACTIVITY_MAX);
   });
 

@@ -730,7 +730,7 @@ modules:
     - key: hl-vera
       name: SmartSnagFix Vera
       description: Keeps each procedure page in Confluence current with the field. Marks a page Needs review when
-        repairs keep failing one step, and says which. Never edits a procedure.
+        repairs keep failing one step, and says which. Marks pages; never edits a step.
       prompt: resource:agent-res;prompts/vera.txt
       conversationStarters:
         - Is this procedure still right?
@@ -856,6 +856,11 @@ modules:
           type: string
           required: true
           description: The Jira issue key of the punch item, a work item key like ABC-123.
+        agent:
+          title: Agent
+          type: string
+          required: false
+          description: Your own name (penn, janus, portia or iris), for the Agents lens.
     - key: item-thread
       name: Decision thread of a punch item
       function: act-item-thread
@@ -868,6 +873,11 @@ modules:
           type: string
           required: true
           description: The Jira issue key of the punch item, a work item key like ABC-123.
+        agent:
+          title: Agent
+          type: string
+          required: false
+          description: Your own name (penn, janus, portia or iris), for the Agents lens.
     - key: send-fixer-request
       name: Send a job to nearby fixers
       function: act-send-fixer-request
@@ -1040,6 +1050,11 @@ modules:
           type: string
           required: true
           description: The Jira key of the punch item.
+        agent:
+          title: Agent
+          type: string
+          required: false
+          description: Your own name (penn, janus, portia or iris), for the Agents lens.
     - key: propose-procedure-change
       name: Propose a procedure change
       function: act-procedure-change
@@ -1476,6 +1491,11 @@ modules:
           type: string
           required: false
           description: A work order ID, for its retainage rules and flags.
+        agent:
+          title: Agent
+          type: string
+          required: false
+          description: Your own name (penn, janus, portia or iris), for the Agents lens.
     - key: legal-flags
       name: Legal flags
       function: act-legal-flags
@@ -1498,6 +1518,11 @@ modules:
           type: string
           required: false
           description: A work order ID. Blank for every work order.
+        agent:
+          title: Agent
+          type: string
+          required: false
+          description: Your own name (penn, janus, portia or iris), for the Agents lens.
   # Teamwork Graph connector: each punch item's proof record, its unit, building, work order and contractor go into the
   # graph so Rovo Search, Chat and any agent can read them. A site admin connects it in Atlassian Administration.
   # No documentationLink: forge lint accepts it but the deploy server refuses it ("No baseUrl provided in context", 15 Dec).

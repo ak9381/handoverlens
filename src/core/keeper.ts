@@ -22,7 +22,7 @@ export type KeeperInput = {
   /** A change to this procedure waiting on the approver. */
   pendingChange: boolean;
   /** Saved in Confluence after the last approved version, outside the approval flow. */
-  edited?: { version: number; approved: number; by: string; on: string };
+  edited?: { approved: number };
 };
 
 export type KeeperVerdict = {
@@ -40,7 +40,8 @@ export function keeperVerdict(p: KeeperInput): KeeperVerdict {
     const e = p.edited;
     return {
       status: 'edited',
-      comment: `Version ${e.version} was saved in Confluence by ${e.by} on ${e.on}, outside the approval in SmartSnagFix. Plans already approved keep the version they were approved on. The approver checks this edit in SmartSnagFix, or an editor restores version ${e.approved}.`,
+      // No date, version or name: the same edit gives the same comment on every run, so it is posted once.
+      comment: `This page was edited in Confluence outside the approval in SmartSnagFix. Plans already approved keep the version they were approved on. To undo the edit, restore version ${e.approved} from the page history; to keep it, propose the change in SmartSnagFix.`,
       property: { status: 'edited', items: p.items, done: p.done, failingSteps: failing.map((g) => g.stepNo), checkedVersion: p.version },
     };
   }

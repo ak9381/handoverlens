@@ -2,7 +2,7 @@
 // Forge's 25 s limit, the screen says what it is doing, and a load that stopped part way finishes on the next press.
 import { describe, expect, it } from 'vitest';
 import { makeService } from './helpers';
-import { bringBack, loadDemo, resetInBatches } from '../static/building/src/demoLoad';
+import { bringBack, DONE_CHECK, loadDemo, resetInBatches } from '../static/building/src/demoLoad';
 import { PropertySetup } from '../src/service/propertySetup';
 import { SEED_ACTORS, SEED_NAMES, SEED_SNAGS, WORK_ORDERS } from '../src/seed/demodev';
 import { DEMO_HOA_TITLE, DEMO_SUBCONTRACT_TITLE } from '../src/seed/legalPages';
@@ -147,12 +147,32 @@ describe('Try the demo on a brand new, slow site', () => {
     m.fail.times = 1;
     m.fail.after = true; // Jira made the batch, the call never came back
     const first = await loadDemo(m.call, () => undefined);
-    expect(first.error).toMatch(/timed out/);
+    expect(first.error).toMatch(/could not finish that just now/);
     // Never "ready" while chains are missing.
     const mid = await m.svc.getSetup(admin);
     expect(mid.ok && mid.data.checks.find((c) => c.id === 'seed')?.ok).toBe(false);
     const again = await loadDemo(m.call, () => undefined);
     expect(again.error).toBeUndefined();
+    await demoComplete(m);
+  }, 60_000);
+
+  it('pressed again while Jira search still lags behind the batch it made: it waits, never makes an issue twice', async () => {
+    const m = slowSite();
+    m.fail.at = 'createIssues';
+    m.fail.times = 1;
+    m.fail.after = true;
+    let t = Date.parse('2026-12-21T10:00:00.000Z');
+    (m.svc as unknown as { deps: { now: () => string } }).deps.now = () => new Date(t).toISOString();
+    expect((await loadDemo(m.call, () => undefined)).error).toBeDefined();
+    // Search does not list the new issues yet, 20 s later.
+    const find = m.jira.findIssuesBySummary.bind(m.jira);
+    m.jira.findIssuesBySummary = async () => ({});
+    t += 20_000;
+    expect((await loadDemo(m.call, () => undefined)).error).toMatch(/could not finish that just now/);
+    // A minute later search has caught up: the load finishes with every issue made once.
+    m.jira.findIssuesBySummary = find;
+    t += 60_000;
+    expect((await loadDemo(m.call, () => undefined)).error).toBeUndefined();
     await demoComplete(m);
   }, 60_000);
 
@@ -205,6 +225,17 @@ describe('Try the demo on a brand new, slow site', () => {
     await demoComplete(m);
     const worst = m.calls.reduce((a, b) => (b.seconds > a.seconds ? b : a));
     expect(worst.seconds, `${worst.name} ${worst.phase ?? ''}`).toBeLessThan(BUDGET_S);
+  }, 60_000);
+});
+
+describe('a setup step that needs a hand (review 4 #1)', () => {
+  it('Jira does not list the validator yet: the load finishes, and the failed Done check comes back with its manual line for Start to show', async () => {
+    const m = slowSite();
+    m.jiraAdmin.validatorRuleId = async () => undefined;
+    const r = await loadDemo(m.call, () => undefined);
+    expect(r.error).toBeUndefined();
+    const failed = r.steps.filter((x) => !x.ok);
+    expect(failed).toEqual([expect.objectContaining({ label: DONE_CHECK, detail: expect.stringContaining('Add the validator') })]);
   }, 60_000);
 });
 

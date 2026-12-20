@@ -6,13 +6,8 @@ import { formatLimit } from './limit';
 import { rulesFor, type RulesPack } from './rules';
 import { personOf } from './sod';
 import { tradeName } from './scope';
+import { esc } from './html';
 
-const esc = (s: unknown) =>
-  String(s ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 
 const table = (rows: [string, unknown][]) =>
   `<table><tbody>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`;

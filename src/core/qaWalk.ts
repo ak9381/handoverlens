@@ -4,7 +4,6 @@
 import type { Discipline } from './types';
 
 export type WalkMark = 'pass' | 'fail' | 'none';
-export const WALK_MARKS: WalkMark[] = ['pass', 'fail', 'none'];
 /** id: stable per room kind, so a saved mark still finds its point after the words change. */
 export type CheckPoint = { id: string; name: string; discipline: Discipline };
 export type PointMark = { mark: WalkMark; by: string; at: string; issueKey?: string };

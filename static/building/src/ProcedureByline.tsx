@@ -4,13 +4,13 @@ import { useEffect, useState } from 'react';
 import { call, openUrl } from './api';
 import { ErrorMsg, Skeleton } from './ui';
 import './styles/procedure.css';
+import { unitNo } from './words';
 
 type Item = { issueKey: string; unitId: string; state: string; done: boolean; cameBack: boolean; link?: string };
 type Data = { procedure: { title: string; version: number } | null; items: Item[]; comebacks: number; pending: number };
 
 // Came back first, then open, then proven fixed.
 const rank = (i: Item) => (i.cameBack ? 0 : i.done ? 2 : 1);
-const unitNo = (unitId: string) => unitId.split('-')[2] ?? unitId;
 
 export default function ProcedureByline({ pageId }: { pageId?: string }) {
   const [d, setD] = useState<Data | null>(null);

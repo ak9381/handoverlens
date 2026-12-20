@@ -6,6 +6,8 @@
 type Res<T> = { ok: true; data: T } | { ok: false; error: { message: string } };
 export type Run = (name: string, payload: any) => Promise<Res<any>>;
 type Step = { ok: boolean; label: string; detail: string };
+/** The setup step that puts the proof check on Done: the demo never opens while it failed (Start says what to do). */
+export const DONE_CHECK = 'Validator on Done';
 type SetupPart = { steps?: Step[]; next?: string; chainsPending?: boolean; addFrom?: number; wowIssueKey?: string; progress?: { done: number; total: number } };
 
 /** What the screen says while each part runs (the server's setupDemoDev phases). */

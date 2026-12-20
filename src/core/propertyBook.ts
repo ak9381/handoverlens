@@ -3,6 +3,7 @@
 import { parse, type HTMLElement } from 'node-html-parser';
 import { parseLayoutTypes, type Property, type PropertyKind } from './property';
 import type { Unit } from './types';
+import { esc } from './html';
 
 export const BOOK_PROPERTY_KEY = 'smartsnagfix.property';
 export const BOOK_LABEL = 'smartsnagfix-property-book';
@@ -42,7 +43,6 @@ export function bookEntries(p: Property, units: Unit[], plans: Record<string, un
   return [{ key: 'index', kind: 'index', title: `${p.name} property book`, facts: index }, ...buildings, ...types];
 }
 
-const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const link = (url: string, text: string) => `<a href="${esc(url)}">${esc(text)}</a>`;
 // Cells arrive escaped (a cell may hold a link).
 const factsTable = (rows: [string, string][]) => `<table><tbody>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${v}</td></tr>`).join('')}</tbody></table>`;

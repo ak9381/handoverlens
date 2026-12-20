@@ -26,7 +26,7 @@ import { mockLegal } from './mockLegal';
 
 /**
  * Mock mode has no Worker and no model: "Scan the room" really reads the frames from the video, waits a few seconds,
- * then returns the generated sample room, labelled "Sample 3D room" (never "from your video"). Like a real site, where
+ * then returns the generated sample room, labelled "3D room" (never "from your video"). Like a real site, where
  * the video route is off unless ROOM_SCAN_VIDEO is on, the button shows only with ?scanvideo.
  */
 class SampleScanner implements RoomScanner {
@@ -245,7 +245,10 @@ export async function createMock() {
   const cached = new Proxy(store, { get: (_t, prop) => Reflect.get(perCall, prop) }) as MemoryStore;
   const looker = new SampleLooker();
   // ?lookoff: a site with the photo read off (PHOTO_LOOK=off): no read starts, and the walk shows none.
-  const svc = new PhoneDesk({ store: cached, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, graph, ...(q.has('lookoff') ? {} : { looker }) });
+  const jiraAdmin = new FakeJiraAdmin();
+  // ?novalidator: a fresh site where Jira does not list the Done check yet, so setup cannot attach it.
+  if (q.has('novalidator')) jiraAdmin.validatorRuleId = async () => undefined;
+  const svc = new PhoneDesk({ store: cached, jira, confluence, jiraAdmin, people, now, graph, ...(q.has('lookoff') ? {} : { looker }) });
   jira.validator = (k) => svc.validateClose(k);
   const rooms = new RoomScanDesk({ store: cached, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
   const looks = new PhotoLookDesk({ jira, looker, now, log: () => undefined, claim: (k, v) => store.claimMeta(k, v, 30), release: (k) => store.deleteMeta(k), done: (k, l) => store.putMeta(activityKey(l.at), lookActivity(k, l)) });

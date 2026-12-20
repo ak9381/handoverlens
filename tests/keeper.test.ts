@@ -44,17 +44,45 @@ describe('keepProcedures', () => {
 });
 
 describe('keeper drift', () => {
-  it('a procedure page saved in Confluence outside the approval is marked Edited, unapproved, and says so once', async () => {
+  const setup = async () => {
     const m = makeService();
     const me = { accountId: 'akash' };
     await m.svc.seedDemo(me, {});
-    await m.svc.keepProceduresNow(me);
     const el = (await m.store.listProcedureCache()).find((p) => p.procedureId === 'MS-EL-02')!;
+    return { m, me, el };
+  };
+  it('a status-only write is not an edit: the keeper re-labelling its own pages never flags them', async () => {
+    const { m, me, el } = await setup();
+    const v0 = (await m.confluence.getPage(el.pageId))!.version;
+    await m.svc.keepProceduresNow(me);
+    await m.svc.keepProceduresNow(me);
+    const r = await m.svc.keepProceduresNow(me);
+    expect((await m.confluence.getPage(el.pageId))!.version).toBeGreaterThan(v0);
+    expect(r.ok && r.data.review).not.toContain('MS-EL-02');
+    expect(m.confluence.states.get(el.pageId)?.name).not.toBe('Edited, unapproved');
+  });
+  it('a body edit saved outside the approval is marked Edited, unapproved, and a second run does not comment again', async () => {
+    const { m, me, el } = await setup();
+    const approved = (await m.confluence.getPage(el.pageId))!.version;
+    await m.svc.keepProceduresNow(me);
     const page = (await m.confluence.getPage(el.pageId))!;
     await m.confluence.updatePage(el.pageId, page.title, page.body + '<p>tweak</p>', 'someone');
     const r = await m.svc.keepProceduresNow(me);
     expect(r.ok && r.data.review).toContain('MS-EL-02');
     expect(m.confluence.states.get(el.pageId)).toEqual({ name: 'Edited, unapproved', color: '#8F6207' });
-    expect(m.confluence.comments.filter((c) => c.pageId === el.pageId).map((c) => c.text)).toEqual([expect.stringMatching(/^Version \d+ was saved in Confluence by .+ outside the approval in SmartSnagFix\./)]);
+    await m.svc.keepProceduresNow(me);
+    const said = m.confluence.comments.filter((c) => c.pageId === el.pageId).map((c) => c.text);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(/^This page was edited in Confluence outside the approval in SmartSnagFix\./);
+    expect(said[0]).toContain(`restore version ${approved} from the page history`);
+    expect(said[0]).not.toMatch(/\d{4}-\d\d-\d\d|checks this edit/);
+  });
+  it('Reset writes both baselines once, so neither page is flagged after it', async () => {
+    const { m, me } = await setup();
+    await m.svc.keepProceduresNow(me);
+    await m.svc.resetDemo(me);
+    const r = await m.svc.keepProceduresNow(me);
+    expect(r.ok && r.data.review.filter((id) => id !== 'MS-WP-03')).toEqual([]);
+    expect(Object.keys((await m.store.getMeta<Record<string, unknown>>('procedureBaseline'))!).sort()).toEqual(['MS-EL-02', 'MS-WP-03']);
   });
 });

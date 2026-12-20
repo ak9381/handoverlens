@@ -4,6 +4,7 @@
 import { parse } from 'node-html-parser';
 import { periodMs } from './comebacks';
 import type { Bound, Hours, LegalRule, LegalTarget, SettingKey, StepMatch } from './legalTypes';
+import { esc } from './html';
 
 export const LEGAL_LABEL_TAG = 'handoverlens-legal';
 export type SiteRulesDraft = { kind: 'hoa' | 'subcontract' | 'owner'; rows: { clause: string; rule: string; appliesTo: string; limit: string; force: string }[] };
@@ -26,7 +27,6 @@ const GRAMMAR = {
   limit: '>= 10 %, <= 5 working days, hours 08:00 to 18:00 Mon to Fri (or Mon to Sat, every day), or needs: HOA approval letter',
 };
 
-const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function renderSiteRulesPage(d: SiteRulesDraft, status: 'Draft' | 'Pinned', note: string): string {
   const head = '<tr><th>Clause</th><th>Rule</th><th>Applies to</th><th>Limit</th><th>Must or should</th></tr>';

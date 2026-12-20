@@ -1,9 +1,10 @@
 // The Agents lens's hop log (src/core/hops.ts, design-research/agents-page/v2/DATA.md): bounded per item and per site,
 // with TTLs, written beside the work it describes, and read once per screen. A value not measured is never written.
 import { describe, expect, it } from 'vitest';
-import { appendHops, chainOf, clipHop, HOPS_INDEX, HOPS_MAX, HOPS_TTL_DAYS, hopsKey, INDEX_MAX, INDEX_TTL_DAYS, modelWords, tookWords, type Hop, type HopUnit } from '../src/core/hops';
+import { appendHops, chainOf, clipHop, HOPS_INDEX, HOPS_MAX, HOPS_TTL_DAYS, hopsKey, INDEX_MAX, INDEX_TTL_DAYS, modelWords, MONEY_ACTIONS, tookWords, type Hop, type HopUnit } from '../src/core/hops';
 import { actionInput, activityEntry } from '../src/core/activity';
 import { MemoryStore } from '../src/service/memory';
+import { agentNotes } from '../src/service/graphSync';
 import type { CriticalCall, InspectCall, PhotoLooker } from '../src/service/ports';
 import { makeService, photo, sendVideo } from './helpers';
 
@@ -145,11 +146,22 @@ describe('the hop writes on the service', () => {
     await m.svc.seedDemo(me, {});
     await m.store.deleteMeta(hopsKey('HL-3'));
     const r = await m.svc.explainBlock(me, { issueKey: 'HL-3' });
-    await m.svc.notePenn(activityEntry('explain-block', 'HL-3', me.accountId, r, '2026-12-18T09:47:00.000Z', 420, 'issueKey: HL-3'));
+    await m.svc.notePenn(activityEntry('explain-block', 'HL-3', me.accountId, r, '2026-12-18T09:47:00.000Z', 420, 'issueKey: HL-3'), 'penn');
     const log = (await m.store.getMeta<Hop[]>(hopsKey('HL-3')))!;
     expect(log).toEqual([expect.objectContaining({ agent: 'penn', ms: 420, in: { params: 'issueKey: HL-3' } })]);
     expect(log[0].out!.text).toMatch(/^explain-block: Can't close yet/);
     expect(log[0].model).toBeUndefined();
+  });
+  it('a money answer is never an item hop, so it never reaches the workspace through Teamwork Graph', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    await m.store.deleteMeta(hopsKey('HL-3'));
+    for (const action of MONEY_ACTIONS) await m.svc.notePenn(activityEntry(action, 'HL-3', me.accountId, { ok: true, data: { summary: 'Pay app 1: $12,400 certified, $1,240 retainage' } }, '2026-12-18T09:47:00.000Z', 420, 'bill: 1'));
+    expect(await m.store.getMeta(hopsKey('HL-3'))).toBeUndefined();
+    await m.svc.notePenn(activityEntry('get-snag', 'HL-3', me.accountId, { ok: true, data: {} }, '2026-12-18T09:48:00.000Z', 420, 'issueKey: HL-3'));
+    expect(await m.store.getMeta(hopsKey('HL-3'))).toHaveLength(1);
+    // A money hop saved before this rule is left out of the graph's agent notes.
+    expect(agentNotes([{ agent: 'penn', at: 'x', out: { text: 'bill-statement: $12,400 certified' } }, { agent: 'janus', at: 'y', out: { text: "explain-block: Can't close yet" } }]).map((n) => n.by)).toEqual(['Janus']);
   });
   it('Reset leaves sample hops on two demo items with no time taken, and the lens and card read them for the site team only', async () => {
     const m = makeService();

@@ -264,8 +264,6 @@ export function parseUnitCsv(name: string, csv: string): Built {
 
 export const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 
-/** Every common area a large building has (the demo tower's list). A smaller building gets the ones it has. */
-export const COMMON_ROOMS = ['Lobby', 'Corridors', 'Stairs', 'Elevators', 'Roof', 'Exterior', 'Parking'];
 
 /**
  * The common areas a building has, from its size: every building has an entrance (a lobby from 8 homes up), a roof and

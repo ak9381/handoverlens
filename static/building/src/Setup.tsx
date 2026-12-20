@@ -8,6 +8,7 @@ import { demoPlanBoxes, demoPlanUrl } from '@app/seed/demoPlan';
 import { PICK_RULES } from './rulesPick';
 import type { LayoutDraft } from '@app/service/ports';
 import { askAgent, call, isForge, workspaceInParts } from './api';
+import { DONE_CHECK } from './demoLoad';
 import { Icon } from './icons';
 import { planFromUrl, preparePlan } from './photo';
 import { RoomBoxEditor } from './RoomBoxes';
@@ -24,7 +25,8 @@ const PDF_MSG = 'That is a PDF. Open it, export page 1 as a PNG or JPEG, then ad
 type Step = 'start' | 'what' | 'units' | 'rooms' | 'run' | 'done';
 type RunLine = { label: string; state: 'wait' | 'busy' | 'ok' | 'fail'; detail?: string };
 
-export function Start({ onDemo, onSetup, busy, error, progress, unfinished }: { onDemo: () => void; onSetup: () => void; busy: boolean; error?: string; progress?: string; unfinished?: boolean }) {
+export function Start({ onDemo, onSetup, busy, error, progress, unfinished, failed, onOpen }: { onDemo: () => void; onSetup: () => void; busy: boolean; error?: string; progress?: string; unfinished?: boolean; failed?: { label: string; detail: string }[]; onOpen?: () => void }) {
+  const gateMissing = !!failed?.some((f) => f.label === DONE_CHECK);
   return (
     <div className="hl-onboard" data-testid="start">
       <div className="hl-onboard-card">
@@ -44,6 +46,19 @@ export function Start({ onDemo, onSetup, busy, error, progress, unfinished }: { 
           </div>
         </div>
         {error && <div className="hl-msg error" role="alert" data-testid="demo-error"><Icon name="warning" size={14} />{error} Press Try the demo again: it carries on where it stopped.</div>}
+        {/* A step setup could not do is said here, never dropped: without the Done check Jira would close an unproven item. */}
+        {!error && !!failed?.length && (
+          <div className="hl-msg warning" role="alert" data-testid="demo-failed">
+            <Icon name="warning" size={14} />
+            <span>{gateMissing ? 'Jira does not check the proof on Done yet. Do this, then press Try the demo again:' : 'The demo is loaded. One step needs doing by hand:'}</span>
+            <ul className="hl-runlist">
+              {failed.map((f) => (
+                <li key={f.label} className="fail"><i aria-hidden="true" /><span><b>{f.label}</b><span className="hl-sr" data-sr> failed</span><small>{f.detail}</small></span></li>
+              ))}
+            </ul>
+            {!gateMissing && onOpen && <button type="button" className="hl-btn" data-testid="open-demo" onClick={onOpen}>Open the demo</button>}
+          </div>
+        )}
       </div>
     </div>
   );

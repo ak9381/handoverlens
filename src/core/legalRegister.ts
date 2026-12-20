@@ -2,8 +2,8 @@
 // every flag with both reasons and names. Code text is never quoted: cite, one line in our words, link. No Forge imports.
 import type { LegalFlag, LegalRule } from './legalTypes';
 import { citeOf as cite } from './legal';
+import { esc } from './html';
 
-const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const LAYERS: Record<LegalRule['layer'], string> = { federal: 'Federal', state: 'State law', code: 'Building code', private: 'Site rules' };
 const FORCE: Record<LegalRule['force'], string> = { must: 'Must', default: 'Should', info: 'Shown only' };
 const link = (text: string, url?: string) => (url ? `<a href="${esc(url)}">${esc(text)}</a>` : esc(text));

@@ -3,6 +3,7 @@
 // under it. It only shows what the agent did; the person still acts. Reduced motion: the screen just changes.
 import type { AgentId } from '@app/core/hops';
 import { AGENTS, markSvg } from './agentMarks';
+import { repeatGuard } from './cursorRepeat';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -38,9 +39,11 @@ function typeInto(el: HTMLInputElement, text: string) {
 }
 
 let busy: Promise<void> = Promise.resolve();
+const fresh = repeatGuard();
 
-/** Plays the agent's move, then changes the screen. Moves arriving together play one after another. */
+/** Plays the agent's move, then changes the screen. Moves arriving together play one after another; a repeat plays once. */
 export function drive(agent: string, q: URLSearchParams, apply: () => void): Promise<void> {
+  if (!fresh(q.toString(), Date.now())) return busy;
   busy = busy.then(() => play(agent, q, apply)).catch((e) => { console.error('[ssf-cursor]', e); apply(); });
   return busy;
 }

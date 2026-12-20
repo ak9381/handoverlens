@@ -2,6 +2,7 @@
 import { parse, HTMLElement } from 'node-html-parser';
 import type { Procedure, Step } from './types';
 import { formatLimit, formatMaterial, formatQuantity, parseLimit, parseMaterial, parseQuantity } from './limit';
+import { esc } from './html';
 // The limit helpers live in ./limit (no HTML parser); re-exported for the callers that read pages too.
 export { LIMIT_RE, formatLimit, formatMaterial, formatQuantity, parseLimit, parseMaterial, parseQuantity, readingPasses, readingWords } from './limit';
 
@@ -110,7 +111,6 @@ export function parseProcedurePage(
   };
 }
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** Render a procedure definition as a Confluence storage-format page body (used by the seed). */
 export function renderProcedurePage(p: {

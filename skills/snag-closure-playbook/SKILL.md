@@ -12,8 +12,8 @@ Tools and how this skill uses them:
 
 Steps:
 1. Call explain-block for the issue key.
-2. If allowed is true, say the chain is complete and a site engineer who recorded no step can sign.
-3. Otherwise list each missing item with its citation, as [page title, step n](url), then quote nextStep unchanged. Never say in your own words who records the steps.
+2. Quote explanationText unchanged, line by line (it already says whether the chain is complete), then nextStep unchanged as the last line.
+3. Never rebuild the answer from the missing list, and never say in your own words who records or signs.
 4. If the user asks who it is waiting on, call get-snag and use its waitingOn value.
 5. If waitingOn says QA must triage the owner report, say the item waits for QA triage first, not for any step, and offer to brief the resident request.
 6. If the user asks what the step involves, call get-procedure and quote the step's name, evidence and limit exactly.

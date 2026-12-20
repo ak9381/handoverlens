@@ -33,6 +33,8 @@ export type ProcedureChange = {
   title: string;
   url: string;
   fromVersion: number;
+  /** SHA-256 of the page body the draft was made on: a later version with the same body (a status write) is no edit. */
+  fromHash?: string;
   failedStepId: string;
   step: Omit<Step, 'stepId' | 'stepNo'>;
   /** Rovo's reading of the comeback notes, kept apart from the rules' grouping. */
