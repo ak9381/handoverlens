@@ -43,8 +43,6 @@ export function statusProp(snag: Snag, p: { raisedBy?: string; cameBackAs?: stri
   };
 }
 
-/** The phones' one JQL for My reports (document it; Jira answers it with the person's own browse permission). */
-export const MY_REPORTS_JQL = (projectKey: string) => `project = "${projectKey}" AND ssfRaisedBy = currentUser() ORDER BY updated DESC`;
 
 const LOZENGE: Record<StatusWord, string> = { open: 'new', fixing: 'inprogress', ready: 'moved', proven: 'success', came_back: 'removed', no_defect: 'default' };
 const LABEL: Record<StatusWord, string> = { open: 'Open', fixing: 'Being fixed', ready: 'Ready to sign', proven: 'Proven', came_back: 'Came back', no_defect: 'No defect' };

@@ -31,7 +31,6 @@ describe('1. the portal module reaches only the portal calls', () => {
     expect(await site.store.getSnag('HL-3')).toEqual(before);
     // The portal's own screen still works: demo mode lets any signed-in person act as the work order's crew.
     expect((await invoke('portalView', {}, CREW, portal)).ok).toBe(true);
-    expect((await invoke('getContextIssue', {}, CREW, portal)).ok).toBe(true);
   });
 
   it('a customer naming another module still gets no role and no staff call', async () => {
@@ -67,7 +66,7 @@ describe('1. the portal module reaches only the portal calls', () => {
     const used = new Set([...src.matchAll(/\bcall(?:<[^>]*>)?\('([a-zA-Z]+)'/g)].map((m) => m[1]));
     // A crew step goes through the outbox (sendOrKeep(scope, 'name', ...)), which calls the same resolver.
     for (const m of src.matchAll(/\bsendOrKeep(?:<[^>]*>)?\([^,]+, '([a-zA-Z]+)'/g)) used.add(m[1]);
-    used.add('portalReplay').add('portalPhoto').add('getContextIssue');
+    used.add('portalReplay').add('portalPhoto');
     expect([...used].filter((n) => !PORTAL_CALLS.has(n))).toEqual([]);
     expect([...PORTAL_CALLS].filter((n) => !used.has(n))).toEqual([]);
     expect(mayCall('signAndClose', { moduleKey: 'hl-chain' })).toBe(true);

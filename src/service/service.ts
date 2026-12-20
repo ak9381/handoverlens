@@ -1321,7 +1321,6 @@ export class HandoverService {
   returnMaterials(caller: Caller, p: Parameters<MaterialsDesk['returnMaterials']>[1]) { return this.materials.returnMaterials(caller, p); }
   decideRecovery(caller: Caller, p: Parameters<MaterialsDesk['decideRecovery']>[1]) { return this.materials.decideRecovery(caller, p); }
   getStock(caller: Caller) { return this.materials.getStock(caller); }
-  receiveStock(caller: Caller, p: Parameters<MaterialsDesk['receiveStock']>[1]) { return this.materials.receiveStock(caller, p); }
   getMaterialsPolicy(caller: Caller) { return this.materials.getMaterialsPolicy(caller); }
   draftMaterialsPolicy(caller: Caller) { return this.materials.draftMaterialsPolicy(caller); }
   approveMaterialsPolicy(caller: Caller, p: { demoOverride?: boolean } = {}) { return this.materials.approveMaterialsPolicy(caller, p); }

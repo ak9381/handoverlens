@@ -158,8 +158,3 @@ export function labourDayLine(d: LabourDay): string {
   return `claimed ${d.claimed}, seen on site ${d.seen}${d.named ? `, ${d.named} named` : ''}${allows}`;
 }
 
-/** Why some of a day's claimed person-days are not certified, or '' when all are. */
-export function labourDayWhy(d: LabourDay): string {
-  if (d.noMuster) return 'no headcount that day, not certified';
-  return [d.notSeen ? `${d.notSeen} not seen on site` : '', d.overAllowance ? `${d.overAllowance} over allowance not accepted` : ''].filter(Boolean).join('; ');
-}

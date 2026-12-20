@@ -85,7 +85,6 @@ resolver.define = ((name: string, fn: (req: Req) => unknown) =>
   defineAny(name, async (req: Req) => (mayCall(name, req.context) ? fn(req) : fail('FORBIDDEN_ROLE', 'This is not available in the portal.')))) as typeof resolver.define;
 const issueKeyOf = (req: Req) => String(req.payload?.issueKey ?? req.context.extension?.issue?.key ?? '');
 
-resolver.define('getContextIssue', async (req: Req) => ({ ok: true, data: { issueKey: req.context.extension?.issue?.key ?? null } }));
 resolver.define('whoami', async (req: Req) => service().whoami(caller(req)));
 resolver.define('setActingRole', async (req: Req) => service().setActingRole(caller(req), req.payload));
 resolver.define('getPlanView', async (req: Req) => service().getPlanView(caller(req), req.payload));
@@ -239,7 +238,6 @@ resolver.define('confirmMaterialReceipt', async (req: Req) => service().confirmM
 resolver.define('returnMaterials', async (req: Req) => service().returnMaterials(caller(req), { issueKey: issueKeyOf(req), name: req.payload?.name, unit: req.payload?.unit, qty: req.payload?.qty }));
 resolver.define('decideRecovery', async (req: Req) => service().decideRecovery(caller(req), { ...(req.payload ?? {}), issueKey: issueKeyOf(req), demoOverride: req.payload?.demoOverride === true }));
 resolver.define('getStock', async (req: Req) => service().getStock(caller(req)));
-resolver.define('receiveStock', async (req: Req) => service().receiveStock(caller(req), req.payload ?? {}));
 resolver.define('getMaterialsPolicy', async (req: Req) => service().getMaterialsPolicy(caller(req)));
 resolver.define('draftMaterialsPolicy', async (req: Req) => service().draftMaterialsPolicy(caller(req)));
 resolver.define('keepProcedures', async (req: Req) => service().keepProceduresNow(caller(req)));

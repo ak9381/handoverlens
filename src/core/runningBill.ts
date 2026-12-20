@@ -253,7 +253,6 @@ export function checkLines(raw: unknown): { ok: true; lines: RaLine[] } | { ok: 
 
 // ---------- reconcile ----------
 export type RaKind = 'labour' | 'material' | 'item' | 'other' | 'boq';
-export const RA_REASONS = ['not seen on site', 'over allowance not accepted', 'no headcount that day', 'step not verified', 'no matching proof'] as const;
 
 /** Quantity certified on earlier sheets, and on which ("RA-1, RA-2"). */
 export type PriorQty = { qty: number; on: string };
@@ -712,7 +711,6 @@ export type RaBill = {
   sample?: boolean;
 };
 export const raKey = (woId: string, billNo: string) => `${woId}#${billNo}`;
-export const BILL_NO = /^RA-\d{1,4}$/;
 
 /**
  * The bill number a file names, if it names one: "aquaseal-ra3.csv", "AquaSeal pay app 3 (fictional sample).csv" and

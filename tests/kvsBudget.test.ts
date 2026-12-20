@@ -78,10 +78,10 @@ type Act = (p: Record<string, unknown>, c: typeof ctx) => Promise<unknown>;
 const JOURNEYS: Record<string, () => Promise<unknown>> = {
   'tower dashboard load': async () => { for (const n of ['whoami', 'getPlanView', 'getDashboard', 'getProcedureChanges', 'musterToday', 'agentActivity', 'contractorScorecard', 'graphStatus']) await resolve(n); },
   'tower dashboard load (getHome, one call)': async () => { await resolve('getHome'); },
-  'issue panel open (getIssuePanel, one call)': async () => { await resolve('getContextIssue'); await resolve('getIssuePanel'); },
+  'issue panel open (getIssuePanel, one call)': async () => { await resolve('getIssuePanel'); },
   'Money lens retainage': async () => { await resolve('retainage'); },
   'VP page load': async () => { for (const n of ['whoami', 'getVpSummary']) await resolve(n); },
-  'issue panel open': async () => { for (const n of ['getContextIssue', 'whoami', 'getSnagChain', 'getItemTrail', 'waitingFor', 'getMaterials', 'getRoomScan', 'contractorScorecard']) await resolve(n); },
+  'issue panel open': async () => { for (const n of ['whoami', 'getSnagChain', 'getItemTrail', 'waitingFor', 'getMaterials', 'getRoomScan', 'contractorScorecard']) await resolve(n); },
   'unit open (3D)': async () => { const u = (await site.store.listUnits())[0]; tally = zero(); await resolve('getUnit', { unitId: u.unitId }); await resolve('getUnitItems', { unitId: u.unitId }); },
   'phone capture (create+photo update events)': async () => {
     const u = (await site.store.listUnits())[0];
