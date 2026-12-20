@@ -1,7 +1,7 @@
 import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { GateResult, Result, Role, Missing, CauseClass } from '@app/core/types';
 import { CAUSE_CLASSES, DISCIPLINES, ROLES } from '@app/core/types';
-import { lookDiscipline, lookTradeWords } from '@app/core/look';
+import { lookDiscipline, lookRegion, lookTradeWords, type Region } from '@app/core/look';
 import { dueWords, fmtDate } from '@app/core/rera';
 import { holdBefore, laneReason } from '@app/core/gate';
 import { SeverityPick } from './Severity';
@@ -89,7 +89,7 @@ function Cite({ m }: { m?: Missing['citation'] }) {
  * A stored photo, or for seeded demo evidence a drawn illustration labelled as one (never passed off as a photo).
  * hint is the step name or defect text that picks the drawing.
  */
-function PhotoThumb({ photoKey, hint, big, mini, tile, spot }: { photoKey?: string; hint?: string; big?: boolean; mini?: boolean; tile?: boolean; /** Where the person pointed on this photo: the ring is drawn there. */ spot?: Spot }) {
+function PhotoThumb({ photoKey, hint, big, mini, tile, spot, region }: { photoKey?: string; hint?: string; big?: boolean; mini?: boolean; tile?: boolean; /** Where the person pointed on this photo: the ring is drawn there. */ spot?: Spot; /** The photo read's checked outline (lookRegion). */ region?: Region }) {
   // undefined while it loads; null when the store has no picture for the key (or the read failed).
   const [src, setSrc] = useState<string | null | undefined>();
   useEffect(() => {
@@ -108,11 +108,11 @@ function PhotoThumb({ photoKey, hint, big, mini, tile, spot }: { photoKey?: stri
     const sample = seedSampleUrl(photoKey, hint);
     return (
       <span className={`hl-illus${size}${sample ? ' ai' : ''}`} data-testid="illustration">
-        <Ringed spot={sample ? spot : undefined}><img className={cls} src={sample ?? illustrationUrl(hint)} alt={`${sample ? 'Photo' : 'Illustration'}${hint ? `: ${hint}` : ''}`} /></Ringed>
+        <Ringed spot={sample ? spot : undefined} region={sample ? region : undefined}><img className={cls} src={sample ?? illustrationUrl(hint)} alt={`${sample ? 'Photo' : 'Illustration'}${hint ? `: ${hint}` : ''}`} /></Ringed>
       </span>
     );
   }
-  if (src) return <Ringed spot={spot}><img className={cls} src={src} alt="Step evidence" /></Ringed>;
+  if (src) return <Ringed spot={spot} region={region}><img className={cls} src={src} alt="Step evidence" /></Ringed>;
   if (src === null) return none;
   return <span className={`${cls} hl-photo-wait`} role="img" aria-label="Loading photo" />;
 }
@@ -660,7 +660,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const beforeKey = snag.photoKey ?? firstShot?.record?.photoKey;
   const beforeAfter = (beforeKey || afterKey) && (
     <div className={`hl-beforeafter${done ? ' big' : ''}${done && afterDrawn ? ' drawn' : ''}`} data-testid="before-after">
-      {beforeKey && <figure><PhotoThumb photoKey={beforeKey} hint={firstShot ? firstShot.step?.name : snag.rawText} spot={beforeKey === snag.photoKey ? raiseSpotOf(data) : undefined} /><figcaption>{firstShot ? `Before, step ${firstShot.seq}` : 'Before'}</figcaption></figure>}
+      {beforeKey && <figure><PhotoThumb photoKey={beforeKey} hint={firstShot ? firstShot.step?.name : snag.rawText} spot={beforeKey === snag.photoKey ? raiseSpotOf(data) : undefined} region={beforeKey === snag.photoKey ? lookRegion(data.look) : undefined} /><figcaption>{firstShot ? `Before, step ${firstShot.seq}` : 'Before'}</figcaption></figure>}
       {afterKey && <figure><PhotoThumb photoKey={afterKey} hint={hintFor(afterKey)} /><figcaption>{!done ? 'Latest' : heroShot && heroShot !== lastShot ? `After, step ${heroShot.seq}` : 'After'}</figcaption></figure>}
     </div>
   );
@@ -1339,7 +1339,7 @@ function TriageBox({ data, role, busy, act }: TabProps) {
       <div className="hl-spread">
         <b>{back ? <><Icon name="repeat" size={14} /> Came back after {back.of}</> : snag.source === 'tenant' ? 'Owner report' : 'Raised in Jira'}: check it</b>
       </div>
-      {snag.photoKey && <div style={{ margin: '8px 0' }}><PhotoThumb photoKey={snag.photoKey} spot={raiseSpotOf(data)} /></div>}
+      {snag.photoKey && <div style={{ margin: '8px 0' }}><PhotoThumb photoKey={snag.photoKey} spot={raiseSpotOf(data)} region={lookRegion(look)} /></div>}
       {role === 'qa' ? (
         <>
           {/* A comeback's one job comes first: which step failed. Then the brief, then trade and room. */}

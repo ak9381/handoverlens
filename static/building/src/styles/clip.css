@@ -36,3 +36,5 @@
 .hl-plan-shot .hl-pinphoto { flex: 1 1 100%; max-width: 320px; }
 .hl-outbox-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .hl-outbox-act .hl-btn { min-height: 44px; }
+/* The photo read's outline around the defect: thin, in the open color, with a light edge so it reads on a dark photo. */
+.hl-region { position: absolute; box-sizing: border-box; border: 1.5px solid var(--hl-open); outline: 1px solid rgb(255 255 255 / 0.7); border-radius: 2px; pointer-events: none; }

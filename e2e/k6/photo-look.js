@@ -47,6 +47,28 @@ async function look() {
     ok(rings.length >= 2 && rings.some((r) => r.inDecide) && rings.every((r) => r.x >= 25 && r.x <= 55 && r.y >= 15 && r.y <= 45), `ring: the pointed-here ring sits on the raise photo where the engineer pointed, on the card and in the triage box (${JSON.stringify(rings)})`);
     ok(!/sample|no model ran/i.test(card), 'look: no sample label on the read');
     ok(!/[\u2013\u2014\u00b7]/.test(card), 'look: no dashes or middle dots on the card');
+    // The outline: no reader returns a region today, so none is drawn; one stored with the read is drawn where it says,
+    // and a box off the photo is not drawn at all.
+    ok((await count(page, '[data-testid="look-region"]')) === 0, 'outline: a read with no region draws no outline');
+    const setRegion = async (region) => {
+      await call(page, 'lookRegion', { issueKey: key, region });
+      await page.goto(panelUrl(key), { waitUntil: 'load' });
+      await page.getByTestId('look-card').waitFor();
+    };
+    await setRegion({ x: 0.3, y: 0.2, w: 0.2, h: 0.2 });
+    await until(page, () => !!document.querySelector('[data-testid="triage"] [data-testid="look-region"]'), null, 5000);
+    const box = await page.evaluate(() => {
+      const r = document.querySelector('[data-testid="triage"] [data-testid="look-region"]');
+      if (!r) return null;
+      const img = r.parentElement.querySelector('img').getBoundingClientRect();
+      const c = r.getBoundingClientRect();
+      return { x: Math.round(((c.left - img.left) / img.width) * 100), y: Math.round(((c.top - img.top) / img.height) * 100), w: Math.round((c.width / img.width) * 100) };
+    });
+    ok(!!box && box.x >= 20 && box.x <= 40 && box.y >= 10 && box.y <= 30 && box.w >= 10 && box.w <= 30, `outline: the stored region is drawn on the raise photo where it says (${JSON.stringify(box)})`);
+    await setRegion({ x: 0.9, y: 0.2, w: 0.3, h: 0.2 });
+    await page.waitForTimeout(500);
+    ok((await count(page, '[data-testid="look-region"]')) === 0, 'outline: a region off the photo is not drawn');
+    await setRegion(undefined);
     const pre = await prefill(page);
     ok(pre.trade === 'plumbing' && pre.urgent === false, `look: triage prefills the trade from the read, water first, and no urgent (${JSON.stringify(pre)})`);
     // The phone's voice answer (a "SmartSnagFix answer:" comment), and the comment trigger's round 2.
