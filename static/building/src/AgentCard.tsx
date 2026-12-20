@@ -228,7 +228,7 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: 
                 <button type="button" className="box" style={style} data-box={b.key} aria-pressed={open === b.key} aria-label={`${person ? `${name}, ${role}` : said(h.agent as AgentId)}, ${clockTime(h.at)}`}
                   data-testid={person ? 'agent-stamp-person' : `agent-stamp-${h.agent}`} onClick={() => (open === b.key ? closeWire() : setOpen(b.key))}>
                   {person ? <Glyph g="person" /> : <Mark id={h.agent as AgentId} />}<b>{name}</b><span className="tag">{role}</span>
-                  <span className="mono">{h.agent === 'iris' && (h.out?.mark === 'green' || h.out?.mark === 'suspicious') && <i className={`hl-asq out ${h.out.mark}`} />}{h.agent === 'janus' && h.out?.mark === 'refused' && <i className="hl-asq open" />}{clockTime(h.at)}{h.sample ? ', sample' : ''}</span>
+                  <span className="mono">{h.agent === 'iris' && (h.out?.mark === 'green' || h.out?.mark === 'suspicious') && <i className={`hl-asq out ${h.out.mark}`} />}{h.agent === 'janus' && h.out?.mark === 'refused' && <i className="hl-asq open" />}{clockTime(h.at)}</span>
                 </button>
               </span>
             );

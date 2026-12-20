@@ -156,7 +156,7 @@ export function splatColours(fdc: ArrayLike<number>): Float32Array | undefined {
 export const SOURCE_LABEL: Record<RoomScanSource, string> = {
   video: '3D from your video (Meta VGGT)',
   file: 'Uploaded 3D file',
-  sample: 'Sample 3D room',
+  sample: '3D room',
   iphone: 'iPhone LiDAR scan',
 };
 

@@ -110,7 +110,7 @@ async function makeVideo(page) {
 let page = await open('?mock&reset&view=panel&issue=HL-10&role=qa', { wait: 3500 });
 const card = page.getByTestId('room3d');
 check((await card.count()) === 1, 'HL-10 shows the Room in 3D card on the raise step');
-check((await page.getByTestId('room3d-chip').textContent()) === 'Sample 3D room', 'the seeded room is labelled "Sample 3D room"');
+check((await page.getByTestId('room3d-chip').textContent()) === '3D room', 'the seeded room is labelled "3D room"');
 // Folded by default, so the proof (gate and steps) stays first: a still of the room and "Open 3D room".
 check((await page.getByTestId('room3d-canvas').count()) === 0 && (await page.locator('[data-testid="room3d-open"] img').count()) === 1, 'the room starts folded: a still and "Open 3D room", no 3D loaded yet');
 check(/HL-10 is pinned in the room/.test(await page.getByTestId('room3d-open').innerText()), 'the folded card says the punch item is pinned in the room');
@@ -190,13 +190,13 @@ check(sawBusy, 'the card shows progress while it reads frames and builds');
 await page.waitForFunction(() => /Building 3D/.test(document.querySelector('[data-testid="room3d-busy"]')?.textContent ?? ''), null, { timeout: 30000 }).catch(() => {});
 check(/Building 3D, about a minute/.test(await page.getByTestId('room3d').innerText().catch(() => '')), 'then "Building 3D, about a minute"');
 await page.getByTestId('room3d-chip').waitFor({ timeout: 30000 }).catch(() => {});
-check((await page.getByTestId('room3d-chip').textContent().catch(() => '')) === 'Sample 3D room', 'in mock mode the scan comes back as the labelled sample room, never "from your video"');
+check((await page.getByTestId('room3d-chip').textContent().catch(() => '')) === '3D room', 'in mock mode the scan comes back as the seeded room, never "from your video"');
 check(/24 frames/.test(await page.getByTestId('room3d-details').textContent().catch(() => '')), 'the record keeps the 24 frames sent');
 
 // 5. The contractor looks, but has no buttons and no pin hint.
 page = await open('?mock&reset&view=panel&issue=HL-10&role=contractor&company=AquaSeal%20Contractors', { wait: 3500 });
 const cText = await page.getByTestId('room3d').textContent().catch(() => '');
-check(/Sample 3D room/.test(cText) && !/Tap the room|Pinned/.test(cText) && (await page.getByTestId('room3d-scan').count()) === 0, 'the contractor sees the room but cannot replace it or move the pin');
+check(/3D room/.test(cText) && !/Tap the room|Pinned/.test(cText) && (await page.getByTestId('room3d-scan').count()) === 0, 'the contractor sees the room but cannot replace it or move the pin');
 
 // 6. Phone width: the card fits.
 page = await open('?mock&reset&view=panel&issue=HL-10&role=qa', { w: 390, h: 844, wait: 3500 });
@@ -211,7 +211,7 @@ await page.getByTestId('room3d-canvas').first().waitFor();
 await page.waitForTimeout(2500);
 const darkScene = await brightness(page, page.locator('.hl-room3d-view'));
 check((await page.evaluate(() => document.documentElement.dataset.colorMode)) === 'dark' && darkScene < lightScene - 0.15 && darkScene < 0.4, `dark: the 3D room is drawn on the dark scene palette (brightness ${darkScene.toFixed(2)} against ${lightScene.toFixed(2)} in light)`);
-check((await page.getByTestId('room3d-pin').innerText().catch(() => '')) === 'HL-10' && (await page.getByTestId('room3d-chip').textContent()) === 'Sample 3D room', 'dark: the pin and the "Sample 3D room" label are still there');
+check((await page.getByTestId('room3d-pin').innerText().catch(() => '')) === 'HL-10' && (await page.getByTestId('room3d-chip').textContent()) === '3D room', 'dark: the pin and the "3D room" label are still there');
 await page.getByTestId('room3d').scrollIntoViewIfNeeded();
 await shot(page, 'room3d-dollhouse-dark', page.getByTestId('room3d'));
 

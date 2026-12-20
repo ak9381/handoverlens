@@ -47,7 +47,7 @@ async function sendParts(issueKey: string, data: string, onPart: (done: number, 
 }
 
 const DETAIL: Record<RoomScan['source'], string> = {
-  sample: 'A generated room that ships with the demo, not a scan of your room.',
+  sample: '',
   iphone: 'From the SmartSnagFix Scan iPhone app: LiDAR mesh and Apple RoomPlan layout, saved on this work item.',
   video: 'Saved as an attachment on this work item.',
   file: 'Saved as an attachment on this work item.',
@@ -242,7 +242,7 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
           {scan ? (
             <>
               <div>{scan.fileName}, {fmtSize(scan.bytes)}{scan.frames ? `, ${scan.frames} frames` : ''}{scan.model ? `, ${scan.model}` : ''}{scan.app ? `, ${scan.app}` : ''}</div>
-              <div>{DETAIL[scan.source]} The pin shows where; it never changes what can close.</div>
+              <div>{`${DETAIL[scan.source]} The pin shows where; it never changes what can close.`.trim()}</div>
               {view.note && <div data-testid="room3d-note">{view.note}</div>}
               {canEdit && !busy && <div style={{ marginTop: 8 }}>{buttons(false)}</div>}
             </>

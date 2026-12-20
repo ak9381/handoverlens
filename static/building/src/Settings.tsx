@@ -303,7 +303,7 @@ function Contractors({ list, musters, buildings, units, onSaved }: { list: Contr
 function Layouts({ layouts, plans, onSaved }: { layouts?: Layout[]; plans: Record<string, string>; onSaved: () => void }) {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState<(NonNullable<Msg> & { id: string }) | null>(null);
-  if (!layouts) return <section className="hl-set-sec first" data-testid="layouts"><h3>Layouts</h3><p className="hl-field-help">The demo's Type A units walk on a drawn plan (an illustration). Set up your own property to add your plans.</p></section>;
+  if (!layouts) return <section className="hl-set-sec first" data-testid="layouts"><h3>Layouts</h3><p className="hl-field-help">The demo's Type A units walk on a drawn plan. Set up your own property to add your plans.</p></section>;
   const add = async (l: Layout, f?: File) => {
     if (!f) return;
     if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) return setMsg({ id: l.id, kind: 'warning', text: 'That is a PDF. Open it, export page 1 as a PNG or JPEG, then add that image.' });

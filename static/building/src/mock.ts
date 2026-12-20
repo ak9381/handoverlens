@@ -26,7 +26,7 @@ import { mockLegal } from './mockLegal';
 
 /**
  * Mock mode has no Worker and no model: "Scan the room" really reads the frames from the video, waits a few seconds,
- * then returns the generated sample room, labelled "Sample 3D room" (never "from your video"). Like a real site, where
+ * then returns the generated sample room, labelled "3D room" (never "from your video"). Like a real site, where
  * the video route is off unless ROOM_SCAN_VIDEO is on, the button shows only with ?scanvideo.
  */
 class SampleScanner implements RoomScanner {
