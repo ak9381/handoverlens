@@ -145,6 +145,9 @@ const SEED_GROUP = 5;
 const KEEPER_KEY = 'smartsnagfix-keeper';
 /** procedureId to the last version a person approved (or the demo wrote). */
 const BASELINE_KEY = 'procedureBaseline';
+type ProposeInput = { kind?: unknown; procedureId?: unknown; stepName?: unknown; evidence?: unknown; comebackKeys?: unknown; reading?: unknown; limit?: unknown; to?: unknown };
+/** The demo's waiting procedure change (fictional words): a step that seals the joint the 3 comebacks failed at. */
+const DEMO_DRAFT = { procedureId: 'MS-WP-03', stepName: 'Seal the shower wall joint with backer rod and sealant, then flood test', evidence: 'Photos of the backer rod, the sealant and the flood test', reading: 'All three came back where the tile meets the tub or shower: the grout at that joint cracked.' };
 /** A procedure page's approved body: its version and the hash of its storage body. */
 type Baseline = { v: number; h: string };
 const bodyHash = (body: string) => sha256Hex(new TextEncoder().encode(body) as Uint8Array<ArrayBuffer>);
@@ -921,10 +924,17 @@ export class HandoverService {
    * crew or material; to: the new number), and the rules in core/comebacks refuse anything looser. The cited comebacks
    * must be exactly one group the rules made (3 or more on one failed step). Changes nothing else.
    */
-  async proposeProcedureChange(caller: Caller, p: { kind?: unknown; procedureId?: unknown; stepName?: unknown; evidence?: unknown; comebackKeys?: unknown; reading?: unknown; limit?: unknown; to?: unknown }, source: 'agent' | 'user' = 'agent') {
+  async proposeProcedureChange(caller: Caller, p: ProposeInput, source: 'agent' | 'user' = 'agent') {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA or the approving engineer proposes a procedure change. Nothing was saved.');
+      return this.proposeAs(v.actorId, p, source);
+    });
+  }
+
+  /** A draft procedure change by actorId (the role is checked by the caller). */
+  private async proposeAs(actorId: string, p: ProposeInput, source: 'agent' | 'user') {
+    return this.safe(async () => {
       const kind = p?.kind === undefined || p.kind === null || p.kind === '' ? 'add-step' : p.kind;
       if (kind !== 'add-step' && kind !== 'tighten-limit') return fail('VALIDATION', 'kind must be add-step or tighten-limit. Nothing was saved.');
       const name = String(p?.stepName ?? '').replace(/\s+/g, ' ').trim();
@@ -949,6 +959,7 @@ export class HandoverService {
       const proc = (await this.loadProcedure(pat.pageId, true)).procedure;
       if (!proc) return fail('NOT_FOUND', 'The procedure page could not be read. Nothing was saved.');
       const failed = proc.steps.find((x) => x.stepId === group.stepId);
+      const raw = await this.deps.confluence.getPage(proc.pageId).catch(() => undefined);
       let edit: Pick<ProcedureChange, 'kind' | 'step' | 'stepNo' | 'tighten'> = { kind: 'add-step', step: { name, trade: failed?.trade ?? '', kind: 'work', required: true, beforeClosing: true, witness: false, evidence, limit: null }, stepNo: proc.steps.length + 1 };
       if (kind === 'tighten-limit') {
         if (!failed) return fail('NOT_FOUND', `Step ${group.stepNo} is not on the page any more. Nothing was saved.`);
@@ -967,15 +978,16 @@ export class HandoverService {
         title: proc.title,
         url: proc.url,
         fromVersion: proc.version,
+        ...(raw?.version === proc.version ? { fromHash: await bodyHash(raw.body) } : {}),
         failedStepId: group.stepId,
         reading,
         comebacks: group.comebacks.map((c) => c.issueKey),
         status: 'draft',
-        proposedBy: v.actorId,
+        proposedBy: actorId,
         proposedAt: this.now(),
       };
       await this.store.putMeta('procedureChanges', [...all, change]);
-      for (const k of change.comebacks) await this.store.addAudit(await this.audit(k, v.actorId, 'procedure_change_proposed', { procedureId: change.procedureId, kind: change.kind, source, ...(change.tighten ? { from: change.tighten.fromText, to: change.tighten.toText } : {}) }));
+      for (const k of change.comebacks) await this.store.addAudit(await this.audit(k, actorId, 'procedure_change_proposed', { procedureId: change.procedureId, kind: change.kind, source, ...(change.tighten ? { from: change.tighten.fromText, to: change.tighten.toText } : {}) }));
       return ok({ status: 'draft' as const, id: change.id, kind: change.kind!, procedureId: change.procedureId, stepNo: change.stepNo, comebacks: change.comebacks, ...(change.tighten ? { from: change.tighten.fromText, to: change.tighten.toText } : {}), note: 'Saved as a draft. A different person with the approver role approves it in SmartSnagFix.' });
     });
   }
@@ -1112,7 +1124,9 @@ export class HandoverService {
       if (moved.length) return fail('CONFLICT', `QA corrected the failed step on ${moved.join(', ')} since this draft, so it no longer cites one group. Reject this one and ask again; nothing changed.`);
       const page = await this.deps.confluence.getPage(change.pageId);
       if (!page) return fail('NOT_FOUND', 'The procedure page is gone, so nothing changed.');
-      if (page.version !== change.fromVersion) return fail('CONFLICT', `${change.procedureId} changed since the draft (now version ${page.version}). Reject this one and ask again; nothing changed.`);
+      // The keeper's status lozenge saves a new version with the same body: only a changed body is someone's edit.
+      const sameBody = change.fromHash !== undefined && (await bodyHash(page.body)) === change.fromHash;
+      if (page.version !== change.fromVersion && !sameBody) return fail('CONFLICT', `${change.procedureId} changed since the draft (now version ${page.version}). Reject this one and ask again; nothing changed.`);
       const tighten = change.kind === 'tighten-limit';
       const next = tighten ? { ...replaceStepInPage(page.body, change.stepNo!, change.step), stepNo: change.stepNo! } : appendStepToPage(page.body, change.step);
       if (!next.ok) return fail('VALIDATION', `The page could not take the ${tighten ? 'new limit' : 'step'}: ${next.error}, so nothing changed.`);
@@ -4116,7 +4130,8 @@ export class HandoverService {
     });
   }
 
-  async explainBlock(caller: Caller, p: { issueKey: string; agent?: unknown }): Promise<Result<GateResult & { nextStep: string; severity?: Severity }>> {
+  /** quiet: the demo's own sample call (Reset): no screen moves for a call nobody asked for. Never a Rovo input. */
+  async explainBlock(caller: Caller, p: { issueKey: string; agent?: unknown; quiet?: boolean }): Promise<Result<GateResult & { nextStep: string; severity?: Severity }>> {
     return this.safe(async () => {
       const key = String(p?.issueKey ?? '').trim().toUpperCase();
       if (!/^[A-Z][A-Z0-9]+-\d+$/.test(key)) return fail('VALIDATION', 'Give a punch item key, for example HL-30.');
@@ -4131,7 +4146,7 @@ export class HandoverService {
       const [wos, tower] = await Promise.all([
         this.store.listWorkOrders(),
         this.deps.towerUrl?.(at).catch(() => undefined),
-        this.deps.pushScreen?.(caller.accountId, at, driverOf(p.agent)).catch(() => undefined),
+        p.quiet ? undefined : this.deps.pushScreen?.(caller.accountId, at, driverOf(p.agent)).catch(() => undefined),
       ]);
       // Who acts next, in the panel's own words, so Rovo names the contractor that records a step and never guesses a role.
       const wait = c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stageStatuses(c));
@@ -5488,6 +5503,13 @@ export class HandoverService {
       // Forge calls stop at 25 s, so the page resets in batches of count items. The first batch also puts the pages back,
       // so it builds only 2 items; the bills and the property book get a call of their own after the last items.
       const batched = p?.count !== undefined;
+      const here0 = () => this.store.getMeta<string[]>(JIRA_DELETED).then((g) => keys.filter((k) => !(g ?? []).includes(k)).length);
+      // The keeper's own call after the last batch (from past the last item): Confluence is slow, so it never rides a batch.
+      if (Number(p?.from ?? 0) > keys.length) {
+        await this.keepProcedures().catch((e) => console.warn(`keeper after reset: ${String(e).slice(0, 200)}`));
+        const n = await here0();
+        return ok({ reset: 0, wowIssueKey: s.wowIssueKey, total: n, done: n });
+      }
       const clock = this.deps.clockMs ?? Date.now;
       const started = clock();
       const from = Math.max(0, Math.floor(Number(p?.from ?? 0)));
@@ -5526,6 +5548,14 @@ export class HandoverService {
       if (written.flat().length) await this.setBaselines(Object.fromEntries(written.flat()));
       // Items deleted in Jira before this listened are forgotten first (once per reset); a deleted demo item is skipped.
       const removedDeleted = first ? await this.sweepDeleted() : 0;
+      // A take's comebacks on demo items (a re-check that failed, an owner's "No") stop counting as comebacks, so every
+      // take starts the same: Unit 0504 asks "Is it fixed?" again and MS-WP-03 counts its 3 seeded comebacks. The items
+      // themselves stay (people may have worked them); only the link to the demo item goes.
+      if (first && !s.property) {
+        const seeded = new Set(keys);
+        const takes = (await this.store.listSnags()).filter((x) => !seeded.has(x.issueKey) && x.comebackOf && seeded.has(x.comebackOf));
+        if (takes.length) await this.store.atomically(takes.map((x) => ({ kind: 'snag' as const, value: { ...x, comebackOf: undefined } })));
+      }
       if (first) await this.clearLeftovers();
       // A reset demo is a new run: Agent activity starts over, and the last part writes the demo's sample calls again.
       if (first) await this.clearActivity();
@@ -5576,23 +5606,41 @@ export class HandoverService {
           if (free.size) await this.billing.seedMusters(keys, seededSeen(keys), SEED_ACTORS.qa, { woId, days: free });
         }
         if (built.length) await this.billing.refreshAll();
-        if (to >= keys.length) await this.seedComebackSteps(keys);
+        if (to >= keys.length) {
+          await this.seedComebackSteps(keys);
+          await this.seedProcedureDraft();
+          if (!batched) await this.keepProcedures().catch((e) => console.warn(`keeper after the demo load: ${String(e).slice(0, 200)}`));
+        }
       } else if (finish) {
         await this.store.putSettings({ ...(await this.store.getSettings()), seedKeys: keys, seededAt: this.now() });
         // The bills and the demo's property book side by side: the book only writes Confluence and its own settings field.
         // (A site with no Confluence space has no book to write.)
         // Agent activity's sample calls read single items only, so they run beside the bills too.
         // The DemoDev site rules pages, pinned, with the one acknowledged flag on WO-121, beside them.
-        await Promise.all([this.seedBilling(keys).then(() => this.seedComebackSteps(keys)), new PropertyBook(this.deps).writeDemoBook(caller), this.seedActivity(caller, keys.filter((k) => !gone.has(k))), this.seedDemoLegal(s)]);
+        await Promise.all([this.seedBilling(keys).then(() => this.seedComebackSteps(keys)).then(() => this.seedProcedureDraft()), new PropertyBook(this.deps).writeDemoBook(caller), this.seedActivity(caller, keys.filter((k) => !gone.has(k))), this.seedDemoLegal(s)]);
+        // The keeper once, so MS-WP-03 shows Needs review right away: here unbatched, else in its own call (next below).
+        if (!batched) await this.keepProcedures().catch((e) => console.warn(`keeper after reset: ${String(e).slice(0, 200)}`));
         // Every punch item ends in Teamwork Graph: one whose record went missing (or whose push never landed) goes up now.
         await this.graph.syncMissing(keys.filter((k) => !gone.has(k))).catch(() => undefined);
       }
-      const next = to < keys.length ? Math.max(to, from) : !add && !finish ? keys.length : undefined;
+      // After the last part, one more call runs the keeper on its own (from keys.length + 1).
+      const next = to < keys.length ? Math.max(to, from) : !add && !finish ? keys.length : batched ? keys.length + 1 : undefined;
       // total and done count the demo items here now (one deleted in Jira stays forgotten); next is a place in the seed's keys.
       const here = keys.filter((k) => !gone.has(k));
       const done = keys.slice(0, next ?? keys.length).filter((k) => !gone.has(k)).length;
       return ok({ reset: Math.max(0, to - from), wowIssueKey: s.wowIssueKey, total: here.length, done, ...(next !== undefined ? { next } : {}), ...(removedDeleted ? { removedDeleted } : {}) });
     });
+  }
+
+  /**
+   * The demo's one procedure change waiting on the approver: MS-WP-03's shower wall joint, from its 3 seeded comebacks,
+   * proposed by the seed QA (Paula Nash), so whoever approves it in the demo is a different person. No-op when one waits.
+   */
+  private async seedProcedureDraft(): Promise<void> {
+    const group = (await this.patterns(DEMO_DRAFT.procedureId)).procedures[0]?.groups.find((g) => g.common);
+    if (!group) return;
+    const r = await this.proposeAs(SEED_ACTORS.qa, { ...DEMO_DRAFT, comebackKeys: group.comebacks.map((c) => c.issueKey).join(',') }, 'user');
+    if (!r.ok && r.error.code !== 'INVALID_STATE') console.warn(`demo procedure draft: ${r.error.message.slice(0, 200)}`);
   }
 
   /** The failed step QA marked on each seeded comeback (fictional), by issue key: what the comeback patterns group. */
@@ -5698,7 +5746,7 @@ export class HandoverService {
     const paid = SEED_SNAGS.map((sn, i) => (sn.target === 'closed' ? s.seedKeys?.[i] : undefined)).find((k) => k && keys.includes(k));
     const calls: [string, string | undefined, number, () => Promise<Result<unknown>>][] = [
       ['find-procedure', wow, 2300, () => this.findProcedureFor(caller, { query: 'water seeping at the baseboard outside the shower', discipline: 'plumbing' })],
-      ['explain-block', wow, 1100, () => this.explainBlock(caller, { issueKey: wow! })],
+      ['explain-block', wow, 1100, () => this.explainBlock(caller, { issueKey: wow!, quiet: true })],
       ['save-proposal', wow, 1700, () => this.saveProposal(caller, { issueKey: wow!, pageId, stepIds: '1,8', causeClass: 'workmanship', causeNote: 'Sealant only.' }, 'agent')],
       ['list-claims', wow, 1400, () => this.listClaims(caller, { issueKey: wow! })],
       ['draft-payer', paid, 1300, () => this.draftPayerFor(caller, { issueKey: paid! })],

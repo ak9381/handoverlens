@@ -179,10 +179,21 @@ describe('approve or reject a procedure change', () => {
     expect(last).toMatchObject({ stepId: 'MS-WP-03#9', addedAfter: 3 });
     expect(chain.ok && chain.data.stages[7]).not.toHaveProperty('addedAfter');
     expect((await store.listAudit('HL-19')).some((a) => a.action === 'procedure_changed')).toBe(true);
-    // Reset puts the page back and forgets the change.
+    // Reset puts the page back and forgets the change; the demo's own draft waits again, proposed by the seed QA.
     expect((await svc.resetDemo(me)).ok).toBe(true);
     expect((await confluence.getPage(pageId))!.body).not.toContain(SEAL.name);
-    expect((await svc.getProcedureChanges(me)) as { data: { changes: unknown[] } }).toMatchObject({ data: { changes: [] } });
+    const after = (await svc.getProcedureChanges(me)) as { data: { changes: { status: string; proposedBy: string; procedureId: string }[] } };
+    expect(after.data.changes).toEqual([expect.objectContaining({ status: 'draft', procedureId: 'MS-WP-03', proposedBy: 'demo:priya:qa' })]);
+  });
+
+  it('after Reset, the operator approves the demo draft as approver with no refusal and no override (review 4 #4)', async () => {
+    const { svc, as, confluence, pageId } = await setup();
+    expect((await svc.resetDemo(me)).ok).toBe(true);
+    const v = (await confluence.getPage(pageId))!.version;
+    const [draft] = ((await svc.getProcedureChanges(me)) as { data: { changes: { id: string }[] } }).data.changes;
+    await as('approver');
+    const r = await svc.decideProcedureChange(me, { id: draft.id, decision: 'approve' });
+    expect(r).toMatchObject({ ok: true, data: { status: 'approved', version: v + 1 } });
   });
 
   it('a draft saved while the approver approves is kept', async () => {
@@ -237,7 +248,7 @@ describe('approve or reject a procedure change', () => {
     confluence.updatePage = update;
     expect((await svc.getProcedureChanges(me)) as { data: { changes: { status: string }[] } }).toMatchObject({ data: { changes: [{ status: 'draft' }] } });
     // Someone edits the page: the draft no longer applies.
-    await confluence.updatePage(pageId, page.title, page.body);
+    await confluence.updatePage(pageId, page.title, page.body + '<p>edit</p>');
     const moved = await svc.decideProcedureChange(other, { id: d.data.id, decision: 'approve' });
     expect(!moved.ok && moved.error.code).toBe('CONFLICT');
     const rej = await svc.decideProcedureChange(other, { id: d.data.id, decision: 'reject' });
