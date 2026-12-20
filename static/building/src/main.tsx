@@ -26,15 +26,17 @@ const load = {
   admin: () => import('./Admin'),
   portal: () => import('./PortalStep'),
   gadget: () => import('./VpGadget'),
+  procedure: () => import('./ProcedureByline'),
 };
 const PersonaApp = lazy(load.building);
 const Chain = lazy(load.panel);
 const Admin = lazy(load.admin);
 const PortalStep = lazy(load.portal);
 const VpGadget = lazy(load.gadget);
+const ProcedureByline = lazy(load.procedure);
 
 function App() {
-  const [ctx, setCtx] = useState<{ kind: ModuleKind; issueKey?: string } | null>(null);
+  const [ctx, setCtx] = useState<{ kind: ModuleKind; issueKey?: string; pageId?: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     moduleContext()
@@ -53,7 +55,7 @@ function App() {
   if (ctx.kind === 'panel' && !ctx.issueKey) return <ErrorMsg message="Open this panel from a Jira issue." />;
   return (
     <Suspense fallback={<Spinner />}>
-      {ctx.kind === 'admin' ? <Admin /> : ctx.kind === 'portal' ? <PortalStep /> : ctx.kind === 'gadget' ? <VpGadget /> : ctx.kind === 'panel' ? (
+      {ctx.kind === 'admin' ? <Admin /> : ctx.kind === 'portal' ? <PortalStep /> : ctx.kind === 'gadget' ? <VpGadget /> : ctx.kind === 'procedure' ? <ProcedureByline pageId={ctx.pageId} /> : ctx.kind === 'panel' ? (
         <div className="hl-panel">
           <Chain issueKey={ctx.issueKey!} inJira />
         </div>

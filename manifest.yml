@@ -588,6 +588,17 @@ modules:
       resource: ui
       resolver:
         function: resolver
+  # On each procedure page in Confluence: the punch items fixed with it, which came back, and any change waiting on the
+  # approver. Each key opens that item on the tower in Jira.
+  confluence:contentBylineItem:
+    - key: hl-procedure
+      title: SmartSnagFix
+      icon: resource:ui;hl-icon.svg
+      tooltip: Punch items fixed with this procedure
+      resource: ui
+      resolver:
+        function: resolver
+      viewportSize: large
   jira:workflowValidator:
     - key: hl-chain-signed
       name: Fix chain complete and signed

@@ -956,6 +956,32 @@ export class HandoverService {
     });
   }
 
+  /**
+   * The Confluence byline on a procedure page: the punch items fixed by this procedure, which came back, and any change
+   * waiting on the approver. Site staff only. Each item links to its place on the tower.
+   */
+  async procedurePage(caller: Caller, p: { pageId?: unknown }) {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'Site staff only.');
+      const pageId = String(p?.pageId ?? '');
+      const proc = (await this.store.listProcedureCache()).find((x) => x.pageId === pageId);
+      if (!proc) return ok({ procedure: null, items: [], comebacks: 0, pending: 0 });
+      const [snags, facts, changes] = await Promise.all([this.store.listSnags(), this.comebackFacts(), this.procedureChanges()]);
+      const back = new Set(facts.filter((f) => f.procedureId === proc.procedureId).map((f) => f.comebackOf));
+      const items = await Promise.all(snags.filter((s) => s.procedureId === proc.procedureId).map(async (s) => ({
+        issueKey: s.issueKey,
+        unitId: s.unitId,
+        state: STATE_LABEL[s.state] ?? s.state,
+        done: DONE_STATES.includes(s.state),
+        cameBack: back.has(s.issueKey),
+        link: await this.deps.towerUrl?.(`flat=${encodeURIComponent(s.unitId)}&snag=${encodeURIComponent(s.issueKey)}`).catch(() => undefined),
+      })));
+      const pending = changes.filter((c) => c.procedureId === proc.procedureId && c.status === 'draft').length;
+      return ok({ procedure: { title: proc.title, version: proc.version, procedureId: proc.procedureId } as { title: string; version: number; procedureId: string } | null, items, comebacks: back.size, pending });
+    });
+  }
+
   /** The Procedure changes card: drafts and decided changes, and each procedure's comeback pattern. */
   async getProcedureChanges(caller: Caller) {
     return this.safe(async () => {
