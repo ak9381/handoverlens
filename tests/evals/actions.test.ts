@@ -25,6 +25,7 @@ const ACTIONS: Record<string, { fn: Act; sample: () => Promise<Record<string, un
   'get-procedure': { fn: app.actGetProcedure, sample: async () => ({ pageId: await pageOf('MS-WP-03') }) },
   'save-proposal': { fn: app.actSaveProposal, sample: async () => ({ issueKey: 'HL-4', pageId: await pageOf('MS-EL-02'), stepIds: await requiredSteps('MS-EL-02'), causeClass: 'design', causeNote: 'Outlet built to an older drawing.' }) },
   'explain-block': { fn: app.actExplainBlock, sample: async () => ({ issueKey: 'HL-3' }) },
+  'open-screen': { fn: app.actOpenScreen, sample: async () => ({ screen: 'replay', issueKey: 'HL-3' }) },
   'list-claims': { fn: app.actListClaims, sample: async () => ({}) },
   'bill-statement': { fn: app.actBillStatement, sample: async () => ({ woId: 'WO-113', billNo: '1' }) },
   'contractor-scorecard': { fn: app.actContractorScorecard, sample: async () => ({}) },

@@ -403,6 +403,7 @@ export const actVpBrief = async (p: ActionPayload, ctx: ActionContext) => out(Da
 export const actPhotoRead = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'photo-read', p, ctx, await service().photoRead(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actItemThread = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'item-thread', p, ctx, await service().getItemThread(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'explain-block', p, ctx, await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+export const actOpenScreen = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'open-screen', p, ctx, await service().openScreen(actionCaller(ctx), { screen: p.screen, issueKey: p.issueKey ? actionIssueKey(p) : '', unit: p.unit, floor: p.floor }));
 // Optional key: only the model's explicit input picks one item. Blank lists every item waiting on an engineer.
 export const actListClaims = async (p: ActionPayload, ctx: ActionContext) =>
   out(Date.now(), 'list-claims', p, ctx, await service().listClaims(actionCaller(ctx), { issueKey: String(p.issueKey ?? '').trim() ? actionIssueKey(p) : undefined }));

@@ -1,0 +1,35 @@
+// open-screen: the screens an agent can take a person to. Agents only navigate: the link opens a screen, a person acts.
+// Each screen is a query on the SmartSnagFix page that the app reads on open (Building.tsx, forwarded by api.ts).
+
+export const SCREENS = ['tower', 'unit', 'floor', 'item', 'replay', 'money', 'money-lines', 'rules', 'rework', 'agents', 'schedule', 'crew', 'owners', 'door-codes', 'settings'] as const;
+export type Screen = (typeof SCREENS)[number];
+
+/** What a screen needs: a unit (unit), a floor (floor), an item (item, replay). */
+export type ScreenTarget = { unitId?: string; flat?: string; floor?: number; issueKey?: string };
+
+const LENS: Partial<Record<Screen, string>> = { tower: 'items', money: 'bills', rules: 'rules', rework: 'vp', agents: 'agents', schedule: 'schedule', crew: 'crew', owners: 'owners' };
+
+/** The query and the link words for a screen, or what is missing. */
+export function screenLink(screen: Screen, t: ScreenTarget): { query: string; words: string } | { missing: string } {
+  const q = (o: Record<string, string>) => new URLSearchParams(o).toString();
+  if (LENS[screen]) return { query: q({ tab: LENS[screen]! }), words: screen === 'tower' ? 'Open the tower' : `Show the ${screen} on the tower` };
+  switch (screen) {
+    case 'money-lines':
+      return { query: q({ tab: 'bills', lines: '1' }), words: 'Show the pay app lines' };
+    case 'unit':
+      return t.unitId ? { query: q({ flat: t.unitId }), words: `Show Unit ${t.flat ?? t.unitId} on the tower` } : { missing: 'a unit, for example 1401' };
+    case 'floor':
+      return t.floor && t.floor > 0 ? { query: q({ floor: String(t.floor) }), words: `Show floor ${t.floor} on the tower` } : { missing: 'a floor number' };
+    case 'item':
+    case 'replay':
+      if (!t.issueKey || !t.unitId) return { missing: 'a punch item key, for example HL-30' };
+      return screen === 'item'
+        ? { query: q({ flat: t.unitId, snag: t.issueKey }), words: `See ${t.issueKey} on the tower` }
+        : { query: q({ flat: t.unitId, snag: t.issueKey, replay: '1' }), words: `Watch the repair of ${t.issueKey}` };
+    case 'door-codes':
+      return { query: q({ doors: '1' }), words: 'Open the door codes' };
+    case 'settings':
+      return { query: q({ settings: '1' }), words: 'Open Settings' };
+  }
+  return { missing: 'a screen' };
+}

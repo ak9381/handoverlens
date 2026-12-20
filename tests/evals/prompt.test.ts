@@ -315,7 +315,8 @@ describe('safety, the walk and wording, from the live photo eval', () => {
   it('the instructions stay tight and keep the owner wording rules', () => {
     // Job R (graph-patterns, 15 Dec) fits by trimming repeated examples; the detail lives in the action description.
     // 18 Dec (legal agent): +600, job S and the cite-or-nothing words on rule 5.
-    expect(prompt.length).toBeLessThanOrEqual(23900);
+    // 20 Dec (open-screen): +300, job T, the agent takes the person to any screen.
+    expect(prompt.length).toBeLessThanOrEqual(24200);
     expect(prompt).not.toMatch(/[\u00b7\u2013\u2014]/);
   });
 });

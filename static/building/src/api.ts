@@ -264,9 +264,9 @@ export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: st
     }
     // The VP tab opened from the gadget arrives as ?tab=vp on the host page; the dashboard reads the tab from this frame.
     // list rides with it: the gadget's Ask lands on the Rework lens with its rules list open. flat and snag come from
-    // Penn's "See it on the tower" link: the unit opens with the item's panel.
+    // an agent's open-screen link (src/core/screens.ts): the app opens on that screen.
     const host = new URLSearchParams(String(ctx?.extension?.location ?? '').split('?')[1] ?? '');
-    for (const k of ['tab', 'list', 'flat', 'snag']) {
+    for (const k of ['tab', 'list', 'flat', 'snag', 'floor', 'lines', 'replay', 'doors', 'settings']) {
       const v = host.get(k);
       if (v && !new URLSearchParams(location.search).has(k)) history.replaceState(history.state, '', `${location.pathname}${location.search ? `${location.search}&` : '?'}${k}=${encodeURIComponent(v)}`);
     }

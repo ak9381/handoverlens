@@ -126,6 +126,20 @@ describe('the hop writes on the service', () => {
     const unitId = (await m.store.getSnag('HL-3'))!.unitId;
     expect(r.ok && r.data.explanationText.split('\n')).toContain(`[See HL-3 on the tower](https://site/jira/apps/a/e?flat=${unitId}&snag=HL-3)`);
   });
+  it('open-screen gives a link to a unit, an item, a lens or a drawer, and refuses what it cannot find', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    (m.svc as unknown as { deps: { towerUrl: (q: string) => Promise<string> } }).deps.towerUrl = async (q) => `https://site/p?${q}`;
+    const unitId = (await m.store.getSnag('HL-3'))!.unitId;
+    const flat = (await m.store.getUnit(unitId))!.flat;
+    expect(await m.svc.openScreen(me, { screen: 'unit', unit: `Unit ${flat}` })).toEqual({ ok: true, data: { screen: 'unit', link: `[Show Unit ${flat} on the tower](https://site/p?flat=${unitId})` } });
+    expect(await m.svc.openScreen(me, { screen: 'replay', issueKey: 'hl-3' })).toMatchObject({ ok: true, data: { link: `[Watch the repair of HL-3](https://site/p?flat=${unitId}&snag=HL-3&replay=1)` } });
+    expect(await m.svc.openScreen(me, { screen: 'money-lines' })).toMatchObject({ ok: true, data: { link: '[Show the pay app lines](https://site/p?tab=bills&lines=1)' } });
+    expect(await m.svc.openScreen(me, { screen: 'rework' })).toMatchObject({ ok: true, data: { link: '[Show the rework on the tower](https://site/p?tab=vp)' } });
+    expect(await m.svc.openScreen(me, { screen: 'unit', unit: '9999' })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    expect(await m.svc.openScreen(me, { screen: 'item' })).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
+    expect(await m.svc.openScreen(me, { screen: 'approve' })).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
+  });
   it('a Rovo action that names an item adds one Penn hop with its input and answer', async () => {
     const m = makeService();
     await m.svc.seedDemo(me, {});

@@ -1,5 +1,6 @@
 // SmartSnagFix application service. Every public method returns a Result and never throws.
 // Check order in every write (doc 06): caller known -> separation of duties -> role -> state -> input.
+import { SCREENS, screenLink, type Screen, type ScreenTarget } from '../core/screens';
 import type {
   AuditEntry, CauseClass, Discipline, FixPlan, GateResult, MaterialRate, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Step, Unit, WorkOrder,
   Inspection,
@@ -3952,6 +3953,36 @@ export class HandoverService {
         await this.graph.chainChanged(c).catch(() => undefined);
       }
       return ok(g);
+    });
+  }
+
+  /** open-screen: a link that takes the person to a screen of the app. Agents only navigate; the person acts. */
+  async openScreen(caller: Caller, p: { screen?: unknown; issueKey?: unknown; unit?: unknown; floor?: unknown }): Promise<Result<{ screen: Screen; link: string }>> {
+    return this.safe(async () => {
+      const screen = String(p?.screen ?? '').trim().toLowerCase() as Screen;
+      if (!SCREENS.includes(screen)) return fail('VALIDATION', `Pick one screen: ${SCREENS.join(', ')}.`);
+      const viewer = await this.viewer(caller);
+      if (!viewer) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
+      const t: ScreenTarget = { floor: Number(p?.floor) || undefined };
+      const key = String(p?.issueKey ?? '').trim().toUpperCase();
+      if (key && (screen === 'item' || screen === 'replay')) {
+        const c = await this.loadChain(key);
+        if (!c) return fail('NOT_FOUND', await this.notAnItemWords(key));
+        const blocked = await this.guard(viewer, c.snag);
+        if (blocked) return blocked;
+        Object.assign(t, { issueKey: key, unitId: c.snag.unitId });
+      }
+      const unit = String(p?.unit ?? '').trim().replace(/^unit\s+/i, '');
+      if (unit && screen === 'unit') {
+        const u = (await this.store.listUnits()).find((x) => x.unitId === unit || x.flat === unit);
+        if (!u) return fail('NOT_FOUND', `No unit ${unit} in this property.`);
+        Object.assign(t, { unitId: u.unitId, flat: u.flat });
+      }
+      const l = screenLink(screen, t);
+      if ('missing' in l) return fail('VALIDATION', `This screen needs ${l.missing}.`);
+      const url = await this.deps.towerUrl?.(l.query).catch(() => undefined);
+      if (!url) return fail('NOT_FOUND', 'The SmartSnagFix page link is not available here.');
+      return ok({ screen, link: `[${l.words}](${url})` });
     });
   }
 

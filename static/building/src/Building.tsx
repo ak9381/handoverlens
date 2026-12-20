@@ -80,7 +80,8 @@ export default function Building() {
   // A link to a unit (?flat=, without &plan) opens on the unit from the first paint, so nothing moves into place.
   const [unitView, setUnitView] = useState<string | null>(() => { const q = new URLSearchParams(location.search); return q.get('plan') ? null : q.get('flat'); });
   // Back from a punch item opened on the stage: the stage opens on that item again.
-  const [unitFocus, setUnitFocus] = useState<string | undefined>();
+  // ?replay=1 with flat and snag (an agent's "Watch the repair" link): the unit opens and that item's repair plays.
+  const [unitFocus, setUnitFocus] = useState<string | undefined>(() => { const q = new URLSearchParams(location.search); return (q.has('replay') && q.get('snag')) || undefined; });
   const unitViewFrom = useRef<HTMLElement | null>(null);
   const [demo, setDemo] = useState(false);
   const [grid, setGrid] = useState(() => !webglAvailable() || new URLSearchParams(location.search).has('grid'));
@@ -88,8 +89,8 @@ export default function Building() {
   const [startBusy, setStartBusy] = useState(false);
   const [startErr, setStartErr] = useState<string | undefined>();
   const [startNow, setStartNow] = useState<string | undefined>();
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [doorsOpen, setDoorsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(() => new URLSearchParams(location.search).has('settings'));
+  const [doorsOpen, setDoorsOpen] = useState(() => new URLSearchParams(location.search).has('doors'));
   const [openFirst, setOpenFirst] = useState(false);
   // Raise from the Site list: the tower opens and the first tap on a unit opens its plan (tower, unit, spot, photo, send).
   const [raising, setRaising] = useState(false);
@@ -162,7 +163,7 @@ export default function Building() {
     const sceneUp = () => !!(window as { __hlTower3d?: unknown }).__hlTower3d;
     const apply = () => (sceneUp() || Date.now() - t0 > 20000 ? setTimeout(() => setHover(h), 500) : setTimeout(apply, 100));
     if (h) apply();
-    if (q.get('snag')) setSnag(q.get('snag'));
+    if (q.get('snag') && !q.has('replay')) setSnag(q.get('snag'));
   }, []);
 
   // The demo tower has a 3D layout; a builder's own property is drawn as a grid from its numbers.

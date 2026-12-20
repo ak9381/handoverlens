@@ -662,6 +662,7 @@ modules:
         - get-procedure
         - save-proposal
         - explain-block
+        - open-screen
         - list-claims
         - bill-statement
         - contractor-scorecard
@@ -688,6 +689,42 @@ modules:
         - photo-read
         - legal-check
         - legal-flags
+    - key: hl-portia
+      name: SmartSnagFix Portia
+      description: Explains which rules and legal flags apply to a punch item or work order, cited, and opens
+        them on the tower. Not legal advice; people acknowledge flags.
+      prompt: resource:agent-res;prompts/portia.txt
+      conversationStarters:
+        - Which rules are off in this building?
+        - Why is this work order held?
+        - Show me the legal flags
+      actions:
+        - legal-check
+        - legal-flags
+        - open-screen
+    - key: hl-janus
+      name: SmartSnagFix Janus
+      description: Explains why Jira refuses to close a punch item, step by step with citations, and opens the
+        item on the tower. Never opens the gate.
+      prompt: resource:agent-res;prompts/janus.txt
+      conversationStarters:
+        - Why can't this punch item close?
+        - Show me this item on the tower
+      actions:
+        - explain-block
+        - open-screen
+    - key: hl-iris
+      name: SmartSnagFix Iris
+      description: Says what the AI photo and video check saw on a punch item and plays its repair on the
+        screen. A suggestion; the site engineer decides.
+      prompt: resource:agent-res;prompts/iris.txt
+      conversationStarters:
+        - What did the video check see on this item?
+        - Watch the repair of this item
+      actions:
+        - photo-read
+        - item-thread
+        - open-screen
   # Assignable agent: assign a punch item to "SmartSnagFix Auditor" (or @mention it) and it replies with what's
   # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
   rovo:agentConnector:
@@ -1257,6 +1294,33 @@ modules:
           type: string
           required: true
           description: The Jira issue key of the punch item.
+    - key: open-screen
+      name: Open a screen
+      function: act-open-screen
+      actionVerb: GET
+      description: A link that takes the person to a SmartSnagFix screen (a unit, floor, item, replay, a lens, door
+        codes, settings). It only moves the screen; the person acts.
+      inputs:
+        screen:
+          title: Screen
+          type: string
+          required: true
+          description: One of tower, unit, floor, item, replay, money, money-lines, rules, rework, agents, schedule, crew, owners, door-codes, settings.
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: The punch item key, for item and replay.
+        unit:
+          title: Unit
+          type: string
+          required: false
+          description: The unit number, for example 1401, for unit.
+        floor:
+          title: Floor
+          type: string
+          required: false
+          description: The floor number, for floor.
     - key: list-claims
       name: List crew and material claims
       function: act-list-claims
@@ -1417,6 +1481,8 @@ modules:
       handler: index.actSaveProposal
     - key: act-explain-block
       handler: index.actExplainBlock
+    - key: act-open-screen
+      handler: index.actOpenScreen
     - key: act-list-claims
       handler: index.actListClaims
     - key: act-bill-statement
