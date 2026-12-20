@@ -32,6 +32,10 @@ async function journey() {
     // 20 Dec: graph-memory reads the item's record back (decisions and what the agents said), naming its source.
     const mem = await call(page, 'graphMemory', { issueKey: 'HL-3' });
     ok(mem.ok && /^HL-3: /.test(mem.data.lines[0] ?? '') && ['teamwork-graph', 'smartsnagfix'].includes(mem.data.source), `journey: graph-memory reads HL-3's record back (${mem.ok ? mem.data.source : JSON.stringify(mem.error)})`);
+    // 20 Dec: the Confluence space page reads every procedure as its steps, and the byline reads one page.
+    const atlas = await call(page, 'procedureAtlas');
+    const wp = atlas.ok && atlas.data.procedures.find((p) => p.procedureId === 'MS-WP-03');
+    ok(!!wp && wp.items > 0 && wp.steps.some((st) => st.failed.length > 0), `journey: Procedures, live shows MS-WP-03 with a step that came back (${wp ? wp.items : 'none'})`);
     ok(dash.ok, 'journey: the site still loads its dashboard');
     ok(((await errs(page)) ?? []).length === 0, `journey: no page errors (${JSON.stringify(await errs(page))})`);
   } finally {

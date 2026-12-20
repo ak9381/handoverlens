@@ -12,3 +12,28 @@ html:has(.hl-proc), body:has(.hl-proc) { background: var(--hl-bg); }
 .hl-proc-items .sq.open { background: var(--hl-fixing); }
 .hl-proc-items .sq.back { background: var(--hl-open); }
 .hl-proc-items .unit, .hl-proc-items .state { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+
+/* Procedures, live (ProcedureAtlas.tsx): one strip of steps per procedure. */
+.hl-atlas { padding: var(--hl-s-300) var(--hl-s-300) var(--hl-s-400); max-width: 1080px; color: var(--hl-text); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
+.hl-atlas-head { margin: 0 0 var(--hl-s-300); max-width: 32ch; font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); font-weight: var(--hl-fw-display); text-wrap: balance; }
+.hl-atlas-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hl-s-300); }
+.hl-atlas-list li.idle { opacity: 0.6; }
+.hl-atlas-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hl-s-050) var(--hl-s-150); margin-bottom: var(--hl-s-100); }
+.hl-atlas-title .hl-link { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; }
+.hl-atlas-title .meta { color: var(--hl-subtle); font-size: var(--hl-fs-small); font-variant-numeric: tabular-nums; }
+.hl-atlas-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(96px, 1fr); gap: 2px; overflow-x: auto; }
+.hl-atlas-step { position: relative; min-height: 88px; border: 0; border-radius: 0; padding: var(--hl-s-100); cursor: pointer; color: var(--hl-text); text-align: left;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: var(--hl-s-050);
+  background: linear-gradient(to top, var(--hl-verified-soft) calc(var(--share) * 100%), var(--hl-raised) 0); }
+.hl-atlas-step.failed { box-shadow: inset 0 3px 0 var(--hl-open); }
+.hl-atlas-step.on { outline: 2px solid var(--hl-text); outline-offset: -2px; }
+.hl-atlas-step .name { font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.hl-atlas-step .name b { font-variant-numeric: tabular-nums; }
+.hl-atlas-step .crit { font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); color: var(--hl-subtle); }
+.hl-atlas-step .backs { position: absolute; top: var(--hl-s-100); left: var(--hl-s-100); display: flex; flex-wrap: wrap; gap: 3px; }
+.hl-atlas-step .backs i { width: 10px; height: 10px; background: var(--hl-open); }
+.hl-atlas-sel { margin: var(--hl-s-100) 0 0; font-size: var(--hl-fs-small); }
+.hl-atlas-change { margin: var(--hl-s-100) 0 0; font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+.hl-atlas-change.approved { color: var(--hl-text); }
+.hl-atlas-change.draft { color: var(--hl-fixing-text); }
+@media (prefers-reduced-motion: no-preference) { .hl-atlas-step { transition: outline-color 120ms var(--hl-ease); } }

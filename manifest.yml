@@ -590,6 +590,16 @@ modules:
         function: resolver
   # On each procedure page in Confluence: the punch items fixed with it, which came back, and any change waiting on the
   # approver. Each key opens that item on the tower in Jira.
+  # In the procedures space's sidebar: every procedure as a strip of its steps, colored by what the field proved and
+  # what came back, with how often Rovo cited it and the versions the field wrote. Read only.
+  confluence:spacePage:
+    - key: hl-procedures-live
+      title: Procedures, live
+      route: procedures-live
+      icon: resource:ui;hl-icon.svg
+      resource: ui
+      resolver:
+        function: resolver
   confluence:contentBylineItem:
     - key: hl-procedure
       title: SmartSnagFix

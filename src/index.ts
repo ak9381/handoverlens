@@ -229,6 +229,7 @@ resolver.define('getStock', async (req: Req) => service().getStock(caller(req)))
 resolver.define('receiveStock', async (req: Req) => service().receiveStock(caller(req), req.payload ?? {}));
 resolver.define('getMaterialsPolicy', async (req: Req) => service().getMaterialsPolicy(caller(req)));
 resolver.define('draftMaterialsPolicy', async (req: Req) => service().draftMaterialsPolicy(caller(req)));
+resolver.define('procedureAtlas', async (req: Req) => service().procedureAtlas(caller(req)));
 resolver.define('procedurePage', async (req: Req) => service().procedurePage(caller(req), { pageId: req.payload?.pageId ?? (req.context.extension as { content?: { id?: string } } | undefined)?.content?.id }));
 resolver.define('getProcedureChanges', async (req: Req) => service().getProcedureChanges(caller(req)));
 resolver.define('decideProcedureChange', async (req: Req) => service().decideProcedureChange(caller(req), { id: req.payload?.id, decision: req.payload?.decision, demoOverride: req.payload?.demoOverride === true }));

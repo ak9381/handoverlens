@@ -21,4 +21,21 @@ describe('procedurePage', () => {
     await m.svc.setActingRole(me, { role: 'contractor', issueKey: using[0].issueKey });
     expect(await m.svc.procedurePage(me, { pageId: proc.pageId })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN_ROLE' } });
   });
+
+  it('procedureAtlas: each used procedure as its steps, with proven counts, the comebacks on their failed step, and site staff only', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    const r = await m.svc.procedureAtlas(me);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const used = r.data.procedures.filter((p) => p.items > 0);
+    expect(used.length).toBeGreaterThan(0);
+    for (const p of used) {
+      expect(p.steps.length).toBeGreaterThan(0);
+      for (const st of p.steps) expect(st.proven).toBeLessThanOrEqual(p.items);
+      expect(p.steps.reduce((n, st) => n + st.failed.length, 0)).toBeLessThanOrEqual(p.comebacks);
+    }
+    await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
+    expect(await m.svc.procedureAtlas(me)).toMatchObject({ ok: false, error: { code: 'FORBIDDEN_ROLE' } });
+  });
 });

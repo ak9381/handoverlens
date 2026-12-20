@@ -20,6 +20,17 @@ describe('local rules', () => {
     expect(before.ok && before.data.rules.id).toBe('US-TX');
   });
 
+  it('a draft whose Confluence page was deleted stops waiting on the setup page', async () => {
+    const { svc, confluence, store } = makeService();
+    await svc.seedDemo(me, {});
+    const d = await svc.draftLocalRules(me, { country: 'California' });
+    expect((await store.getSettings()).rulesDraft).toBeDefined();
+    confluence.pages.delete(d.ok ? d.data.pageId : '');
+    const st = await svc.getSetup(me);
+    expect(st.ok && st.data.settings.rulesDraft).toBeUndefined();
+    expect((await store.getSettings()).rulesDraft).toBeUndefined();
+  });
+
   it('the drafter cannot approve; a different person (here the approver role, with the logged demo override) can, and due dates switch', async () => {
     const { svc } = makeService();
     await svc.seedDemo(me, {});

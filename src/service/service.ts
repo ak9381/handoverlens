@@ -997,6 +997,47 @@ export class HandoverService {
     });
   }
 
+  /**
+   * The Confluence space page "Procedures, live": every procedure page as a strip of its steps, each step with how
+   * many items proved it and how many came back failing it, how often Rovo cited the procedure, and the versions the
+   * field wrote (approved procedure changes). Site staff only. Read only.
+   */
+  async procedureAtlas(caller: Caller) {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'Site staff only.');
+      const [procs, { facts }, comebacks, changes] = await Promise.all([this.store.listProcedureCache(), this.graph.facts(), this.comebackFacts(), this.procedureChanges()]);
+      const hops = await Promise.all(facts.map((f) => this.store.getMeta<Hop[]>(hopsKey(f.issueKey)).catch(() => undefined)));
+      const procedures = procs
+        .sort((a, b) => a.procedureId.localeCompare(b.procedureId))
+        .map((pr) => {
+          const mine = facts.map((f, i) => ({ f, h: hops[i] ?? [] })).filter((x) => x.f.procedure?.id === pr.procedureId);
+          const back = comebacks.filter((c) => c.procedureId === pr.procedureId);
+          return {
+            procedureId: pr.procedureId,
+            title: pr.title,
+            url: pr.url,
+            version: pr.version,
+            items: mine.length,
+            done: mine.filter((x) => x.f.done).length,
+            comebacks: back.length,
+            cited: mine.reduce((n, x) => n + x.h.filter((h) => h.agent !== 'person' && (h.out?.text ?? '').includes(pr.procedureId)).length, 0),
+            steps: pr.steps.map((st) => ({
+              no: st.stepNo,
+              name: st.name,
+              critical: !!st.witness,
+              proven: mine.filter((x) => x.f.steps.some((y) => y.no === st.stepNo && y.proven)).length,
+              failed: back.filter((c) => c.stepId === st.stepId).map((c) => c.issueKey),
+            })),
+            history: changes
+              .filter((c) => c.procedureId === pr.procedureId)
+              .map((c) => ({ status: c.status, fromVersion: c.fromVersion, ...(c.toVersion ? { toVersion: c.toVersion } : {}), kind: c.kind ?? 'add-step', stepNo: c.stepNo, stepName: c.step?.name ?? '', comebacks: c.comebacks, at: c.decidedAt ?? c.proposedAt })),
+          };
+        });
+      return ok({ procedures });
+    });
+  }
+
   /** The Procedure changes card: drafts and decided changes, and each procedure's comeback pattern. */
   async getProcedureChanges(caller: Caller) {
     return this.safe(async () => {
@@ -5101,8 +5142,14 @@ export class HandoverService {
   async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools: boolean; demoToolsAllowed: boolean; items: number; demoItems: number }>> {
     return this.safe(async () => {
       // The admin check and the settings read together; nothing is shown before the check passes.
-      const [denied, s] = await Promise.all([this.requireAdmin(caller), this.store.getSettings()]);
+      const [denied, s0] = await Promise.all([this.requireAdmin(caller), this.store.getSettings()]);
       if (denied) return denied;
+      // A local rules draft whose Confluence page was deleted is no longer waiting: drop it, so nothing offers it.
+      let s = s0;
+      if (s.rulesDraft && (await this.deps.confluence.getPage(s.rulesDraft.pageId).catch(() => ({}))) === undefined) {
+        s = { ...s, rulesDraft: undefined };
+        await this.store.putSettings(s);
+      }
       // The project, the space, the procedures and the demo checked side by side (one round trip, not four).
       const [project, space, procs, snags] = await Promise.all([
         s.projectKey ? this.deps.jira.checkProject(s.projectKey).catch(() => ({ ok: false, issueTypes: [] as string[] })) : { ok: false, issueTypes: [] as string[] },
