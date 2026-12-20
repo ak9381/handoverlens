@@ -72,6 +72,9 @@ export function cleanReasons(reasons: unknown, frames: number, transcript: strin
   return out;
 }
 
+/** The frame a reason calls out, when it names one in range: a tap on the reason opens that moment of the video. */
+export const reasonFrame = (r: InspectReason, frames: number): number | undefined => (r.frame && r.frame >= 1 && r.frame <= frames ? r.frame : undefined);
+
 /** The note's one line: "AI check: Green. Membrane laps shown at both corners." */
 export function markLine(i: Inspection | undefined): string {
   const r = i?.report;
