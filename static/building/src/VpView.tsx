@@ -18,7 +18,7 @@ import { causeOf, citedLabel, gateLine, isIssueKey, projectsLine } from './vpMat
 // The rework tower brings the 3D code with it: loaded only where it is drawn, so the VP gadget stays light.
 const ReworkTower = lazy(() => import('./ReworkTower'));
 
-export type Summary = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; ratesNote?: string };
+export type Summary = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage };
 export const REFUSED = 'The VP view is for the site team. Ask a Jira admin to add you in SmartSnagFix setup.';
 export const EMPTY = 'No punch items yet. Numbers appear when QA raises the first one.';
 
@@ -378,7 +378,7 @@ export default function VpView({ refreshKey, role, units = [], can3d = false, on
               {typeof report === 'string' && report.startsWith('error:') && <span className="hl-err-inline" role="alert">{report.slice(6)}</span>}
             </div>
             <details className="hl-score-how hl-vp-how">
-              <summary>How this is counted{s.ratesNote ? `, ${s.ratesNote}` : ''}</summary>
+              <summary>How this is counted</summary>
               <p className="hl-score-note">{projectsLine(s.projects.length)}. {s.note} {s.rework.basis}</p>
             </details>
           </>

@@ -16,7 +16,6 @@ import type { RulesPack } from '../core/rules';
 import type { LedgerEntry } from '../core/ledger';
 import type { BillingDesk } from './billing';
 import { retainageLine, type WoRetention } from '../core/retention';
-import { ratesNote } from './billing';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
 
@@ -46,7 +45,7 @@ const BANNED_WORDS = /\b(best|worst|recommend|keep|stop)\b/i;
 
 /** Retainage held across work orders: the total, what the billing engineer can release now, one line per work order. Read only. */
 export type VpRetainage = { n: number; text: string; releasable: number; releasableText: string; lines: string[]; sources: string[] };
-export type VpSummaryView = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; ratesNote?: string };
+export type VpSummaryView = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage };
 
 export function retainageSummary(rs: WoRetention[], currency: string): VpRetainage {
   const n = Number(rs.reduce((t, r) => t + r.held, 0).toFixed(2));
@@ -55,7 +54,7 @@ export function retainageSummary(rs: WoRetention[], currency: string): VpRetaina
   const sources = [...new Set(rs.flatMap((r) => r.floors.flatMap((f) => f.blockers.map((b) => b.issueKey))))];
   return { n, text: money(n, currency), releasable, releasableText: money(releasable, currency), lines: rs.map(retainageLine), sources };
 }
-export type VpBrief = { lines: { text: string; sources: string[] }[]; note: string; ratesNote?: string };
+export type VpBrief = { lines: { text: string; sources: string[] }[]; note: string };
 
 /** Monday to Sunday of the site week that holds this day (YYYY-MM-DD). */
 function weekOf(day: string): { from: string; to: string } {
@@ -162,7 +161,6 @@ export class VpDesk {
       projectName: projects[0]?.name ?? 'DemoDev Skyline',
       projects,
       ...(retainage.length ? { retainage: retainageSummary(retainage, g.input.currency) } : {}),
-      ...ratesNote(s),
     };
   }
 
@@ -255,7 +253,7 @@ export class VpDesk {
       const about = (d: (typeof sum.discrepancies)[number]) => !name || d.sources.some((x) => mine.has(x.split(' ')[0])) || rolls.some((r) => d.text.includes(r.contractor));
       const out = sum.discrepancies.filter(about).map((d) => ({ text: `Out of line: ${d.text}`, sources: d.sources }));
       const lines = [...numbers, ...out, ...contractors].filter((l) => l.sources.length && !BANNED_WORDS.test(l.text));
-      return ok({ lines, note: sum.note, ...(sum.ratesNote ? { ratesNote: sum.ratesNote } : {}) });
+      return ok({ lines, note: sum.note });
     });
   }
 
@@ -268,7 +266,7 @@ export class VpDesk {
       if (!s.spaceKey) return fail('VALIDATION', 'Set a Confluence space key on the setup page to write the weekly report.');
       const sum = await this.summary(s);
       const title = vpReportTitle(sum.week.from);
-      const body = vpReportPage(sum, { projectName: sum.projectName, writtenBy: this.h.nameOf(v.actorId, v), ...(sum.ratesNote ? { ratesNote: sum.ratesNote } : {}) });
+      const body = vpReportPage(sum, { projectName: sum.projectName, writtenBy: this.h.nameOf(v.actorId, v) });
       const confluence = this.h.deps.confluence;
       try {
         // This week's page may carry the title used before 14 Dec 2026 (" · "): update it in place under the new title.

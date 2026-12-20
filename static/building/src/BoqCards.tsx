@@ -102,7 +102,6 @@ export function BoqCards({ woId, refreshKey }: { woId: string; refreshKey?: numb
         <div id={`boq-${d.woId}`} className="hl-bill-fold-body">
           <p className="hl-bill-relate">
             {d.billNo ? `${payApp(d.billNo)}${d.billStatus === 'certified' ? ' (certified)' : ''}` : 'Not on a pay application yet'}{' '}
-            {d.ratesNote && <span className="hl-tag none">{d.ratesNote}</span>}
           </p>
           <div className="hl-boqcards">{d.cards.map((c) => <CardBox key={c.code} c={c} currency={d.currency} />)}</div>
           <p className="hl-bill-note">{billWords(d.note)} Labor tolerance {d.tolerance}.</p>
@@ -146,7 +145,7 @@ export function BoqEditor({ woId, trade, setMsg }: { woId: string; trade?: strin
   const ro = !d.canEdit;
   return (
     <div className="hl-boq-editor" data-testid="boq-editor">
-      <h4 className="hl-boq-for">{d.contractor}, {trade ? woLabel({ woId: d.woId, trade }) : d.woId} {d.ratesNote && <span className="hl-tag none">{d.ratesNote}</span>}</h4>
+      <h4 className="hl-boq-for">{d.contractor}, {trade ? woLabel({ woId: d.woId, trade }) : d.woId}</h4>
       <div className="hl-onboard-note">
         Your own list of priced work items. <Why>Each item names the procedure that proves it; steps with a quantity on that procedure count toward it once they are verified. Your norm is the quantity one person does in a day; labor above what the quantity needs, times your tolerance, is held. Blank rate means no rate.</Why>
       </div>

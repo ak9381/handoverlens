@@ -41,8 +41,8 @@ describe('weekly VP page', () => {
     expect(vpReportTitle('2026-12-14')).toBe('SmartSnagFix weekly report, week of Dec 14, 2026');
   });
 
-  it('lists the numbers with their items and the contractor table; escapes text; no images; no dashes; ends with the rates note', () => {
-    const body = vpReportPage(summary, { projectName: 'DemoDev <Skyline>', writtenBy: 'Paula & co', ratesNote: 'Fictional demo rates.' });
+  it('lists the numbers with their items and the contractor table; escapes text; no images; no dashes', () => {
+    const body = vpReportPage(summary, { projectName: 'DemoDev <Skyline>', writtenBy: 'Paula & co' });
     for (const k of ['HL-19', 'HL-23', 'HL-24', 'HL-1', 'HL-14', 'WO-113 Pay app #1 line 4']) expect(body).toContain(k);
     expect(body).toContain('DemoDev &lt;Skyline&gt;');
     expect(body).toContain('Paula &amp; co');
@@ -54,7 +54,6 @@ describe('weekly VP page', () => {
     expect(body).not.toMatch(/<img|<ac:image/);
     expect(body).not.toMatch(/[–—]/);
     expect(body).toContain('Counted from punch items.');
-    expect(body.endsWith('<p><em>Fictional demo rates.</em></p>')).toBe(true);
   });
 
   it('lists each discrepancy with its rule, text and keys; none says so', () => {

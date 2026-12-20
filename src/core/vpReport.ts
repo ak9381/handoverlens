@@ -38,7 +38,7 @@ export const RULE_LABELS: Record<Discrepancy['rule'], string> = {
 };
 export const NOTHING_OUT = 'Nothing out of line by the rules this week.';
 
-export function vpReportPage(s: VpSummary, meta: { projectName: string; writtenBy: string; ratesNote?: string }): string {
+export function vpReportPage(s: VpSummary, meta: { projectName: string; writtenBy: string }): string {
   const numbers = NUMBER_LABELS.map(([k, label]) => {
     const c = s.numbers[k];
     return `<tr><td>${esc(label)}</td><td>${esc(k === 'held' ? heldText(s.numbers.held) : c.text)}</td><td>${items(c)}</td></tr>`;
@@ -58,6 +58,5 @@ export function vpReportPage(s: VpSummary, meta: { projectName: string; writtenB
     '<h2>By contractor</h2>',
     `<table><tbody><tr><th>Contractor</th><th>Work orders</th><th>Items</th><th>Closed</th><th>Proven first time</th><th>Comebacks</th><th>Comebacks by failed step</th><th>Held on pay apps</th></tr>${rows}</tbody></table>`,
     `<p>${esc(s.note)}</p>`,
-    meta.ratesNote ? `<p><em>${esc(meta.ratesNote)}</em></p>` : '',
   ].join('');
 }

@@ -74,7 +74,6 @@ describe('rates in the bill check (service)', () => {
     const rate = WORK_ORDERS.find((w) => w.woId === WO)!.labourRate!;
     expect(rate).toBeGreaterThan(0);
     const d = await statements(m);
-    expect(d.ratesNote).toBeUndefined();
     const s = d.statements[0];
     // Labour is priced by day from the crew muster: claimed 5, seen on site 3, allowance 2 (waiting): 3 withheld.
     const v = s.labour!.days.find((d) => d.steps.some((x) => x.issueKey === VARIANCE && x.seq === 6))!;
@@ -166,6 +165,5 @@ describe('rates in the bill check (service)', () => {
     expect((await ps.saveContractor(me, { ...acme, emails: ['crew@acme.test'] }, 'Acme')).ok).toBe(true);
     expect((await m.store.listWorkOrders()).find((w) => w.woId === id)?.labourRate).toBe(250);
     const own = await statements(m, {});
-    expect(own.ratesNote).toBeUndefined();
   });
 });
