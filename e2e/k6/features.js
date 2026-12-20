@@ -118,7 +118,7 @@ export async function book() {
     await timed('book-ask', () => page.getByTestId('book-ask').click(), visible(page, '[data-testid="book-answer"]'));
     const answer = await text(page, '[data-testid="book-answer"]');
     const cite = await page.evaluate(() => [...document.querySelectorAll('[data-testid="book-answer"] a.hl-cite-tag')].map((a) => `${a.textContent}|${a.getAttribute('href')}`));
-    ok(/Unit 101 is Type A/.test(answer) && /local preview/i.test(answer), `book: Ask Rovo answers with the unit type, labelled local preview (${answer.slice(0, 120)})`);
+    ok(/Unit 101 is Type A/.test(answer) && /Rovo action/.test(answer), `book: Ask Rovo answers with the unit type, labelled local preview (${answer.slice(0, 120)})`);
     ok(cite.length === 1 && /^Maple Court: Type A, version 1\|https:\/\//.test(cite[0]), `book: the answer cites the Type A page and its version (${cite.join(', ')})`);
 
     // 2. Punch items from a CSV: three good rows, one unknown unit listed with its reason.

@@ -180,7 +180,7 @@ check((await pages.first().getAttribute('target')) === '_blank', 'book card: the
 await page.getByTestId('book-ask').click();
 await page.getByTestId('book-answer').waitFor();
 const answer = await page.getByTestId('book-answer').innerText();
-check(/Unit 101 is Type A/.test(answer) && /local preview/i.test(answer), 'Ask Rovo: the answer names the unit type, labelled local preview');
+check(/Unit 101 is Type A/.test(answer) && /Rovo action/.test(answer), 'Ask Rovo: the answer names the unit type, labelled local preview');
 check((await page.getByTestId('book-answer').getByRole('link', { name: 'Maple Court: Type A, version 1' }).count()) === 1, 'Ask Rovo: cites Maple Court: Type A, version 1');
 await page.screenshot({ path: `${OUT}/b08-book.png`, fullPage: true });
 

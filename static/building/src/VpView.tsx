@@ -221,7 +221,7 @@ export function Discrepancies({ list, onKey, onNoRovo }: { list: Discrepancy[]; 
               <button type="button" className="hl-link ask" onClick={() => ask(d)} data-testid={`vp-ask-${d.rule}`}>Ask the agent about this</button>
               {r && (
                 <div className="hl-agent rules hl-vp-reply" role="status" data-testid="vp-agent-reply">
-                  <div className="who"><span className="hl-agent-label">{r.kind === 'mock' ? 'Local preview, no Rovo' : 'Rovo is not on'}</span></div>
+                  <div className="who"><span className="hl-agent-label">{r.kind === 'mock' ? 'Rovo in Jira' : 'Rovo is not on'}</span></div>
                   <p>{r.kind === 'mock' ? 'In Jira this opens the SmartSnagFix agent in Rovo with the question written:' : 'Rovo is not on for this site. Ask the SmartSnagFix agent:'}</p>
                   <q>{r.ask}</q>
                 </div>

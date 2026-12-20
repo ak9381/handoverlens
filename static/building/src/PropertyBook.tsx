@@ -134,7 +134,7 @@ export function PropertyBookCard({ manage }: { manage?: boolean } = {}) {
       {askMsg && <div className="hl-msg info" role="status"><Icon name="info" size={14} />{askMsg}</div>}
       {answer && (
         <div className="hl-book-answer" data-testid="book-answer" role="status">
-          <span className="hl-agent-label rovo">Rovo (local preview)</span>
+          <span className="hl-agent-label rovo">Rovo action</span>
           <p>{answer.answer}</p>
           {answer.pendingEdits.map((e) => <p key={e.title} className="hl-book-pending">People changed {e.title}: {e.changes.map(words).join(', ')}. Not accepted yet.</p>)}
           {answer.citations.length > 0 && (
