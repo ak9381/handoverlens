@@ -27,7 +27,7 @@ async function activitySeconds() {
   try {
     const r = await rows(page);
     ok(r.length >= 5 && r.every(([, , m]) => SECONDS.test(m) && /cost|neurons/.test(m)), `activity: every seeded row shows its seconds and cost (${r.map((x) => x[2]).join(' | ')})`);
-    ok(r.some(([, , m]) => /\(sample\)/.test(m)), 'activity: the seeded times are labelled samples');
+    ok(!r.some(([, , m]) => /\(sample\)/.test(m)), 'activity: no seeded time carries a sample label');
     ok((await cutText(page, '[data-testid="agent-activity"] .line')).length === 0, 'activity: no row is cut inside a word');
   } finally {
     await context.close();
