@@ -14,12 +14,12 @@ import type { HeldLine } from '../core/vpTypes';
 import type { LegalFlag } from '../core/legalTypes';
 import type { AuditEntry, FixPlan, Procedure, Snag, StageRecord, Unit, WorkOrder } from '../core/types';
 import type { Deps, Settings, Store } from './ports';
-import { hopsKey, type Hop } from '../core/hops';
+import { hopsKey, isMoneyHop, type Hop } from '../core/hops';
 
 /** The last agent answers on an item as memory lines (agent name, day, its answer), newest last. */
 export function agentNotes(hops: Hop[], max = AGENT_NOTES_MAX): Decision[] {
   return hops
-    .filter((h) => h.agent !== 'person' && h.out?.text)
+    .filter((h) => h.agent !== 'person' && h.out?.text && !isMoneyHop(h))
     .slice(-max)
     .map((h) => ({ kind: 'agent_note' as const, by: h.agent[0].toUpperCase() + h.agent.slice(1), at: h.at, line: h.out!.text!.replace(/\s+/g, ' ').slice(0, 240) }));
 }

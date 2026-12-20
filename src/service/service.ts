@@ -20,7 +20,7 @@ import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, overAllowance, witnessHeadcount } from '../core/claim';
 import { formatLimit } from '../core/limit';
 import { keeperVerdict, KEEPER_STATE } from '../core/keeper';
-import { appendHops, limitWords, HOPS_INDEX, hopsKey, type Hop, type HopState, type HopUnit, type HopWho } from '../core/hops';
+import { appendHops, limitWords, HOPS_INDEX, MONEY_ACTIONS, hopsKey, type Hop, type HopState, type HopUnit, type HopWho } from '../core/hops';
 import { contractorAudit, forContractor, rejectReason, usedPhotos, FRAMES, MAX_FINDING_PHOTOS, NOTE_MAX, TRANSCRIPT_MAX, approveBlock, cleanReasons, videoIn, visitClock, visitDue } from '../core/inspection';
 import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
 import { claimLines, type ClaimLine } from '../core/claimLines';
@@ -4901,7 +4901,8 @@ export class HandoverService {
    * input and answer only, never what Rovo was asked in chat. One snag read, then the log's own two reads and writes.
    */
   async notePenn(e: ActivityEntry): Promise<void> {
-    if (!e.issueKey) return;
+    // No hop for a money answer: hops reach every licensed user through the item's Teamwork Graph record.
+    if (!e.issueKey || MONEY_ACTIONS.has(e.action)) return;
     try {
       const snag = await this.store.getSnag(e.issueKey);
       if (!snag) return;
