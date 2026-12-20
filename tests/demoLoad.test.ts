@@ -147,7 +147,7 @@ describe('Try the demo on a brand new, slow site', () => {
     m.fail.times = 1;
     m.fail.after = true; // Jira made the batch, the call never came back
     const first = await loadDemo(m.call, () => undefined);
-    expect(first.error).toMatch(/timed out/);
+    expect(first.error).toMatch(/could not finish that just now/);
     // Never "ready" while chains are missing.
     const mid = await m.svc.getSetup(admin);
     expect(mid.ok && mid.data.checks.find((c) => c.id === 'seed')?.ok).toBe(false);

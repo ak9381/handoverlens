@@ -5,7 +5,7 @@ import type {
   AuditEntry, CauseClass, Discipline, FixPlan, GateResult, MaterialRate, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Step, Unit, WorkOrder,
   Inspection,
 } from '../core/types';
-import { CAUSE_CLASSES, DEMO_ROLES, DISCIPLINES, PERSONAS, ROLES, fail, ok, readRole, readRoleMap } from '../core/types';
+import { CAUSE_CLASSES, DEMO_ROLES, DISCIPLINES, PERSONAS, ROLES, fail, internalFail, ok, readRole, readRoleMap } from '../core/types';
 import { coverFor, dueFor, dueWords, externalView, fmtDate, liabilityEnds, orderTenantHistory, TENANT_HISTORY_STAGE, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
 import { RULES, rulesFor, type RulesPack } from '../core/rules';
 import { musterKey, siteDay } from '../core/muster';
@@ -557,8 +557,7 @@ export class HandoverService {
     try {
       return await fn();
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return fail('INTERNAL', `Something went wrong: ${msg}`);
+      return internalFail(e);
     }
   }
 
@@ -4120,6 +4119,7 @@ export class HandoverService {
   async explainBlock(caller: Caller, p: { issueKey: string; agent?: unknown }): Promise<Result<GateResult & { nextStep: string; severity?: Severity }>> {
     return this.safe(async () => {
       const key = String(p?.issueKey ?? '').trim().toUpperCase();
+      if (!/^[A-Z][A-Z0-9]+-\d+$/.test(key)) return fail('VALIDATION', 'Give a punch item key, for example HL-30.');
       // The independent reads start together: this is the answer a person waits on in Rovo.
       const [c, viewer] = await Promise.all([this.loadChain(key), this.viewer(caller)]);
       if (!c) return fail('NOT_FOUND', await this.notAnItemWords(key), { notInHoldpoint: true });

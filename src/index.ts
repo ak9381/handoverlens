@@ -349,7 +349,8 @@ const actionCaller = (ctx: ActionContext): Caller => ({ accountId: ctx?.principa
 const KEY_RE = /^[A-Z][A-Z0-9]+-\d+$/;
 /** Inputs come from the model and can be wrong: prefer a valid input key, else the issue in view. */
 function actionIssueKey(p: ActionPayload): string {
-  const fromInput = String(p.issueKey ?? '').trim().toUpperCase();
+  // "hl 3", "HL3" and "HL_3" are HL-3: the model sometimes passes the key as the person typed it.
+  const fromInput = String(p.issueKey ?? '').trim().toUpperCase().replace(/^([A-Z][A-Z0-9]*?)[\s_-]*(\d+)$/, '$1-$2');
   if (KEY_RE.test(fromInput)) return fromInput;
   const fromCtx = String(p.context?.jira?.issueKey ?? '').toUpperCase();
   return KEY_RE.test(fromCtx) ? fromCtx : fromInput;

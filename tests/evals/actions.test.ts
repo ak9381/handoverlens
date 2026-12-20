@@ -289,6 +289,23 @@ describe('save-proposal', () => {
 });
 
 describe('explain-block', () => {
+  it('no key asks for one; a spaced or lower-case key still finds the item', async () => {
+    await freshSite();
+    expect((await call('explain-block', {})).error).toMatchObject({ code: 'VALIDATION', message: 'Give a punch item key, for example HL-30.' });
+    expect((await call('explain-block', { issueKey: 'hl 3' })).data.allowed).toBe(false);
+    expect((await call('explain-block', { issueKey: 'HL3' })).data.allowed).toBe(false);
+  });
+  it('an unexpected failure is one quotable sentence, never the raw error', async () => {
+    await freshSite();
+    const read = site.store.getSnag.bind(site.store);
+    site.store.getSnag = async () => { throw new Error('KVS read timed out after 5000ms (req 9f3a)'); };
+    try {
+      const r = await call('explain-block', { issueKey: 'HL-3' });
+      expect(r.error).toEqual({ code: 'INTERNAL', message: 'SmartSnagFix could not finish that just now. Try again in a minute.' });
+    } finally {
+      site.store.getSnag = read;
+    }
+  });
   // Live run: for HL-54, made in the Jira create dialog, the agent said it is not a punch item but not how to bring it in.
   it('a hand-made Jira item: not a punch item yet, and how to bring it in with the panel button, as Jira refuses Done', async () => {
     await freshSite();

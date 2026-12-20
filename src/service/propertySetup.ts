@@ -6,7 +6,7 @@ import { COUNTRY_CODE_MESSAGE, hasCountryCode, normalisePhone } from '../core/ph
 import { isPlanImage, PLAN_MAX_CHARS, putPlanImage } from './planImage';
 import type { LayoutDraft, PlanImageRef } from './ports';
 import { parseProcedurePage, renderProcedurePage } from '../core/procedure';
-import { DISCIPLINES, fail, ok, type Discipline, type Result, type Unit, type WorkOrder } from '../core/types';
+import { DISCIPLINES, fail, internalFail, ok, type Discipline, type Result, type Unit, type WorkOrder } from '../core/types';
 import { STARTER_PROCEDURES } from '../seed/starter';
 import { TRADE_NAMES } from '../core/scope';
 import type { Caller, Deps } from './ports';
@@ -60,7 +60,7 @@ export class PropertySetup {
     try {
       return await fn();
     } catch (e) {
-      return fail('INTERNAL', `Something went wrong: ${e instanceof Error ? e.message : String(e)}`);
+      return internalFail(e);
     }
   }
 
