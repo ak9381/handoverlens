@@ -146,7 +146,7 @@ describe('the hop writes on the service', () => {
     await m.svc.seedDemo(me, {});
     await m.store.deleteMeta(hopsKey('HL-3'));
     const r = await m.svc.explainBlock(me, { issueKey: 'HL-3' });
-    await m.svc.notePenn(activityEntry('explain-block', 'HL-3', me.accountId, r, '2026-12-18T09:47:00.000Z', 420, 'issueKey: HL-3'));
+    await m.svc.notePenn(activityEntry('explain-block', 'HL-3', me.accountId, r, '2026-12-18T09:47:00.000Z', 420, 'issueKey: HL-3'), 'penn');
     const log = (await m.store.getMeta<Hop[]>(hopsKey('HL-3')))!;
     expect(log).toEqual([expect.objectContaining({ agent: 'penn', ms: 420, in: { params: 'issueKey: HL-3' } })]);
     expect(log[0].out!.text).toMatch(/^explain-block: Can't close yet/);

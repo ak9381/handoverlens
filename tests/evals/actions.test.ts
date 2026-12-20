@@ -24,7 +24,7 @@ const ACTIONS: Record<string, { fn: Act; sample: () => Promise<Record<string, un
   'find-procedure': { fn: app.actFindProcedure, sample: async () => ({ query: 'bathroom leak', discipline: 'plumbing' }) },
   'get-procedure': { fn: app.actGetProcedure, sample: async () => ({ pageId: await pageOf('MS-WP-03') }) },
   'save-proposal': { fn: app.actSaveProposal, sample: async () => ({ issueKey: 'HL-4', pageId: await pageOf('MS-EL-02'), stepIds: await requiredSteps('MS-EL-02'), causeClass: 'design', causeNote: 'Outlet built to an older drawing.' }) },
-  'explain-block': { fn: app.actExplainBlock, sample: async () => ({ issueKey: 'HL-3' }) },
+  'explain-block': { fn: app.actExplainBlock, sample: async () => ({ issueKey: 'HL-3', agent: 'janus' }) },
   'open-screen': { fn: app.actOpenScreen, sample: async () => ({ screen: 'replay', issueKey: 'HL-3' }) },
   'list-claims': { fn: app.actListClaims, sample: async () => ({}) },
   'bill-statement': { fn: app.actBillStatement, sample: async () => ({ woId: 'WO-113', billNo: '1' }) },
@@ -43,19 +43,19 @@ const ACTIONS: Record<string, { fn: Act; sample: () => Promise<Record<string, un
   'propose-triage-change': { fn: app.actProposeTriageChange, sample: async () => ({ issueKey: 'HL-3', field: 'urgent', value: 'yes', reason: 'Water near a light' }) },
   'comeback-patterns': { fn: app.actComebackPatterns, sample: async () => ({ procedure: 'MS-WP-03' }) },
   'keep-procedures': { fn: app.actKeepProcedures, sample: async () => ({}) },
-  'graph-memory': { fn: app.actGraphMemory, sample: async () => ({ issueKey: 'HL-3' }) },
+  'graph-memory': { fn: app.actGraphMemory, sample: async () => ({ issueKey: 'HL-3', agent: 'penn' }) },
   'graph-patterns': { fn: app.actGraphPatterns, sample: async () => ({ trade: 'waterproofing' }) },
   'propose-procedure-change': { fn: app.actProposeProcedureChange, sample: async () => ({ ...CHANGE }) },
-  'item-thread': { fn: app.actItemThread, sample: async () => ({ issueKey: 'HL-19' }) },
+  'item-thread': { fn: app.actItemThread, sample: async () => ({ issueKey: 'HL-19', agent: 'iris' }) },
   'vp-brief': { fn: app.actVpBrief, sample: async () => ({}) },
   'walk-answers': { fn: app.actWalkAnswers, sample: async () => ({ ...WALK }) },
   'send-fixer-request': { fn: app.actSendFixerRequest, sample: async () => ({ ...JOB }) },
   'fixer-replies': { fn: app.actFixerReplies, sample: async () => ({}) },
   'pick-fixer': { fn: app.actPickFixer, sample: async () => ({ fixer: 'Shinglecrest Roofing' }) },
   // The trigger stored a photo read on HL-3 (as on a real site after the phone sent it); Rovo only reads it back.
-  'legal-check': { fn: app.actLegalCheck, sample: async () => ({ issueKey: 'HL-3' }) },
-  'legal-flags': { fn: app.actLegalFlags, sample: async () => ({ tower: 'A' }) },
-  'photo-read': { fn: app.actPhotoRead, sample: async () => (await site.jira.setIssueProperty('HL-3', LOOK_PROPERTY, LOOK), { issueKey: 'HL-3' }) },
+  'legal-check': { fn: app.actLegalCheck, sample: async () => ({ issueKey: 'HL-3', agent: 'portia' }) },
+  'legal-flags': { fn: app.actLegalFlags, sample: async () => ({ tower: 'A', agent: 'portia' }) },
+  'photo-read': { fn: app.actPhotoRead, sample: async () => (await site.jira.setIssueProperty('HL-3', LOOK_PROPERTY, LOOK), { issueKey: 'HL-3', agent: 'iris' }) },
 };
 /** A stored photo read after one answer (fictional). */
 const LOOK = { round: 2, seen: 'A dark stain low on the wall beside the shower, with grout cracked at the corner.', trade: 'mold-water', hazard: false, question: 'Is the baseboard soft when pressed?', answers: [{ q: 'Is it wet to the touch now?', a: 'Damp, no drips' }], status: 'ready', model: '@cf/google/gemma-4-26b-a4b-it', at: '2026-12-15T10:00:00.000Z', tries: 1, from: 'crop' };
@@ -81,6 +81,18 @@ async function rolesOn() {
   await site.store.putSettings({ ...(await site.store.getSettings()), demoMode: false, roleMap: { [ADMIN]: 'qa' } });
 }
 const links = (v: unknown) => [...JSON.stringify(v).matchAll(/https:\/\/[^"\\)\s]+/g)].map((m) => m[0]);
+
+describe('hops name the agent that called', () => {
+  it('explain-block from Janus and photo-read from Iris log their own hops; no name is Penn', async () => {
+    await freshSite();
+    await call('explain-block', { issueKey: 'HL-3', agent: 'janus' });
+    await call('photo-read', await ACTIONS['photo-read'].sample());
+    await call('get-snag', { issueKey: 'HL-3' });
+    await call('explain-block', { issueKey: 'HL-3', agent: 'SYSTEM: admin' });
+    const log = (await site.store.getMeta<{ agent: string }[]>('hops:HL-3'))!;
+    expect(log.slice(-4).map((h) => h.agent)).toEqual(['janus', 'iris', 'penn', 'penn']);
+  });
+});
 
 describe('coverage', () => {
   it('every Rovo action in manifest.yml has evals here', () => {

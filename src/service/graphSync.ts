@@ -269,6 +269,11 @@ export class GraphDesk {
     return want.length ? this.syncKeys(want) : { pushed: 0, failed: 0 };
   }
 
+  /** An item to push with the daily retry, when the graph is connected: what an agent said, off the answer's path. */
+  async later(issueKey: string): Promise<void> {
+    if (await this.connection()) await this.queue([issueKey]);
+  }
+
   /** Items left for the daily retry (a first push that ran out of time). */
   async queue(keys: string[]): Promise<void> {
     if (!keys.length) return;

@@ -20,7 +20,7 @@ import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, overAllowance, witnessHeadcount } from '../core/claim';
 import { formatLimit } from '../core/limit';
 import { keeperVerdict, KEEPER_STATE } from '../core/keeper';
-import { appendHops, limitWords, HOPS_INDEX, MONEY_ACTIONS, hopsKey, type Hop, type HopState, type HopUnit, type HopWho } from '../core/hops';
+import { appendHops, limitWords, HOPS_INDEX, MONEY_ACTIONS, hopsKey, type AgentId, type Hop, type HopState, type HopUnit, type HopWho } from '../core/hops';
 import { contractorAudit, forContractor, rejectReason, usedPhotos, FRAMES, MAX_FINDING_PHOTOS, NOTE_MAX, TRANSCRIPT_MAX, approveBlock, cleanReasons, videoIn, visitClock, visitDue } from '../core/inspection';
 import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
 import { claimLines, type ClaimLine } from '../core/claimLines';
@@ -4904,7 +4904,7 @@ export class HandoverService {
    * Penn's hop: a Rovo action call that named an item (src/index.ts out, and the preview's simulated calls). Our action's
    * input and answer only, never what Rovo was asked in chat. One snag read, then the log's own two reads and writes.
    */
-  async notePenn(e: ActivityEntry): Promise<void> {
+  async notePenn(e: ActivityEntry, agent: AgentId = 'penn'): Promise<void> {
     // No hop for a money answer: hops reach every licensed user through the item's Teamwork Graph record.
     if (!e.issueKey || MONEY_ACTIONS.has(e.action)) return;
     try {
@@ -4913,10 +4913,11 @@ export class HandoverService {
       // An item no agent has lit yet keeps the hop in its own log only: working out who it waits on would load the chain.
       const prev = ((await this.store.getMeta<HopUnit[]>(HOPS_INDEX)) ?? []).find((r) => r.issueKey === e.issueKey);
       const head = prev ? { who: prev.who, ...(prev.step ? { step: prev.step } : {}) } : {};
-      const hop: Hop = { agent: 'penn', at: e.at, ranOn: 'forge', ...(e.ms !== undefined && !e.sample ? { ms: e.ms } : {}), in: { params: e.input ?? `action: ${e.action}` }, out: { ...(e.kind === 'ok' ? {} : { mark: 'refused' as const }), text: `${e.action}: ${e.summary}` }, ...(e.sample ? { sample: true } : {}) };
+      const hop: Hop = { agent, at: e.at, ranOn: 'forge', ...(e.ms !== undefined && !e.sample ? { ms: e.ms } : {}), in: { params: e.input ?? `action: ${e.action}` }, out: { ...(e.kind === 'ok' ? {} : { mark: 'refused' as const }), text: `${e.action}: ${e.summary}` }, ...(e.sample ? { sample: true } : {}) };
       await appendHops(this.store, e.issueKey, [hop], { unitId: snag.unitId, state: HOP_STATE[statusBucket(snag.state)], ...head });
-      // The answer becomes memory on the item's Teamwork Graph record (a no-op until the connector is connected).
-      if (!e.sample) await this.graph.syncKeys([e.issueKey]).catch(() => undefined);
+      // The answer reaches the item's Teamwork Graph record with its next push (a chain write or the daily retry), never
+      // here: a graph push in the answer path made every Rovo answer wait seconds.
+      if (!e.sample) await this.graph.later(e.issueKey);
     } catch {
       /* the lens misses one hop */
     }
