@@ -139,6 +139,13 @@ describe('POST /public/look', () => {
     expect((await w.fetch(look(ROUND1, 'b'), e)).status).toBe(200);
     expect((await w.fetch(look(ROUND1, 'c'), e)).status).toBe(429);
   });
+  it('one caller over its own limit never uses up the total for everyone', async () => {
+    const w = await worker();
+    const e = env({ PUBLIC_LOOKS_TOTAL_PER_DAY: '25', PUBLIC_ROUNDS_PER_DAY: '20' });
+    const round2 = { words: 'stain', zip: '78701', round: 2, seen: 'A stain.', answers: [{ q: 'q', a: 'a' }] };
+    for (let k = 0; k < 60; k++) await w.fetch(look(round2, 'flood'), e);
+    expect((await w.fetch(look(ROUND1, 'judge'), e)).status).toBe(200);
+  });
   it('follow-up rounds count against the total cap for everyone together too (audit #7)', async () => {
     const w = await worker();
     const e = env({ PUBLIC_LOOKS_TOTAL_PER_DAY: '2' });
