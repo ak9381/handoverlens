@@ -4,13 +4,22 @@
 
 A Forge app for Atlassian Codegeist 2026 (Apps for Specialized Industries, Best Agents). Its modules are in Jira, Rovo, Jira Service Management and Confluence (a byline on each procedure page). Teamwork Graph holds each punch item's record through a Forge connector, and the agents read it back as their memory. **Needs Jira, Confluence and Rovo** (Jira Service Management is optional).
 
-**The problem.** On a building site the developer's engineers hand punch items to contractors in a spreadsheet and a chat group. A contractor writes "done", ticks the row, and bills five laborers for a job three did. The leak comes back, and nobody can prove what was done, by whom, or what it cost. Repairs after handover add up: publicly traded US home builders paid [$955 million in warranty claims in 2022](https://warrantyweek.com/archive/ww20230504.html).
+**The problem.** Before a building is handed over, every defect on the punch list has to be fixed. A leak behind the shower wall gets retiled, and the contractor closes it with one photo of new tile. Nobody saw the pipe, the membrane or the water test behind it. The bill is paid and the retainage released. Six months into the warranty, the stain is back on the ceiling below, and the engineer, the contractor and the owner argue about what was done and who pays. Those repairs add up: US new home builders paid [$955 million in warranty claims in 2022](https://warrantyweek.com/archive/ww20230504.html).
+
+**Where it comes in.** The last stretch of a building, where work is proven, paid and handed over:
+
+```
+Structure -> Finishes -> Substantial completion -> PUNCH WALK -> REPAIRS -> FINAL PAY APP -> HANDOVER -> WARRANTY YEAR
+                                                   |<------------------------ SmartSnagFix ------------------------>|
+```
 
 **Who it is for.** The QA engineer and the costing engineer at a US multifamily developer or general contractor.
 
 **What is different.** Punch list tools such as Procore and Fieldwire record who signed an item off. In our reading of their public docs, they do not stop the system of record from closing the item until the company's own procedure is proven, and they do not check a crew claim against a counted headcount before the bill is paid. SmartSnagFix puts the claimed crew next to the headcount counted on site that day and the allowance in the procedure, and an engineer accepts or rejects the claim with a reason before the item can close or the bill is paid.
 
 **How SmartSnagFix solves it.** Each punch item goes to the contractor who covers that unit and trade. A leak, a live electrical fault or a structural crack follows the builder's own Confluence repair procedure, step by step: a photo and reading for each step, and the crew and material used, checked against the allowance in the procedure. Someone who did none of the work signs it off. Jira's own Done transition refuses anything less, and Rovo tells you why, citing the procedure.
+
+**What changes.** The QA engineer signs only what was proven. The costing engineer pays only for proven work, and holds the rest. The owner gets a repair that stays fixed. When it does come back, the company's own procedure gets better: the comeback counts against the contractor who fixed it, and the procedure page in Confluence says which step keeps failing.
 
 > **Rovo explains. The gate decides.**
 
@@ -45,6 +54,18 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin (
 
 ## What it does
 
+**The agents, and what makes each possible.** Agents explain, plan and move your screen; people approve, sign and pay.
+
+| Agent (in Rovo) | What it does | Built on |
+|---|---|---|
+| SmartSnagFix (Penn) | Plans a repair from the procedure, citing each step; lists claims; finds who can fix it | Rovo, Confluence |
+| SmartSnagFix Janus | Says why Jira refused Done and moves your screen to the item | Rovo, Jira, Forge Realtime |
+| SmartSnagFix Iris | Says what the AI photo and video check saw (Gemma 4 on Cloudflare Workers AI) | Rovo |
+| SmartSnagFix Portia | Checks contracts and settings against the rules, with the clause cited | Rovo, Confluence rule pages |
+| SmartSnagFix Vera | Keeps each procedure page's status in Confluence true to the field, by fixed rules | Rovo, Confluence |
+| SmartSnagFix Tally | Assigned to a work item in Jira, lists what the chain still needs | Rovo agent connector, Jira |
+
+Each item's record, its decisions and what each agent last said go into Teamwork Graph through a Forge connector, and the agents read it back as their memory.
 Every step of the company's Confluence procedure needs its proof (a stamped photo, a reading, and a video check on the critical steps), and Jira's own Done transition refuses anything less. On a critical step the contractor sends a 30 second video and says what he did; the AI check marks it Green or Suspicious, and the site engineer approves, visits within 24 hours or rejects. Crew and material claims are checked against the procedure's allowance and the daily headcount, and the contractor's pay application is checked line by line against what was proven, priced only at your rates. Nobody approves or signs their own work, and the server enforces that. In a repair, Jira moves twice: to In Progress when an engineer approves the plan, and to Done when someone who did none of the work signs; the steps in between show in the SmartSnagFix panel. Rovo finds the procedure, explains, drafts and suggests who can fix an item, but never decides, and never sees the step photos: rules check those (the in-app time stamp, the capture time, a reuse fingerprint and the door code). Contractors and owners use a phone portal with no Jira license: one step per screen, and "Is it fixed?" at the end. Rules read each owner report (the unit, the trade, urgent words) and a QA person accepts or rejects it; no agent sorts them. When the same step keeps failing (3 comebacks at one step in 90 days, grouped by rules), Rovo drafts a stricter step for the company's Confluence procedure, citing each comeback; a different approver accepts it, a new page version is written, and Jira then refuses Done on new items without that step. Each procedure page in Confluence shows the items fixed with it and which came back, and its status says whether the field proves it: Proven in the field, Needs review (3 comebacks at one step), or Edited, unapproved when someone changes it outside that approval. SmartSnagFix Vera sets that status daily by the same fixed rules; she never edits a step.
 
 Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [docs/FEATURES.md](docs/FEATURES.md).
