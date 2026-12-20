@@ -730,7 +730,7 @@ modules:
     - key: hl-vera
       name: SmartSnagFix Vera
       description: Keeps each procedure page in Confluence current with the field. Marks a page Needs review when
-        repairs keep failing one step, and says which. Never edits a procedure.
+        repairs keep failing one step, and says which. Marks pages; never edits a step.
       prompt: resource:agent-res;prompts/vera.txt
       conversationStarters:
         - Is this procedure still right?
