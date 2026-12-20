@@ -185,6 +185,26 @@ describe('approve or reject a procedure change', () => {
     expect((await svc.getProcedureChanges(me)) as { data: { changes: unknown[] } }).toMatchObject({ data: { changes: [] } });
   });
 
+  it('a draft saved while the approver approves is kept', async () => {
+    const { svc, as, confluence, store } = await setup();
+    await as('qa');
+    const d = await svc.proposeProcedureChange(me, WORDS);
+    if (!d.ok) throw new Error(JSON.stringify(d));
+    const other = { accountId: 'meera-real' };
+    await svc.setActingRole(other, { role: 'approver' });
+    // Another draft lands while the approval writes the page.
+    const write = confluence.updatePage.bind(confluence);
+    confluence.updatePage = async (...a: Parameters<typeof write>) => {
+      const all = (await store.getMeta<{ id: string }[]>('procedureChanges'))!;
+      await store.putMeta('procedureChanges', [...all, { ...all[0], id: 'PC-late', status: 'draft' }]);
+      return write(...a);
+    };
+    const r = await svc.decideProcedureChange(other, { id: d.data.id, decision: 'approve' });
+    expect(r.ok).toBe(true);
+    const after = (await store.getMeta<{ id: string; status: string }[]>('procedureChanges'))!;
+    expect(after.map((c) => [c.id, c.status])).toEqual([[d.data.id, 'approved'], ['PC-late', 'draft']]);
+  });
+
   it('an edit saved in Confluence while the approver approves is never overwritten', async () => {
     const { svc, as, confluence, pageId } = await setup();
     await as('qa');

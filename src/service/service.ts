@@ -1097,7 +1097,11 @@ export class HandoverService {
         if (!v.demoMode || p.demoOverride !== true) return fail('SOD_VIOLATION', 'You proposed this change (Rovo saved it for you), so a different approving engineer has to approve it.', v.demoMode ? { demoOverride: true, what: 'approve a change you proposed' } : undefined);
         await this.store.addAudit(await this.audit(change.comebacks[0], v.actorId, 'demo_override', { what: 'approve a change you proposed' }));
       }
-      const save = (c: ProcedureChange) => this.store.putMeta('procedureChanges', all.map((x) => (x.id === c.id ? c : x)));
+      // Read again just before the write: a draft saved while the approval talked to Confluence is kept.
+      const save = async (c: ProcedureChange) => {
+        this.store.fresh?.();
+        await this.store.putMeta('procedureChanges', (await this.procedureChanges()).map((x) => (x.id === c.id ? c : x)));
+      };
       const decided = { decidedBy: v.actorId, decidedAt: this.now() };
       if (p.decision === 'reject') {
         await save({ ...change, status: 'rejected', ...decided });
