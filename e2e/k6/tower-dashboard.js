@@ -237,6 +237,23 @@ async function reducedMotionGrid() {
   }
 }
 
+/** Edge: the GPU drops the tower (a screen recorder and Rovo on a laptop): the grid shows, and Reload the tower draws it again. */
+async function contextLost() {
+  const { context, page } = await openPage(browser, HOME, READY, { name: 'site' });
+  try {
+    ok(await towerUp(page), 'context lost: the tower is up first');
+    await page.evaluate(() => document.querySelector('[data-testid="tower-canvas"] canvas').dispatchEvent(new Event('webglcontextlost', { cancelable: true })));
+    await page.locator('[data-testid="flat-grid"]').waitFor({ timeout: 15000 });
+    ok((await count(page, '[data-testid="flat-grid"]')) === 1, 'context lost: the grid shows instead of a blank canvas');
+    ok((await count(page, '[data-testid="reload-tower"]')) === 1, 'context lost: Reload the tower is offered');
+    await page.getByTestId('reload-tower').click();
+    ok(await towerUp(page), 'context lost: Reload the tower draws the 3D tower again');
+    ok((await count(page, '[data-testid="reload-tower"]')) === 0, 'context lost: the button goes once the tower is back');
+  } finally {
+    await context.close();
+  }
+}
+
 /** Edge: 390 px: the tower, the legend in view, the List switch, no sideways scroll. */
 async function narrow() {
   const { context, page } = await openPage(browser, HOME, READY, { width: 390, height: 844, name: 'site' });
@@ -576,7 +593,7 @@ async function oneCallReads() {
 }
 
 export default async function () {
-  for (const [name, fn] of Object.entries({ oneCallReads, returnVisitTower, itemReplacesPlan, planTapPicksRoom, opensOnTower, colorsMatchRule, hoverAndOpen, listToggle, rolesFirst, reducedMotionGrid, narrow, keyboard, noShift, openBudget, landingIsTower, sliceOpensUnit3D, itemZooms, unitPhone, dotRule, towerAlone })) {
+  for (const [name, fn] of Object.entries({ oneCallReads, returnVisitTower, itemReplacesPlan, planTapPicksRoom, opensOnTower, colorsMatchRule, hoverAndOpen, listToggle, rolesFirst, reducedMotionGrid, contextLost, narrow, keyboard, noShift, openBudget, landingIsTower, sliceOpensUnit3D, itemZooms, unitPhone, dotRule, towerAlone })) {
     if (__ENV.HL_ONLY && !__ENV.HL_ONLY.split(',').includes(name)) continue;
     try {
       await fn();

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Component, Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 // One partial per surface, after the foundation so their rules win. Each is owned by one redesign slice.
@@ -35,6 +35,29 @@ const PortalStep = lazy(load.portal);
 const VpGadget = lazy(load.gadget);
 const ProcedureByline = lazy(load.procedure);
 
+/**
+ * A screen that throws while it draws, or a chunk that fails to load (a redeploy mid-session, a flaky network), shows
+ * this instead of a blank frame. The error goes to the console only.
+ */
+class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(e: unknown) {
+    console.error('[ssf] screen failed', e);
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="hl-page hl-loaderr" data-testid="screen-failed">
+        <ErrorMsg message="This screen could not load. Reload to try again." />
+        <button type="button" className="hl-btn" onClick={() => location.reload()}>Reload</button>
+      </div>
+    );
+  }
+}
+
 function App() {
   const [ctx, setCtx] = useState<{ kind: ModuleKind; issueKey?: string; pageId?: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -65,4 +88,4 @@ function App() {
 }
 
 // No StrictMode: drei's <Html> labels lose their inner root under React 19's dev double-mount.
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(<Boundary><App /></Boundary>);
