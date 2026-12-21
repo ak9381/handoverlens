@@ -1,0 +1,22 @@
+/* Teamwork Graph on setup (GraphLine.tsx): ink on paper; the connected square is the only colour. Not connected draws
+   the same shapes dashed. */
+.hl-adm-graph { display: grid; gap: var(--hl-s-100); }
+.hl-graph-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
+.hl-graph-pic { display: block; width: 100%; max-width: 620px; height: auto; font-size: 12px; font-family: inherit; }
+.hl-graph-pic text { fill: var(--hl-subtle); }
+.hl-graph-pic text.count { fill: var(--hl-subtle); }
+.hl-graph-pic text .n { fill: var(--hl-text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.hl-graph-pic .fl { font-size: 11px; font-variant-numeric: tabular-nums; }
+.hl-graph-pic .cell { fill: var(--hl-surface); stroke: var(--hl-border-bold); stroke-width: 0.5; }
+.hl-graph-pic .dot { fill: var(--hl-text); stroke: var(--hl-text); stroke-width: 1; transition: fill var(--hl-dur-2) var(--hl-ease); }
+.hl-graph-pic .dot.hollow { fill: var(--hl-surface); }
+.hl-graph-pic .link path { fill: none; stroke: var(--hl-border-bold); stroke-width: 1; }
+.hl-graph-pic .link .node { fill: var(--hl-text); }
+.hl-graph-pic .link text { fill: var(--hl-text); }
+.hl-graph-pic .strip { fill: none; stroke: var(--hl-border); }
+.hl-graph-pic .tick { fill: var(--hl-text); }
+.hl-graph-pic.off .cell { fill: none; stroke: var(--hl-border); }
+.hl-graph-pic.off .strip { stroke-dasharray: 3 3; stroke: var(--hl-border-bold); }
+@media (prefers-reduced-motion: reduce) {
+  .hl-graph-pic .dot { transition: none; }
+}

@@ -20,6 +20,10 @@ async function journey() {
     const dash = await call(page, 'getDashboard');
     ok(m && Number(m[1]) > 0 && Number(m[2]) > 1 && Number(m[3]) > Number(m[1]), `journey: the line counts the demo's items, contractors and decisions ("${said}")`);
     ok(!BANNED.test(await text(page, LINE)), 'journey: no dashes or middle dots in the line');
+    // Lane D (D2): the picture holds what the status counts: a dot per unit with an item, a node per contractor, a tick per decision.
+    const st = await call(page, 'graphStatus');
+    const pic = await page.evaluate(() => ({ dots: document.querySelectorAll('[data-testid="graph-dot"]').length, nodes: document.querySelectorAll('[data-testid="graph-contractor"]').length, ticks: document.querySelectorAll('[data-testid="graph-picture"] .tick').length }));
+    ok(st.ok && pic.dots === Object.keys(st.data.units).length && pic.nodes === st.data.contractors && pic.ticks === st.data.decisions, `journey: the picture draws the status (${JSON.stringify(pic)})`);
     await timed('graph-sync', () => page.getByTestId('graph-sync').click(), () => page.locator(`${LINE} [role="status"]`).waitFor());
     ok(/^Synced \d+ items\.$/.test((await text(page, `${LINE} [role="status"]`)).trim()), `journey: Sync now says how many went in ("${await text(page, `${LINE} [role="status"]`)}")`);
     const r = await call(page, 'graphPatterns', { trade: 'waterproofing' });
@@ -44,6 +48,7 @@ async function notConnected() {
   try {
     ok(/not connected/.test(await text(page, LINE)) && /Atlassian Administration, Connected apps, Connections/.test(await text(page, LINE)), 'not connected: the line says where to connect');
     ok((await count(page, '[data-testid="graph-sync"]')) === 0, 'not connected: no Sync now button');
+    ok((await count(page, '[data-testid="graph-picture"].off')) === 1 && (await count(page, '[data-testid="graph-dot"]')) === 0, 'not connected: the picture is drawn empty and dashed');
     const r = await call(page, 'syncGraph');
     ok(!r.ok && r.error.code === 'INVALID_STATE', 'not connected: a sync call is refused with a reason');
   } finally {

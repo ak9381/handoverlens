@@ -148,6 +148,20 @@ describe('graph mapping: decisions and money (owner, 15 Dec)', () => {
 });
 
 describe('graph sync', () => {
+  it('the status carries its picture: items per unit and the floors each contractor is linked to, from the same records', async () => {
+    const { svc, store } = await site();
+    expect((await svc.seedDemo({ accountId: ADMIN }, {})).ok).toBe(true);
+    const st = await svc.graphStatus({ accountId: ADMIN });
+    if (!st.ok) throw new Error('status');
+    const snags = await store.listSnags();
+    expect(Object.values(st.data.units ?? {}).reduce((a, b) => a + b, 0)).toBe(st.data.items);
+    expect(st.data.links?.length).toBe(st.data.contractors);
+    for (const l of st.data.links ?? []) for (const f of l.floors) expect(snags.some((x) => Number(x.unitId.split('-')[1]) === f)).toBe(true);
+    const off = await site(false);
+    const empty = await off.svc.graphStatus({ accountId: ADMIN });
+    expect(empty.ok && empty.data).toMatchObject({ units: {}, links: [] });
+  });
+
   it('nothing is pushed until a site admin connects the connector', async () => {
     const { svc, graph } = await site(false);
     expect((await svc.seedDemo({ accountId: ADMIN }, {})).ok).toBe(true);

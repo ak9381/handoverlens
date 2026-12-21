@@ -30,7 +30,7 @@ const decisionCount = (f: ItemFact) => (f.decisions ?? []).filter((d) => d.kind 
 type Chain = { snag: Snag; plan?: FixPlan; records: StageRecord[]; procedure?: Procedure };
 export type GraphConnection = { connectionId: string; name?: string; at: string };
 /** decisions: decision lines on the item records. money: money records, counted only while the setting is on. */
-export type GraphSyncStatus = { connected: boolean; items: number; contractors: number; decisions: number; money?: number; pending: number; lastAt?: string; lastError?: string };
+export type GraphSyncStatus = { connected: boolean; items: number; contractors: number; decisions: number; money?: number; pending: number; lastAt?: string; lastError?: string; /** The setup page's picture: items in the graph per unit, and the floors each contractor's items sit on. */ units?: Record<string, number>; links?: { contractor: string; floors: number[] }[] };
 export type GraphTopic = 'comebacks' | 'approvals' | 'money';
 
 export const CONNECTION_KEY = 'twg:connection';
@@ -350,8 +350,20 @@ export class GraphDesk {
 
   async status(): Promise<GraphSyncStatus> {
     // One round: the connection is read beside the rest (the setup page's first paint waits on this line).
-    const [conn, items, pending, sync, s] = await Promise.all([this.connection(),this.h.store.listMeta<{ contractor?: string; decisions?: number }>(ITEM_PREFIX), this.h.store.getMeta<string[]>(PENDING_KEY), this.h.store.getMeta<{ at: string; error?: string }>(SYNC_KEY), this.h.store.getSettings()]);
+    const [conn, items, pending, sync, s, snags] = await Promise.all([this.connection(),this.h.store.listMeta<{ contractor?: string; decisions?: number }>(ITEM_PREFIX), this.h.store.getMeta<string[]>(PENDING_KEY), this.h.store.getMeta<{ at: string; error?: string }>(SYNC_KEY), this.h.store.getSettings(), this.h.store.listSnags()]);
+    const unitOf = new Map(snags.map((x) => [x.issueKey, x.unitId]));
+    const units: Record<string, number> = {};
+    const floors = new Map<string, Set<number>>();
+    for (const i of items) {
+      const u = unitOf.get(i.key.slice(ITEM_PREFIX.length));
+      if (!u) continue;
+      units[u] = (units[u] ?? 0) + 1;
+      const f = Number(u.split('-')[1]);
+      if (i.value.contractor && Number.isFinite(f)) floors.set(i.value.contractor, (floors.get(i.value.contractor) ?? new Set()).add(f));
+    }
     return {
+      units,
+      links: [...floors].map(([contractor, f]) => ({ contractor, floors: [...f].sort((a, b) => a - b) })).sort((a, b) => a.contractor.localeCompare(b.contractor)),
       connected: !!conn,
       items: items.length,
       contractors: new Set(items.map((i) => i.value.contractor).filter(Boolean)).size,
