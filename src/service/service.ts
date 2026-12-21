@@ -61,7 +61,10 @@ import { ACTIVITY_MAX, ACTIVITY_KEY, ACTIVITY_PREFIX, LOOK_ACTION, activityEntry
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, DEMO_LEGAL_FLAG, PROCEDURES, SAMPLE_CLIP, SAMPLE_CLIP_URL, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { seedOwnerPhotoKey, seedPhotoKey, seedRaiseSpot } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
-import { FIXER_TRADES, fixerName, publicSearch, validZip, type PublicSearch } from '../core/fixer';
+import { FIXER_TRADES, fixerName, fixerTradeKey, publicSearch, validZip, type PublicSearch } from '../core/fixer';
+import { ownerNext, type OwnerNext } from '../core/ownerNext';
+import { approvedDirectory, type Fixer } from '../core/fixerNetwork';
+import { hazardKind } from '../core/safety';
 import { boxCenter, unitWords } from '../core/property';
 import { IMPORT_BATCH, parsePunchCsv } from '../core/punchCsv';
 import { scorecards } from '../core/scorecard';
@@ -317,7 +320,11 @@ export class HandoverService {
     return { sn };
   }
 
-  async ownerView(caller: Caller, p: { requestKey: string }): Promise<Result<{ issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string; look?: PhotoLook; pinPhoto?: string }>> {
+  /**
+   * card: the item as the owner home draws it (photos, step rail, due date, warranty); next: "What happens next"
+   * (ownerNextOf, no Jira link: the owner has no Jira seat); rules: the pack summary for dates and the rights picture.
+   */
+  async ownerView(caller: Caller, p: { requestKey: string }): Promise<Result<{ issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string; look?: PhotoLook; pinPhoto?: string; card?: TenantSnag; next?: OwnerNext; rules?: RulesSummary }>> {
     return this.safe(async () => {
       const o = await this.ownerOf(caller, p?.requestKey);
       if ('ok' in o) return o;
@@ -328,7 +335,10 @@ export class HandoverService {
       const look = await this.readLook(o.sn.issueKey);
       const again = !look || shouldStartLook(look, Date.parse(this.now()));
       const pinPhoto = open && again && o.sn.photoKey ? await this.store.getPhoto(o.sn.photoKey) : undefined;
-      return ok({ issueKey: o.sn.issueKey, room: o.sn.room, label: st.label, detail: st.detail, canConfirm: DONE_STATES.includes(o.sn.state) && o.sn.state !== 'no_defect' && !o.sn.ownerConfirmedAt && !comeback, confirmed: !!o.sn.ownerConfirmedAt, ...(comeback ? { comeback } : {}), ...(look ? { look } : {}), ...(pinPhoto && this.deps.looker ? { pinPhoto } : {}) });
+      const s = await this.store.getSettings();
+      const unit = await this.store.getUnit(o.sn.unitId);
+      const extra = unit ? { card: await this.tenantSnagOf(o.sn, unit, s, this.now(), new Set(comeback ? [o.sn.issueKey] : [])), ...(await this.ownerNextOf(o.sn, unit, s).then((next) => (next ? { next } : {}))), rules: rulesSummary(this.rulesOf(s)) } : {};
+      return ok({ issueKey: o.sn.issueKey, room: o.sn.room, label: st.label, detail: st.detail, canConfirm: DONE_STATES.includes(o.sn.state) && o.sn.state !== 'no_defect' && !o.sn.ownerConfirmedAt && !comeback, confirmed: !!o.sn.ownerConfirmedAt, ...(comeback ? { comeback } : {}), ...(look ? { look } : {}), ...(pinPhoto && this.deps.looker ? { pinPhoto } : {}) , ...extra });
     });
   }
 
@@ -1264,7 +1274,10 @@ export class HandoverService {
     }
     const demo = !s.property;
     const homeZip = s.homeZip ?? (demo ? DEMO_HOME_ZIP : undefined);
-    const nearby = rankNearby({ homeZip, trade, directory: s.contractorDirectory ?? (demo ? DEMO_DIRECTORY : []), workOrderNames: [...byCompany.keys()], cards: scorecards(wos, await this.store.listSnags(), [], s.currency ?? 'USD'), handedBack })
+    const base = s.contractorDirectory ?? (demo ? DEMO_DIRECTORY : []);
+    // Fixers QA approved in Settings join the directory, so a site in use ranks them too (the demo's are fictional and stay out).
+    const joined = approvedDirectory((await this.store.listMeta<Fixer>('fixer:')).map((x) => x.value), trade, base.map((e) => e.name));
+    const nearby = rankNearby({ homeZip, trade, directory: [...base, ...joined], workOrderNames: [...byCompany.keys()], cards: scorecards(wos, await this.store.listSnags(), [], s.currency ?? 'USD'), handedBack })
       .map((n) => (v.role === 'contractor' ? { ...n, closed: 0, provenFirstTime: 0, proofLine: '', proofShare: undefined } : n));
     return { nearby, ...(homeZip ? { homeZip } : {}), contractors: [...byCompany.values()] };
   }
@@ -4692,6 +4705,62 @@ export class HandoverService {
     return v;
   }
 
+  /** One item as its owner reads it: the status sentence, the plain history, the cover and the photos. No names or costs. */
+  private async tenantSnagOf(sn: Snag, unit: Unit, s: Settings, now: string, comebacks: Set<string>): Promise<TenantSnag> {
+    const c = (await this.loadChain(sn.issueKey))!;
+    const stages = stageStatuses(c);
+    const done = stages.filter((x) => x.status === 'verified').length;
+    const due = dueFor(externalView(sn), now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
+    const status = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: done, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote, sameAs: sn.duplicateOf }, this.rulesOf(s));
+    // Plain-words history built from the chain itself (works for seeded snags too). No names, notes or costs.
+    // In the order of the repair, not of the clock: a witnessed step is stamped when the witness signs, which can
+    // be after a later step was recorded. A step's date is the day the work was recorded as done.
+    const entries: { at: string; text: string; stage: number; seq?: number }[] = [];
+    const push = (at: string | undefined, action: string, stage: number, detail?: Record<string, unknown>, stepName?: string, seq?: number) => {
+      const text = at ? tenantHistoryWords(action, detail, stepName) : null;
+      if (text) entries.push({ at: at!, text, stage, ...(seq === undefined ? {} : { seq }) });
+    };
+    push(sn.raisedAt, 'raised', TENANT_HISTORY_STAGE.raised, { source: sn.source });
+    const audit = await this.store.listAudit(sn.issueKey);
+    const triaged = audit.find((a) => a.action === 'triage_accepted' || a.action === 'triage_rejected');
+    if (triaged) push(triaged.at, triaged.action, TENANT_HISTORY_STAGE.triage);
+    if (c.rca?.status === 'confirmed') push(c.rca.confirmedAt, 'rca_confirmed', TENANT_HISTORY_STAGE.cause);
+    if (c.plan?.status === 'approved') push(c.plan.approvedAt, 'plan_approved', TENANT_HISTORY_STAGE.plan);
+    stages.forEach((st, i) => {
+      if (st.status === 'verified') push(st.record?.recordedAt ?? st.record?.witnessAt, 'stage_verified', TENANT_HISTORY_STAGE.step, undefined, st.step?.name, i);
+    });
+    if (sn.signedAt) push(sn.signedAt, 'signed', TENANT_HISTORY_STAGE.signed);
+    // A step line keeps its real step number (step 5 of 8 reads "5.", not "1." under its date).
+    const h = orderTenantHistory(entries).map(({ at, text, stage, seq }) => ({ at, text, ...(stage === TENANT_HISTORY_STAGE.step && seq !== undefined ? { step: seq + 1 } : {}) }));
+    return {
+      ref: sn.issueKey,
+      room: sn.room,
+      description: sn.rawText,
+      reportedBy: sn.source === 'tenant' ? 'you' : 'inspection',
+      reportedAt: sn.raisedAt,
+      status,
+      dueAt: due.dueAt,
+      overdue: due.overdue,
+      fixedAt: sn.state === 'closed' || sn.state === 'signed' ? sn.signedAt : undefined,
+      pinX: sn.pinX,
+      pinY: sn.pinY,
+      ...(sn.pinOnPlan ? { pinOnPlan: true } : {}),
+      history: h,
+      // The builder's warranty for this kind of work (a bathroom leak is plumbing: systems, 2 years by default), not
+      // the 10-year limit to sue, which is the unit-wide liabilityEnds.
+      cover: coverFor(String(sn.discipline), sn.raisedAt, unit.handoverDate ?? s.possessionDate, s.warranty),
+      // After closing the owner's step is the warranty "Is it fixed?" on each fixed item, not a punch list signature.
+      canConfirm: canOwnerConfirm(sn, comebacks),
+      // The owner's proof, on every item that has photos: what was reported against the latest repair photo, roles
+      // only (no step names). The stored AI check rides along only where "Is it fixed?" is asked.
+      ...(await this.ownerBeforeAfter(c, audit, canOwnerConfirm(sn, comebacks))),
+      ...(sn.ownerConfirmedAt ? { confirmedAt: sn.ownerConfirmedAt } : {}),
+      ...(comebacks.has(sn.issueKey) ? { cameBack: true } : {}),
+      // The crew's next visit, when they asked for access (needAccess, the same words the owner got on the portal).
+      ...(sn.accessRequest && !DONE_STATES.includes(sn.state) ? { nextVisit: sn.accessRequest.replace(/\s*\(asked [^)]*\)$/, '') } : {}),
+    };
+  }
+
   async tenantView(caller: Caller): Promise<Result<TenantView>> {
     return this.safe(async () => {
       const tv = await this.tenantViewer(caller);
@@ -4703,60 +4772,7 @@ export class HandoverService {
       const snags = (await this.store.listSnags()).filter((x) => x.unitId === unit.unitId).sort((a, b) => b.raisedAt.localeCompare(a.raisedAt));
       const comebacks = new Set(snags.map((x) => x.comebackOf).filter((k): k is string => !!k));
       const out: TenantSnag[] = [];
-      for (const sn of snags) {
-        const c = (await this.loadChain(sn.issueKey))!;
-        const stages = stageStatuses(c);
-        const done = stages.filter((x) => x.status === 'verified').length;
-        const due = dueFor(externalView(sn), now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
-        const status = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: done, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote, sameAs: sn.duplicateOf }, this.rulesOf(s));
-        // Plain-words history built from the chain itself (works for seeded snags too). No names, notes or costs.
-        // In the order of the repair, not of the clock: a witnessed step is stamped when the witness signs, which can
-        // be after a later step was recorded. A step's date is the day the work was recorded as done.
-        const entries: { at: string; text: string; stage: number; seq?: number }[] = [];
-        const push = (at: string | undefined, action: string, stage: number, detail?: Record<string, unknown>, stepName?: string, seq?: number) => {
-          const text = at ? tenantHistoryWords(action, detail, stepName) : null;
-          if (text) entries.push({ at: at!, text, stage, ...(seq === undefined ? {} : { seq }) });
-        };
-        push(sn.raisedAt, 'raised', TENANT_HISTORY_STAGE.raised, { source: sn.source });
-        const audit = await this.store.listAudit(sn.issueKey);
-        const triaged = audit.find((a) => a.action === 'triage_accepted' || a.action === 'triage_rejected');
-        if (triaged) push(triaged.at, triaged.action, TENANT_HISTORY_STAGE.triage);
-        if (c.rca?.status === 'confirmed') push(c.rca.confirmedAt, 'rca_confirmed', TENANT_HISTORY_STAGE.cause);
-        if (c.plan?.status === 'approved') push(c.plan.approvedAt, 'plan_approved', TENANT_HISTORY_STAGE.plan);
-        stages.forEach((st, i) => {
-          if (st.status === 'verified') push(st.record?.recordedAt ?? st.record?.witnessAt, 'stage_verified', TENANT_HISTORY_STAGE.step, undefined, st.step?.name, i);
-        });
-        if (sn.signedAt) push(sn.signedAt, 'signed', TENANT_HISTORY_STAGE.signed);
-        // A step line keeps its real step number (step 5 of 8 reads "5.", not "1." under its date).
-        const h = orderTenantHistory(entries).map(({ at, text, stage, seq }) => ({ at, text, ...(stage === TENANT_HISTORY_STAGE.step && seq !== undefined ? { step: seq + 1 } : {}) }));
-        out.push({
-          ref: sn.issueKey,
-          room: sn.room,
-          description: sn.rawText,
-          reportedBy: sn.source === 'tenant' ? 'you' : 'inspection',
-          reportedAt: sn.raisedAt,
-          status,
-          dueAt: due.dueAt,
-          overdue: due.overdue,
-          fixedAt: sn.state === 'closed' || sn.state === 'signed' ? sn.signedAt : undefined,
-          pinX: sn.pinX,
-          pinY: sn.pinY,
-          ...(sn.pinOnPlan ? { pinOnPlan: true } : {}),
-          history: h,
-          // The builder's warranty for this kind of work (a bathroom leak is plumbing: systems, 2 years by default), not
-          // the 10-year limit to sue, which is the unit-wide liabilityEnds.
-          cover: coverFor(String(sn.discipline), sn.raisedAt, unit.handoverDate ?? s.possessionDate, s.warranty),
-          // After closing the owner's step is the warranty "Is it fixed?" on each fixed item, not a punch list signature.
-          canConfirm: canOwnerConfirm(sn, comebacks),
-          // The owner's proof, on every item that has photos: what was reported against the latest repair photo, roles
-          // only (no step names). The stored AI check rides along only where "Is it fixed?" is asked.
-          ...(await this.ownerBeforeAfter(c, audit, canOwnerConfirm(sn, comebacks))),
-          ...(sn.ownerConfirmedAt ? { confirmedAt: sn.ownerConfirmedAt } : {}),
-          ...(comebacks.has(sn.issueKey) ? { cameBack: true } : {}),
-          // The crew's next visit, when they asked for access (needAccess, the same words the owner got on the portal).
-          ...(sn.accessRequest && !DONE_STATES.includes(sn.state) ? { nextVisit: sn.accessRequest.replace(/\s*\(asked [^)]*\)$/, '') } : {}),
-        });
-      }
+      for (const sn of snags) out.push(await this.tenantSnagOf(sn, unit, s, now, comebacks));
       const ack = await this.store.getMeta<TenantAck>(`ack:${unit.unitId}`);
       const handover = unit.handoverDate ?? s.possessionDate;
       return ok({
@@ -4778,7 +4794,41 @@ export class HandoverService {
     });
   }
 
-  async tenantRaiseSnag(caller: Caller, p: { room: string; description: string; dataUrl?: string; pinX?: number; pinY?: number; urgent?: boolean }): Promise<Result<{ ref: string }>> {
+  /**
+   * "What happens next" for one owner's item (src/core/ownerNext.ts), from fixed rules only: the safety line, the rules
+   * pack, the warranty for this kind of work, the work order contractor and the matched procedure's steps. Never throws:
+   * the item is already filed, and the next steps are extra. link: the Jira work item, for staff (the app only).
+   */
+  private async ownerNextOf(sn: Snag, unit: Unit, s: Settings, link?: string): Promise<OwnerNext | undefined> {
+    try {
+      const discipline = String(sn.discipline);
+      // The cached procedures only (no Confluence read on the owner's send); the demo tower's own pages first.
+      const demoPages = !s.property ? new Set(Object.values(s.procedurePageIds ?? {})) : undefined;
+      const procs = (await this.store.listProcedureCache()).sort((a, b) => Number(!!demoPages?.has(b.pageId)) - Number(!!demoPages?.has(a.pageId)));
+      const scored = procs.map((pr) => ({ pr, score: scoreProcedure(sn.rawText, pr, discipline) })).filter((x) => x.score > 0).sort((a, b) => b.score - a.score);
+      // No words match: the trade's procedure is what triage would apply, still a rule and never a model.
+      const proc = scored[0]?.pr ?? procs.find((pr) => pr.discipline === discipline);
+      const wo = (await this.store.listWorkOrders()).find((w) => w.woId === sn.woId);
+      return ownerNext({
+        ref: sn.issueKey,
+        ...(link ? { link } : {}),
+        hazard: hazardKind(sn.urgent === true, fixerTradeKey(discipline) ?? '', sn.rawText),
+        trade: discipline,
+        pack: this.rulesOf(s),
+        cover: coverFor(discipline, sn.raisedAt, unit.handoverDate ?? s.possessionDate, s.warranty),
+        ...(wo ? { assigned: wo.contractorName } : {}),
+        ...(proc ? { procedure: proc } : {}),
+      });
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * next: the owner's "What happens next" (src/core/ownerNext.ts), from fixed rules only: the safety line, the rules
+   * pack, the warranty for this kind of work, the work order contractor and the matched procedure's steps.
+   */
+  async tenantRaiseSnag(caller: Caller, p: { room: string; description: string; dataUrl?: string; pinX?: number; pinY?: number; urgent?: boolean }): Promise<Result<{ ref: string; next?: OwnerNext }>> {
     return this.safe(async () => {
       const tv = await this.tenantViewer(caller);
       if ('ok' in tv) return tv;
@@ -4810,7 +4860,9 @@ export class HandoverService {
         { kind: 'snag', value: snag },
         { kind: 'audit', value: await this.audit(issueKey, tv.actorId, 'raised', { source: 'tenant', unitId: unit.unitId, room: p.room }) },
       ]);
-      return ok({ ref: issueKey });
+      const site = await this.deps.jira.siteUrl().catch(() => '');
+      const next = await this.ownerNextOf(snag, unit, s, site ? `${site}/browse/${issueKey}` : undefined);
+      return ok({ ref: issueKey, ...(next ? { next } : {}) });
     });
   }
 

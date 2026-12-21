@@ -341,8 +341,8 @@ export function laneFor(discipline: string, text: string): 'quick' | 'proven' {
   return PROVEN_SIGNS.test(text) ? 'proven' : 'quick';
 }
 
-/** Needs someone today: water running, no power, no heat, sparks, gas. Sets a one-day target. */
-export const URGENT_SIGNS = /\b(water (is )?(running|pouring|gushing)|flood(ing|ed)?|burst|sewage|no (power|heat|heating|hot water|water)|spark(s|ing)?|smell of gas|gas smell|gas leak|smoke (from|coming))\b/i;
+// Needs someone today: the urgent words live with every other hazard rule in safety.ts.
+export { URGENT_SIGNS } from './safety';
 
 /** The words that made it a proven repair, for the lane's tooltip. */
 export function laneReason(discipline: string, text: string): string | undefined {

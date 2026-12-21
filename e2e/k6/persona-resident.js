@@ -47,6 +47,22 @@ async function day() {
     await timed('owner-photo', () => pickPhoto(page, '#t-photo', PHOTO.report), visible(page, 'img[alt="Your photo"]'));
     await timed('owner-report-send', () => page.getByTestId('tenant-report-submit').click(), visible(page, '.hl-msg.success'));
     const ref = ((await text(page, '.hl-msg.success')).match(/HL-\d+/) || [])[0];
+    // 2b. What happens next (Lane E): rules, not a model. No danger said, so no safety band; the Texas days and years
+    // as marks with a citation behind a tap; who comes; the procedure's steps to ask for; the Jira item for staff.
+    await page.getByTestId('owner-next').waitFor();
+    const nx = '[data-testid="owner-next"]';
+    await chk(page, (await count(page, `${nx} [data-testid="next-safe"]`)) === 0, 'owner next: no danger said, no safety band');
+    await chk(page, (await count(page, `${nx} [data-testid="rights-days"] .hl-rl-mark`)) >= 2 && (await count(page, `${nx} [data-testid="rights-years"] .hl-rl-mark`)) >= 1, 'owner next: the rights are a line of days and a line of years');
+    await page.locator(`${nx} [data-testid="rights-d35-claim"]`).click();
+    await chk(page, /§27\.004/.test(await text(page, `${nx} [data-testid="rights-cite"]`)), 'owner next: a day mark opens its citation');
+    await chk(page, /Information only, not legal advice\./.test(await text(page, `${nx} [data-testid="rights"]`)), 'owner next: the rights say information only, not legal advice');
+    await chk(page, /AquaSeal|Covered|Outside/.test(await text(page, `${nx} [data-testid="who-comes"]`)), 'owner next: who comes is named');
+    const steps = await count(page, `${nx} [data-testid^="ask-step-"]`);
+    await chk(page, steps >= 3, `owner next: the procedure's steps to ask for are a rail of icons (${steps})`);
+    await page.locator(`${nx} [data-testid^="ask-step-"]`).first().click();
+    await chk(page, /step \d/.test(await text(page, `${nx} [data-testid="ask-proof"]`)), 'owner next: a step opens what counts as proof, with the procedure step');
+    await chk(page, ref && (await page.locator(`${nx} [data-testid="next-jira"]`).getAttribute('href')).endsWith(`/browse/${ref}`), 'owner next: staff get the Jira item the report created');
+    await screenOk(page, errors, 'owner next');
     await chk(page, !!ref && (await until(page, (r) => !!document.querySelector(`[data-testid="tsnag-${r}"]`), ref)), `owner report: logged with a reference and listed (${ref})`);
     const rc = ref && (await call(page, 'tenantView', {}));
     const mine = rc && rc.ok ? rc.data.snags.find((s) => s.ref === ref) : undefined;
