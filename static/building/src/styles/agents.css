@@ -207,7 +207,9 @@ button.hl-aph:focus-visible, .hl-astamps button.box:focus-visible { outline: 2px
   .hl-asheet > .tb > :not(.hl-sentence):not(.hl-btn):not(.hl-link) { grid-column: 1 / -1; }
   .hl-asheet > .tb .hl-sheet-foot { display: none; }
   /* The wiring view stacks In, the box and Out, and the stamp row steps aside. */
-  .hl-asheet .st:has(.hl-awire) .hl-astamps { display: none; }
+  .hl-asheet .st:not(.auto):has(.hl-awire) .hl-astamps { display: none; }
+  /* A card with no photo opens on its first stamp on a wide screen; on a phone the stamp row is the stage. */
+  .hl-asheet .st.auto .hl-awire { display: none; }
   .hl-awire { flex-direction: column; flex-wrap: nowrap; padding: 8px var(--hl-s-200) 0; overflow: visible; }
   .hl-awire .col { flex: none; align-self: stretch; width: auto; max-width: none; }
   .hl-awire .seg { width: 1px; height: 18px; margin: 4px 0 4px 11px; }
