@@ -122,3 +122,7 @@
   .hl-mat-qty .hl-input { height: 44px; font-size: var(--hl-fs-input); }
   .hl-mat-foot .hl-btn { width: 100%; min-height: 48px; }
 }
+
+/* The store's level on a builder-supplied line (lane F20): amber words when the store holds less than the repair needs. */
+.hl-mat-stock .short { color: var(--hl-fixing-text); }
+.hl-mat-stock .hl-ic { vertical-align: -2px; }

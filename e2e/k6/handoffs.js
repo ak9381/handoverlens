@@ -266,6 +266,27 @@ async function ownerPin() {
   }
 }
 
+/** F20. The site store's stock shows as a level bar on the builder's own material lines. */
+async function stockBar() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&view=panel&issue=HL-3', '[data-testid="chain"]', { name: 'materials' });
+  try {
+    const st = await call(page, 'getStock', {});
+    const counted = st.ok ? st.data.items.filter((i) => i.onHand !== undefined).map((i) => i.name) : [];
+    ok(counted.length > 0, `stockBar: the demo store holds counted stock (${counted.join(', ')})`);
+    await page.locator('[data-testid="materials"]').waitFor({ timeout: 15000 });
+    await page.evaluate(() => { const d = document.querySelector('[data-testid="materials"] details'); if (d) d.open = true; });
+    ok(await seen(page, '[data-testid="material-stock"]', 10000), 'stockBar: a builder material line shows the store level');
+    const words = (await text(page, '[data-testid="material-stock"]')).trim();
+    ok(/^\d+(\.\d+)? \w+ in the store$/.test(words), `stockBar: it says what is on hand ("${words}")`);
+    await page.evaluate(() => document.querySelector('[data-testid="material-stock"]').scrollIntoView({ block: 'center' }));
+    await shot(page, '20-stock');
+    const e = await errors();
+    ok(e.length === 0, `stockBar: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  await runGroups({ jiraKey, handBack, roles, changeCard, planBack, lineKeys, costingLands, nextJob, crewRecord, setupChecks, ownerPin });
+  await runGroups({ jiraKey, handBack, roles, changeCard, planBack, lineKeys, costingLands, nextJob, crewRecord, setupChecks, ownerPin, stockBar });
 }
