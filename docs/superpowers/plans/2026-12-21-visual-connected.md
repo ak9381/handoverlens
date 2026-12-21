@@ -371,3 +371,20 @@ e2e/copy-lint.mjs`, the lane's k6 suites, `npm run build:ui`, perf budget. Then 
 production`, Reset the demo, live check of the tower lenses and all 22 Confluence pages, Task 9 live comparison,
 then Task 10 (a fresh Fable reviewer, given the 80 INVENTORY rows with path-in and path-back columns) before telling
 the owner.
+
+# Revision 2: Lane D (after the screen-map review, reviews/6-ia-review.md). Owner, 21 Dec: "Completely redesign if needed, also visualize everything. No wall of text or rows of text or items."
+
+Lane D starts when the first of lanes A to C finishes (8 GB Mac: three builders at most). Read
+`../design-research/viz-21dec/reviews/6-ia-review.md` in full; its Lane D table is the task list, with these changes:
+- D1 without the photo crop: the small sparkle mark on generated photos stays (Google's terms; the README discloses).
+  Keep the FlatPlan item tile, Recheck frames and the "sample" word in the import link.
+- D3 waiting strip: photo tiles on the tower are the default; the old list stays reachable only behind "Open as a
+  list" so Raise, Crew today, Procedure changes and Send list keep a path (review 6 gap 1).
+- Then in order: D2 Teamwork Graph status picture, D6 Teamwork Graph memory on the job card, D5 Rules flag card
+  (two bars, floor column, signed stamp), D4 plan approval as a large rail.
+- Stretch in this order if hours remain: owner "What happened" as a dated rail with photos (TenantHome.tsx), the
+  contractor step screen (ContractorActions.tsx, shot 60) with text cut and the wall section, reading gauge and crew
+  figures, agent activity as a tape of stamps.
+- Files: only those in review 6's Lane D table plus TenantHome.tsx and ContractorActions.tsx; mounts into files
+  other lanes own (Sheet.tsx, Decide.tsx) are done by the main session at merge.
+Same global constraints, test and commit rules as the other lanes.
