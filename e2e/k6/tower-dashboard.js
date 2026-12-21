@@ -204,7 +204,7 @@ async function waitingStrip() {
     try {
       await towerUp(page);
       const label = (await text(page, '[data-testid="waiting-open"]')).trim();
-      ok(/^See all \d+ waiting on you$/.test(label), `${width}px strip: the title block offers the tiles ("${label}")`);
+      ok(/^See them as photos$/.test(label), `${width}px strip: the title block offers the tiles ("${label}")`);
       await page.getByTestId('waiting-open').click();
       await page.locator('[data-testid="waiting-strip"]').waitFor({ timeout: 10000 });
       const shape = await page.evaluate(() => {

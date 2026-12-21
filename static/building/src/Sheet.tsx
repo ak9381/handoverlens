@@ -385,11 +385,10 @@ export default function Sheet(p: SheetProps) {
   let action: { word: string; go: () => void; unit?: string } | null = null;
   if (lens === 'items') {
     sentence = top ? `${stepWords(top.what).replace(/\.$/, '')} in Unit ${unitNo(top.unitId)}.` : 'Nothing waits on you today.';
-    // Items, not decisions: one item can wait on two (a claim and a hand-back), and a proven item is not open.
-    const waitingItems = Math.min(open, new Set(mine.filter((a) => !a.proven).map((a) => a.issueKey)).size);
-    support = waitingItems === open
-      ? <><b data-testid="tower-open">{open}</b> open punch {open === 1 ? 'item waits' : 'items wait'} on you.</>
-      : <>{waitingItems} of <b data-testid="tower-open">{open}</b> open punch {open === 1 ? 'item waits' : 'items wait'} on you.</>;
+    // One count everywhere: the punch items that wait on you (one item can wait on two decisions), plus the decisions that
+    // are not one item's (crew evidence, pay apps, fixers). The bar below counts units, and says so; it has no "open".
+    const waitingItems = new Set(mine.map((a) => a.issueKey)).size;
+    support = <><b data-testid="tower-open">{waitingItems}</b> punch {waitingItems === 1 ? 'item' : 'items'}{desk.length ? <> and <b>{desk.length}</b> {desk.length === 1 ? 'other decision' : 'other decisions'}</> : null} {waitingItems + desk.length === 1 ? 'waits' : 'wait'} on you.</>;
     if (top) action = { word: `Open Unit ${unitNo(top.unitId)}`, go: () => p.onOpenUnit(top.unitId, top.issueKey), unit: top.unitId };
   } else if (lens === 'schedule') {
     sentence = d ? schedule.sentence : ' ';
@@ -745,7 +744,7 @@ export default function Sheet(p: SheetProps) {
               {lens === 'items' && !noItemsNow && <p className="hl-sr" data-sr data-testid="rewalk-line">{rewalkLine(drawn)}</p>}
               {lens === 'items' && !noItemsNow && <ToneLegend units={drawn} picked={toneOnly} onPick={(t) => { setToneOnly(toneOnly === t ? null : t); setFilter('all'); }} />}
               {action && <button type="button" className="hl-btn primary" data-variant="primary" data-testid="sheet-open" onClick={action.go}>{action.word}</button>}
-              {lens === 'items' && waits > 1 && <button type="button" className="hl-link hl-seeall" data-testid="waiting-open" aria-expanded={stripOn} onClick={() => setStrip(!strip)}>See all {waits} waiting on you</button>}
+              {lens === 'items' && waits > 1 && <button type="button" className="hl-link hl-seeall" data-testid="waiting-open" aria-expanded={stripOn} onClick={() => setStrip(!strip)}>See them as photos</button>}
               {seeAll}
             </>
           )}
