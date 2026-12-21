@@ -332,12 +332,13 @@ export class HandoverService {
    * card: the item as the owner home draws it (photos, step rail, due date, warranty); next: "What happens next"
    * (ownerNextOf, no Jira link: the owner has no Jira seat); rules: the pack summary for dates and the rights picture.
    */
-  async ownerView(caller: Caller, p: { requestKey: string }): Promise<Result<{ issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string; look?: PhotoLook; pinPhoto?: string; card?: TenantSnag; next?: OwnerNext; rules?: RulesSummary }>> {
+  async ownerView(caller: Caller, p: { requestKey: string }): Promise<Result<{ issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string; look?: PhotoLook; pinPhoto?: string; card?: TenantSnag; comebackCard?: TenantSnag; next?: OwnerNext; rules?: RulesSummary }>> {
     return this.safe(async () => {
       const o = await this.ownerOf(caller, p?.requestKey);
       if ('ok' in o) return o;
       const st = await this.ownerStatus(o.sn);
-      const comeback = (await this.store.listSnags()).find((x) => x.comebackOf === o.sn.issueKey)?.issueKey;
+      const back = (await this.store.listSnags()).find((x) => x.comebackOf === o.sn.issueKey);
+      const comeback = back?.issueKey;
       // The photo read: the reading once one ran, or the owner's own photo to tap while the repair is open and none has.
       const open = !DONE_STATES.includes(o.sn.state);
       const look = await this.readLook(o.sn.issueKey);
@@ -345,7 +346,8 @@ export class HandoverService {
       const pinPhoto = open && again && o.sn.photoKey ? await this.store.getPhoto(o.sn.photoKey) : undefined;
       const s = await this.store.getSettings();
       const unit = await this.store.getUnit(o.sn.unitId);
-      const extra = unit ? { card: withFixer(await this.tenantSnagOf(o.sn, unit, s, this.now(), new Set(comeback ? [o.sn.issueKey] : [])), (await this.fixers.itemJobs()).get(o.sn.issueKey)), ...(await this.ownerNextOf(o.sn, unit, s).then((next) => (next ? { next } : {}))), rules: rulesSummary(this.rulesOf(s)) } : {};
+      // The comeback's own card (its step rail and due date) under the reopened one: "We reopened it as" goes there.
+      const extra = unit ? { card: withFixer(await this.tenantSnagOf(o.sn, unit, s, this.now(), new Set(comeback ? [o.sn.issueKey] : [])), (await this.fixers.itemJobs()).get(o.sn.issueKey)), ...(back && back.unitId === unit.unitId ? { comebackCard: await this.tenantSnagOf(back, unit, s, this.now(), new Set()) } : {}), ...(await this.ownerNextOf(o.sn, unit, s).then((next) => (next ? { next } : {}))), rules: rulesSummary(this.rulesOf(s)) } : {};
       return ok({ issueKey: o.sn.issueKey, room: o.sn.room, label: st.label, detail: st.detail, canConfirm: DONE_STATES.includes(o.sn.state) && o.sn.state !== 'no_defect' && !o.sn.ownerConfirmedAt && !comeback, confirmed: !!o.sn.ownerConfirmedAt, ...(comeback ? { comeback } : {}), ...(look ? { look } : {}), ...(pinPhoto && this.deps.looker ? { pinPhoto } : {}) , ...extra });
     });
   }

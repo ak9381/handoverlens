@@ -253,6 +253,19 @@ describe('K1: the owner card in the portal reads its own photos', () => {
     expect((await w.svc.ownerCardPhoto(owner, { requestKey: 'DCP-30', photoKey: other })).ok).toBe(false);
   });
 
+  it('K6: a reopened item carries the comeback\'s own card, so "We reopened it as" goes to that card', async () => {
+    const w = await world();
+    w.report('DCP-32', { email: 'pat@example.test', summary: 'Water under the kitchen sink' });
+    const k = ((await w.svc.ingestOwnerReport('DCP-32')) as { ok: true; data: { issueKey: string } }).data.issueKey;
+    const sn = (await w.store.getSnag(k))!;
+    // A staff re-check found it not fixed: a comeback linked to the owner's item, raised by the site team.
+    await w.store.putSnag({ ...sn, issueKey: 'HL-900', ownerRequestKey: undefined, comebackOf: k, raisedAt: '2026-12-20T10:00:00.000Z' });
+    const v = await w.svc.ownerView(owner, { requestKey: 'DCP-32' });
+    expect(v.ok && v.data.comeback).toBe('HL-900');
+    expect(v.ok && v.data.comebackCard?.ref).toBe('HL-900');
+    expect(v.ok && v.data.card?.ref).toBe(k);
+  });
+
   it('the portal allows ownerPhoto and still refuses getPhoto', async () => {
     const { mayCall } = await import('../src/service/surfaces');
     const ctx = { moduleKey: 'hl-portal-step', accountType: 'customer' };

@@ -284,6 +284,13 @@ async function portal() {
     await chk(page, made.includes('ownerCardPhoto') && off.length === 0, `owner portal: the card reads its photo by a portal call, and nothing else runs (${[...new Set(made)].join(', ')})`);
     await snap(page, 'K-owner-portal-photo');
     await screenOk(page, errors, 'owner portal');
+    // Round 3, K6: HL-14 came back as HL-19. "We reopened it as HL-19" goes to HL-19's own card, with its rail.
+    await go(page, '?mock&view=portal&request=DCP-960&ownerof=HL-14');
+    await page.locator('[data-testid="owner-comeback-link"]').waitFor({ timeout: 15000 });
+    await chk(page, (await text(page, '[data-testid="owner-comeback-link"]')).trim() === 'HL-19' && (await count(page, '[data-testid="owner-comeback-card"] [data-testid="tsnag-HL-19"]')) === 1, 'owner portal: the comeback has its own card under the reopened one');
+    await page.getByTestId('owner-comeback-link').click();
+    await chk(page, await until(page, () => { const r = document.querySelector('[data-testid="tsnag-HL-19"]')?.getBoundingClientRect(); return !!r && r.top >= -2 && r.top < innerHeight / 2; }), 'owner portal: the link brings the comeback card into view');
+    await snap(page, 'K-owner-comeback-card');
   } finally {
     await context.close();
   }

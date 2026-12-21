@@ -326,6 +326,15 @@ export async function createMock() {
     jira.ownerRequests.set(key, { requestTypeId: PREVIEW_PORTAL.ownerRequestTypeId, reporterAccountId: me.accountId, summary: 'Unit 1401 stain on the hall bath ceiling', description: 'A brown stain on the hall bath ceiling in Unit 1401. It gets bigger after a shower upstairs.', photoDataUrl });
     if (!(await store.listSnags()).some((x) => x.ownerRequestKey === key)) await svc.ingestOwnerReport(key);
   }
+  // ?view=portal&request=DCP-960&ownerof=HL-14 (mock only): this preview user reported HL-14 in the help center, so the
+  // portal draws it as the owner sees it (HL-14 came back as HL-19: the reopened card and the comeback's own card).
+  if (q.get('view') === 'portal' && opened && q.get('ownerof')) {
+    const sn = await store.getSnag(q.get('ownerof')!.toUpperCase());
+    const s = await store.getSettings();
+    if (!s.portal) await store.putSettings({ ...s, portal: PREVIEW_PORTAL });
+    jira.ownerRequests.set(opened, { requestTypeId: PREVIEW_PORTAL.ownerRequestTypeId, reporterAccountId: me.accountId, summary: sn?.rawText ?? '', description: '' });
+    if (sn && sn.ownerRequestKey !== opened) await store.putSnag({ ...sn, ownerRequestKey: opened, source: 'tenant' });
+  }
   if (role) await svc.setActingRole(me, { role: role as any, issueKey: q.get('snag') ?? q.get('issue') ?? undefined, company: q.get('company') ?? undefined });
   // ?scan=plumbing (mock only): as if Rovo had just read a photo and called find-contractors, so the raise card shows
   // the scan draft and "Who can fix this". &scanzip=78999 sets the property ZIP first, to see the list without miles.
