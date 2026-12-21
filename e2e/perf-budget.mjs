@@ -13,7 +13,8 @@ if (!dist) {
 const KB = 1000; // as Vite reports kB
 const BASE = { entry: 252.1, PersonaApp: 183.9, CSS: 268.5, Chain: 120.3, three: 892.0 };
 // 21 Dec: +8 KB shell for the Contractors lens and the rest strip, +4 KB Chain for the money row (visual pass).
-const BUDGET = { shell: 712.5, Chain: 124.3 };
+// 21 Dec, merge of lanes A to C: +6 KB more for the three lanes together (about 2 KB gzip).
+const BUDGET = { shell: 718.5, Chain: 124.3 };
 
 const assets = join(dist, 'assets');
 const files = readdirSync(assets);
