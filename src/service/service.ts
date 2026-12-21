@@ -4771,8 +4771,8 @@ export class HandoverService {
       dueAt: due.dueAt,
       overdue: due.overdue,
       fixedAt: sn.state === 'closed' || sn.state === 'signed' ? sn.signedAt : undefined,
-      pinX: sn.pinX,
-      pinY: sn.pinY,
+      // A point on the owner's photo is drawn on the photo (its spot), never as a pin on the plan.
+      ...(sn.pinOnPlan === false ? {} : { pinX: sn.pinX, pinY: sn.pinY }),
       ...(sn.pinOnPlan ? { pinOnPlan: true } : {}),
       history: h,
       // The builder's warranty for this kind of work (a bathroom leak is plumbing: systems, 2 years by default), not
@@ -4857,7 +4857,7 @@ export class HandoverService {
    * next: the owner's "What happens next" (src/core/ownerNext.ts), from fixed rules only: the safety line, the rules
    * pack, the warranty for this kind of work, the work order contractor and the matched procedure's steps.
    */
-  async tenantRaiseSnag(caller: Caller, p: { room: string; description: string; dataUrl?: string; pinX?: number; pinY?: number; urgent?: boolean }): Promise<Result<{ ref: string; next?: OwnerNext }>> {
+  async tenantRaiseSnag(caller: Caller, p: { room: string; description: string; dataUrl?: string; pinX?: number; pinY?: number; urgent?: boolean; /** Where the owner pointed on their photo (0..1). */ photoPin?: { x?: unknown; y?: unknown } }): Promise<Result<{ ref: string; next?: OwnerNext }>> {
     return this.safe(async () => {
       const tv = await this.tenantViewer(caller);
       if ('ok' in tv) return tv;
@@ -4885,6 +4885,9 @@ export class HandoverService {
       const snag: Snag = { issueKey, unitId: unit.unitId, room: p.room, discipline, rawText: raw, state: 'raised', raisedBy: tv.actorId, raisedAt: now, woId: wo.woId, source: 'tenant', triage: 'pending', ...(photoKey ? { photoKey } : {}), ...(p.urgent === true ? { urgent: true } : {}) };
       if (typeof p.pinX === 'number') snag.pinX = clamp01(p.pinX);
       if (typeof p.pinY === 'number') snag.pinY = clamp01(p.pinY);
+      // A point on the owner's own photo (the report form's ring): a spot on that photo, marked as not on the plan.
+      const px = Number(p.photoPin?.x), py = Number(p.photoPin?.y);
+      if (photoKey && Number.isFinite(px) && Number.isFinite(py)) Object.assign(snag, { pinX: clamp01(px), pinY: clamp01(py), pinOnPlan: false });
       await this.commit([
         { kind: 'snag', value: snag },
         { kind: 'audit', value: await this.audit(issueKey, tv.actorId, 'raised', { source: 'tenant', unitId: unit.unitId, room: p.room }) },

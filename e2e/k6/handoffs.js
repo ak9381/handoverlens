@@ -2,7 +2,9 @@
 // person on screen. One group per gap, clicked as a person would, then 390 px.
 // Run: k6 run e2e/k6/handoffs.js (HL_ONLY=jiraKey runs one group; HL_URL for another preview port).
 import { browser } from 'k6/browser';
-import { BASE, browserScenario, thresholds, openPage, ok, until, text, count, call, runGroups, sideways, shiftSoFar } from './lib.js';
+import { BASE, browserScenario, thresholds, openPage, ok, until, text, count, call, runGroups, sideways, shiftSoFar, pickPhoto, seedPhoto } from './lib.js';
+
+const STAIN = seedPhoto(open, 'resident-wall-stain');
 
 const t = thresholds([]);
 delete t.browser_web_vital_lcp;
@@ -235,6 +237,35 @@ async function setupChecks() {
   }
 }
 
+/** E5. The owner taps the problem on their photo in the report form; the ring goes with the report onto the photo. */
+async function ownerPin() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&persona=tenant&unit=A-14-1401', '[data-testid="tenant-home"]', { width: 390, height: 844, name: 'owner' });
+  try {
+    await page.getByTestId('tenant-report-open').click();
+    await page.locator('[data-testid="tenant-report"] .hl-chips button').first().click();
+    await page.locator('#t-desc').fill('A dark stain spreads on the wall behind the toilet');
+    await page.getByTestId('tenant-danger-no').click();
+    await pickPhoto(page, '#t-photo', STAIN);
+    await page.locator('img[alt="Your photo"]').waitFor();
+    const box = await page.locator('[data-testid="tenant-photo-pin"]').boundingBox();
+    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.6);
+    ok(await seen(page, '[data-testid="tenant-photo-pin-ring"]'), 'ownerPin: a tap on the photo draws the ring');
+    await page.evaluate(() => document.querySelector('[data-testid="tenant-photo-pin"]').scrollIntoView({ block: 'center' }));
+    await shot(page, 'E5-owner-pin');
+    await page.getByTestId('tenant-report-submit').click();
+    await page.locator('.hl-msg.success').waitFor();
+    const ref = ((await text(page, '.hl-msg.success')).match(/HL-\d+/) || [])[0];
+    await call(page, 'setPersonaView', { persona: 'developer' });
+    const chain = await call(page, 'getSnagChain', { issueKey: ref });
+    const sn = chain.ok ? chain.data.snag : {};
+    ok(sn.pinOnPlan === false && Math.abs(sn.pinX - 0.3) < 0.05 && Math.abs(sn.pinY - 0.6) < 0.05, `ownerPin: ${ref} keeps the point on the photo (${sn.pinX}, ${sn.pinY}, on plan ${sn.pinOnPlan})`);
+    const e = await errors();
+    ok(e.length === 0, `ownerPin: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  await runGroups({ jiraKey, handBack, roles, changeCard, planBack, lineKeys, costingLands, nextJob, crewRecord, setupChecks });
+  await runGroups({ jiraKey, handBack, roles, changeCard, planBack, lineKeys, costingLands, nextJob, crewRecord, setupChecks, ownerPin });
 }
