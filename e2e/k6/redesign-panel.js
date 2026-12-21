@@ -299,11 +299,11 @@ async function railMoney() {
     const row = `${CARD} [data-testid="money-row"]`;
     await a.page.locator(row).waitFor();
     const cells = await a.page.evaluate((s) => [...document.querySelectorAll(`${s} [data-state]`)].map((c) => `${c.dataset.state}:${c.textContent}`), row);
-    ok(cells.length === 8 && cells[5] === 'held:$960' && cells.filter((c) => c.startsWith('held')).length === 1, `HL-10 claim: eight cells, step 6 hatched with $960 (${cells.join(' ')})`);
-    ok((await text(a.page, `${row} .hl-mrow-total`)) === '$960', 'HL-10 claim: the held total sits at the right end');
+    ok(cells.length === 8 && cells[5] === 'held:$2,160' && cells.filter((c) => c.startsWith('held')).length === 1, `HL-10 claim: eight cells, step 6 hatched with $2,160 (${cells.join(' ')})`);
+    ok((await text(a.page, `${row} .hl-mrow-total`)) === '$2,160', 'HL-10 claim: the held total sits at the right end');
     ok(await a.page.evaluate(() => document.querySelector('[data-testid="money-line"]')?.classList.contains('hl-sr')), 'HL-10 claim: the sentence is folded until a tap');
     await a.page.locator(`${row} button`).click();
-    ok(/^\$960 held on Pay app #1: \$320 over the allowance, \$640 for crew not seen\.$/.test(await text(a.page, '[data-testid="money-line"]')) && !(await a.page.evaluate(() => document.querySelector('[data-testid="money-line"]').classList.contains('hl-sr'))), 'HL-10 claim: a tap opens the sentence');
+    ok(/^\$2,160 held on Pay app #1: \$720 over the allowance, \$1,440 for crew not seen\.$/.test(await text(a.page, '[data-testid="money-line"]')) && !(await a.page.evaluate(() => document.querySelector('[data-testid="money-line"]').classList.contains('hl-sr'))), 'HL-10 claim: a tap opens the sentence');
   } finally {
     await a.context.close();
   }
@@ -313,12 +313,12 @@ async function railMoney() {
     const row = '[data-testid="qcard-HL-19"] [data-testid="money-row"]';
     await a.page.locator(row).waitFor();
     const held = await a.page.evaluate((s) => [...document.querySelectorAll(`${s} [data-state]`)].map((c, k) => (c.dataset.state === 'held' ? k + 1 : 0)).filter(Boolean), row);
-    ok(held.length === 1 && held[0] === 6 && (await text(a.page, `${row} .hl-mrow-total`)) === '$650', `queue HL-19: one hatched cell under step 6 and $650 at the end (${held.join(',')})`);
+    ok(held.length === 1 && held[0] === 6 && (await text(a.page, `${row} .hl-mrow-total`)) === '$4,200', `queue HL-19: one hatched cell under step 6 and $4,200 at the end (${held.join(',')})`);
     await a.page.getByTestId('qcard-HL-19').click();
     const step = '[data-testid="record-form"] [data-testid="money-row"]';
     await a.page.locator(step).waitFor();
     const tag = await a.page.evaluate((s) => document.querySelectorAll(`${s} [data-state]`)[5]?.textContent, step);
-    ok(tag === '$650', `HL-19 step 6: the cell carries $650 (${tag})`);
+    ok(tag === '$4,200', `HL-19 step 6: the cell carries $4,200 (${tag})`);
   } finally {
     await a.context.close();
   }

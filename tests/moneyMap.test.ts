@@ -15,11 +15,11 @@ async function sheetOf(billNo: string) {
 const sum = (list: { amount: number }[]) => Number(list.reduce((n, p) => n + p.amount, 0).toFixed(2));
 
 describe('money on the tower', () => {
-  it('WO-113 Pay app #1: $2,754 billed is $694 proven and $2,060 held under four reasons', async () => {
+  it('WO-113 Pay app #1: $11,681.60 billed is $1,521.60 proven and $10,160 held under four reasons', async () => {
     const { data } = await sheetOf('RA-1');
     const mm = data.money;
-    expect(mm).toMatchObject({ billed: 2754, certified: 694, hold: 2060 });
-    expect(mm.byReason).toEqual({ proven: 694, not_seen: 640, over_allowance: 320, came_back: 450, proof_missing: 650, other: 0 });
+    expect(mm).toMatchObject({ billed: 11681.6, certified: 1521.6, hold: 10160 });
+    expect(mm.byReason).toEqual({ proven: 1521.6, not_seen: 1440, over_allowance: 720, came_back: 3800, proof_missing: 4200, other: 0 });
     const pieces = mm.units.flatMap((u) => u.pieces);
     expect(sum(pieces)).toBe(mm.billed);
     expect(sum(pieces.filter((p) => p.reason !== 'proven'))).toBe(mm.hold);
@@ -34,12 +34,12 @@ describe('money on the tower', () => {
     expect(mm.units.every((u) => !!u.unitId)).toBe(true);
     for (const u of mm.units) expect([u.proven, u.held]).toEqual([sum(u.pieces.filter((p) => p.reason === 'proven')), sum(u.pieces.filter((p) => p.reason !== 'proven'))]);
     const by = (reason: MoneyPiece['reason']) => pieces.find((p) => p.reason === reason)!;
-    // The demo's contractor already sent crew evidence: the $640 is still held, and it says QA has it to review.
-    expect(by('not_seen')).toMatchObject({ amount: 640, qty: 2, issueKey: 'HL-10', seq: 6, evidence: 'waiting' });
-    expect(mm.evidenceWaiting).toBe(640);
-    expect(by('over_allowance')).toMatchObject({ amount: 320, qty: 1, issueKey: 'HL-10', seq: 6 });
-    expect(by('came_back')).toMatchObject({ amount: 450, issueKey: 'HL-14', opens: 'HL-19' });
-    expect(by('proof_missing')).toMatchObject({ amount: 650, issueKey: 'HL-19' });
+    // The demo's contractor already sent crew evidence: the $1,440 is still held, and it says QA has it to review.
+    expect(by('not_seen')).toMatchObject({ amount: 1440, qty: 2, issueKey: 'HL-10', seq: 6, evidence: 'waiting' });
+    expect(mm.evidenceWaiting).toBe(1440);
+    expect(by('over_allowance')).toMatchObject({ amount: 720, qty: 1, issueKey: 'HL-10', seq: 6 });
+    expect(by('came_back')).toMatchObject({ amount: 3800, issueKey: 'HL-14', opens: 'HL-19' });
+    expect(by('proof_missing')).toMatchObject({ amount: 4200, issueKey: 'HL-19' });
     expect(by('proof_missing').seq).toBeGreaterThan(0);
     expect(by('came_back').unitId).toBe(by('proof_missing').unitId);
     expect(by('not_seen').unitId).not.toBe(by('came_back').unitId);
@@ -48,11 +48,11 @@ describe('money on the tower', () => {
   it('Pay app #2 (schedule of values and labor) also sums to its totals', async () => {
     const { data } = await sheetOf('RA-2');
     const pieces = data.money.units.flatMap((u) => u.pieces);
-    expect(data.money).toMatchObject({ billed: 2700, certified: 420, hold: 2280 });
-    expect(sum(pieces)).toBe(2700);
-    expect(sum(Object.entries(data.money.byReason).map(([, amount]) => ({ amount })))).toBe(2700);
-    // The measured area and its labor day sit on the unit where the membrane went on.
-    expect(data.money.units.map((u) => u.unitId)).toEqual(['A-14-1401']);
+    expect(data.money).toMatchObject({ billed: 11820, certified: 620, hold: 11200 });
+    expect(sum(pieces)).toBe(11820);
+    expect(sum(Object.entries(data.money.byReason).map(([, amount]) => ({ amount })))).toBe(11820);
+    // The measured area and its labor day sit on the unit where the membrane went on; the drain piping line names no unit.
+    expect(data.money.units.map((u) => u.unitId)).toEqual(['A-14-1401', undefined]);
   });
 
   it('certifying changes no amount: the frozen sheet maps to the same dollars', async () => {

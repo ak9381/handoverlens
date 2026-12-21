@@ -31,15 +31,15 @@ describe('1. each crew step shows the dollars on the open pay app', () => {
     expect(sum(wo113.map((k) => ({ amount: jobs[k].held })))).toBe(sheet.data.sheet.totals.hold);
     const held = sheet.data.money.units.flatMap((u) => u.pieces).filter((p) => p.reason !== 'proven');
     for (const k of wo113) expect(sum(jobs[k].pieces)).toBe(sum(held.filter((p) => p.issueKey === k)));
-    expect(jobs['HL-19']).toMatchObject({ held: 650, pieces: [{ reason: 'proof_missing', amount: 650, seq: 6, lump: true }] });
-    expect(jobs['HL-10'].pieces.map((p) => [p.reason, p.amount])).toEqual([['not_seen', 640], ['over_allowance', 320]]);
-    expect(jobs['HL-14'].pieces[0]).toMatchObject({ reason: 'came_back', amount: 450, opens: 'HL-19' });
+    expect(jobs['HL-19']).toMatchObject({ held: 4200, pieces: [{ reason: 'proof_missing', amount: 4200, seq: 6, lump: true }] });
+    expect(jobs['HL-10'].pieces.map((p) => [p.reason, p.amount])).toEqual([['not_seen', 1440], ['over_allowance', 720]]);
+    expect(jobs['HL-14'].pieces[0]).toMatchObject({ reason: 'came_back', amount: 3800, opens: 'HL-19' });
     // The words on the job and on the step.
     // The demo's seeded ask for this photo is late (compete review B: one demo clock, red when late).
-    expect(jobLine(jobs['HL-19'])).toBe('$650 waits for the step 6 photo, late, was due Dec 2.');
-    expect(jobLine(jobs['HL-10'])).toBe('$640 waits for the site engineer to check your crew photos, and $320 more.');
-    expect(jobLine(jobs['HL-14'])).toBe('$450 waits for HL-19 to be proven.');
-    expect(stepLine(jobs['HL-19'], 6)).toBe('$650 of Pay app #1 waits for this photo and the sign-off.');
+    expect(jobLine(jobs['HL-19'])).toBe('$4,200 waits for the step 6 photo, late, was due Dec 2.');
+    expect(jobLine(jobs['HL-10'])).toBe('$1,440 waits for the site engineer to check your crew photos, and $720 more.');
+    expect(jobLine(jobs['HL-14'])).toBe('$3,800 waits for HL-19 to be proven.');
+    expect(stepLine(jobs['HL-19'], 6)).toBe('$4,200 of Pay app #1 waits for this photo and the sign-off.');
     expect(stepLine(jobs['HL-19'], 7)).toBe('No money on this step.');
     expect(stepLine(jobs['HL-3'], 3)).toBe('No money on this step.');
   });
@@ -65,7 +65,7 @@ describe('1. each crew step shows the dollars on the open pay app', () => {
     m.jira.links.set('DCP-19', 'HL-19');
     m.jira.links.set('DCP-3', 'HL-3');
     const r = await m.svc.portalMoney({ accountId: CREW }, { requestKey: 'DCP-19' });
-    expect(r.ok && r.data.job).toMatchObject({ label: 'Pay app #1', held: 650 });
+    expect(r.ok && r.data.job).toMatchObject({ label: 'Pay app #1', held: 4200 });
     const none = await m.svc.portalMoney({ accountId: CREW }, { requestKey: 'DCP-3' });
     expect(none.ok && none.data.job).toBeUndefined();
     await m.store.putSettings({ ...(await m.store.getSettings()), demoMode: false });
@@ -82,7 +82,7 @@ describe('2. held money ends in an ask for the proof', () => {
     expect(r.ok && r.data).toMatchObject({ askedOn: '2026-12-06', sent: true });
     const said = m.jira.issueComments.filter((c) => c.issueKey === 'HL-19');
     expect(said).toHaveLength(1);
-    expect(said[0].text).toBe('AquaSeal Contractors: $650 of Pay app #1 waits for the step 6 photo on HL-19, Unit 1302, Bath. Record step 6 with its photo in SmartSnagFix. The site team checks it before any money moves.');
+    expect(said[0].text).toBe('AquaSeal Contractors: $4,200 of Pay app #1 waits for the step 6 photo on HL-19, Unit 1302, Bath. Record step 6 with its photo in SmartSnagFix. The site team checks it before any money moves.');
     // Again the same day: nothing sent twice.
     const again = await m.svc.askForProof(me, { woId: 'WO-113', billNo: 'RA-1', issueKey: 'HL-19', seq: 6 });
     expect(again.ok && again.data).toEqual({ askedOn: '2026-12-06', sent: false });
@@ -135,8 +135,8 @@ describe('3. the claim check in one tap', () => {
     const after = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
     if (!after.ok || !before.ok) throw new Error('sheet');
     // The over-allowance worker is now accepted; the 2 workers nobody counted stay withheld until evidence is reviewed.
-    expect(before.data.money.byReason.not_seen).toBe(640);
-    expect(after.data.money.byReason.not_seen).toBe(640);
+    expect(before.data.money.byReason.not_seen).toBe(1440);
+    expect(after.data.money.byReason.not_seen).toBe(1440);
   });
 
   it('Send back asks for the reason and refuses without one; the recorder can never check their own claim', async () => {

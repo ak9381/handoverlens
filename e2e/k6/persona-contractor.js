@@ -93,11 +93,11 @@ async function day() {
     await chk(page, cards >= 2 && (await count(page, '[data-testid="qcard-HL-3"]')) === 1, `contractor queue: AquaSeal's jobs are listed, HL-3 among them (${cards})`);
     await screenOk(page, errors, 'contractor queue', { shift: true });
     // Compete review 17 Dec (beats Fieldwire's same-weight task list): held money sits on its own job, even in the folded
-    // Waiting section (HL-10's $640 for the crew not seen), with no box under the list; one filled button, on the most
+    // Waiting section (HL-10's $1,440 for the crew not seen), with no box under the list; one filled button, on the most
     // overdue job.
     await until(page, () => !!document.querySelector('[data-testid="qmoney-HL-10"]'), null, 10000);
     const m10 = (await text(page, '[data-testid="qmoney-HL-10"]')).replace(/\s+/g, ' ').trim();
-    await chk(page, /\$640/.test(m10) && (await count(page, '[data-testid="queue-waiting"] [data-testid="qcard-HL-10"]')) === 1, `contractor queue: HL-10 shows its held $640 on its own row while Waiting is folded ("${m10}")`);
+    await chk(page, /\$1,440/.test(m10) && (await count(page, '[data-testid="queue-waiting"] [data-testid="qcard-HL-10"]')) === 1, `contractor queue: HL-10 shows its held $1,440 on its own row while Waiting is folded ("${m10}")`);
     await chk(page, (await count(page, '.hl-cq-list > .hl-lab-asks')) === 0, 'contractor queue: no crew evidence box under the list; the ask is on its job');
     const lead = await page.evaluate(() => [...document.querySelectorAll('.hl-qgo.primary')].map((b) => b.closest('[data-testid^="qcard-"]')?.dataset.testid));
     await chk(page, lead.length === 1 && lead[0] === 'qcard-HL-2', `contractor queue: one filled button, on HL-2, the most overdue job (${lead.join(', ')})`);
@@ -180,7 +180,7 @@ async function day() {
     const ask = `[data-testid="labor-ask-${d0 && d0.day}"]`;
     await page.locator(ask).waitFor();
     const said = (await text(page, ask)).replace(/\s+/g, ' ');
-    await chk(page, /2 crew not seen on site on \w+ \d+\. Show who worked\./.test(said) && /\$640/.test(said), `contractor evidence: the ask names the gap and the $640 held ("${said}")`);
+    await chk(page, /2 crew not seen on site on \w+ \d+\. Show who worked\./.test(said) && /\$1,440/.test(said), `contractor evidence: the ask names the gap and the $1,440 held ("${said}")`);
     await chk(page, /with the site engineer for review/.test(await text(page, 'body')), 'contractor evidence: the first evidence is with the site engineer');
     const rej = await asRole(page, 'HL-10', 'qa', 'reviewLaborEvidence', { woId: 'WO-113', day: d0.day, evidenceId: d0.evidence[0].id, decision: 'reject', reason: 'The second photo has no date and only 3 people show' });
     await chk(page, rej.ok, `contractor evidence: QA rejects the first evidence with a reason (${rej.ok ? 'ok' : rej.error.message})`);
@@ -202,7 +202,7 @@ async function day() {
     const d1 = await laborDay(page);
     const sent = d1 && d1.evidence[d1.evidence.length - 1];
     await chk(page, d1 && d1.state === 'waiting' && sent.photos.length === 2 && !!sent.sheet && sent.names.length === 5, `contractor evidence: sent again with 2 photos, the gate log and 5 names, waiting on QA (${d1 && d1.state})`);
-    await chk(page, d1 && d1.withheld === 640, `contractor evidence: the $640 stays held until QA accepts (${d1 && d1.withheld})`);
+    await chk(page, d1 && d1.withheld === 1440, `contractor evidence: the $1,440 stays held until QA accepts (${d1 && d1.withheld})`);
     await screenOk(page, errors, 'contractor evidence');
 
     // 6. Their record: the back-charge Finecraft carries on HL-21 (notice Nov 10, cure by Nov 17, charge drafted).
@@ -286,7 +286,7 @@ async function list() {
     const rows = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="crew-list-HL-"]')].map((r) => r.getAttribute('data-testid').slice(10)));
     await chk(page, rows.join() === sent.data.items.map((i) => i.issueKey).join(), `contractor list: the list arrives in the portal, item for item (${rows.join(', ')})`);
     await chk(page, /^Sent Dec \d+ by /.test(await text(page, '[data-testid="crew-list-sent"]')), 'contractor list: it says when it was sent');
-    await chk(page, /Step 6 of 8/.test(await text(page, '[data-testid="crew-list-HL-19"]')) && /\$650 waits for the step 6 photo/.test(await text(page, '[data-testid="crew-list-HL-19"]')), 'contractor list: HL-19 shows its next step and the $650 it holds');
+    await chk(page, /Step 6 of 8/.test(await text(page, '[data-testid="crew-list-HL-19"]')) && /\$4,200 waits for the step 6 photo/.test(await text(page, '[data-testid="crew-list-HL-19"]')), 'contractor list: HL-19 shows its next step and the $650 it holds');
     const rule = await surfaceRule(page, 'portalListView', { moduleKey: 'hl-portal-step', accountType: 'customer' });
     const made = await callsMade(page);
     await chk(page, rule.may === true && made.every((n) => rule.portalCalls.includes(n)), `contractor list: the list screen makes portal calls only (${[...new Set(made)].join(', ')})`);

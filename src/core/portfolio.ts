@@ -5,7 +5,7 @@
 // Pure, no Forge imports. A BOQ line with no rate adds nothing (never guessed).
 import type { Snag, WorkOrder } from './types';
 import type { LedgerEntry } from './ledger';
-import type { Rollup, ReworkTrade } from './vpTypes';
+import type { Rollup } from './vpTypes';
 
 export const DEFAULT_DEFECT_ALLOWANCE_PCT = 5;
 export const MAX_DEFECT_ALLOWANCE_PCT = 25;
@@ -42,41 +42,90 @@ const median = (xs: number[]) => {
 };
 const counted = (s: Snag) => s.triage !== 'pending' && s.triage !== 'rejected' && s.state !== 'no_defect';
 
+/** Median days from raised to signed (an item not signed yet counts to now) per key, to one decimal. */
+export function daysBy(snags: Snag[], keyOf: (s: Snag) => string | undefined, now: string): Record<string, number> {
+  const days = new Map<string, number[]>();
+  for (const s of snags.filter(counted)) {
+    const k = keyOf(s);
+    if (!k) continue;
+    const d = Math.max(0, Date.parse(s.signedAt ?? now) - Date.parse(s.raisedAt)) / DAY;
+    days.set(k, [...(days.get(k) ?? []), d]);
+  }
+  return Object.fromEntries([...days.entries()].map(([t, xs]) => [t, Number(median(xs)!.toFixed(1))]));
+}
+
 /** Per trade, the median days from raised to signed (an item not signed yet counts to now), to one decimal. */
 export function daysByTrade(snags: Snag[], wos: Pick<WorkOrder, 'woId' | 'trade'>[], now: string): Record<string, number> {
   const tradeOf = new Map(wos.map((w) => [w.woId, w.trade]));
-  const days = new Map<string, number[]>();
-  for (const s of snags.filter(counted)) {
-    const trade = tradeOf.get(s.woId);
-    if (!trade) continue;
-    const d = Math.max(0, Date.parse(s.signedAt ?? now) - Date.parse(s.raisedAt)) / DAY;
-    days.set(trade, [...(days.get(trade) ?? []), d]);
-  }
-  return Object.fromEntries([...days.entries()].map(([t, xs]) => [t, Number(median(xs)!.toFixed(1))]));
+  return daysBy(snags, (s) => tradeOf.get(s.woId), now);
 }
 
 /** Back charges the billing engineer issued, in dollars. A drafted charge is not counted. */
 export const issuedCharges = (entries: LedgerEntry[]) => round2(entries.reduce((t, e) => t + (e.charge?.issuedAt ? e.charge.amount : 0), 0));
 
-export type TradeHealth = TradeAllowance & { actual: number; /** Held on the trade's pay apps: money still at stake. */ held: number; medianDays?: number; targetDays: number; comebacks: number; provenFirstTime: number; contractor?: string };
+/**
+ * One node of the drill-down, at any layer: estimate is its share of the defect allowance (by BOQ), actual is its
+ * rework dollars, held what its pay apps hold; days to sign-off against the target.
+ */
+export type CostNode = { boq: number; allowance: number; actual: number; held: number; medianDays?: number; targetDays: number };
+export type WoHealth = CostNode & { woId: string; floors: string };
+export type ContractorHealth = CostNode & { contractor: string; comebacks: number; provenFirstTime: number; wos: WoHealth[] };
+export type TradeHealth = TradeAllowance & CostNode & { comebacks: number; provenFirstTime: number; contractor?: string; contractors: ContractorHealth[] };
+
+export type HealthInput = {
+  wos: (Pick<WorkOrder, 'woId' | 'trade' | 'contractorName' | 'boq'> & Partial<Pick<WorkOrder, 'floorFrom' | 'floorTo'>>)[];
+  pct: number;
+  /** Rework dollars and held dollars per work order (Rework.byWo, the held pay app lines). */
+  reworkByWo: Record<string, number>;
+  heldByWo: Record<string, number>;
+  snags: Snag[];
+  now: string;
+  targetDays: number;
+  rollups: Pick<Rollup, 'trade' | 'contractor' | 'comebacks' | 'provenFirstTime'>[];
+};
+
+const stake = (n: Pick<CostNode, 'actual' | 'held'>) => n.actual + n.held;
+const byStake = <T extends CostNode>(xs: T[]) => xs.sort((a, b) => stake(b) - stake(a));
+const floorsOf = (w: Partial<Pick<WorkOrder, 'floorFrom' | 'floorTo'>>) => (w.floorFrom && w.floorTo ? (w.floorFrom === w.floorTo ? `floor ${w.floorFrom}` : `floors ${w.floorFrom} to ${w.floorTo}`) : 'all floors');
 
 /**
- * One row per trade: its allowance, rework dollars, what its pay apps hold, days against the target and its record, with
- * the contractor to open. Most money at stake (rework plus held) first; ties keep work order order.
+ * Trades, each with its contractors, each with its work orders: the same estimate, actual, held and days at every
+ * layer, so a layer's numbers add up to the one above (allowance shares round to the cent). Most money at stake first.
  */
-export function tradeHealth(a: TradeAllowance[], byTrade: Pick<ReworkTrade, 'trade' | 'n'>[], days: Record<string, number>, targetDays: number, rollups: Pick<Rollup, 'trade' | 'contractor' | 'comebacks' | 'provenFirstTime' | 'held'>[]): TradeHealth[] {
-  const rows = a.map((t) => {
-    const mine = rollups.filter((r) => r.trade === t.trade);
+export function tradeHealth(i: HealthInput): TradeHealth[] {
+  const est = allowanceByTrade(i.wos, i.pct);
+  const share = (boq: number) => (est.total > 0 ? round2((est.allowance * boq) / est.total) : 0);
+  const of = (ws: HealthInput['wos'], days?: number): CostNode => {
+    const boq = round2(ws.reduce((n, w) => n + boqTotal(w), 0));
+    return { boq, allowance: share(boq), actual: round2(ws.reduce((n, w) => n + (i.reworkByWo[w.woId] ?? 0), 0)), held: round2(ws.reduce((n, w) => n + (i.heldByWo[w.woId] ?? 0), 0)), ...(days !== undefined ? { medianDays: days } : {}), targetDays: i.targetDays };
+  };
+  const woOf = new Map(i.wos.map((w) => [w.woId, w]));
+  const dTrade = daysBy(i.snags, (s) => woOf.get(s.woId)?.trade, i.now);
+  const dCo = daysBy(i.snags, (s) => { const w = woOf.get(s.woId); return w && `${w.trade}|${w.contractorName}`; }, i.now);
+  const dWo = daysBy(i.snags, (s) => s.woId, i.now);
+  return byStake(est.trades.map((t) => {
+    const tw = i.wos.filter((w) => w.trade === t.trade);
+    const mine = i.rollups.filter((r) => r.trade === t.trade);
+    const contractors = byStake([...new Set(tw.map((w) => w.contractorName))].map((c) => {
+      const cw = tw.filter((w) => w.contractorName === c);
+      const r = mine.filter((x) => x.contractor === c);
+      return { contractor: c, ...of(cw, dCo[`${t.trade}|${c}`]), comebacks: r.reduce((n, x) => n + x.comebacks.n, 0), provenFirstTime: r.reduce((n, x) => n + x.provenFirstTime.n, 0), wos: byStake(cw.map((w) => ({ woId: w.woId, floors: floorsOf(w), ...of([w], dWo[w.woId]) }))) };
+    }));
     return {
       ...t,
-      actual: byTrade.find((r) => r.trade === t.trade)?.n ?? 0,
-      held: round2(mine.reduce((n, r) => n + r.held.n, 0)),
-      ...(days[t.trade] !== undefined ? { medianDays: days[t.trade] } : {}),
-      targetDays,
+      ...of(tw, dTrade[t.trade]),
+      allowance: t.allowance,
       comebacks: mine.reduce((n, r) => n + r.comebacks.n, 0),
       provenFirstTime: mine.reduce((n, r) => n + r.provenFirstTime.n, 0),
       ...(mine[0] ? { contractor: mine[0].contractor } : {}),
+      contractors,
     };
-  });
-  return rows.sort((x, y) => y.actual + y.held - (x.actual + x.held));
+  }));
+}
+
+/** What the pay app lines hold, per work order. */
+export function heldByWo(lines: { woId: string; hold: number }[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const l of lines) if (l.hold > 0) out[l.woId] = round2((out[l.woId] ?? 0) + l.hold);
+  return out;
 }

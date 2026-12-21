@@ -196,7 +196,7 @@ describe('crew evidence (service, the demo)', () => {
     const l = await m.list();
     expect(l.canReview).toBe(true);
     const d = story(l.days);
-    expect(d).toMatchObject({ woId: 'WO-113', claimed: 5, seen: 3, notSeen: 2, withheld: 640, state: 'waiting', text: `2 crew not seen on site on ${new Date(`${d.day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}. Show who worked.` });
+    expect(d).toMatchObject({ woId: 'WO-113', claimed: 5, seen: 3, notSeen: 2, withheld: 1440, state: 'waiting', text: `2 crew not seen on site on ${new Date(`${d.day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}. Show who worked.` });
     expect(d.evidence).toHaveLength(1);
     expect(d.evidence[0]).toMatchObject({ status: 'waiting', names: ['Luis Ortega', 'Sam Patel', 'Ana Ruiz', 'Ben Cole', 'Joe Kim'] });
     expect(d.evidence[0].photos.map((p) => p.mark)).toEqual([undefined, 'no_date']);
@@ -217,11 +217,11 @@ describe('crew evidence (service, the demo)', () => {
     // The engineer accepts the claim over the allowance first: only the workers not seen stay withheld.
     expect((await m.svc.reviewClaim(ME, { issueKey: 'HL-10', seq: 6, decision: 'accept', reason: 'Extra hand to carry tiles' })).ok).toBe(true);
     const before = (await m.wo113()).labour!.days.find((x) => x.day === d.day)!;
-    expect(before).toMatchObject({ certified: 3, notSeen: 2, withheldAmount: 640 });
+    expect(before).toMatchObject({ certified: 3, notSeen: 2, withheldAmount: 1440 });
     const first = d.evidence[0].id;
     expect(await m.svc.reviewLaborEvidence(ME, { woId: 'WO-113', day: d.day, evidenceId: first, decision: 'reject', reason: '' })).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
     expect(await m.svc.reviewLaborEvidence(ME, { woId: 'WO-113', day: d.day, evidenceId: first, decision: 'reject', reason: 'The second photo has no date' })).toMatchObject({ ok: true, data: { status: 'rejected', headcount: 3 } });
-    expect((await m.wo113()).labour!.days.find((x) => x.day === d.day)).toMatchObject({ withheldAmount: 640 });
+    expect((await m.wo113()).labour!.days.find((x) => x.day === d.day)).toMatchObject({ withheldAmount: 1440 });
     // The contractor sees why, and sends again from the portal: a photo taken that day, one from another day.
     await m.as('contractor');
     const portal = await m.svc.portalView({ accountId: CREW }, { requestKey: 'DCP-10' });
@@ -245,7 +245,7 @@ describe('crew evidence (service, the demo)', () => {
     expect(await m.svc.reviewLaborEvidence(ME, { woId: 'WO-113', day: d.day, evidenceId: latest.id, decision: 'accept' })).toMatchObject({ ok: false, error: { code: 'INVALID_STATE' } });
     const after = (await m.wo113()).labour!.days.find((x) => x.day === d.day)!;
     expect(after).toMatchObject({ seen: 5, certified: 5, notSeen: 0, withheldAmount: 0 });
-    expect(after.certifiedAmount! - before.certifiedAmount!).toBe(640);
+    expect(after.certifiedAmount! - before.certifiedAmount!).toBe(1440);
     // The muster keeps the earlier count, with the evidence, the reviewer and the reason.
     const mu = (await m.store.listMusters('WO-113')).find((x) => x.day === d.day)!;
     expect(mu).toMatchObject({ headcount: 5, evidenceIds: [latest.id], reason: 'Gate log names all five', recordedBy: 'akash:qa' });

@@ -285,7 +285,7 @@ describe('BOQ items and status (service)', () => {
     expect((await m.svc.saveBoqItems(me, { woId: 'WO-999', items })).ok).toBe(false);
     const saved = await m.svc.saveBoqItems(me, { woId: 'WO-113', items, tolerance: 1.1 });
     expect(saved.ok && saved.data).toMatchObject({ tolerance: 1.1, items: [{ contractQty: 150, norm: { qty: 50, unit: 'sq ft', perPersonDay: 1 } }] });
-    expect((await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')).toMatchObject({ boqTolerance: 1.1, labourRate: 320 });
+    expect((await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')).toMatchObject({ boqTolerance: 1.1, labourRate: 720 });
     expect((await m.store.listAudit('boq:WO-113')).map((a) => a.action)).toEqual(['boq_saved']);
     await m.svc.setPersonaView(me, { persona: 'tenant', unitId: 'A-12-1204' });
     expect((await m.svc.boqStatus(me, { woId: 'WO-113' })).ok).toBe(false);
@@ -299,15 +299,15 @@ describe('BOQ items and status (service)', () => {
     await m.svc.setActingRole(me, { role: 'approver' });
     const sheet = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-2' });
     if (!sheet.ok) throw new Error(JSON.stringify(sheet));
-    expect(sheetTotalsLine(sheet.data.sheet)).toBe('Billed $2,700; Ready to certify $420; Pay app #2 held $2,280');
+    expect(sheetTotalsLine(sheet.data.sheet)).toBe('Billed $11,820; Ready to certify $620; Pay app #2 held $11,200');
     const [boq, lab] = sheet.data.sheet.lines;
     expect(boq).toMatchObject({ part: 'boq', boqCode: 'WP-02', quantity: 120, certifiable: 40, reasons: ['80 sq ft not inspected'], certifiableAmount: 260, holdAmount: 520 });
     // 6 billed, 3 seen on site the day the membrane went on (the muster), 40 sq ft justifies 0.8 at your norm: 0.5.
-    expect(lab).toMatchObject({ part: 'labour', quantity: 6, proven: 3, certifiable: 0.5, certifiableAmount: 160, holdAmount: 1760, reasons: ['3 person-days not seen on site', '2.5 person-days more than 40 sq ft needs at your norm (60 sq ft per person-day)'] });
+    expect(lab).toMatchObject({ part: 'labour', quantity: 6, proven: 3, certifiable: 0.5, certifiableAmount: 360, holdAmount: 3960, reasons: ['3 person-days not seen on site', '2.5 person-days more than 40 sq ft needs at your norm (60 sq ft per person-day)'] });
     const st = await m.svc.boqStatus(me, { woId: 'WO-113' });
     if (!st.ok) throw new Error(JSON.stringify(st));
     expect(st.data).toMatchObject({ billNo: 'RA-2', billStatus: 'imported', tolerance: 1.2 });
-    expect(st.data.cards[0]).toMatchObject({ code: 'WP-02', exception: true, done: 40, line: 'WP-02 Waterproofing membrane, done 40 of 120 sq ft, labor billed 6, seen 3, justified 0.8 at your norm 60 sq ft/day', amounts: 'Certify $420; hold $2,280' });
+    expect(st.data.cards[0]).toMatchObject({ code: 'WP-02', exception: true, done: 40, line: 'WP-02 Waterproofing membrane, done 40 of 120 sq ft, labor billed 6, seen 3, justified 0.8 at your norm 60 sq ft/day', amounts: 'Certify $620; hold $4,480' });
     // Rovo's bill-statement output carries the cards (read only).
     const b = await m.svc.billStatement(me, { woId: 'WO-113' });
     expect(b.ok && b.data.boq?.[0].cards[0].code).toBe('WP-02');
@@ -315,7 +315,7 @@ describe('BOQ items and status (service)', () => {
     const hl3 = await m.svc.requestClose(me, { issueKey: 'HL-3' });
     expect(hl3.ok && hl3.data).toMatchObject({ allowed: false, counts: { total: 8, recorded: 2 } });
     const ra1 = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
-    expect(ra1.ok && sheetTotalsLine(ra1.data.sheet)).toBe('Billed $2,754; Ready to certify $694; Pay app #1 held $2,060');
+    expect(ra1.ok && sheetTotalsLine(ra1.data.sheet)).toBe('Billed $11,681.60; Ready to certify $1,521.60; Pay app #1 held $10,160');
   });
 
   it('certifying RA-2 counts toward the contract: the next bill has 80 sq ft of contract left', async () => {
@@ -342,7 +342,7 @@ describe('BOQ items and status (service)', () => {
     expect(!renamed.ok && renamed.error).toMatchObject({ code: 'VALIDATION', message: 'WP-02 is on certified Pay app #2; add a new line instead.' });
     const removed = await m.svc.saveBoqItems(me, { woId: 'WO-113', items: [] });
     expect(!removed.ok && removed.error.message).toBe('WP-02 is on certified Pay app #2; add a new line instead.');
-    expect((await m.svc.saveBoqItems(me, { woId: 'WO-113', items: [wp02, { ...wp02, code: 'WP-03', description: 'Second coat' }] })).ok).toBe(true);
+    expect((await m.svc.saveBoqItems(me, { woId: 'WO-113', items: [...(await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')!.boq!, { ...wp02, code: 'WP-03', description: 'Second coat' }] })).ok).toBe(true);
   });
 
   it('reset puts the BOQ and RA-2 back in the first batch, like the work orders', async () => {
@@ -354,7 +354,7 @@ describe('BOQ items and status (service)', () => {
     const first = await m.svc.resetDemo(me, { from: 0, count: 5 });
     expect(first.ok && first.data.next).toBe(2);
     expect((await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')?.boq?.[0].code).toBe('WP-02');
-    expect(await m.store.getRunningBill('WO-113#RA-2')).toMatchObject({ status: 'imported', sample: true, lines: [{ part: 'boq' }, { part: 'labour' }] });
+    expect(await m.store.getRunningBill('WO-113#RA-2')).toMatchObject({ status: 'imported', sample: true, lines: [{ part: 'boq' }, { part: 'labour' }, { part: 'boq', boqCode: 'PL-02' }] });
     // Loading the demo again on a seeded site keeps a certified RA-2.
     await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' });
     expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' })).ok).toBe(true);

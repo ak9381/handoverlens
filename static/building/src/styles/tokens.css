@@ -47,6 +47,9 @@
   --hl-trade-3: #257DE0;
   --hl-trade-4: #EE7FAC;
   --hl-trade-5: #0080A0;
+  /* The VP gadget's panels: white on the paper page with a soft shadow (owner, 22 Dec: the dashboard mockup). */
+  --hl-panel: #FFFFFF;
+  --hl-panel-shadow: 0 1px 2px rgba(19, 23, 26, 0.08), 0 6px 18px rgba(19, 23, 26, 0.06);
   /* the 3D scene (colors.ts reads these at mount and on a theme change) */
   --scene-sky: #E9EDEF;
   --scene-ground: #DEE3E6;
@@ -117,6 +120,8 @@ html[data-color-mode='dark'] {
   --hl-trade-3: #338CED;
   --hl-trade-4: #E24D8B;
   --hl-trade-5: #2AA5B8;
+  --hl-panel: #191D20;
+  --hl-panel-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
   --scene-sky: #111416;
   --scene-ground: #0B0D0F;
   --scene-slab: #A3ACB1;

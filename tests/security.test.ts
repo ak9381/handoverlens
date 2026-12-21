@@ -141,7 +141,7 @@ describe('9 Dec review: money on work orders', () => {
     const plan = await svc.getPlanView(admin, {});
     if (!plan.ok) throw new Error(JSON.stringify(plan));
     const own = plan.data.workorders.find((w) => w.woId === 'WO-113')!;
-    expect(own).toMatchObject({ labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }], boq: expect.arrayContaining([expect.objectContaining({ code: 'WP-02', rate: 6.5 })]) });
+    expect(own).toMatchObject({ labourRate: 720, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 68 }], boq: expect.arrayContaining([expect.objectContaining({ code: 'WP-02', rate: 6.5 })]) });
     const other = plan.data.workorders.find((w) => w.woId === 'WO-121')!;
     expect(other.contractorName).toBe('VoltLine Electric');
     expect(hasMoney(other)).toBe(false);
@@ -149,7 +149,7 @@ describe('9 Dec review: money on work orders', () => {
     const key = (await store.listSnags()).find((s) => s.woId === 'WO-113' && s.triage !== 'pending' && s.triage !== 'rejected')!.issueKey;
     const chain = await svc.getSnagChain(admin, { issueKey: key });
     if (!chain.ok) throw new Error(JSON.stringify(chain));
-    expect(chain.data.workorder).toMatchObject({ woId: 'WO-113', labourRate: 320 });
+    expect(chain.data.workorder).toMatchObject({ woId: 'WO-113', labourRate: 720 });
     expect(chain.data.workorders.filter((w) => w.contractorName !== 'AquaSeal Contractors').some(hasMoney)).toBe(false);
   });
 
@@ -158,12 +158,12 @@ describe('9 Dec review: money on work orders', () => {
     await as('qa');
     jira.admins = new Set(['akash']);
     const wa = await svc.getPlanView(admin, {});
-    expect(wa.ok && wa.data.workorders.find((x) => x.woId === 'WO-121')?.labourRate).toBe(360);
+    expect(wa.ok && wa.data.workorders.find((x) => x.woId === 'WO-121')?.labourRate).toBe(760);
     jira.admins = new Set();
     for (const role of ['qa', 'approver'] as Role[]) {
       await as(role);
       const r = await svc.getPlanView(admin, {});
-      expect(r.ok && r.data.workorders.find((x) => x.woId === 'WO-121')).toMatchObject({ labourRate: 360, materialRates: expect.any(Array) });
+      expect(r.ok && r.data.workorders.find((x) => x.woId === 'WO-121')).toMatchObject({ labourRate: 760, materialRates: expect.any(Array) });
       expect(r.ok && r.data.workorders.find((x) => x.woId === 'WO-113')?.boq?.[0].code).toBe('WP-02');
     }
   });

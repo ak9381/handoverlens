@@ -103,7 +103,7 @@ describe('3. one demo clock and a late ask', () => {
     expect(p).toMatchObject({ issueKey: 'HL-19', seq: 6, askedOn: '2026-11-30', askDue: '2026-12-02', askLate: true, askedBy: expect.stringMatching(/\(approver\)$/) });
     // The pay app came in that day too, after the work it bills and before the ask.
     expect(s.data.importedAt.slice(0, 10)).toBe('2026-11-30');
-    expect(s.data.money.certified).toBe(694);
+    expect(s.data.money.certified).toBe(1521.6);
     const v = await m.svc.getVpSummary(me, {});
     expect(v.ok && v.data.timeZone).toBeTruthy();
   });

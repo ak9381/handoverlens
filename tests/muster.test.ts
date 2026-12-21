@@ -75,11 +75,11 @@ describe('crew muster (service)', () => {
     expect(s.rows.find((r) => r.issueKey === VARIANCE && r.seq === 6)).toMatchObject({ crewClaimed: 5, crewAllowed: 2, status: 'waiting' });
     // Every other seeded day was mustered honestly: only that day holds money.
     expect(s.labour!.days.filter((d) => d !== day).every((d) => !d.noMuster && d.certified === d.claimed)).toBe(true);
-    expect(day.withheldAmount).toBe(3 * 320);
+    expect(day.withheldAmount).toBe(3 * 720);
     await m.svc.setActingRole(me, { role: 'qa' });
     expect((await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: 'Extra hand to carry tiles' })).ok).toBe(true);
     const after = (await wo113(m)).labour!.days.find((d) => d.day === day.day)!;
-    expect(after).toMatchObject({ claimed: 5, seen: 3, certified: 3, notSeen: 2, overAllowance: 0, withheldAmount: 2 * 320 });
+    expect(after).toMatchObject({ claimed: 5, seen: 3, certified: 3, notSeen: 2, overAllowance: 0, withheldAmount: 2 * 720 });
   });
 
   it('The site engineer records today\'s crew count; one per work order per day, an edit keeps the earlier value and an audit entry', async () => {
@@ -132,7 +132,7 @@ describe('crew muster (service)', () => {
     expect((await m.svc.setMusters(me, { on: false })).ok).toBe(true);
     const s = await wo113(m);
     expect(s.labour).toBeUndefined();
-    expect(s.rows.find((r) => r.issueKey === VARIANCE && r.seq === 6)!.withheldAmount).toBe(3 * 320);
+    expect(s.rows.find((r) => r.issueKey === VARIANCE && r.seq === 6)!.withheldAmount).toBe(3 * 720);
     m.jira.admins = new Set();
     expect((await m.svc.setMusters(me, { on: true })).ok).toBe(false);
   });

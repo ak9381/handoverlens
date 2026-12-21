@@ -393,10 +393,10 @@ describe('list-claims', () => {
 });
 
 describe('bill-statement', () => {
-  it('Pay app #1 for WO-113: Billed $2,754, Ready to certify $694 (demo rates)', async () => {
+  it('Pay app #1 for WO-113: Billed $11,681.60, Ready to certify $1,521.60 (demo rates)', async () => {
     await freshSite();
     const r = await call('bill-statement', { woId: 'WO-113', billNo: '1' });
-    expect(r.data.summary).toContain('Billed $2,754; Ready to certify $694');
+    expect(r.data.summary).toContain('Billed $11,681.60; Ready to certify $1,521.60');
   });
   it('money in the inputs is ignored: amounts come from the rates and the proof only', async () => {
     await freshSite();
@@ -408,7 +408,7 @@ describe('bill-statement', () => {
     await freshSite();
     const r = await call('bill-statement', { woId: 'WO-113' });
     const day = r.data.statements[0].labour.days.find((d: { notSeen: number }) => d.notSeen > 0);
-    expect(day).toMatchObject({ notSeen: 2, notSeenAmount: 640 });
+    expect(day).toMatchObject({ notSeen: 2, notSeenAmount: 1440 });
     expect(day.evidenceLine).toMatch(/^2 crew not seen on site on \w+ \d+; the contractor's evidence is waiting on the site engineer's review\.$/);
     // The agent has read-only actions here: none of its actions reviews crew evidence.
     const manifest = parse(readFileSync('manifest.yml', 'utf8'));
@@ -1340,7 +1340,7 @@ describe('graph-patterns', () => {
     const r = await call('graph-patterns', { topic: 'money' });
     const a: string[] = r.data.answer;
     const line = a.find((l) => /retainage/.test(l));
-    expect(line).toMatch(/^VoltLine Electric, WO-122: retainage \$180 held \(10% of certified work\)\. Floor 20: \$135 can be released, every item proven\. Floor 11: \$45 held, HL-\d+ is open\.$/);
+    expect(line).toMatch(/^VoltLine Electric, WO-122: retainage \$130 held \(10% of certified work\)\. Floor 20: \$78 can be released, every item proven\. Floor 11: \$52 held, HL-\d+ is open\.$/);
     expect(a.indexOf(line!)).toBeLessThan(a.length - 1);
     expect(r.data.rule).toMatch(/retainage per floor/);
     expect(a.join('\n')).not.toMatch(/per person-day|your rate|rate is|@|[\u00b7\u2013\u2014]/);

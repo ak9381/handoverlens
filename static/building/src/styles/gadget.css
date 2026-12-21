@@ -1,65 +1,76 @@
-/* The VP dashboard gadget's charts, loaded with the gadget only (it is lazy), so the main CSS stays in budget. */
-/* The gadget (22 Dec): one sentence per project; left a donut of money at stake by trade, each slice labelled beside
-   it in ink (the slice carries the trade's hue); right one bar per trade for days to sign-off, the target a line,
-   amber past it. Red only for came back. No cards, no tiles. */
-.hl-pf { display: grid; gap: var(--hl-s-200); min-width: 0; }
-.hl-pf-head { display: flex; align-items: baseline; gap: var(--hl-s-200); }
-.hl-pf-lead { margin: 0; flex: 1; font-size: var(--hl-fs-title-s); line-height: 1.4; text-wrap: pretty; }
-.hl-pf-tower, .hl-pf-saved .rules { white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
-.hl-pf-saved { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hl-s-050) var(--hl-s-200); padding-top: var(--hl-s-150); border-top: 1px solid var(--hl-border); font-size: var(--hl-fs-small); color: var(--hl-subtle); }
-.hl-pf-saved b { color: var(--hl-text); font-size: var(--hl-fs-body); }
-.hl-pf-saved .lead { font-weight: 700; color: var(--hl-text); }
-.hl-pf-saved .rules { margin-left: auto; }
-.hl-pf-charts { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: var(--hl-s-300); align-items: start; }
-.hl-pf-pie { margin: 0; display: grid; gap: var(--hl-s-100); }
-.hl-pf-pie-box { position: relative; aspect-ratio: 320 / 200; }
-.hl-pf-pie-box svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.hl-pf-pie circle { cursor: pointer; }
-.hl-pf-pie .t0 { stroke: var(--hl-subtle); }
-.hl-pf-pie .t1 { stroke: var(--hl-trade-1); }
-.hl-pf-pie .t2 { stroke: var(--hl-trade-2); }
-.hl-pf-pie .t3 { stroke: var(--hl-trade-3); }
-.hl-pf-pie .t4 { stroke: var(--hl-trade-4); }
-.hl-pf-pie .t5 { stroke: var(--hl-trade-5); }
-.hl-pf-pie .sum { fill: var(--hl-text); font-size: 20px; font-weight: 700; }
-.hl-pf-pie .cap { fill: var(--hl-subtle); font-size: 12px; }
-.hl-pf-pie-label { position: absolute; display: grid; padding: 2px 4px; border: 0; border-radius: var(--hl-r-xs); background: none; font: inherit; font-size: var(--hl-fs-small); line-height: 1.25; color: var(--hl-text); cursor: pointer; white-space: nowrap; }
-.hl-pf-pie-label:hover { background: color-mix(in srgb, transparent, var(--hl-text) 6%); }
-.hl-pf-pie-label b { font-size: var(--hl-fs-body); }
-.hl-pf-pie-label .over { font-weight: 600; }
-.hl-pf-pie-label.right { transform: translate(0, -50%); text-align: left; }
-.hl-pf-pie-label.left { transform: translate(-100%, -50%); text-align: right; }
-.hl-pf-none { font-size: var(--hl-fs-small); color: var(--hl-subtle); text-align: center; }
-.hl-pf-days ul { list-style: none; margin: 0; padding: 0; }
-.hl-pf-days-head, .hl-pf-dayrow { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) 9.5rem; gap: var(--hl-s-150); }
-.hl-pf-days-head { height: 20px; font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
-.hl-pf-days-head .plot { position: relative; }
-.hl-pf-days-head .tlabel { position: absolute; bottom: 2px; transform: translateX(-50%); white-space: nowrap; }
-.hl-pf-dayrow { align-items: center; width: 100%; min-height: 56px; padding: 0; border: 0; border-top: 1px solid var(--hl-border); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.hl-pf-dayrow:hover { background: color-mix(in srgb, transparent, var(--hl-text) 4%); }
-.hl-pf-dayrow .trade { font-size: var(--hl-fs-title-s); font-weight: 700; }
-.hl-pf-dayrow .plot { position: relative; align-self: stretch; }
-.hl-pf-dayrow svg { position: absolute; left: 0; top: 50%; transform: translateY(-50%); overflow: visible; }
-.hl-pf-dayrow svg .in { fill: var(--hl-text); }
-.hl-pf-dayrow svg .late { fill: var(--hl-fixing); }
-.hl-pf-days ul { position: relative; --name: 6.5rem; --rec: 9.5rem; --g: var(--hl-s-150); }
-/* The target: one line down every row, at --t of the bar column (set from the target days). */
-.hl-pf-days .tline { position: absolute; top: 0; bottom: 0; left: calc(var(--name) + var(--g) + (100% - var(--name) - var(--rec) - 2 * var(--g)) * var(--t)); border-left: 1.5px dashed var(--hl-subtle); pointer-events: none; }
-.hl-pf-dayrow .val { position: absolute; top: 50%; transform: translateY(-50%); font-size: var(--hl-fs-caption); color: var(--hl-subtle); white-space: nowrap; }
-.hl-pf-dayrow .rec { display: grid; font-size: var(--hl-fs-small); }
-.hl-pf-dayrow .back { color: var(--hl-open-text); font-weight: 600; }
-.hl-pf-dayrow .first { color: var(--hl-verified-text); font-weight: 600; }
-/* Under 880 px the donut sits above the bars; under 560 px each trade's record goes under its name. */
-@container (max-width: 880px) {
-  .hl-pf-charts { grid-template-columns: minmax(0, 1fr); }
-  .hl-pf-pie { max-width: 360px; width: 100%; justify-self: center; }
-}
-@container (max-width: 560px) {
-  .hl-pf-head { flex-direction: column; gap: var(--hl-s-050); }
-  .hl-pf-days-head, .hl-pf-dayrow { grid-template-columns: 6rem minmax(0, 1fr); }
-  .hl-pf-days ul { --name: 6rem; --rec: calc(-1 * var(--hl-s-150)); }
-  .hl-pf-dayrow { grid-template-areas: 'trade plot' 'rec rec'; padding: var(--hl-s-075, 6px) 0; }
-  .hl-pf-dayrow .plot { grid-area: plot; min-height: 24px; }
-  .hl-pf-dayrow .rec { grid-area: rec; display: flex; gap: var(--hl-s-150); }
-}
+/* The VP dashboard gadget, loaded with the gadget only (it is lazy), so the main CSS stays in budget. Owner, 22 Dec:
+   soft rounded white panels on the paper page, tiles with a coloured top edge, generous spacing. Trade hues are the
+   --hl-trade tokens on every chart; red only for came back and for actual past its estimate; amber past the target. */
 .hl-vp-gadget { container-type: inline-size; }
+.hl-gd { display: grid; gap: var(--hl-s-200); min-width: 0; }
+.hl-gd-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--hl-s-200); padding: 0 var(--hl-s-050); }
+.hl-gd-crumbs { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hl-s-050); font-size: var(--hl-fs-title); }
+.hl-gd-crumbs h2 { margin: 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
+.hl-gd-crumbs .hl-link { font-size: var(--hl-fs-title); font-weight: 400; color: var(--hl-subtle); }
+.hl-gd-crumbs .sep { color: var(--hl-subtle); }
+.hl-gd-tower, .hl-gd-saved .rules { white-space: nowrap; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.hl-gd-tiles { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: var(--hl-s-200); }
+.hl-gd-tile, .hl-gd-panel, .hl-gd-saved { background: var(--hl-panel); border-radius: 14px; box-shadow: var(--hl-panel-shadow); }
+.hl-gd-tile { display: grid; align-content: start; gap: var(--hl-s-050); padding: var(--hl-s-200) var(--hl-s-250, 20px); border-top: 4px solid var(--hl-trade-3); }
+.hl-gd-tile.a2 { border-top-color: var(--hl-fixing); }
+.hl-gd-tile.a3 { border-top-color: var(--hl-trade-1); }
+.hl-gd-tile.a4 { border-top-color: var(--hl-open); }
+.hl-gd-tile b { font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
+.hl-gd-tile b small { font-size: var(--hl-fs-body); font-weight: 500; color: var(--hl-subtle); letter-spacing: 0; }
+.hl-gd-tile b.back { color: var(--hl-open-text); }
+.hl-gd-tile > span { font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+.hl-gd-tile .meter { position: relative; display: block; height: 8px; margin-top: var(--hl-s-100); border-radius: 4px; background: var(--hl-neutral-soft); }
+.hl-gd-tile .meter i { position: absolute; inset: 0 auto 0 0; min-width: 4px; border-radius: 4px; background: var(--hl-trade-3); }
+.hl-gd-charts { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--hl-s-200); align-items: start; }
+.hl-gd-panel { padding: var(--hl-s-200) var(--hl-s-250, 20px); min-width: 0; }
+.hl-gd-panel h3 { margin: 0 0 var(--hl-s-100); font-size: var(--hl-fs-small); font-weight: 600; color: var(--hl-subtle); }
+.hl-gd-key { display: flex; align-items: center; gap: var(--hl-s-075, 6px); margin: 0 0 var(--hl-s-100); font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
+.hl-gd-key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.hl-gd-key i.est { background: color-mix(in srgb, var(--hl-text) 22%, transparent); }
+.hl-gd-key i.act { background: var(--hl-text); margin-left: var(--hl-s-100); }
+.hl-gd-rows { list-style: none; margin: 0; padding: 0; }
+.hl-gd-row { display: grid; grid-template-columns: minmax(5.5rem, 7.5rem) minmax(0, 1fr); grid-template-areas: 'name bars' 'name val'; column-gap: var(--hl-s-150); align-items: center; width: 100%; min-height: 56px; padding: var(--hl-s-075, 6px) var(--hl-s-050); border: 0; border-radius: 8px; background: none; font: inherit; color: inherit; text-align: left; }
+button.hl-gd-row { cursor: pointer; }
+button.hl-gd-row:hover { background: color-mix(in srgb, transparent, var(--hl-text) 5%); }
+.hl-gd-row .name { grid-area: name; font-weight: 700; font-size: var(--hl-fs-body); overflow-wrap: anywhere; }
+.hl-gd-row .bars { grid-area: bars; display: block; overflow: visible; }
+.hl-gd-row .val { grid-area: val; display: flex; flex-wrap: wrap; gap: 0 var(--hl-s-100); font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
+.hl-gd-row .overtext, .hl-gd-row .back { color: var(--hl-open-text); font-weight: 600; }
+.hl-gd-row .first { color: var(--hl-verified-text); font-weight: 600; }
+.hl-gd .est { fill: color-mix(in srgb, var(--hl-text) 22%, transparent); }
+.hl-gd .over { fill: var(--hl-open); }
+.hl-gd .late { fill: var(--hl-fixing); }
+.hl-gd .t0 { fill: var(--hl-subtle); stroke: var(--hl-subtle); background: var(--hl-subtle); }
+.hl-gd .t1 { fill: var(--hl-trade-1); stroke: var(--hl-trade-1); background: var(--hl-trade-1); }
+.hl-gd .t2 { fill: var(--hl-trade-2); stroke: var(--hl-trade-2); background: var(--hl-trade-2); }
+.hl-gd .t3 { fill: var(--hl-trade-3); stroke: var(--hl-trade-3); background: var(--hl-trade-3); }
+.hl-gd .t4 { fill: var(--hl-trade-4); stroke: var(--hl-trade-4); background: var(--hl-trade-4); }
+.hl-gd .t5 { fill: var(--hl-trade-5); stroke: var(--hl-trade-5); background: var(--hl-trade-5); }
+.hl-gd-donut { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-200); }
+.hl-gd-donut svg { width: 150px; height: 150px; flex: none; }
+.hl-gd .hl-gd-donut circle { fill: none; cursor: pointer; }
+.hl-gd-donut .sum { fill: var(--hl-text); font-size: 5.5px; font-weight: 700; }
+.hl-gd-donut .cap { fill: var(--hl-subtle); font-size: 3px; }
+.hl-gd-labels { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hl-s-050); min-width: 0; }
+.hl-gd-labels button, .hl-gd-labels li > span { display: flex; align-items: center; gap: var(--hl-s-100); min-height: 32px; padding: 0 var(--hl-s-050); border: 0; border-radius: 6px; background: none; font: inherit; color: inherit; text-align: left; }
+.hl-gd-labels button { cursor: pointer; }
+.hl-gd-labels button:hover { background: color-mix(in srgb, transparent, var(--hl-text) 5%); }
+.hl-gd-labels .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.hl-gd-labels .name { font-weight: 600; }
+.hl-gd-labels .mono { color: var(--hl-subtle); }
+.hl-gd-none { margin: var(--hl-s-100) 0 0; font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+.hl-gd-saved { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hl-s-050) var(--hl-s-300); margin: 0; padding: var(--hl-s-150) var(--hl-s-250, 20px); color: var(--hl-subtle); }
+.hl-gd-saved b { color: var(--hl-text); font-size: var(--hl-fs-title-s); margin-right: 4px; }
+.hl-gd-saved .rules { margin-left: auto; }
+@container (max-width: 1100px) {
+  .hl-gd-charts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hl-gd-charts > :last-child { grid-column: 1 / -1; }
+}
+@container (max-width: 760px) {
+  .hl-gd-tiles { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hl-gd-charts { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 440px) {
+  .hl-gd-head { flex-direction: column; gap: var(--hl-s-050); }
+  .hl-gd-tile b { font-size: 24px; }
+}

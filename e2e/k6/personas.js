@@ -225,15 +225,15 @@ async function qa() {
     // Compete review B 17 Dec: Accept says exactly what it pays and what stays held (beats Procore's bare Approve).
     // Slice 2: the button names what it pays; what stays held is the line beside it; the reason is asked after the tap.
     const cw = await claimWords(page);
-    await chk(page, /^Accept: pays 3 seen, \$320 over allowance(; \$640 stays held until crew evidence)?$/.test(cw.label) && /\$640 for crew not seen/.test(cw.block) && (cw.block.match(/\$640/g) ?? []).length === 1, `qa: Accept says what it pays and the money line says what stays held, $640 once ("${cw.label}")`);
+    await chk(page, /^Accept: pays 3 seen, \$720 over allowance(; \$1,440 stays held until crew evidence)?$/.test(cw.label) && /\$1,440 for crew not seen/.test(cw.block) && (cw.block.match(/\$1,440/g) ?? []).length === 1, `qa: Accept says what it pays and the money line says what stays held, $640 once ("${cw.label}")`);
     const asked = await claimReason(page);
     await chk(page, !asked.sentEarly && (await page.evaluate(() => !!document.querySelector('[data-testid="decide-claim-why"]')?.getClientRects().length)), `qa: above the allowance Accept waits for a reason (${JSON.stringify(asked)})`);
     const backText = (await text(page, '[data-testid="decide-claim-back"]')).trim();
-    await chk(page, /^Send back: \$960 stays held$/.test(backText), `qa: Send back says what stays held ("${backText}")`);
+    await chk(page, /^Send back: \$2,160 stays held$/.test(backText), `qa: Send back says what stays held ("${backText}")`);
     await page.locator('[data-testid="decide-claim-why"] button', { hasText: 'Extra area opened' }).click();
     await chk(page, !(await page.getByTestId('decide-claim').isDisabled()), 'qa: with one reason chip Accept can go');
     await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted: Extra area opened/.test(document.body.innerText)));
-    await chk(page, /\$320 moves to proven on Pay app #1\. \$640 stays held until crew evidence\./.test(await page.evaluate(() => document.body.innerText)), 'qa: the answer says the $320 moved to proven and the $640 stays held');
+    await chk(page, /\$720 moves to proven on Pay app #1\. \$1,440 stays held until crew evidence\./.test(await page.evaluate(() => document.body.innerText)), 'qa: the answer says the $720 moved to proven and the $640 stays held');
     await chk(page, (await count(page, '[data-testid="claim-note"]')) === 0, 'qa: no second reason box after an accept that already has one');
     // Owner 15 Dec: accepting the claim over the allowance does not say who was on site; only QA's review of the crew
     // evidence clears crew above headcount (the labor journey below checks it clears).
@@ -808,7 +808,7 @@ async function laborDay(page) {
 }
 
 /**
- * 15. Crew evidence, "show the workers" (owner 15 Dec): HL-10's day withholds $640 for 2 workers not seen on site and
+ * 15. Crew evidence, "show the workers" (owner 15 Dec): HL-10's day withholds $1,440 for 2 workers not seen on site and
  * the crew's evidence waits on QA. QA rejects it with a reason (a blank reason is refused); the crew reads why on the
  * portal and sends new photos, names and a gate log; QA accepts; the approver reads the trail on the bill and
  * certifies Pay app #1 with the released amount; the VP's crew above headcount row is gone.
@@ -817,7 +817,7 @@ async function labor() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="building"]', { name: 'labor' });
   try {
     const d0 = await laborDay(page);
-    await chk(page, d0 && d0.state === 'waiting' && d0.notSeen === 2 && d0.withheld === 640, `labor: the demo's HL-10 day asks about 2 workers, $640, evidence waiting (${d0 ? `${d0.state} ${d0.notSeen} ${d0.withheld}` : 'no day'})`);
+    await chk(page, d0 && d0.state === 'waiting' && d0.notSeen === 2 && d0.withheld === 1440, `labor: the demo's HL-10 day asks about 2 workers, $1,440, evidence waiting (${d0 ? `${d0.state} ${d0.notSeen} ${d0.withheld}` : 'no day'})`);
     // The engineer accepts the claim over the allowance on the panel's card (as QA does in the qa journey).
     const claim = await asRole(page, 'HL-10', 'qa', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra hand needed to carry the tiles up' });
     await chk(page, claim.ok, `labor: the claim on step 6 is accepted (${claim.ok ? 'ok' : claim.error.message})`);
@@ -843,7 +843,7 @@ async function labor() {
     const ask = `[data-testid="labor-ask-${d0.day}"]`;
     await page.locator(ask).waitFor();
     const said = await text(page, ask);
-    await chk(page, /2 crew not seen on site on \w+ \d+\. Show who worked\./.test(said) && /\$640/.test(said), `labor crew: the ask reads in the owner's words with the amount ("${said.replace(/\s+/g, ' ')}")`);
+    await chk(page, /2 crew not seen on site on \w+ \d+\. Show who worked\./.test(said) && /\$1,440/.test(said), `labor crew: the ask reads in the owner's words with the amount ("${said.replace(/\s+/g, ' ')}")`);
     await chk(page, /only 3 people show/.test(await text(page, '[data-testid="labor-reason"]')), 'labor crew: QA\'s reason shows on the portal');
     await page.locator(ask).click();
     await page.getByTestId('labor-form').waitFor();
@@ -1208,18 +1208,18 @@ async function crewPay() {
     await page.getByTestId('qmoney-HL-19').waitFor({ timeout: 15000 });
     const q19 = (await text(page, '[data-testid="qmoney-HL-19"]')).trim();
     // Compete review B: the seeded ask for this photo is past its due day, and the crew reads that it is late.
-    await chk(page, /^\$650 waits for the step 6 photo, late, was due [A-Z][a-z]{2} \d{1,2}\.$/.test(q19), `crewPay: held money sits on its job, and the late ask says so (${q19})`);
+    await chk(page, /^\$4,200 waits for the step 6 photo, late, was due [A-Z][a-z]{2} \d{1,2}\.$/.test(q19), `crewPay: held money sits on its job, and the late ask says so (${q19})`);
     await page.getByTestId('queue-waiting-show').click();
     const q10 = (await text(page, '[data-testid="qmoney-HL-10"]')).trim();
-    await chk(page, q10 === '$640 waits for the site engineer to check your crew photos, and $320 more.', `crewPay: the claim job says what its crew money waits for (${q10})`);
+    await chk(page, q10 === '$1,440 waits for the site engineer to check your crew photos, and $720 more.', `crewPay: the claim job says what its crew money waits for (${q10})`);
     // The same dollars as the bill rules: the three WO-113 jobs hold exactly Pay app #1's withheld total.
     const jobs = await call(page, 'crewMoney');
     const held = jobs.ok ? ['HL-10', 'HL-14', 'HL-19'].reduce((n, k) => n + (jobs.data.jobs[k]?.held ?? 0), 0) : -1;
-    await chk(page, held === 2060, `crewPay: the jobs hold Pay app #1's $2,060, no more and no less (${held})`);
+    await chk(page, held === 10160, `crewPay: the jobs hold Pay app #1's $10,160, no more and no less (${held})`);
     await chk(page, (await count(page, '[data-testid="qmoney-HL-3"]')) === 0, 'crewPay: a job with nothing held shows no money line');
     await timed('crew-pay-step', () => page.getByTestId('qcard-HL-19').click(), visible(page, '[data-testid="step-money"]'));
     const s19 = (await text(page, '[data-testid="step-money"]')).trim();
-    await chk(page, s19 === '$650 of Pay app #1 waits for this photo and the sign-off.', `crewPay: the step says what its photo is worth on the open pay app (${s19})`);
+    await chk(page, s19 === '$4,200 of Pay app #1 waits for this photo and the sign-off.', `crewPay: the step says what its photo is worth on the open pay app (${s19})`);
     await page.getByTestId('back-to-queue').click();
     await page.getByTestId('qcard-HL-3').click();
     await page.getByTestId('record-form').waitFor();
@@ -1238,7 +1238,7 @@ async function crewPay() {
     await go(page, '?mock&view=portal&request=DCP-19&snag=HL-19&role=contractor&company=AquaSeal%20Contractors');
     await page.getByTestId('portal-step-money').waitFor({ timeout: 10000 });
     const p19 = (await text(page, '[data-testid="portal-step-money"]')).trim();
-    await chk(page, p19 === '$650 of Pay app #1 waits for this photo and the sign-off.', `crewPay: the portal step says the same dollars (${p19})`);
+    await chk(page, p19 === '$4,200 of Pay app #1 waits for this photo and the sign-off.', `crewPay: the portal step says the same dollars (${p19})`);
     // The next day the code is asked again.
     await go(page, `?mock${CREW}`);
     await page.getByTestId('contractor-queue').waitFor();

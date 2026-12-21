@@ -17,7 +17,7 @@ import type { RulesPack } from '../core/rules';
 import type { LedgerEntry } from '../core/ledger';
 import type { BillingDesk } from './billing';
 import { retainageLine, type WoRetention } from '../core/retention';
-import { allowanceByTrade, daysByTrade, DEFAULT_DEFECT_ALLOWANCE_PCT, issuedCharges, tradeHealth, type TradeHealth } from '../core/portfolio';
+import { allowanceByTrade, DEFAULT_DEFECT_ALLOWANCE_PCT, heldByWo, issuedCharges, tradeHealth, type TradeHealth } from '../core/portfolio';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
 
@@ -169,7 +169,7 @@ export class VpDesk {
       key: projects[0]?.key ?? '',
       name,
       estimate: { total: est.total, allowance: est.allowance, pct: est.pct, used: rw.total.n },
-      trades: tradeHealth(est.trades, rw.byTrade, daysByTrade(snags, wos, g.input.now), s.serviceTargetDays ?? 30, contractors),
+      trades: tradeHealth({ wos, pct: est.pct, reworkByWo: rw.byWo, heldByWo: heldByWo(lines), snags, now: g.input.now, targetDays: s.serviceTargetDays ?? 30, rollups: contractors }),
       saved: { held: numbers.held.n, retainageKept: ret?.n ?? 0, backCharges: issuedCharges(ledger.map((m) => m.value).filter(Boolean)) },
     }];
     return {

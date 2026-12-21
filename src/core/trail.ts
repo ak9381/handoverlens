@@ -224,8 +224,11 @@ export function rework(input: VpInput): Rework {
   const tradeOf = new Map(input.wos.map((w) => [w.woId, w.trade]));
   const rows = new Map<string, { n: number; sources: string[]; units: Set<string> }>();
   const onUnit = new Map<string, { n: number; sources: string[] }>();
-  const add = (trade: string | undefined, n: number, source: string, unitId: string | undefined) => {
+  const onWo = new Map<string, number>();
+  const add = (woId: string, n: number, source: string, unitId: string | undefined) => {
+    const trade = tradeOf.get(woId);
     if (!trade || !(n > 0)) return;
+    onWo.set(woId, (onWo.get(woId) ?? 0) + n);
     const r = rows.get(trade) ?? { n: 0, sources: [], units: new Set<string>() };
     r.n += n;
     if (!r.sources.includes(source)) r.sources.push(source);
@@ -241,11 +244,11 @@ export function rework(input: VpInput): Rework {
   for (const l of input.lines) {
     if (!l.issueKey || !(firsts.has(l.issueKey) || comebacks.some((f) => f.snag.issueKey === l.issueKey))) continue;
     billed.add(l.issueKey);
-    add(tradeOf.get(l.woId), l.amount, l.issueKey, byKey.get(l.issueKey)?.snag.unitId);
+    add(l.woId, l.amount, l.issueKey, byKey.get(l.issueKey)?.snag.unitId);
   }
   for (const f of comebacks) {
     const price = input.rulePrices?.[f.snag.issueKey];
-    if (!billed.has(f.snag.issueKey) && price) add(tradeOf.get(f.snag.woId), price, f.snag.issueKey, f.snag.unitId);
+    if (!billed.has(f.snag.issueKey) && price) add(f.snag.woId, price, f.snag.issueKey, f.snag.unitId);
   }
   const byTrade = [...rows.entries()].map(([trade, r]) => ({ trade, n: sum([r.n]), text: money(sum([r.n]), input.currency), sources: r.sources, units: [...r.units] })).sort((a, b) => b.n - a.n || a.trade.localeCompare(b.trade));
   const total = sum(byTrade.map((r) => r.n));
@@ -257,6 +260,7 @@ export function rework(input: VpInput): Rework {
     gate,
     total: { n: total, text: money(total, input.currency), sources: uniq(byTrade.flatMap((r) => r.sources)) },
     byTrade,
+    byWo: Object.fromEntries([...onWo.entries()].map(([w, n]) => [w, sum([n])])),
     byUnit: [...onUnit.entries()].map(([unitId, u]) => ({ unitId, n: sum([u.n]), text: money(sum([u.n]), input.currency), sources: u.sources })).sort((a, b) => b.n - a.n || a.unitId.localeCompare(b.unitId)),
     units: uniq(comebacks.flatMap((f) => [f.snag.unitId, byKey.get(f.snag.comebackOf!)?.snag.unitId])),
     basis: REWORK_BASIS,

@@ -42,35 +42,35 @@ const data = <T>(r: { ok: true; data: T } | { ok: false; error: unknown }): T =>
 };
 
 describe('held pay app lines', () => {
-  it('WO-113 Pay app #1 holds 960, 0, 450, 650 by line; Pay app #2 holds 2280; none certified', async () => {
+  it('WO-113 Pay app #1 holds 2160, 0, 3800, 4200 by line; Pay app #2 holds 11200; none certified', async () => {
     const m = await seeded();
     const wos = (await m.store.listWorkOrders()).filter((w) => w.woId === 'WO-113');
     const lines = await m.svc['billing'].heldLines(wos, await m.store.getSettings());
-    expect(lines.filter((l) => l.billNo === 'RA-1').map((l) => [l.lineNo, l.hold, l.label])).toEqual([[1, 960, 'Pay app #1'], [2, 0, 'Pay app #1'], [3, 450, 'Pay app #1'], [4, 650, 'Pay app #1']]);
-    expect(lines.filter((l) => l.billNo === 'RA-2').reduce((n, l) => n + l.hold, 0)).toBe(2280);
+    expect(lines.filter((l) => l.billNo === 'RA-1').map((l) => [l.lineNo, l.hold, l.label])).toEqual([[1, 2160, 'Pay app #1'], [2, 0, 'Pay app #1'], [3, 3800, 'Pay app #1'], [4, 4200, 'Pay app #1']]);
+    expect(lines.filter((l) => l.billNo === 'RA-2').reduce((n, l) => n + l.hold, 0)).toBe(11200);
     expect(lines.every((l) => !l.certified)).toBe(true);
     expect(lines.find((l) => l.lineNo === 3 && l.billNo === 'RA-1')).toMatchObject({ issueKey: 'HL-14', reasons: ['1 came back as HL-19, held until it is proven'] });
     // Each line carries the step it bills, so a discrepancy about a step cites that step's line.
     expect(lines.find((l) => l.lineNo === 1 && l.billNo === 'RA-1')).toMatchObject({ issueKey: 'HL-10', seq: 6 });
   });
 
-  it('Bills tab sheet unchanged: Pay app #1 billed 2754, ready to certify 694, hold 2060', async () => {
+  it('Bills tab sheet unchanged: Pay app #1 billed 11681.60, ready to certify 1521.60, hold 10160', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'approver' });
     const r = data(await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' }));
-    expect(r.sheet.totals).toMatchObject({ billed: 2754, certifiable: 694, hold: 2060 });
-    expect(sheetTotalsLine(r.sheet)).toBe('Billed $2,754; Ready to certify $694; Pay app #1 held $2,060');
+    expect(r.sheet.totals).toMatchObject({ billed: 11681.6, certifiable: 1521.6, hold: 10160 });
+    expect(sheetTotalsLine(r.sheet)).toBe('Billed $11,681.60; Ready to certify $1,521.60; Pay app #1 held $10,160');
   });
 });
 
 describe('VP summary', () => {
-  it('open 13 (the Overview\'s Open tile), proven first time "3 of 8" from HL-1, HL-8, HL-18, comebacks HL-19 HL-23 HL-24 HL-25 HL-26, held $4,340 recommended', async () => {
+  it('open 13 (the Overview\'s Open tile), proven first time "3 of 8" from HL-1, HL-8, HL-18, comebacks HL-19 HL-23 HL-24 HL-25 HL-26, held $21,360 recommended', async () => {
     const m = await seeded();
     const s = data(await m.vp.getVpSummary(me, {}));
     expect(s.numbers.open.n).toBe(19);
     expect(s.numbers.provenFirstTime).toEqual({ n: 3, text: '3 of 8', sources: ['HL-1', 'HL-8', 'HL-18'] });
     expect(s.numbers.comebacks.sources).toEqual(['HL-19', 'HL-23', 'HL-24', 'HL-25', 'HL-26']);
-    expect(s.numbers.held).toMatchObject({ n: 4340, text: '$4,340', recommended: true });
+    expect(s.numbers.held).toMatchObject({ n: 21360, text: '$21,360', recommended: true });
     expect(s.numbers.backCharges.sources).toEqual(['HL-1', 'HL-14', 'HL-16', 'HL-21', 'HL-22']);
     expect(s.note).toMatch(/^Counted from punch items/);
     expect(JSON.stringify(s)).not.toMatch(/[–—]|NaN/);
@@ -89,10 +89,10 @@ describe('VP summary', () => {
     // Five of the eight closed items came back (each once, though three items came back after HL-16 and its chain).
     expect(r.reopened).toEqual({ n: 5, text: '5 of 8', sources: ['HL-9', 'HL-14', 'HL-16', 'HL-21', 'HL-22'] });
     expect([r.closed, r.rate]).toEqual([8, '5 of 8']);
-    // HL-14's first visit ($450) and its return visit HL-19 ($650) on WO-113's pay app: $1,100 under that work order's trade.
-    expect(r.byTrade).toEqual([{ trade: 'Plumbing', n: 1100, text: '$1,100', sources: ['HL-14', 'HL-19'], units: ['A-13-1302'] }]);
-    expect(r.byUnit).toEqual([{ unitId: 'A-13-1302', n: 1100, text: '$1,100', sources: ['HL-14', 'HL-19'] }]);
-    expect(r.total).toMatchObject({ n: 1100, text: '$1,100' });
+    // HL-14's first visit ($3,800) and its return visit HL-19 ($4,200) on WO-113's pay app: $8,000 under that work order's trade.
+    expect(r.byTrade).toEqual([{ trade: 'Plumbing', n: 8000, text: '$8,000', sources: ['HL-14', 'HL-19'], units: ['A-13-1302'] }]);
+    expect(r.byUnit).toEqual([{ unitId: 'A-13-1302', n: 8000, text: '$8,000', sources: ['HL-14', 'HL-19'] }]);
+    expect(r.total).toMatchObject({ n: 8000, text: '$8,000' });
     expect(r.units).toContain('A-13-1302');
     expect(r.basis).toMatch(/pay app lines/);
   });
@@ -121,7 +121,7 @@ describe('VP summary', () => {
     const d = data(await m.vp.getVpSummary(me, {})).discrepancies;
     const by = Object.fromEntries(d.map((x) => [x.rule, x]));
     expect(by.comebacks_at_step).toMatchObject({ text: 'MS-WP-03 step 8 came back 3 times in 90 days', sources: ['HL-19', 'HL-23', 'HL-24'] });
-    expect(by.held_grew.text).toBe('WO-113 Pay app #2 holds $2,280, up from $2,060 on Pay app #1');
+    expect(by.held_grew.text).toBe('WO-113 Pay app #2 holds $11,200, up from $10,160 on Pay app #1');
     expect(by.held_grew.sources).toEqual(expect.arrayContaining(['WO-113 Pay app #1 line 1', 'WO-113 Pay app #1 line 4']));
     expect(by.crew_above_headcount).toMatchObject({ text: 'HL-10 step 6: claimed 5 crew, 3 seen on site', sources: ['HL-10', 'WO-113 Pay app #1 line 1'] });
     expect(by.first_time_dropped).toBeUndefined();
@@ -169,7 +169,7 @@ describe('VP summary', () => {
     expect(causes.other_trade).toEqual(['HL-21']);
     expect(causes.waiting).toEqual(['HL-6']);
     expect(causes.not_recorded).toHaveLength(4);
-    expect(aq.held).toMatchObject({ n: 4340, recommended: true });
+    expect(aq.held).toMatchObject({ n: 21360, recommended: true });
     // Contractors in work order order.
     const wos = await m.store.listWorkOrders();
     const firstWo = (name: string) => wos.findIndex((w) => w.contractorName === name);
@@ -184,16 +184,25 @@ describe('portfolio (the VP gadget)', () => {
     const s = data(await m.vp.getVpSummary(me, {}));
     const [p] = s.portfolio;
     expect(s.portfolio).toHaveLength(1);
-    expect(p).toMatchObject({ key: 'HL', name: 'Skyline', estimate: { total: 13277480, allowance: 663874, pct: 5, used: 1100 }, saved: { held: 4340, retainageKept: 180, backCharges: 0 } });
-    // Plumbing first: the only trade with money at stake (rework $1,100 and $4,340 held on AquaSeal's pay apps).
+    expect(p).toMatchObject({ key: 'HL', name: 'Skyline', estimate: { total: 13277480, allowance: 663874, pct: 5, used: 8000 }, saved: { held: 21360, retainageKept: 130, backCharges: 0 } });
+    // Plumbing first: the only trade with money at stake (rework $8,000 and $21,360 held on AquaSeal's pay apps).
     expect(p.trades.map((t) => [t.trade, t.boq, t.allowance, t.actual, t.held, t.medianDays, t.targetDays, t.comebacks, t.provenFirstTime, t.contractor])).toEqual([
-      ['Plumbing', 1571780, 78589, 1100, 4340, 5.1, 30, 4, 1, 'AquaSeal Contractors'],
+      ['Plumbing', 1571780, 78589, 8000, 21360, 5.1, 30, 4, 1, 'AquaSeal Contractors'],
       ['Structure', 6552500, 327625, 0, 0, 9.8, 30, 0, 0, 'Bedrock Structures'],
       ['Finishes', 2494000, 124700, 0, 0, 1.8, 30, 0, 0, 'Finecraft Interiors'],
       ['Electrical', 1118000, 55900, 0, 0, 2.8, 30, 1, 2, 'VoltLine Electric'],
       ['HVAC', 1541200, 77060, 0, 0, 0.8, 30, 0, 0, 'AirFlow MEP'],
     ]);
     expect(p.trades.reduce((n, t) => n + t.held, 0)).toBe(s.numbers.held.n);
+    // Layer 2 and 3: Plumbing is AquaSeal alone; its money sits on WO-113 (floors 11 to 20), none on WO-114.
+    const plumb = p.trades[0];
+    expect(plumb.contractors.map((c) => [c.contractor, c.allowance, c.actual, c.held, c.comebacks, c.provenFirstTime])).toEqual([['AquaSeal Contractors', 78589, 8000, 21360, 4, 1]]);
+    expect(plumb.contractors[0].wos.map((w) => [w.woId, w.floors, w.boq, w.allowance, w.actual, w.held])).toEqual([
+      ['WO-113', 'floors 11 to 20', 766780, 38339, 8000, 21360],
+      ['WO-114', 'floors 1 to 10', 805000, 40250, 0, 0],
+    ]);
+    // Finishes is Finecraft on two work orders of the same schedule of values: equal shares.
+    expect(p.trades.find((t) => t.trade === 'Finishes')!.contractors[0].wos.map((w) => [w.woId, w.allowance])).toEqual([['WO-111', 62350], ['WO-112', 62350]]);
     // The rework total is the per-trade rework, and the allowance shares add up to the whole.
     expect(p.estimate.used).toBe(s.rework.total.n);
     expect(p.trades.reduce((n, t) => n + t.allowance, 0)).toBe(663874);
@@ -247,14 +256,14 @@ describe('access', () => {
 });
 
 describe('trail', () => {
-  it('HL-19: HL-14 then HL-19, failed step 8, workmanship confirmed, held 650 and 450, total "$1,100", HL-14 who pays fixer_own_cost confirmed', async () => {
+  it('HL-19: HL-14 then HL-19, failed step 8, workmanship confirmed, held 4200 and 3800, total "$8,000", HL-14 who pays fixer_own_cost confirmed', async () => {
     const m = await seeded();
     const { trail } = data(await m.vp.getItemTrail(me, { issueKey: 'hl-19' }));
     expect(trail.items.map((i) => i.issueKey)).toEqual(['HL-14', 'HL-19']);
     const [hl14, hl19] = trail.items;
-    expect(hl19).toMatchObject({ comebackOf: 'HL-14', opened: { kind: 'comeback', of: 'HL-14' }, failedStep: { procedureId: 'MS-WP-03', stepNo: 8 }, cause: { cause: 'workmanship', status: 'confirmed' }, held: 650, woId: 'WO-113' });
-    expect(hl14).toMatchObject({ held: 450, payer: { kind: 'fixer_own_cost', status: 'confirmed' }, comebacks: ['HL-19'], procedure: { procedureId: 'MS-WP-03', proven: 8, total: 8 } });
-    expect(trail.held).toMatchObject({ n: 1100, text: '$1,100' });
+    expect(hl19).toMatchObject({ comebackOf: 'HL-14', opened: { kind: 'comeback', of: 'HL-14' }, failedStep: { procedureId: 'MS-WP-03', stepNo: 8 }, cause: { cause: 'workmanship', status: 'confirmed' }, held: 4200, woId: 'WO-113' });
+    expect(hl14).toMatchObject({ held: 3800, payer: { kind: 'fixer_own_cost', status: 'confirmed' }, comebacks: ['HL-19'], procedure: { procedureId: 'MS-WP-03', proven: 8, total: 8 } });
+    expect(trail.held).toMatchObject({ n: 8000, text: '$8,000' });
     // Names, never actor ids, through the seed's names.
     expect(hl19.crew).toEqual([SEED_NAMES[SEED_ACTORS.contractor]]);
     expect(hl14.checkers).toContain(SEED_NAMES[SEED_ACTORS.qa]);

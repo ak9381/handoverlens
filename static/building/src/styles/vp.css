@@ -63,7 +63,7 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
 
 .hl-vp-report { display: flex; flex-wrap: wrap; gap: var(--hl-s-150); align-items: center; }
 .hl-vp-how { margin: 0; flex-basis: 100%; order: -1; } /* first, on its own line: the report link that appears after a write never pushes it */
-.hl-vp-gadget { padding: var(--hl-s-200); gap: var(--hl-s-200); background: var(--hl-raised); min-height: 100%; }
+.hl-vp-gadget { padding: var(--hl-s-300); gap: var(--hl-s-200); background: var(--hl-bg); min-height: 100%; }
 
 /* ---------- Contractor roll-up ---------- */
 .hl-rollup { padding: var(--hl-s-150) var(--hl-s-200) var(--hl-s-200); border-bottom: 1px solid var(--hl-border); background: var(--hl-surface); display: grid; gap: var(--hl-s-150); }

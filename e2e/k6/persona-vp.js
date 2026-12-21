@@ -21,7 +21,7 @@ const CAPTURE = seedPhoto(open, 'damp-b');
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 // Compete review B 17 Dec: the headline says the gate checked every step when the five closed (from each item's history).
-const HEADLINE = '5 of 8 proven items came back so far. All 5 were signed off with every step proven. Rework cost $1,100 in Plumbing.';
+const HEADLINE = '5 of 8 proven items came back so far. All 5 were signed off with every step proven. Rework cost $8,000 in Plumbing.';
 const lensRow = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="lenses"] button')].map((b) => `${b.textContent.trim().replace(/\d.*$/, '')}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`).join(' '));
 const tag1302 = '[data-testid="vp-tower"] [data-testid="money-tag-1302"], [data-testid="vp-tower"] [data-testid="money-cell-1302"]';
 
@@ -52,8 +52,8 @@ async function day() {
     await chk(page, await until(page, () => /^Why did MS-WP-03 step 8 come back on HL-19, HL-23 and HL-24/.test(document.querySelector('[data-testid="vp-cause-prompt"]')?.textContent?.replace(/^\W+/, '') ?? '')), 'vp rework: Ask Rovo now shows the question, ready to copy');
     await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });
     const lit = await page.getByTestId('vp-tower').getAttribute('data-units');
-    const tagged = await until(page, (s) => /\$1,100/.test(document.querySelector(s)?.textContent ?? ''), tag1302, 15000);
-    await chk(page, lit === '5' && tagged, `vp rework: the building lights the 5 units where a repair came back, unit 1302 tagged $1,100 (${lit})`);
+    const tagged = await until(page, (s) => /\$8,000/.test(document.querySelector(s)?.textContent ?? ''), tag1302, 15000);
+    await chk(page, lit === '5' && tagged, `vp rework: the building lights the 5 units where a repair came back, unit 1302 tagged $8,000 (${lit})`);
     const sum = await call(page, 'getVpSummary', {});
     await chk(page, sum.ok && sum.data.rework.reopened.text === '5 of 8' && sum.data.rework.byTrade[0].trade === 'Plumbing' && sum.data.rework.byTrade[0].sources.join() === 'HL-14,HL-19', `vp rework: the dollars come from HL-14 and HL-19, the service's own sources (${sum.ok ? sum.data.rework.byTrade.map((x) => x.sources.join(' ')).join('; ') : sum.error.message})`);
     await screenOk(page, errors, 'vp rework', { shift: true });
@@ -74,7 +74,7 @@ async function day() {
     await timed('vp-trail-open', () => page.locator('.hl-drawer [data-testid="trail-view-graph"]').click(), () => until(page, () => /HL-14 proven/.test(document.querySelector('.hl-drawer [data-testid="trail-block"]')?.innerText ?? '')));
     const graph = (await text(page, '.hl-drawer [data-testid="trail-block"]')).replace(/\s+/g, ' ');
     await chk(page, /HL-14 proven/.test(graph) && /HL-19 being fixed/.test(graph) && /Came back from HL-14/.test(graph) && /failed: MS-WP-03 v1 step 8/.test(graph), `vp trail: HL-19 is a comeback of HL-14, failed at MS-WP-03 step 8 ("${graph.slice(0, 220)}")`);
-    await chk(page, /\$650 held/.test(graph) && /Total held on this item: \$1,100/.test(graph), 'vp trail: the money held on each visit and on the whole chain ($1,100)');
+    await chk(page, /\$4,200 held/.test(graph) && /Total held on this item: \$8,000/.test(graph), 'vp trail: the money held on each visit and on the whole chain ($8,000)');
     await page.locator('.hl-drawer [data-testid="trail-block"] button', { hasText: 'HL-14' }).first().click();
     await chk(page, await until(page, () => !!document.querySelector('[data-testid="thread"] > li.picked[data-item="HL-14"]')), 'vp trail: tapping HL-14 shows its rows in the thread');
 
@@ -107,7 +107,7 @@ async function day() {
     const held = (await text(page, '[data-testid="vp-num-held"]')).replace(/\s+/g, ' ');
     const has = (re) => lines.some((l) => re.test(l.text));
     await chk(page, has(/^Came back: 5 of 8$/) && has(/^Proven first time: 3 of 8$/), `vp brief: Rovo's lines say 5 comebacks (63%) and 3 of 8 proven first time, as the headline (${lines.slice(0, 4).map((l) => l.text).join(' | ')})`);
-    await chk(page, has(/^Held across all pay apps: \$4,340/) && /\$4,340/.test(held), `vp brief: the held money matches the strip ($4,340; "${held}")`);
+    await chk(page, has(/^Held across all pay apps: \$21,360/) && /\$21,360/.test(held), `vp brief: the held money matches the strip ($21,360; "${held}")`);
     await chk(page, has(/^Out of line: MS-WP-03 step 8 came back 3 times in 90 days$/), 'vp brief: the comebacks rule is a line Rovo can cite');
     await chk(page, lines.length > 0 && lines.every((l) => l.sources.length > 0 && !/[–—·]/.test(l.text)), `vp brief: every line has its sources and no dash or middle dot (${lines.length} lines)`);
 
@@ -127,7 +127,7 @@ async function day() {
 
     // 8. The Money lens: the VP reads the pay app on the building and has no Certify.
     await timed('vp-money-lens', () => page.getByTestId('dash-tab-bills').click(), visible(page, '[data-testid="money-tower"]'));
-    const seen = await until(page, () => /\$2,060 is held of \$2,754/.test(document.querySelector('[data-testid="money-headline"]')?.innerText ?? ''), null, 10000);
+    const seen = await until(page, () => /\$10,160 is held of \$11,681\.60/.test(document.querySelector('[data-testid="money-headline"]')?.innerText ?? ''), null, 10000);
     await chk(page, seen, `vp money: the VP sees the pay app's held money on the tower ("${(await text(page, '[data-testid="money-headline"]')).replace(/\s+/g, ' ')}")`);
     const sheet = await call(page, 'runningBillSheet', { woId: 'WO-113', billNo: 'RA-1' });
     const offered = (await count(page, '[data-testid="money-certify"]')) === 1;
@@ -144,52 +144,69 @@ async function day() {
 }
 
 /**
- * 9. The gadget on the VP's Jira dashboard (22 Dec): one glance per project. The estimate is the BOQ, the defect
- * allowance 5% of it, each trade's rework against its share and its days against the target as bars with a mark;
- * then saved and the rules link. Read only, no 3D code. Run alone: HL_ONLY=gadget.
+ * 9. The gadget on the VP's Jira dashboard (22 Dec, layered): layer 1 is the project (four tiles, then cost estimate
+ * against actual by trade, where the cost is, days to fix against the target), a trade opens layer 2 (its
+ * contractors), a contractor opens layer 3 (its work orders, Open on the tower). Read only, no 3D code. HL_ONLY=gadget.
  */
 async function gadget() {
   const g = await openPage(browser, '?mock&reset&role=vp&view=gadget', '[data-testid="vp-pf-HL"]', { name: 'vp-gadget' });
+  const look = (page) => page.evaluate(() => {
+    const ids = (sel, pre) => [...document.querySelectorAll(sel)].map((b) => `${b.tagName === 'BUTTON' ? '' : '!'}${b.dataset.testid.replace(pre, '')}`);
+    const pie = document.querySelector('[data-testid="vp-gd-pie"] svg');
+    return {
+      layer: document.querySelector('[data-testid="vp-pf-HL"]')?.dataset.layer,
+      crumbs: document.querySelector('[data-testid="vp-gd-crumbs"]')?.innerText.replace(/\s+/g, ' ').trim(),
+      cost: ids('[data-testid^="vp-gd-cost-"]', 'vp-gd-cost-'), time: ids('[data-testid^="vp-gd-time-"]', 'vp-gd-time-'),
+      costText: [...document.querySelectorAll('[data-testid^="vp-gd-cost-"] .val')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()),
+      timeText: [...document.querySelectorAll('[data-testid^="vp-gd-time-"] .val')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()),
+      pieRole: pie?.getAttribute('role'), pieLabel: pie?.getAttribute('aria-label'),
+      slices: [...document.querySelectorAll('[data-testid^="vp-gd-slice-"]')].map((c) => `${c.dataset.testid.replace('vp-gd-slice-', '')} ${getComputedStyle(c).fill === 'none' ? 'ring' : 'filled'}`),
+      labels: [...document.querySelectorAll('[data-testid^="vp-gd-label-"]')].map((l) => l.innerText.replace(/\s+/g, ' ').trim()),
+      none: document.querySelector('[data-testid="vp-gd-none"]')?.innerText.trim(),
+      imgs: [...document.querySelectorAll('[data-testid="vp-gadget"] [role="img"]')].map((x) => x.getAttribute('aria-label') ?? ''),
+      tiles: [...document.querySelectorAll('[data-testid="vp-gd-tiles"] > div')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()),
+      words: document.querySelector('[data-testid="vp-gadget"]').innerText,
+    };
+  });
   try {
     const sum = await call(g.page, 'getVpSummary', {});
     const p = sum.ok ? sum.data.portfolio[0] : null;
-    await chk(g.page, !!p && p.estimate.total === 13277480 && p.estimate.allowance === 663874 && p.estimate.pct === 5, `vp gadget: the estimate is the BOQ and the allowance 5% of it (${p ? `${p.estimate.total} ${p.estimate.allowance}` : sum.error?.message})`);
-    const est = (await text(g.page, '[data-testid="vp-pf-estimate"]')).replace(/\s+/g, ' ').trim();
-    await chk(g.page, est === 'Skyline has used $1.1K of its $663.9K defect allowance (0.2%), set at 5% of the $13.3M estimate.', `vp gadget: one sentence with the key fact ("${est}")`);
-    const plumb = p && p.trades.find((t) => t.trade === 'Plumbing');
-    await chk(g.page, !!plumb && plumb.actual === 1100 && plumb.held === 4340 && plumb.allowance === 78589 && plumb.comebacks === 4 && plumb.contractor === 'AquaSeal Contractors' && p.trades[0].trade === 'Plumbing', `vp gadget: Plumbing first, rework $1,100 and $4,340 held against its $78,589 share, 4 came back (${JSON.stringify(plumb)})`);
-    const look = await g.page.evaluate(() => {
-      const pie = document.querySelector('[data-testid="vp-pf-pie"] svg');
-      const rows = [...document.querySelectorAll('[data-testid^="vp-pf-days-"]')];
-      return {
-        pieRole: pie?.getAttribute('role'), pieLabel: pie?.getAttribute('aria-label'),
-        slices: [...document.querySelectorAll('[data-testid^="vp-pf-slice-"]')].map((c) => `${c.dataset.testid.replace('vp-pf-slice-', '')} ${getComputedStyle(c).stroke}`),
-        labels: [...document.querySelectorAll('.hl-pf-pie-label')].map((l) => `${l.tagName} ${l.innerText.replace(/\s+/g, ' ').trim()}`),
-        none: document.querySelector('[data-testid="vp-pf-none"]')?.innerText.trim(),
-        rows: rows.length, buttons: rows.filter((r) => r.tagName === 'BUTTON').length, order: rows.map((r) => r.dataset.testid.replace('vp-pf-days-', '')),
-        target: document.querySelector('.hl-pf-days-head .tlabel')?.innerText.trim(), tline: document.querySelectorAll('.hl-pf-days .tline').length,
-        late: document.querySelectorAll('.hl-pf-dayrow rect.late').length,
-        rec: rows[0]?.querySelector('.rec')?.innerText.replace(/\s+/g, ' ').trim(), recColors: [...(rows[0]?.querySelectorAll('.rec span') ?? [])].map((x) => getComputedStyle(x).color),
-        tables: document.querySelectorAll('[data-testid="vp-gadget"] table, [data-testid="vp-gadget"] .hl-bignum, [data-testid="vp-gadget"] [data-testid^="vp-disc-"]').length, words: document.querySelector('[data-testid="vp-gadget"]').innerText,
-      };
-    });
-    await chk(g.page, look.pieRole === 'img' && /^Money at stake by trade, \$5\.4K in all\. Plumbing \$5\.4K: \$1\.1K rework, \$4\.3K held\. Nothing at stake: /.test(look.pieLabel ?? ''), `vp gadget: the donut is an image with the numbers in its label ("${look.pieLabel}")`);
-    await chk(g.page, look.slices.length === 1 && /^Plumbing rgb/.test(look.slices[0]) && look.labels.join('|') === 'BUTTON Plumbing $5.4K' && look.none === 'Nothing at stake: Structure, Finishes, Electrical, HVAC', `vp gadget: one Plumbing slice labelled beside it, the rest named under it (${look.slices.join('; ')} | ${look.labels.join('; ')} | ${look.none})`);
-    await chk(g.page, look.rows === 5 && look.buttons === 5 && look.order[0] === 'Plumbing' && look.target === 'target 30 d' && look.tline === 1 && look.late === 0, `vp gadget: one bar button per trade, money at stake first, one target line labelled (${look.order.join(',')}; "${look.target}"; ${look.tline} line; ${look.late} late)`);
-    await chk(g.page, look.rec === '4 came back 1 proven first time' && look.recColors.length === 2 && look.recColors[0] !== look.recColors[1], `vp gadget: came back and proven first time, each in its own color ("${look.rec}" ${look.recColors.join(' ')})`);
-    await chk(g.page, look.tables === 0, `vp gadget: no tables, tiles or prose rows (${look.tables})`);
-    await chk(g.page, !/[\u2013\u2014\u00b7!]|\b(demo|sample|fictional|real|snag|witness|India)\b/i.test(look.words), 'vp gadget: no dashes, middle dots, exclamation marks or banned words');
-    await chk(g.page, /\$4\.3K held/.test(await text(g.page, '[data-testid="vp-pf-saved"]')) && /\d+ found by rules/.test(await text(g.page, '[data-testid="vp-pf-rules"]')), 'vp gadget: saved line and the rules link');
+    await chk(g.page, !!p && p.estimate.total === 13277480 && p.estimate.allowance === 663874 && p.estimate.used === 8000, `vp gadget: estimate $13,277,480, allowance $663,874, rework $8,000 (${p ? JSON.stringify(p.estimate) : sum.error?.message})`);
+    const plumb = p && p.trades[0];
+    await chk(g.page, !!plumb && plumb.trade === 'Plumbing' && plumb.actual === 8000 && plumb.held === 21360 && plumb.allowance === 78589 && plumb.contractors[0].wos.map((w) => `${w.woId} ${w.actual} ${w.held}`).join(',') === 'WO-113 8000 21360,WO-114 0 0', `vp gadget: Plumbing first, $8,000 rework and $21,360 held, all on WO-113 (${JSON.stringify(plumb && { a: plumb.actual, h: plumb.held, wos: plumb.contractors[0].wos })})`);
+    // Layer 1.
+    let l = await look(g.page);
+    await chk(g.page, l.layer === '1' && l.crumbs === 'Skyline' && l.tiles.join(' | ') === '$8K of $663.9K defect allowance used (1.2%), 5% of the $13.3M estimate | $29.4K at stake: rework and money held | 19 punch items left | 5 came back after a fix', `vp gadget L1: the four tiles (${l.tiles.join(' | ')})`);
+    await chk(g.page, l.cost.join(',') === 'Plumbing,Structure,Finishes,Electrical,HVAC' && l.time.join(',') === l.cost.join(',') && l.costText[0] === '$29.4K of $78.6K', `vp gadget L1: one cost and one time button per trade, money at stake first (${l.cost.join(',')}; "${l.costText[0]}")`);
+    await chk(g.page, l.pieRole === 'img' && /^Actual cost by trade, \$29\.4K in all\. Plumbing \$29\.4K, 100%\. Nothing yet: Structure, Finishes, Electrical, HVAC\.$/.test(l.pieLabel ?? '') && l.slices.join(',') === 'Plumbing ring' && l.labels.join('|') === 'Plumbing $29.4K' && l.none === 'Nothing yet: Structure, Finishes, Electrical, HVAC', `vp gadget L1: the donut, its label and its parts (${l.pieLabel}; ${l.slices}; ${l.labels})`);
+    await chk(g.page, l.timeText[0] === '5.3 d 4 came back 1 proven first time' || /^\d+(\.\d)? d 4 came back 1 proven first time$/.test(l.timeText[0]), `vp gadget L1: days with came back and proven first time ("${l.timeText[0]}")`);
+    await chk(g.page, l.imgs.filter((x) => /^(Cost by trade|Actual cost by trade|Days to fix by trade)/.test(x)).length === 3, `vp gadget L1: each chart has its numbers for a screen reader (${l.imgs.length})`);
+    await chk(g.page, !/[–—·!]|\b(demo|sample|fictional|real|snag|witness|India)\b/i.test(l.words), 'vp gadget: no dashes, middle dots, exclamation marks or banned words');
+    await chk(g.page, /\$21\.4K held/.test(await text(g.page, '[data-testid="vp-pf-saved"]')) && /\d+ found by rules/.test(await text(g.page, '[data-testid="vp-pf-rules"]')), 'vp gadget L1: saved line and the rules link');
     await chk(g.page, (await count(g.page, '[data-testid="money-certify"], [data-testid="ra-certify"], [data-testid^="decide-"]')) === 0, 'vp gadget: read only, no Certify and no decision');
     const three = await g.page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\/three\/|three\.module|Tower3D|Dollhouse/.test(n)));
     await chk(g.page, three.length === 0, `vp gadget: no 3D code loaded (${three.slice(0, 2).join(', ')})`);
-    await chk(g.page, await g.page.locator('[data-testid="vp-gadget-tower"]').isVisible(), 'vp gadget: one "Open the tower" link at the top');
     await snap(g.page, 'J-gadget');
-    await timed('vp-gadget-trade', () => g.page.getByTestId('vp-pf-days-Plumbing').click(), visible(g.page, '[data-testid="contractor-row"][aria-pressed="true"]'));
-    await chk(g.page, /tab=contractors&pick=AquaSeal/.test(await g.page.evaluate(() => location.search)), 'vp gadget: the Plumbing bar opens the Contractors lens with AquaSeal picked');
-    await go(g.page, '?mock&role=vp&view=gadget');
-    await g.page.getByTestId('vp-pf-trade-Plumbing').click();
-    await chk(g.page, await until(g.page, () => /tab=contractors&pick=AquaSeal/.test(location.search)), 'vp gadget: the Plumbing slice label opens the same lens');
+    // Layer 2: a trade's slice label opens its contractors.
+    await timed('vp-gadget-trade', () => g.page.getByTestId('vp-gd-label-Plumbing').click(), visible(g.page, '[data-testid="vp-pf-HL"][data-layer="2"]'));
+    l = await look(g.page);
+    await chk(g.page, l.crumbs === 'Skyline / Plumbing' && l.cost.join(',') === 'AquaSeal Contractors' && l.costText[0] === '$29.4K of $78.6K' && (await count(g.page, '[data-testid="vp-pf-saved"], [data-testid="vp-gd-tiles"]')) === 0, `vp gadget L2: Plumbing by contractor, no tiles or saved line (${l.crumbs}; ${l.cost}; ${l.costText})`);
+    // Layer 3: a contractor's bar opens its work orders and the link to the tower.
+    await g.page.getByTestId('vp-gd-time-AquaSeal Contractors').click();
+    await g.page.locator('[data-testid="vp-pf-HL"][data-layer="3"]').waitFor();
+    l = await look(g.page);
+    await chk(g.page, l.crumbs === 'Skyline / Plumbing / AquaSeal Contractors' && l.cost.join(',') === '!WO-113,!WO-114' && l.costText.join(' | ') === '$29.4K of $38.3K | $0 of $40.3K' && l.none === 'Nothing yet: WO-114, floors 1 to 10', `vp gadget L3: AquaSeal by work order (${l.crumbs}; ${l.cost}; ${l.costText.join(' | ')}; ${l.none})`);
+    // Back up the breadcrumb, then down again by keyboard.
+    await g.page.getByTestId('vp-gd-crumb-1').click();
+    await chk(g.page, (await look(g.page)).layer === '2', 'vp gadget: the breadcrumb goes back to the trade');
+    await g.page.getByTestId('vp-gd-crumb-0').click();
+    await chk(g.page, (await look(g.page)).layer === '1', 'vp gadget: and back to the project');
+    await g.page.getByTestId('vp-gd-cost-Plumbing').focus();
+    await g.page.keyboard.press('Enter');
+    await chk(g.page, (await look(g.page)).layer === '2', 'vp gadget: Enter on a cost bar opens the trade');
+    await g.page.getByTestId('vp-gd-cost-AquaSeal Contractors').click();
+    await g.page.getByTestId('vp-gd-open-tower').click();
+    await chk(g.page, await until(g.page, () => /tab=contractors&pick=AquaSeal/.test(location.search)), 'vp gadget L3: Open on the tower opens the Contractors lens with AquaSeal picked');
     await go(g.page, '?mock&role=vp&view=gadget');
     await g.page.getByTestId('vp-pf-rules').click();
     await chk(g.page, await until(g.page, () => /tab=vp/.test(location.search)), 'vp gadget: the rules link opens the Rework lens');
