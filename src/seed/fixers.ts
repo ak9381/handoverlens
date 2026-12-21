@@ -4,7 +4,8 @@ import type { Fixer } from '../core/fixerNetwork';
 
 const f = (n: number, name: string, trades: string[], baseZip: string, radiusMiles: number): Fixer => ({
   id: `demo-fixer-${n}`, name, trades, baseZip, radiusMiles, licence: `DD-${trades[0].slice(0, 3).toUpperCase()}-0${300 + n}`, licenceState: 'TX',
-  contact: `Front desk ${n}`, status: 'approved', fictional: true,
+  // 555-01xx numbers and .example mail are reserved for made-up use: Call and Email open, and reach nobody.
+  contact: `(512) 555-01${String(n).padStart(2, '0')}, jobs@${name.toLowerCase().replace(/[^a-z]+/g, '')}.example`, status: 'approved', fictional: true,
 });
 
 export const DEMO_FIXERS: Fixer[] = [

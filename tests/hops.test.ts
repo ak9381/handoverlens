@@ -158,7 +158,8 @@ describe('the hop writes on the service', () => {
     expect(await m.svc.openScreen(me, { screen: 'item', issueKey: 'HL-3', step: '4' })).toMatchObject({ ok: true, data: { link: `[See step 4 of HL-3 on the tower](https://site/p?flat=${unitId}&snag=HL-3&step=4)` } });
     expect(await m.svc.openScreen(me, { screen: 'item', issueKey: 'HL-3', step: 99 })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
     expect(await m.svc.openScreen(me, { screen: 'procedure-changes', agent: 'vera' })).toMatchObject({ ok: true, data: { link: '[Open the procedure changes](https://site/p?tab=site)' } });
-    expect(await m.svc.openScreen(me, { screen: 'owner-next', issueKey: 'HL-3' })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    // An owner report made in the owner app has no portal request: the Owners lens on its unit (lane I, B2).
+    expect(await m.svc.openScreen(me, { screen: 'owner-next', issueKey: 'HL-3' })).toMatchObject({ ok: true, data: { link: `[Open what happens next for the owner of HL-3](https://site/p?tab=owners&flat=${unitId})` } });
     await m.store.putSnag({ ...(await m.store.getSnag('HL-3'))!, ownerRequestKey: 'HLS-7' });
     await m.store.putSettings({ ...(await m.store.getSettings()), portal: { projectKey: 'HLS', serviceDeskId: '14', requestTypeId: '320', url: 'https://site/servicedesk/customer/portal/14' } });
     expect(await m.svc.openScreen(me, { screen: 'owner-next', issueKey: 'HL-3' })).toMatchObject({ ok: true, data: { link: '[Open what happens next for the owner of HL-3](https://site/servicedesk/customer/portal/14/HLS-7)' } });

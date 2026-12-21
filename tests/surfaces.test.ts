@@ -67,6 +67,9 @@ describe('1. the portal module reaches only the portal calls', () => {
     // A crew step goes through the outbox (sendOrKeep(scope, 'name', ...)), which calls the same resolver.
     for (const m of src.matchAll(/\bsendOrKeep(?:<[^>]*>)?\([^,]+, '([a-zA-Z]+)'/g)) used.add(m[1]);
     used.add('portalReplay').add('portalPhoto');
+    // The owner's What happens next in the portal (OwnerNext.tsx callsFor): the portal branch's four calls.
+    const portalBranch = /\{ near: [^}]*requestKey: portal \}/.exec(readFileSync('static/building/src/OwnerNext.tsx', 'utf8'))?.[0] ?? '';
+    for (const m of portalBranch.matchAll(/'([a-zA-Z]+)'/g)) used.add(m[1]);
     expect([...used].filter((n) => !PORTAL_CALLS.has(n))).toEqual([]);
     expect([...PORTAL_CALLS].filter((n) => !used.has(n))).toEqual([]);
     expect(mayCall('signAndClose', { moduleKey: 'hl-chain' })).toBe(true);

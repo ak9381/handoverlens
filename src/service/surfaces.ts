@@ -12,6 +12,8 @@ export const PORTAL_CALLS = new Set([
   'portalView', 'portalDispute', 'portalNeedAccess', 'portalDisputePayer', 'portalRecordStep', 'portalInspectFrame', 'portalInspectVideo', 'portalLaborEvidence', 'portalConfirmReceipt', 'portalReplay', 'portalPhoto', 'portalMoney', 'portalListView',
   'fixerPortalView', 'fixerJoinSave', 'fixerJobReply', 'fixerJobPhoto', 'fixerJobDone',
   'ownerView', 'ownerConfirm', 'ownerPinLook', 'ownerLookAnswer',
+  // The owner's own fixer job from their report (What happens next): each checks the request the owner opened.
+  'ownerFixersNear', 'ownerAskFixers', 'ownerFixerReplies', 'ownerPickFixer',
 ]);
 
 export type CallContext = { moduleKey?: unknown; accountType?: unknown };

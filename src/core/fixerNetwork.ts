@@ -28,7 +28,7 @@ export type Fixer = {
 
 export type OfferStatus = 'sent' | 'quoted' | 'declined' | 'chosen' | 'not_chosen' | 'done';
 /** done: the chosen fixer finished and added a photo of the work (finishedPhotoKey). The fixer never closes or signs. */
-export type Offer = { fixerId: string; name: string; miles?: number; requestKey?: string; status: OfferStatus; price?: number; earliest?: string; repliedAt?: string; demoReply?: true; finishedPhotoKey?: string; doneAt?: string };
+export type Offer = { fixerId: string; name: string; miles?: number; /** Compass bearing from the home, for the distance rings. */ bearing?: number; requestKey?: string; status: OfferStatus; price?: number; earliest?: string; repliedAt?: string; demoReply?: true; finishedPhotoKey?: string; doneAt?: string };
 export type FixerJob = {
   jobId: string;
   by: string;
@@ -44,6 +44,8 @@ export type FixerJob = {
   at: string;
   offers: Offer[];
   pickedFixerId?: string;
+  /** QA's look at the picked fixer's done photo: it looks done, or not. Never closes or signs anything (the gate does). */
+  check?: { ok: boolean; by: string; at: string };
   trail: { at: string; text: string }[];
 };
 
@@ -77,12 +79,12 @@ export function fixerForm(p: Record<string, unknown>): { ok: true; value: Pick<F
 export const fixerLicenseUrl = (f: Pick<Fixer, 'licenceState' | 'baseZip'>) => licenceUrl(f.licenceState || stateOfZip(f.baseZip));
 
 /** Up to n approved fixers of the trade who cover the ZIP, nearest first (rankNearby with no work orders or records). */
-export function nearestFixers(fixers: Fixer[], trade: string, zip: string, n = FIXERS_PER_JOB): { fixer: Fixer; miles?: number }[] {
+export function nearestFixers(fixers: Fixer[], trade: string, zip: string, n = FIXERS_PER_JOB): { fixer: Fixer; miles?: number; bearing?: number }[] {
   const approved = fixers.filter((f) => f.status === 'approved');
   const byId = new Map(approved.map((f) => [f.id, f]));
   return rankNearby({ homeZip: zip, trade, directory: approved.map((f) => ({ name: f.id, trades: f.trades, baseZip: f.baseZip, radiusMiles: f.radiusMiles })), workOrderNames: [], cards: [] })
     .slice(0, n)
-    .map((r) => ({ fixer: byId.get(r.name)!, ...(r.miles !== undefined ? { miles: r.miles } : {}) }));
+    .map((r) => ({ fixer: byId.get(r.name)!, ...(r.miles !== undefined ? { miles: r.miles, ...(r.bearing !== undefined ? { bearing: r.bearing } : {}) } : {}) }));
 }
 
 /**

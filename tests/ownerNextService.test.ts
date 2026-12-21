@@ -31,7 +31,8 @@ describe('tenantRaiseSnag: what happens next', () => {
     expect(n.assigned).toBe('AquaSeal Contractors');
     expect(n.procedure?.title).toMatch(/MS-WP-03/);
     expect(n.procedure?.steps.map((s) => s.stepNo)).toEqual([1, 3, 5, 6, 7]);
-    expect(n.link).toMatch(new RegExp(`/browse/${r.data.ref}$`));
+    // The owner has no Jira seat: staff see the link on the Owners lens (ownerNextForUnit).
+    expect(n.link).toBeUndefined();
   });
   it('no danger: no safety line; an electrical fault gets the electrical procedure', async () => {
     const { svc } = await asOwner();

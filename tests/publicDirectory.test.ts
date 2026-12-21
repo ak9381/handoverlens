@@ -25,7 +25,7 @@ describe('publishing approved fixers to the public directory', () => {
     await m.store.putSettings({ ...(await m.store.getSettings()), portal: { projectKey: 'DCP', serviceDeskId: '14', requestTypeId: '320', ownerRequestTypeId: '321', url: 'https://x/servicedesk/customer/portal/14', fixerJoinRequestTypeId: '323', fixerJobRequestTypeId: '324' } });
     await m.svc.fixerJoinSave({ accountId: 'fixer-1' }, { ...FORM, publish: true, requestKey: 'DCP-50' });
     await m.svc.decideFixer(QA, { fixerId: 'f-DCP-50', decision: 'approve' });
-    expect(builders.at(-1)).toEqual({ name: 'DemoDev', zip: '78701', reportUrl: 'https://x/servicedesk/customer/portal/14/create/321', joinUrl: 'https://x/servicedesk/customer/portal/14/create/323' });
+    expect(builders.at(-1)).toEqual({ name: 'Skyline', zip: '78701', reportUrl: 'https://x/servicedesk/customer/portal/14/create/321', joinUrl: 'https://x/servicedesk/customer/portal/14/create/323' });
   });
 
   it('approving pushes only consented fixers, with only the published fields', async () => {

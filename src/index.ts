@@ -208,6 +208,11 @@ resolver.define('listFixers', async (req: Req) => service().listFixers(caller(re
 resolver.define('decideFixer', async (req: Req) => service().decideFixer(caller(req), { fixerId: String(req.payload?.fixerId ?? ''), decision: String(req.payload?.decision ?? '') }));
 resolver.define('ownerView', async (req: Req) => service('app').ownerView(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('ownerConfirm', async (req: Req) => service('app').ownerConfirm(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
+// The owner's fixer job on their own report: the request comes from the portal page they opened, never the payload.
+resolver.define('ownerFixersNear', async (req: Req) => service('app').ownerFixersNear(caller(req), { requestKey: portalRequestKey(req) }));
+resolver.define('ownerAskFixers', async (req: Req) => service('app').ownerAskFixers(caller(req), { requestKey: portalRequestKey(req), defect: req.payload?.defect }));
+resolver.define('ownerFixerReplies', async (req: Req) => service('app').ownerFixerReplies(caller(req), { requestKey: portalRequestKey(req), jobId: String(req.payload?.jobId ?? '') }));
+resolver.define('ownerPickFixer', async (req: Req) => service('app').ownerPickFixer(caller(req), { requestKey: portalRequestKey(req), jobId: String(req.payload?.jobId ?? ''), fixer: String(req.payload?.fixer ?? '') }));
 // A step kept in the browser's outbox carries the request it was taken on: sent from another request's page it is
 // refused as CONFLICT (kept, never recorded on the wrong job or deleted).
 resolver.define('portalRecordStep', async (req: Req) => {
@@ -233,6 +238,10 @@ resolver.define('nearbyContractors', async (req: Req) => service().nearbyContrac
 resolver.define('sendFixerRequest', async (req: Req) => service().sendFixerRequest(caller(req), (req.payload ?? {}) as Record<string, unknown>));
 resolver.define('fixerReplies', async (req: Req) => service().fixerReplies(caller(req), { jobId: String(req.payload?.jobId ?? '') }));
 resolver.define('pickFixer', async (req: Req) => service().pickFixer(caller(req), { jobId: String(req.payload?.jobId ?? ''), fixer: String(req.payload?.fixer ?? '') }));
+resolver.define('fixersNear', async (req: Req) => service().fixersNear(caller(req), { trade: req.payload?.trade }));
+resolver.define('checkFixerWork', async (req: Req) => service().checkFixerWork(caller(req), { issueKey: req.payload?.issueKey, looksDone: req.payload?.looksDone }));
+resolver.define('tenantNext', async (req: Req) => service().tenantNext(caller(req), { ref: req.payload?.ref }));
+resolver.define('ownerNextForUnit', async (req: Req) => service().ownerNextForUnit(caller(req), { unitId: req.payload?.unitId }));
 // Materials for this repair: the card reads the draft; only a person pressing "Send to purchasing" creates the Jira item.
 resolver.define('getMaterials', async (req: Req) => service().getMaterials(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('sendMaterialRequest', async (req: Req) => service().sendMaterialRequest(caller(req), { issueKey: issueKeyOf(req), items: req.payload?.items }));

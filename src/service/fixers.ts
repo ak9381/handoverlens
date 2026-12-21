@@ -16,9 +16,20 @@ export function builderLinks(s: Settings): PublishedBuilder | undefined {
   const p = s.portal;
   const zip = s.homeZip ?? (!s.property ? DEMO_HOME_ZIP : undefined);
   if (!p?.url || !p.ownerRequestTypeId || !zip) return undefined;
-  return { name: s.property?.name ?? 'DemoDev', zip, reportUrl: `${p.url}/create/${p.ownerRequestTypeId}`, ...(p.fixerJoinRequestTypeId ? { joinUrl: `${p.url}/create/${p.fixerJoinRequestTypeId}` } : {}) };
+  return { name: s.property?.name ?? 'Skyline', zip, reportUrl: `${p.url}/create/${p.ownerRequestTypeId}`, ...(p.fixerJoinRequestTypeId ? { joinUrl: `${p.url}/create/${p.fixerJoinRequestTypeId}` } : {}) };
 }
 import { photoSha, sha256Hex } from '../core/photo';
+import type { NearbyContractor } from '../core/nearby';
+
+const PHONE_IN = /\+?\(?\d[\d\s().-]{6,}\d/;
+const EMAIL_IN = /[^\s,;<>]+@[^\s,;<>]+\.[a-z]{2,}/i;
+/** A fixer's free text contact as a phone number and an email address, each when it holds one. */
+export function reachOf(contact: string): { phone?: string; email?: string } {
+  const c = String(contact ?? '');
+  const email = EMAIL_IN.exec(c)?.[0];
+  const phone = PHONE_IN.exec(email ? c.replace(email, '') : c)?.[0].trim();
+  return { ...(phone && phone.replace(/\D/g, '').length >= 7 ? { phone } : {}), ...(email ? { email } : {}) };
+}
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
 
@@ -35,7 +46,14 @@ export type FixerHost = {
 };
 
 export type FixerRow = { id: string; name: string; trades: string[]; tradeKeys: string[]; baseZip: string; radiusMiles: number; licence: string; licenceState: string; licenseUrl: string; contact: string; status: FixerStatus; publish?: true; fictional?: true; joinRequestKey?: string };
-export type JobOfferRow = { fixer: string; status: OfferStatus; price?: number; earliest?: string; miles?: number; licence: string; licenceState: string; licenseUrl: string; fictional?: true };
+export type JobOfferRow = { fixer: string; status: OfferStatus; price?: number; earliest?: string; miles?: number; bearing?: number; licence: string; licenceState: string; licenseUrl: string; fictional?: true };
+/** The fixer the person picked, as the fixer tile draws it: how to reach them, their license, their price and day. */
+export type PickedFixer = { fixer: string; phone?: string; email?: string; licence: string; licenceState: string; licenseUrl: string; price?: number; earliest?: string; miles?: number; bearing?: number; done?: string };
+/** A punch item's latest fixer job, for the owner's card and QA's Check tile: faces in the order sent, and the pick. */
+export type ItemFixer = { jobId: string; faces: { fixer: string; status: OfferStatus; price?: number }[]; picked?: string; done?: { at: string; photoKey: string }; /** QA's look at the done photo. */ check?: 'done' | 'not' };
+export type FixerReplies = { jobId: string; trade: string; zip: string; rows: JobOfferRow[]; picked?: string; pickedFixer?: PickedFixer; note: string };
+/** The fixers a job would go to, drawn on the distance rings before anything is sent (nearest first, the job's own order). */
+export type FixersNear = { trade: string; homeZip?: string; nearby: NearbyContractor[] };
 export type SentJob = { sent: true; jobId: string; trade: string; zip: string; sentTo: { fixer: string; miles?: number }[]; alreadySent?: true; note: string };
 export type NoFixers = { sent: false; message: string; publicSearch?: PublicSearch };
 export type FixerPortalView =
@@ -227,7 +245,7 @@ export class FixerDesk {
    * Sends one job to the nearest approved fixers of the trade (Rovo confirms first). The same words on the same day give
    * back the same job, so a double confirm sends nothing twice. No fixer in range: the links version instead.
    */
-  sendFixerRequest(caller: Caller, p: Record<string, unknown>): Promise<Result<SentJob | NoFixers>> {
+  sendFixerRequest(caller: Caller, p: Record<string, unknown>, known?: { issueKey: string; photoKey?: string }): Promise<Result<SentJob | NoFixers>> {
     return this.h.safe(async () => {
       if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
       const trade = fixerTradeKey(String(p?.trade ?? ''));
@@ -242,7 +260,8 @@ export class FixerDesk {
       // A street address stays with the person until they pick a fixer.
       if (/\b\d{2,6}\s+[A-Za-z0-9 .]+\b(street|st|avenue|ave|road|rd|lane|ln|drive|dr|boulevard|blvd|court|ct|way)\b/i.test(`${area} ${answers} ${defect}`)) return fail('VALIDATION', 'Leave the street address out. Say the room or area instead; the fixer you pick gets in touch.');
       // From the person's own punch item: the fixers see its photo, and the finished work goes back to its QA.
-      const item = p?.issueKey ? await this.h.itemFor(caller, clean(p.issueKey, 20).toUpperCase()) : undefined;
+      // known: the owner's own item, already checked by the caller (the portal, on the owner's own request).
+      const item = known ?? (p?.issueKey ? await this.h.itemFor(caller, clean(p.issueKey, 20).toUpperCase()) : undefined);
       if (item && 'ok' in item) return item;
       const s = await this.h.store.getSettings();
       const near = nearestFixers(await this.all(s), trade, zip);
@@ -273,7 +292,7 @@ export class FixerDesk {
       const summary = `Job: ${fixerTrade(trade)} near ${zip}${area ? `, ${area}` : ''}`.slice(0, 200);
       const description = [`What the person says: ${defect}`, area && `Where: ${area}`, answers && `Their answers:\n${answers}`, photoRead && `Photo read (a suggestion): ${photoRead}`, 'Open this request to reply with a price and your earliest date, or decline.'].filter(Boolean).join('\n\n');
       const offers: FixerJob['offers'] = [];
-      for (const [i, { fixer, miles }] of near.entries()) {
+      for (const [i, { fixer, miles, bearing }] of near.entries()) {
         let requestKey: string | undefined;
         // A fictional fixer, or the local preview with no help center: the job's own key stands in for a portal request.
         if (fixer.fictional || !s.portal) requestKey = `${jobId}-${i + 1}`;
@@ -282,7 +301,7 @@ export class FixerDesk {
           if (requestKey) await this.h.deps.jira.addRequestParticipants(requestKey, [fixer.accountId]).catch(() => undefined);
         }
         if (requestKey) await this.h.store.putMeta(`fixerreq:${requestKey}`, { jobId, fixerId: fixer.id });
-        offers.push({ fixerId: fixer.id, name: fixer.name, ...(miles !== undefined ? { miles } : {}), ...(requestKey ? { requestKey } : {}), status: 'sent' });
+        offers.push({ fixerId: fixer.id, name: fixer.name, ...(miles !== undefined ? { miles } : {}), ...(bearing !== undefined ? { bearing } : {}), ...(requestKey ? { requestKey } : {}), status: 'sent' });
       }
       const job: FixerJob = { jobId, by: caller.accountId, trade, zip, area, defect, answers, photoRead, ...(item ? { issueKey: item.issueKey, ...(item.photoKey ? { photoKey: item.photoKey } : {}) } : {}), at, offers, trail: [{ at, text: `Sent to ${offers.map((o) => o.name).join(', ')}.` }] };
       await this.h.store.putMeta(`fixerjob:${jobId}`, job);
@@ -304,7 +323,7 @@ export class FixerDesk {
   }
 
   /** The replies to one of the caller's jobs, in the order sent (nearest first). Never ranked. */
-  fixerReplies(caller: Caller, p: { jobId?: string }): Promise<Result<{ jobId: string; trade: string; zip: string; rows: JobOfferRow[]; picked?: string; note: string }>> {
+  fixerReplies(caller: Caller, p: { jobId?: string }): Promise<Result<FixerReplies>> {
     return this.h.safe(async () => {
       const job = await this.myJob(caller, p?.jobId);
       if ('ok' in job) return job;
@@ -312,15 +331,55 @@ export class FixerDesk {
       const fixers = await this.all(s);
       const rows = job.offers.map((o): JobOfferRow => {
         const f = fixers.find((x) => x.id === o.fixerId);
-        return { fixer: o.name, status: o.status, ...(o.price !== undefined ? { price: o.price } : {}), ...(o.earliest ? { earliest: o.earliest } : {}), ...(o.miles !== undefined ? { miles: o.miles } : {}), licence: f?.licence ?? '', licenceState: f?.licenceState ?? '', licenseUrl: f ? fixerLicenseUrl(f) : '', ...(f?.fictional ? { fictional: true as const } : {}) };
+        return { fixer: o.name, status: o.status, ...(o.price !== undefined ? { price: o.price } : {}), ...(o.earliest ? { earliest: o.earliest } : {}), ...(o.miles !== undefined ? { miles: o.miles } : {}), ...(o.bearing !== undefined ? { bearing: o.bearing } : {}), licence: f?.licence ?? '', licenceState: f?.licenceState ?? '', licenseUrl: f ? fixerLicenseUrl(f) : '', ...(f?.fictional ? { fictional: true as const } : {}) };
       });
-      const picked = job.offers.find((o) => o.fixerId === job.pickedFixerId)?.name;
-      return ok({ jobId: job.jobId, trade: fixerTrade(job.trade) ?? job.trade, zip: job.zip, rows, ...(picked ? { picked } : {}), note: REPLIES_NOTE });
+      const chosen = job.offers.find((o) => o.fixerId === job.pickedFixerId);
+      const pf = chosen && fixers.find((x) => x.id === chosen.fixerId);
+      const pickedFixer: PickedFixer | undefined = chosen && pf ? { ...this.pickedOf(chosen, pf) } : undefined;
+      return ok({ jobId: job.jobId, trade: fixerTrade(job.trade) ?? job.trade, zip: job.zip, rows, ...(chosen ? { picked: chosen.name } : {}), ...(pickedFixer ? { pickedFixer } : {}), note: REPLIES_NOTE });
     });
   }
 
+  private pickedOf(o: FixerJob['offers'][number], f: Fixer): PickedFixer {
+    return { fixer: o.name, ...reachOf(f.contact), licence: f.licence, licenceState: f.licenceState, licenseUrl: fixerLicenseUrl(f), ...(o.price !== undefined ? { price: o.price } : {}), ...(o.earliest ? { earliest: o.earliest } : {}), ...(o.miles !== undefined ? { miles: o.miles } : {}), ...(o.bearing !== undefined ? { bearing: o.bearing } : {}), ...(o.doneAt ? { done: o.doneAt } : {}) };
+  }
+
+  /** The fixers a job for this trade would go to, for the rings, before the person asks (no write, no send). */
+  fixersNear(caller: Caller, p: { trade?: unknown }): Promise<Result<FixersNear>> {
+    return this.h.safe(async () => {
+      if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
+      const trade = fixerTradeKey(String(p?.trade ?? ''));
+      if (!trade) return fail('VALIDATION', `trade must be one of: ${FIXER_TRADES.join(', ')}.`);
+      const s = await this.h.store.getSettings();
+      const homeZip = s.homeZip ?? (!s.property ? DEMO_HOME_ZIP : undefined);
+      const near = homeZip ? nearestFixers(await this.all(s), trade, homeZip) : [];
+      const nearby = near.map(({ fixer, miles, bearing }): NearbyContractor => ({ name: fixer.name, ...(miles !== undefined ? { miles } : {}), ...(bearing !== undefined ? { bearing } : {}), onWorkOrder: false, closed: 0, provenFirstTime: 0, proofLine: '', ...(fixer.licence ? { licence: `License ${fixer.licenceState} ${fixer.licence}` } : {}) }));
+      return ok({ trade: fixerTrade(trade) ?? trade, ...(homeZip ? { homeZip } : {}), nearby });
+    });
+  }
+
+  /** Each punch item's latest fixer job (read only), for the owner's card and QA's Check tile. */
+  async itemJobs(): Promise<Map<string, ItemFixer>> {
+    const out = new Map<string, ItemFixer & { at: string }>();
+    for (const { value: j } of await this.h.store.listMeta<FixerJob>('fixerjob:')) {
+      if (!j.issueKey || (out.get(j.issueKey)?.at ?? '') > j.at) continue;
+      const chosen = j.offers.find((o) => o.fixerId === j.pickedFixerId);
+      out.set(j.issueKey, { at: j.at, jobId: j.jobId, faces: j.offers.map((o) => ({ fixer: o.name, status: o.status, ...(o.price !== undefined ? { price: o.price } : {}) })), ...(chosen ? { picked: chosen.name } : {}), ...(chosen?.doneAt && chosen.finishedPhotoKey ? { done: { at: chosen.doneAt, photoKey: chosen.finishedPhotoKey } } : {}), ...(j.check ? { check: j.check.ok ? 'done' : 'not' } : {}) });
+    }
+    return new Map([...out].map(([k, { at: _at, ...v }]) => [k, v]));
+  }
+
+  /** QA's look at a done job, once: a second look answers with the first. The caller checks the role and the item. */
+  async recordCheck(jobId: string, check: { ok: boolean; by: string; at: string }): Promise<{ ok: boolean; first: boolean }> {
+    const job = await this.h.store.getMeta<FixerJob>(`fixerjob:${jobId}`);
+    if (!job) throw new Error(`no job ${jobId}`);
+    if (job.check) return { ok: job.check.ok, first: false };
+    await this.h.store.putMeta(`fixerjob:${jobId}`, { ...job, check, trail: [...job.trail, { at: check.at, text: check.ok ? 'The site team says the work looks done.' : 'The site team says the work is not done.' }] });
+    return { ok: check.ok, first: true };
+  }
+
   /** The person's pick (Rovo confirms first). The others are told they were not chosen. */
-  pickFixer(caller: Caller, p: { jobId?: string; fixer?: string }): Promise<Result<{ jobId: string; picked: string; contact: string; licence: string; licenseUrl: string; message: string }>> {
+  pickFixer(caller: Caller, p: { jobId?: string; fixer?: string }): Promise<Result<{ jobId: string; picked: string; contact: string; licence: string; licenseUrl: string; message: string; pickedFixer?: PickedFixer }>> {
     return this.h.safe(async () => {
       const job = await this.myJob(caller, p?.jobId);
       if ('ok' in job) return job;
@@ -338,7 +397,8 @@ export class FixerDesk {
         else if (o.status === 'not_chosen') await this.h.deps.jira.commentOnRequest(o.requestKey, 'You were not chosen: the person picked another fixer for this job. Thank you for replying.').catch(() => undefined);
       }
       const f = (await this.all(await this.h.store.getSettings())).find((x) => x.id === offer.fixerId);
-      return ok({ jobId: job.jobId, picked: offer.name, contact: f?.contact ?? '', licence: f?.licence ?? '', licenseUrl: f ? fixerLicenseUrl(f) : '', message: `You picked ${offer.name}. The others were told they were not chosen. Contact ${offer.name} to agree the visit; check the license before work starts.` });
+      const chosen = r.job.offers.find((o) => o.fixerId === offer.fixerId)!;
+      return ok({ jobId: job.jobId, picked: offer.name, contact: f?.contact ?? '', licence: f?.licence ?? '', licenseUrl: f ? fixerLicenseUrl(f) : '', ...(f ? { pickedFixer: this.pickedOf(chosen, f) } : {}), message: `You picked ${offer.name}. The others were told they were not chosen. Contact ${offer.name} to agree the visit; check the license before work starts.` });
     });
   }
 }

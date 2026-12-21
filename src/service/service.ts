@@ -48,7 +48,7 @@ import { LedgerDesk } from './ledger';
 import { CHARGEABLE, repairAmount, type LedgerEntry } from '../core/ledger';
 import { billRows } from '../core/bill';
 import { VpDesk } from './vp';
-import { FixerDesk } from './fixers';
+import { FixerDesk, type ItemFixer } from './fixers';
 import { appendStepToPage, replaceStepInPage, parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
 import { COMMON_AT, groupComebacks, limitsOf, tightenStep, WINDOW_DAYS, type ComebackStep, type ProcedureChange } from '../core/comebacks';
 import { findWorkOrder, tradeName } from '../core/scope';
@@ -340,7 +340,7 @@ export class HandoverService {
       const pinPhoto = open && again && o.sn.photoKey ? await this.store.getPhoto(o.sn.photoKey) : undefined;
       const s = await this.store.getSettings();
       const unit = await this.store.getUnit(o.sn.unitId);
-      const extra = unit ? { card: await this.tenantSnagOf(o.sn, unit, s, this.now(), new Set(comeback ? [o.sn.issueKey] : [])), ...(await this.ownerNextOf(o.sn, unit, s).then((next) => (next ? { next } : {}))), rules: rulesSummary(this.rulesOf(s)) } : {};
+      const extra = unit ? { card: withFixer(await this.tenantSnagOf(o.sn, unit, s, this.now(), new Set(comeback ? [o.sn.issueKey] : [])), (await this.fixers.itemJobs()).get(o.sn.issueKey)), ...(await this.ownerNextOf(o.sn, unit, s).then((next) => (next ? { next } : {}))), rules: rulesSummary(this.rulesOf(s)) } : {};
       return ok({ issueKey: o.sn.issueKey, room: o.sn.room, label: st.label, detail: st.detail, canConfirm: DONE_STATES.includes(o.sn.state) && o.sn.state !== 'no_defect' && !o.sn.ownerConfirmedAt && !comeback, confirmed: !!o.sn.ownerConfirmedAt, ...(comeback ? { comeback } : {}), ...(look ? { look } : {}), ...(pinPhoto && this.deps.looker ? { pinPhoto } : {}) , ...extra });
     });
   }
@@ -4134,6 +4134,87 @@ export class HandoverService {
   fixerJobPhoto(caller: Caller, p: { requestKey?: string; which?: string }) { return this.fixers.fixerJobPhoto(caller, p); }
   fixerJobDone(caller: Caller, p: { requestKey?: string; dataUrl?: unknown }) { return this.fixers.fixerJobDone(caller, p); }
   sendFixerRequest(caller: Caller, p: Record<string, unknown>) { return this.fixers.sendFixerRequest(caller, p); }
+  /** The fixers a job would go to, on the distance rings (the owner app). */
+  fixersNear(caller: Caller, p: { trade?: unknown }) { return this.fixers.fixersNear(caller, p); }
+  // The owner in the portal, on their own report: the same fixer calls, checked by the request they opened.
+  async ownerFixersNear(caller: Caller, p: { requestKey: string; trade?: unknown }) {
+    const o = await this.ownerOf(caller, p?.requestKey);
+    return 'ok' in o ? o : this.fixers.fixersNear(caller, { trade: p?.trade ?? o.sn.discipline });
+  }
+  async ownerAskFixers(caller: Caller, p: { requestKey: string; defect?: unknown; area?: unknown }) {
+    const o = await this.ownerOf(caller, p?.requestKey);
+    if ('ok' in o) return o;
+    const s = await this.store.getSettings();
+    const zip = s.homeZip ?? (!s.property ? DEMO_HOME_ZIP : '');
+    return this.fixers.sendFixerRequest(caller, { trade: o.sn.discipline, zip, defect: String(p?.defect ?? o.sn.rawText).slice(0, 300), area: o.sn.room }, { issueKey: o.sn.issueKey, ...(o.sn.photoKey ? { photoKey: o.sn.photoKey } : {}) });
+  }
+  async ownerFixerReplies(caller: Caller, p: { requestKey: string; jobId?: string }) {
+    const o = await this.ownerOf(caller, p?.requestKey);
+    return 'ok' in o ? o : this.fixers.fixerReplies(caller, { jobId: p?.jobId });
+  }
+  async ownerPickFixer(caller: Caller, p: { requestKey: string; jobId?: string; fixer?: string }) {
+    const o = await this.ownerOf(caller, p?.requestKey);
+    return 'ok' in o ? o : this.fixers.pickFixer(caller, { jobId: p?.jobId, fixer: p?.fixer });
+  }
+
+  /**
+   * QA looks at an outside fixer's done photo beside the owner's report photo and says it looks done, or not. A look,
+   * never a sign: the item stays where the gate keeps it, and the owner's card shows the answer.
+   */
+  async checkFixerWork(caller: Caller, p: { issueKey?: unknown; looksDone?: unknown }): Promise<Result<{ issueKey: string; ok: boolean }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.persona !== 'developer' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA checks a fixer\'s work.');
+      const key = String(p?.issueKey ?? '').trim().toUpperCase();
+      const sn = await this.store.getSnag(key);
+      if (!sn) return fail('NOT_FOUND', await this.notAnItemWords(key));
+      const blocked = await this.guard(v, sn);
+      if (blocked) return blocked;
+      const job = (await this.fixers.itemJobs()).get(key);
+      if (!job?.done) return fail('INVALID_STATE', `No fixer has finished ${key} yet.`);
+      if (typeof p?.looksDone !== 'boolean') return fail('VALIDATION', 'looksDone is true or false.');
+      // One look per job: a second tap answers with the first.
+      const r = await this.fixers.recordCheck(job.jobId, { ok: p.looksDone, by: v.actorId, at: this.now() });
+      if (r.first) await this.commit([{ kind: 'audit', value: await this.audit(key, v.actorId, 'fixer_checked', { fixer: job.picked, looksDone: r.ok }) }, { kind: 'snag', value: sn }]);
+      return ok({ issueKey: key, ok: r.ok });
+    });
+  }
+
+  /** The owner app: What happens next for one of their own items, again, after the report (the card's offers row). */
+  async tenantNext(caller: Caller, p: { ref?: unknown }): Promise<Result<{ next: OwnerNext; words: string; room: string; jobId?: string }>> {
+    return this.safe(async () => {
+      const tv = await this.tenantViewer(caller);
+      if ('ok' in tv) return tv;
+      const sn = await this.store.getSnag(String(p?.ref ?? '').trim().toUpperCase());
+      const unit = sn && sn.unitId === tv.unitId ? await this.store.getUnit(sn.unitId) : undefined;
+      if (!sn || !unit) return fail('NOT_FOUND', 'That item is not in your home.');
+      const next = await this.ownerNextOf(sn, unit, await this.store.getSettings());
+      if (!next) return fail('NOT_FOUND', 'What happens next is not ready for this item.');
+      const job = (await this.fixers.itemJobs()).get(sn.issueKey);
+      return ok({ next, words: sn.rawText, room: sn.room, ...(job ? { jobId: job.jobId } : {}) });
+    });
+  }
+
+  /** Staff, on the Owners lens: What happens next for each owner report open in one unit, read only, with the Jira link. */
+  async ownerNextForUnit(caller: Caller, p: { unitId?: unknown }): Promise<Result<{ items: { issueKey: string; room: string; next: OwnerNext; fixer?: ItemFixer }[] }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The site team sees what the owner sees.');
+      const unit = await this.store.getUnit(String(p?.unitId ?? ''));
+      if (!unit) return fail('NOT_FOUND', 'No such unit.');
+      const s = await this.store.getSettings();
+      const site = await this.deps.jira.siteUrl().catch(() => '');
+      const jobs = await this.fixers.itemJobs();
+      const items: { issueKey: string; room: string; next: OwnerNext; fixer?: ItemFixer }[] = [];
+      for (const sn of (await this.store.listSnags()).filter((x) => x.unitId === unit.unitId && x.source === 'tenant' && !DONE_STATES.includes(x.state) && x.triage !== 'rejected')) {
+        if (await this.guard(v, sn)) continue;
+        const next = await this.ownerNextOf(sn, unit, s, site ? `${site}/browse/${sn.issueKey}` : undefined);
+        const fixer = jobs.get(sn.issueKey);
+        if (next) items.push({ issueKey: sn.issueKey, room: sn.room, next, ...(fixer ? { fixer } : {}) });
+      }
+      return ok({ items });
+    });
+  }
   fixerReplies(caller: Caller, p: { jobId?: string }) { return this.fixers.fixerReplies(caller, p); }
   pickFixer(caller: Caller, p: { jobId?: string; fixer?: string }) { return this.fixers.pickFixer(caller, p); }
   vpBrief(caller: Caller, p: { contractor?: string } = {}) { return this.vp.vpBrief(caller, p); }
@@ -4215,8 +4296,14 @@ export class HandoverService {
         // The owner's own page (the portal request), where "What happens next" is drawn: no tower page to move.
         if (screen === 'owner-next') {
           const portal = (await this.store.getSettings()).portal;
-          if (!c.snag.ownerRequestKey || !portal?.url) return fail('NOT_FOUND', `${key} did not come from an owner's report.`);
-          return ok({ screen, link: `[Open what happens next for the owner of ${key}](${portal.url}/${c.snag.ownerRequestKey})` });
+          if (c.snag.ownerRequestKey && portal?.url) return ok({ screen, link: `[Open what happens next for the owner of ${key}](${portal.url}/${c.snag.ownerRequestKey})` });
+          if (c.snag.source !== 'tenant') return fail('NOT_FOUND', `${key} did not come from an owner's report.`);
+          // Reported in the owner app: no portal request, so staff see the owner's What happens next on the Owners lens.
+          const query = new URLSearchParams({ tab: 'owners', flat: c.snag.unitId }).toString();
+          const url = await this.deps.towerUrl?.(query).catch(() => undefined);
+          if (!url) return fail('NOT_FOUND', 'The SmartSnagFix page link is not available here.');
+          await this.deps.pushScreen?.(caller.accountId, query, driverOf(p?.agent)).catch(() => undefined);
+          return ok({ screen, link: `[Open what happens next for the owner of ${key}](${url})` });
         }
       }
       if (screen === 'owner-next') return fail('VALIDATION', 'This screen needs a punch item key, for example HL-30.');
@@ -4849,7 +4936,8 @@ export class HandoverService {
       const snags = (await this.store.listSnags()).filter((x) => x.unitId === unit.unitId).sort((a, b) => b.raisedAt.localeCompare(a.raisedAt));
       const comebacks = new Set(snags.map((x) => x.comebackOf).filter((k): k is string => !!k));
       const out: TenantSnag[] = [];
-      for (const sn of snags) out.push(await this.tenantSnagOf(sn, unit, s, now, comebacks));
+      const jobs = await this.fixers.itemJobs();
+      for (const sn of snags) out.push(withFixer(await this.tenantSnagOf(sn, unit, s, now, comebacks), jobs.get(sn.issueKey)));
       const ack = await this.store.getMeta<TenantAck>(`ack:${unit.unitId}`);
       const handover = unit.handoverDate ?? s.possessionDate;
       return ok({
@@ -4941,8 +5029,8 @@ export class HandoverService {
         { kind: 'snag', value: snag },
         { kind: 'audit', value: await this.audit(issueKey, tv.actorId, 'raised', { source: 'tenant', unitId: unit.unitId, room: p.room }) },
       ]);
-      const site = await this.deps.jira.siteUrl().catch(() => '');
-      const next = await this.ownerNextOf(snag, unit, s, site ? `${site}/browse/${issueKey}` : undefined);
+      // No Jira link: the owner has no Jira seat (staff see it on the Owners lens).
+      const next = await this.ownerNextOf(snag, unit, s);
       return ok({ ref: issueKey, ...(next ? { next } : {}) });
     });
   }
@@ -5261,6 +5349,7 @@ export class HandoverService {
       const approvals: Approval[] = [];
       const overdue: Dashboard['overdue'] = [];
       const flats = new Map<string, Dashboard['flats'][number]>();
+      const jobs = await this.fixers.itemJobs();
       // Each item's reads side by side, before the loop below (one after another they cost a round trip per item).
       const pre = new Map(await Promise.all(snags.filter((sn) => sn.triage !== 'rejected').map(async (sn) => {
         const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
@@ -5295,6 +5384,9 @@ export class HandoverService {
         flats.set(sn.unitId, f);
         // What is waiting on the developer's people (QA, approver, witness)
         const base: Omit<Approval, 'role' | 'what'> = { issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, since: sn.raisedAt, source: sn.source ?? 'qa', ...rowPhoto(sn), ...(DONE_STATES.includes(sn.state) ? { proven: true } : {}), ...(sn.source === 'field' ? { phone: true as const } : {}), ...(sn.procedureId && review?.includes(sn.procedureId) ? { review: true as const } : {}) };
+        // An outside fixer says they finished: QA looks at their photo beside the owner's (a look, the gate still decides).
+        const job = jobs.get(sn.issueKey);
+        if (job?.done && bucket !== 'verified' && !job.check) approvals.push({ ...base, role: 'qa', what: `Check the fixer's work: ${job.picked ?? 'the fixer'} says it is done`, since: job.done.at, done: { key: job.done.photoKey, hint: sn.rawText } });
         if (sn.triage === 'pending') {
           stats.tenantReports++;
           approvals.push({ ...base, role: 'qa', what: sn.source === 'field' ? 'Triage the phone capture' : 'Triage the owner report' });
@@ -6611,7 +6703,9 @@ export type TenantAck = { unitId: string; at: string; name: string; openAtSignOf
 /** canConfirm: the owner can answer "Is it fixed?" (fixed, not answered, not reopened). cameBack: they said no and it was reopened. */
 /** The owner's raise against final: two photos, plain labels, and the AI check when it is about them. */
 export type OwnerBeforeAfter = { before: Phase; after: Phase; compare?: PhotoCompare };
-export type TenantSnag = { beforeAfter?: OwnerBeforeAfter; /** The item's one photo, when there is no second one to set it against. */ photo?: Phase; ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string; /** A repair step's number in the plan. */ step?: number }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true; /** The crew's suggested visit (their access request), while the repair is open. */ nextVisit?: string };
+/** The owner's fixer job on a card: the faces in the order sent, the pick, the done photo, and QA's look at it. */
+const withFixer = (t: TenantSnag, job: ItemFixer | undefined): TenantSnag => (job ? { ...t, fixer: job } : t);
+export type TenantSnag = { /** An outside fixer was asked for a price on this item. */ fixer?: ItemFixer; beforeAfter?: OwnerBeforeAfter; /** The item's one photo, when there is no second one to set it against. */ photo?: Phase; ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string; /** A repair step's number in the plan. */ step?: number }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true; /** The crew's suggested visit (their access request), while the repair is open. */ nextVisit?: string };
 /** Fixed and proven, not yet answered, and not already reopened as a comeback. */
 export const canOwnerConfirm = (sn: Snag, comebacks: Set<string>) => DONE_STATES.includes(sn.state) && sn.state !== 'no_defect' && !sn.ownerConfirmedAt && !comebacks.has(sn.issueKey);
 /** Trades a state licenses (plumber, electrician, HVAC contractor): only a work order for that trade takes the work. */
@@ -6660,7 +6754,7 @@ export function railOf(stages: { status: string }[]): RailCell[] {
   const next = stages.findIndex((s) => s.status === 'open' || s.status === 'rejected');
   return stages.map((s, i) => (s.status === 'verified' ? 'done' : s.status === 'rejected' ? 'rejected' : s.status === 'open' ? (i === next ? 'next' : 'locked') : s.status === 'locked' ? 'locked' : 'wait'));
 }
-export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string; /** The item itself is proven (for example only who pays is left). */ proven?: boolean; /** One cell per plan step. Absent with no plan. */ rail?: RailCell[]; source?: 'qa' | 'tenant' | 'field'; photo?: RowPhoto; clip?: true; /** Came in from the phone app (a phone capture, or the step this row is about). */ phone?: true; /** On a procedure Vera marked Needs review. */ review?: true };
+export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string; /** The item itself is proven (for example only who pays is left). */ proven?: boolean; /** One cell per plan step. Absent with no plan. */ rail?: RailCell[]; source?: 'qa' | 'tenant' | 'field'; photo?: RowPhoto; clip?: true; /** Came in from the phone app (a phone capture, or the step this row is about). */ phone?: true; /** On a procedure Vera marked Needs review. */ review?: true; /** An outside fixer's done photo, beside the report photo on the Check tile. */ done?: RowPhoto };
 type Tally = { open: number; fixing: number; verified: number; overdue: number; total: number };
 export type Dashboard = {
   projectName: string; tower: string; flatsTotal: number; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary;
