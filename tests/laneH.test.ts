@@ -142,3 +142,24 @@ describe('F12: disputed money is a mark on the unit in the Money lens', () => {
     expect(data(await m.svc.runningBillSheet(admin, { woId: 'WO-111', billNo: 'RA-1' })).disputed).toEqual([{ issueKey: 'HL-21', unitId }]);
   });
 });
+
+describe('F7: the decisions in the waiting strip', () => {
+  it('a hand-back and a who pays dispute are item decisions; crew evidence, pay apps and fixers are desk tiles', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(admin, {});
+    await m.svc.setActingRole(admin, { role: 'contractor', issueKey: 'HL-3' });
+    data(await m.svc.disputeItem(admin, { issueKey: 'HL-3', reason: 'The tiling crew laid this joint' }));
+    await m.svc.setActingRole(admin, { role: 'contractor', issueKey: 'HL-21' });
+    data(await m.svc.disputePayer(admin, { issueKey: 'HL-21', reason: 'The grout was ours but the tub leaked first' }));
+    await m.store.putMeta('fixer:f-1', { id: 'f-1', name: 'Northgate Roof Care', trades: ['roofer'], baseZip: '78727', radiusMiles: 30, licence: 'RC-1', licenceState: 'TX', contact: '512', status: 'pending' });
+    await m.svc.setActingRole(admin, { role: 'qa' });
+    const d = data(await m.svc.getDashboard(admin));
+    expect(d.approvals.find((a) => a.issueKey === 'HL-3' && a.what.startsWith('Pick who fixes it'))).toMatchObject({ role: 'qa' });
+    expect(d.approvals.find((a) => a.issueKey === 'HL-21' && a.what === 'Decide the who pays dispute')).toMatchObject({ role: 'approver' });
+    expect(d.approvals.every((a) => a.issueKey && a.unitId)).toBe(true);
+    const desk = d.desk ?? [];
+    expect(desk.find((x) => x.desk?.go === 'fixers')).toMatchObject({ role: 'qa', what: 'Check the fixers who asked to join', desk: { n: 1 } });
+    expect(desk.some((x) => x.desk?.go === 'money' && x.role === 'approver')).toBe(true);
+    expect(desk.some((x) => x.desk?.go === 'review' && x.role === 'qa')).toBe(true);
+  });
+});

@@ -101,6 +101,7 @@ export default function Building() {
   }, []);
   const [startNow, setStartNow] = useState<string | undefined>();
   const [settingsOpen, setSettingsOpen] = useState(() => new URLSearchParams(location.search).has('settings'));
+  const [settingsTab, setSettingsTab] = useState<'fixers' | undefined>(undefined);
   const [doorsOpen, setDoorsOpen] = useState(() => new URLSearchParams(location.search).has('doors'));
   const [openFirst, setOpenFirst] = useState(false);
   // Raise from the Site list: the tower opens and the first tap on a unit opens its plan (tower, unit, spot, photo, send).
@@ -414,7 +415,7 @@ export default function Building() {
         </Suspense>
       ) : (
         <Sheet units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} isDemo={isDemo} legal={legal} onLegal={load} projectName={projectName} refreshKey={dashKey}
-          lens={lens} onLens={(l) => { setLens(l); setFloor(null); setLines(false); }} onList={() => { setListTab(lastList.current); setDashView('list'); }} onReview={() => { setListTab('site'); setDashView('list'); }} onLines={() => setLines(true)}
+          lens={lens} onLens={(l) => { setLens(l); setFloor(null); setLines(false); }} onList={() => { setListTab(lastList.current); setDashView('list'); }} onReview={() => { setListTab('site'); setDashView('list'); }} onFixers={() => { setSettingsTab('fixers'); setSettingsOpen(true); }} onLines={() => setLines(true)}
           floor={floor} onFloor={(f) => { setUnitView(null); setFloor(f); }} unitId={unitView} unitFocus={unitFocus} onOpenUnit={openUnit} onCloseUnit={closeUnit}
           onOpenItem={(k, u) => openFromUnit(k, { unitId: u, model: true, item: k })} onOpenSnag={(k, u) => void openSnagFrom(k, u)} onFlatPlan={(id) => { setUnitView(null); unitKey(id)?.focus?.({ preventScroll: true }); openFlat(id); }}
           hover={hover} onHover={setHover} onSlow={() => setGrid(true)} dragState={dragState} rotation={rotation} paused={!!planUnit} tools={tools} tip={tip} foot={foot} raising={raising} vp={vp} onVp={setVp} drawerOpen={!!snag || settingsOpen || doorsOpen}
@@ -427,7 +428,7 @@ export default function Building() {
         </div>
       )}
       {doorsOpen && <DoorCodes onClose={() => setDoorsOpen(false)} onUnit={(id) => { setDoorsOpen(false); openUnit(id); }} />}
-      {settingsOpen && <Settings units={allUnits} onClose={async () => { setSettingsOpen(false); await refresh(); }} onContractor={(c) => { setSettingsOpen(false); pickContractor(c); }} />}
+      {settingsOpen && <Settings units={allUnits} start={settingsTab} onClose={async () => { setSettingsOpen(false); setSettingsTab(undefined); await refresh(); }} onContractor={(c) => { setSettingsOpen(false); pickContractor(c); }} />}
       {planU && (
         <div className="hl-scrim" onClick={() => { setPlanUnit(null); setSnag(null); }}>
           <FlatPlan

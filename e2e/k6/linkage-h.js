@@ -188,6 +188,59 @@ async function money() {
   }
 }
 
+/**
+ * F7. The waiting strip carries the decisions that waited elsewhere: the crew's hand-back as a tile with the item's
+ * photo (a tap opens the item to pick who fixes it), crew evidence as a tile (a tap opens the review), and for the
+ * approver the who pays dispute and the pay app to certify (a tap opens the Money lens).
+ */
+async function strip() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="building"]', { name: 'strip' });
+  try {
+    await call(page, 'setActingRole', { role: 'contractor', issueKey: 'HL-3' });
+    const back = await call(page, 'disputeItem', { issueKey: 'HL-3', reason: 'The tiling crew laid this joint' });
+    ok(back.ok, `strip: the crew hands HL-3 back (${back.ok ? '' : back.error.message})`);
+    await call(page, 'setActingRole', { role: 'qa' });
+    await page.goto(BASE + '?mock&role=qa', { waitUntil: 'load' });
+    await page.locator('[data-testid="waiting-open"]').waitFor({ timeout: 15000 });
+    await page.getByTestId('waiting-open').click();
+    await page.locator('[data-testid="waiting-strip"]').waitFor({ timeout: 10000 });
+    const heads = await page.evaluate(() => [...document.querySelectorAll('.hl-wgroup-head')].map((h) => h.textContent.trim()));
+    ok(heads.some((h) => /Hand-back$/.test(h)), `strip: the hand-back is a group of its own (${heads.join(', ')})`);
+    ok(heads.some((h) => /Crew evidence$/.test(h)), 'strip: crew evidence waits in the strip');
+    ok((await count(page, '[data-testid="waiting-strip"] .hl-wtile.desk .hl-wdesk')) >= 1, 'strip: a desk tile shows its picture');
+    await page.waitForTimeout(400);
+    await shot(page, 'F7-strip-qa');
+    // As a person does: the pointer rests on the tile (its words show under it), then the tap.
+    await page.locator('[data-testid="wait-desk-review"]').first().focus();
+    await page.waitForTimeout(300);
+    await page.locator('[data-testid="wait-desk-review"]').first().click();
+    ok(await seen(page, '[data-testid="labor-review"]', 15000), 'strip: the crew evidence tile opens the review');
+    await page.goto(BASE + '?mock&role=qa&tab=items', { waitUntil: 'load' });
+    await page.locator('[data-testid="waiting-open"]').waitFor({ timeout: 15000 });
+    await page.getByTestId('waiting-open').click();
+    const tile = page.locator('.hl-wgroup[aria-label^="Hand-back"] [data-testid="wait-tile-HL-3"]');
+    await tile.focus();
+    await page.waitForTimeout(300);
+    await tile.click();
+    ok(await seen(page, '[data-testid="unit-view"]', 15000), 'strip: the hand-back tile opens its unit at the item');
+    // The approver: the pay apps to certify, and a tap lands on the Money lens.
+    await call(page, 'setActingRole', { role: 'approver' });
+    await page.goto(BASE + '?mock&role=approver&tab=items', { waitUntil: 'load' });
+    await page.locator('[data-testid="waiting-open"]').waitFor({ timeout: 15000 });
+    await page.getByTestId('waiting-open').click();
+    ok(await seen(page, '[data-testid="wait-desk-money"]'), 'strip: the approver sees the pay app to certify');
+    await shot(page, 'F7-strip-approver');
+    await page.locator('[data-testid="wait-desk-money"]').first().focus();
+    await page.waitForTimeout(300);
+    await page.locator('[data-testid="wait-desk-money"]').first().click();
+    ok(await seen(page, '[data-testid="money-headline"]', 15000), 'strip: the tile opens the Money lens');
+    await narrow(page, 'strip');
+    await noErrors('strip', errors);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  await runGroups({ fixerJob, visit, bells, money });
+  await runGroups({ fixerJob, visit, bells, money, strip });
 }

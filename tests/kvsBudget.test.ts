@@ -155,10 +155,12 @@ const CEILING: Record<string, number> = {
   'demo reset (UI, batches of 5)': 617472,
   // New 17 Dec: the Money lens's retainage, every work order's stored inputs once and the release rows.
   'Money lens retainage': 78848,
-  'tower dashboard load': 317440,
+  // 21 Dec (lane H F7): +10 KB, the waiting strip's desk tiles: each work order's headcounts and pay apps, the fixers.
+  'tower dashboard load': 328704,
   'VP page load': 222208,
   // 18 Dec (legal agent): +1 KB, the Rules lens reads the legal key once (empty, billed 1 KB).
-  'tower dashboard load (getHome, one call)': 183296,
+  // 21 Dec (lane H F7): +2 KB, the same desk tiles in the one call.
+  'tower dashboard load (getHome, one call)': 186368,
   // 16 Dec: +41 KB, each item's audit log is read for its decisions (who approved, witnessed, signed, refused).
   // 20 Dec: +11 KB, each item's agent hops are read once so what the agents said becomes memory on its graph record.
   'Teamwork Graph sync': 251904,

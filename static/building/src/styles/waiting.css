@@ -34,3 +34,6 @@
 .hl-wmark.review { left: 2px; color: var(--hl-open-text); box-shadow: 0 0 0 1.5px var(--hl-open); }
 .hl-wmark.phone + .hl-wmark.review { left: 24px; }
 .hl-wmark .hl-ag { width: 14px; height: 14px; }
+
+/* Lane H F7: a decision that is not one item's: its icon in the photo's place, the same frame and day ticks. */
+.hl-wdesk { display: grid; place-items: center; width: 64px; height: 64px; background: var(--hl-neutral-soft); color: var(--hl-text); }

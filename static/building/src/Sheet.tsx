@@ -174,6 +174,8 @@ export type SheetProps = {
   onList: () => void;
   /** QA's crew evidence review, from a held piece on the Money lens (the Site list). */
   onReview: () => void;
+  /** Settings at the Fixers tab: the waiting strip's fixers who asked to join (lane H F7). */
+  onFixers?: () => void;
   /** Every line of the pay app, in the drawer. */
   onLines: () => void;
   floor: number | null;
@@ -358,6 +360,15 @@ export default function Sheet(p: SheetProps) {
 
   const mine = useMemo(() => (d?.approvals ?? []).filter((a) => !role || a.role === role), [d, role]);
   const mineUnits = useMemo(() => new Set(mine.map((a) => a.unitId)), [mine]);
+  // Decisions that are not one item's (crew evidence, pay apps, fixers who asked to join): tiles in the same strip (lane H F7).
+  const desk = useMemo(() => (d?.desk ?? []).filter((a) => !role || a.role === role), [d, role]);
+  const waits = mine.length + desk.length;
+  const openDesk = (go: 'review' | 'money' | 'fixers') => {
+    setStrip(false);
+    if (go === 'money') p.onLens('money');
+    else if (go === 'review') p.onReview();
+    else p.onFixers?.();
+  };
   // The sentence leads with a decision a person makes, one with its photo first; asking the agent for a plan is not one.
   const decision = (a: Approval) => !/fix plan$/i.test(a.what) || /^Approve/i.test(a.what);
   const top: Approval | undefined = mine.find((a) => decision(a) && a.photo) ?? mine.find(decision) ?? mine[0];
@@ -372,9 +383,11 @@ export default function Sheet(p: SheetProps) {
   let action: { word: string; go: () => void; unit?: string } | null = null;
   if (lens === 'items') {
     sentence = top ? `${stepWords(top.what).replace(/\.$/, '')} in Unit ${unitNo(top.unitId)}.` : 'Nothing waits on you today.';
-    support = mine.length === open
+    // Items, not decisions: one item can wait on two (a claim and a hand-back), and a proven item is not open.
+    const waitingItems = Math.min(open, new Set(mine.filter((a) => !a.proven).map((a) => a.issueKey)).size);
+    support = waitingItems === open
       ? <><b data-testid="tower-open">{open}</b> open punch {open === 1 ? 'item waits' : 'items wait'} on you.</>
-      : <>{mine.length} of <b data-testid="tower-open">{open}</b> open punch {open === 1 ? 'item waits' : 'items wait'} on you.</>;
+      : <>{waitingItems} of <b data-testid="tower-open">{open}</b> open punch {open === 1 ? 'item waits' : 'items wait'} on you.</>;
     if (top) action = { word: `Open Unit ${unitNo(top.unitId)}`, go: () => p.onOpenUnit(top.unitId, top.issueKey), unit: top.unitId };
   } else if (lens === 'schedule') {
     sentence = d ? schedule.sentence : ' ';
@@ -508,7 +521,7 @@ export default function Sheet(p: SheetProps) {
 
   // The lists behind every lens's title block (spec 4).
   const noItemsNow = !units.some((u) => u.snags.length);
-  const stripOn = strip && atRestNow && lens === 'items' && mine.length > 1;
+  const stripOn = strip && atRestNow && lens === 'items' && waits > 1;
   const seeAll = <button type="button" className="hl-link hl-seeall" data-testid="view-list" aria-pressed="false" onClick={p.onList}>{lens === 'items' && mine.length > 1 ? 'Open as a list' : mine.length > 1 && !bare ? `See all ${mine.length} waiting on you` : 'See the lists'}</button>;
   const filterWord = toneOnly ? TONE_WORD[toneOnly] : filter !== 'all' ? (filter === 'urgent' ? 'Critical' : FILTER_WORD[filter]) : trade ? TRADE_NAMES[trade] ?? trade : null;
   // The unit's one filled button: in the title block on a wide sheet, in a bar pinned to the bottom edge on a phone.
@@ -629,7 +642,7 @@ export default function Sheet(p: SheetProps) {
               {!p.raising && <LensRow lens={lens} roles={roles} onLens={p.onLens} />}
             </div>
           )}
-          {stripOn && <Suspense fallback={null}><WaitingStrip items={mine} onHover={p.onHover} onOpen={(a) => p.onOpenUnit(a.unitId, a.issueKey)} onClose={() => setStrip(false)} /></Suspense>}
+          {stripOn && <Suspense fallback={null}><WaitingStrip items={[...mine, ...desk]} onHover={p.onHover} onOpen={(a) => (a.desk ? openDesk(a.desk.go) : p.onOpenUnit(a.unitId, a.issueKey))} onClose={() => setStrip(false)} /></Suspense>}
         </div>
 
         {/* Bottom: the proof strip of the unit (before the title block, so the tab order follows the page on a phone). */}
@@ -726,7 +739,7 @@ export default function Sheet(p: SheetProps) {
               {lens === 'items' && !noItemsNow && <p className="hl-sr" data-sr data-testid="rewalk-line">{rewalkLine(drawn)}</p>}
               {lens === 'items' && !noItemsNow && <ToneLegend units={drawn} picked={toneOnly} onPick={(t) => { setToneOnly(toneOnly === t ? null : t); setFilter('all'); }} />}
               {action && <button type="button" className="hl-btn primary" data-variant="primary" data-testid="sheet-open" onClick={action.go}>{action.word}</button>}
-              {lens === 'items' && mine.length > 1 && <button type="button" className="hl-link hl-seeall" data-testid="waiting-open" aria-expanded={stripOn} onClick={() => setStrip(!strip)}>See all {mine.length} waiting on you</button>}
+              {lens === 'items' && waits > 1 && <button type="button" className="hl-link hl-seeall" data-testid="waiting-open" aria-expanded={stripOn} onClick={() => setStrip(!strip)}>See all {waits} waiting on you</button>}
               {seeAll}
             </>
           )}

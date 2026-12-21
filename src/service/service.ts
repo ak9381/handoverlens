@@ -69,6 +69,7 @@ import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/near
 import { FIXER_TRADES, fixerName, fixerTradeKey, publicSearch, validZip, type PublicSearch } from '../core/fixer';
 import { ownerNext, type OwnerNext } from '../core/ownerNext';
 import { approvedDirectory, type Fixer } from '../core/fixerNetwork';
+import { approvalStatus } from '../core/materialsFlow';
 import { hazardKind } from '../core/safety';
 import { boxCenter, unitWords } from '../core/property';
 import { IMPORT_BATCH, parsePunchCsv } from '../core/punchCsv';
@@ -5286,12 +5287,35 @@ export class HandoverService {
     return ok({ whoami, chain, trail, waiting, materials, ...(scorecards ? { scorecards } : {}), ...(legal ? { legal } : {}) });
   }
 
+  /**
+   * The decisions that are not one punch item's (lane H F7), for the waiting strip: crew evidence waiting on QA, pay
+   * apps waiting to be certified, fixers waiting to be checked. One list per work order for each, one for the fixers.
+   */
+  private async deskApprovals(wos: WorkOrder[], s: Settings): Promise<Approval[]> {
+    const [fixers, perWo] = await Promise.all([
+      this.store.listMeta<Fixer>('fixer:'),
+      Promise.all(wos.map(async (w) => ({ w, musters: s.crewMusters !== false ? await this.store.listMusters(w.woId) : [], bills: await this.store.listRunningBills(w.woId) }))),
+    ]);
+    const out: Approval[] = [];
+    for (const { w, musters, bills } of perWo) {
+      const waiting = musters.flatMap((m) => (m.evidence ?? []).filter((e) => e.status === 'waiting'));
+      if (waiting.length) out.push({ issueKey: '', unitId: '', room: '', role: 'qa', what: `Review crew evidence: ${w.contractorName}`, since: waiting.map((e) => e.at).sort()[0], desk: { go: 'review', icon: 'crew', n: waiting.length } });
+      const open = bills.filter((b) => b.status !== 'certified');
+      if (open.length) out.push({ issueKey: '', unitId: '', room: '', role: 'approver', what: `Certify the pay app: ${w.contractorName}`, since: open.map((b) => b.importedAt).sort()[0], desk: { go: 'money', icon: 'tag', n: open.length } });
+    }
+    // shortcut: a fixer row keeps no join time, so this tile counts no days waited; store one on join when it matters.
+    const joins = fixers.map((x) => x.value).filter((f) => f.status === 'pending');
+    if (joins.length) out.push({ issueKey: '', unitId: '', room: '', role: 'qa', what: `Check the fixers who asked to join`, since: this.now(), desk: { go: 'fixers', icon: 'wrench', n: joins.length } });
+    return out;
+  }
+
   async getDashboard(caller: Caller): Promise<Result<Dashboard>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (v && v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The dashboard is the developer view.');
       const s = await this.store.getSettings();
-      const [snags, wos, units, review] = await Promise.all([this.store.listSnags(), this.store.listWorkOrders(), this.store.listUnits(), this.store.getMeta<string[]>(KEEPER_REVIEW)]);
+      const [snags, wos, units, review, backs] = await Promise.all([this.store.listSnags(), this.store.listWorkOrders(), this.store.listUnits(), this.store.getMeta<string[]>(KEEPER_REVIEW), this.store.listMeta(HANDBACK)]);
+      const handedBack = new Set(backs.map((m) => m.key.slice(HANDBACK.length)));
       const now = this.now();
       const woById = new Map(wos.map((w) => [w.woId, w]));
       const blank = () => ({ open: 0, fixing: 0, verified: 0, overdue: 0, total: 0 });
@@ -5343,7 +5367,9 @@ export class HandoverService {
         if (bucket === 'verified') {
           if (payer && payer.status === 'draft') {
             const steps = plan?.stages.filter((x) => !x.removed).length ?? 0;
-            approvals.push({ ...base, role: 'approver', what: 'Confirm who pays', since: payer.draftedAt, ...(steps && sn.lane !== 'quick' ? { rail: Array.from({ length: steps }, () => 'done' as const) } : {}) });
+            // The crew disputes the draft: the approver decides it, with a reason (lane H F7).
+            const disputed = payer.dispute && !payer.dispute.decision;
+            approvals.push({ ...base, role: 'approver', what: disputed ? 'Decide the who pays dispute' : 'Confirm who pays', since: disputed ? payer.dispute!.at : payer.draftedAt, ...(steps && sn.lane !== 'quick' ? { rail: Array.from({ length: steps }, () => 'done' as const) } : {}) });
           }
           continue;
         }
@@ -5362,7 +5388,14 @@ export class HandoverService {
           if (claimPending(st.record) && st.status !== 'rejected') approvals.push({ ...base, ...ph, role: 'qa', what: `Check the claim on step ${st.seq}`, since: st.record?.recordedAt ?? base.since });
         }
         if (sn.state === 'chain_complete') approvals.push({ ...base, role: 'qa', what: 'Sign and close', since: base.since });
+        // The crew's hand-backs and the extra materials asked on a repair (lane H F7): each a decision with the item's photo.
+        const back = handBackOf(sn, handedBack.has(sn.issueKey));
+        if (back === 'notOurs') approvals.push({ ...base, role: 'qa', what: 'Pick who fixes it: the crew handed it back' });
+        if (back === 'access' && !sn.ownerRequestKey) approvals.push({ ...base, role: 'qa', what: 'Arrange access: the crew needs to get in' });
+        const extra = (sn.materialsRequest?.extras ?? []).filter((e) => ['waiting', 'waiting_second'].includes(approvalStatus(e.approval)));
+        if (extra.length) approvals.push({ ...base, role: 'approver', what: `Approve the extra materials${extra.length > 1 ? ` (${extra.length} asks)` : ''}`, since: extra[0].at });
       }
+      const desk = await this.deskApprovals(wos, s);
       approvals.sort((a, b) => a.since.localeCompare(b.since));
       overdue.sort((a, b) => b.daysLate - a.daysLate);
       const flatList = [...flats.values()].sort((a, b) => b.open + b.fixing - (a.open + a.fixing) || a.unitId.localeCompare(b.unitId));
@@ -5392,6 +5425,7 @@ export class HandoverService {
         byDiscipline: [...byDiscipline].map(([key, t]) => ({ key, ...t })),
         byContractor: [...byContractor].map(([key, t]) => ({ key, ...t })).sort((a, b) => b.open + b.fixing - (a.open + a.fixing)),
         approvals,
+        ...(desk.length ? { desk } : {}),
         overdue,
         flats: flatList,
       });
@@ -6702,12 +6736,12 @@ export function railOf(stages: { status: string }[]): RailCell[] {
   const next = stages.findIndex((s) => s.status === 'open' || s.status === 'rejected');
   return stages.map((s, i) => (s.status === 'verified' ? 'done' : s.status === 'rejected' ? 'rejected' : s.status === 'open' ? (i === next ? 'next' : 'locked') : s.status === 'locked' ? 'locked' : 'wait'));
 }
-export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string; /** The item itself is proven (for example only who pays is left). */ proven?: boolean; /** One cell per plan step. Absent with no plan. */ rail?: RailCell[]; source?: 'qa' | 'tenant' | 'field'; photo?: RowPhoto; clip?: true; /** Came in from the phone app (a phone capture, or the step this row is about). */ phone?: true; /** On a procedure Vera marked Needs review. */ review?: true };
+export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string; /** The item itself is proven (for example only who pays is left). */ proven?: boolean; /** One cell per plan step. Absent with no plan. */ rail?: RailCell[]; source?: 'qa' | 'tenant' | 'field'; photo?: RowPhoto; clip?: true; /** Came in from the phone app (a phone capture, or the step this row is about). */ phone?: true; /** On a procedure Vera marked Needs review. */ review?: true; /** Not one item's decision (lane H F7): where a tap goes, its picture and how many wait. issueKey and unitId are empty. */ desk?: { go: 'review' | 'money' | 'fixers'; icon: 'crew' | 'tag' | 'wrench'; n: number } };
 type Tally = { open: number; fixing: number; verified: number; overdue: number; total: number };
 export type Dashboard = {
   projectName: string; tower: string; flatsTotal: number; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary;
   stats: { open: number; fixing: number; verified: number; overdue: number; tenantReports: number };
-  byDiscipline: ({ key: string } & Tally)[]; byContractor: ({ key: string } & Tally)[]; approvals: Approval[];
+  byDiscipline: ({ key: string } & Tally)[]; byContractor: ({ key: string } & Tally)[]; approvals: Approval[]; /** Decisions that are not one item's, for the waiting strip (lane H F7). */ desk?: Approval[];
   overdue: { issueKey: string; unitId: string; room: string; discipline: string; contractor: string; dueAt: string; daysLate: number; waitingOn: string }[];
   flats: { unitId: string; /** "Unit 201": what a person reads; unitId stays the key. */ label?: string; floor: number; open: number; fixing: number; verified: number; total: number; ack?: TenantAck; report?: { url: string; title: string; at: string } }[];
 };
