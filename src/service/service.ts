@@ -3045,6 +3045,9 @@ export class HandoverService {
       if (!cur || DONE_STATES.includes(cur.state)) continue;
       await this.store.atomically([{ kind: 'snag', value: { ...cur, nudgedOn: today } }]);
       nudged++;
+      // Belle's hop on the Agents lens: the reminder she sent today (one per item, the newest).
+      const c = await this.loadChain(sn.issueKey).catch(() => undefined);
+      if (c) await this.noteHops(c, [{ agent: 'belle', at: this.now(), started: { kind: 'schedule' }, ranOn: 'forge', out: { text: `Reminded ${sn.portalRequestKey ? 'the crew' : 'the repair team'}: ${late} day${late === 1 ? '' : 's'} late` } }], undefined, true);
     }
     return { nudged };
   }
@@ -5021,11 +5024,11 @@ export class HandoverService {
   }
 
   /** Adds hops to the item's log and its unit to the lens. Display only: a failure here never fails the work. */
-  protected async noteHops(c: Chain, hops: Hop[], head?: { who: HopWho; step?: number }): Promise<void> {
+  protected async noteHops(c: Chain, hops: Hop[], head?: { who: HopWho; step?: number }, collapse = false): Promise<void> {
     try {
       const snag = (await this.store.getSnag(c.snag.issueKey)) ?? c.snag;
       const h = head ?? (await this.hopWho({ ...c, snag }));
-      await appendHops(this.store, c.snag.issueKey, hops, { unitId: snag.unitId, state: HOP_STATE[statusBucket(snag.state)], ...h });
+      await appendHops(this.store, c.snag.issueKey, hops, { unitId: snag.unitId, state: HOP_STATE[statusBucket(snag.state)], ...h }, collapse);
     } catch {
       /* the lens misses one hop */
     }

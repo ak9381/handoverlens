@@ -262,6 +262,8 @@ export class WhatsAppDesk extends HandoverService {
     if (r.data.status === 'headcount_pending') parts.push('Someone from the site team will count the crew.');
     const after = await this.loadChain(key);
     const next = after && this.nextStep(after);
+    // Hermes's hop on the Agents lens: the step he carried in from WhatsApp.
+    if (after) await this.noteHops(after, [{ agent: 'hermes', at: this.now(), started: { kind: 'webtrigger' }, ranOn: 'forge', in: { step: `Step ${nx.seq}`, frames: [photoKey] }, out: { text: `Filed step ${nx.seq} on ${key} from WhatsApp` } }]);
     // A critical step waits for its video, which WhatsApp cannot take: the app records it.
     if (r.data.status === 'witness_pending') parts.push(`Record a 30 second video of step ${nx.seq} in the SmartSnagFix app.`);
     else if (next) parts.push(`Next: step ${next.seq} ${next.name}.${next.step?.witness ? ' Record its 30 second video in the SmartSnagFix app.' : ''}`);

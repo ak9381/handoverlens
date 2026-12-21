@@ -68,7 +68,8 @@ async function engineer() {
     await chk(page, (await count(page, '[data-testid^="agent-frames-"]')) === 6, 'engineer: 6 frames to pick from');
     await chk(page, /^"Done as the procedure says\."$/.test((await text(page, '[data-testid="agent-said"]')).trim()), "engineer: the crew's words, quoted");
     const boxes = await page.evaluate(() => [...document.querySelectorAll('[data-testid="agent-stamps"] [data-testid^="agent-stamp-"]')].map((b) => b.getAttribute('data-testid')));
-    await chk(page, boxes.join(' ') === 'agent-stamp-memory agent-stamp-person agent-stamp-iris agent-stamp-portia agent-stamp-you', `engineer: the memory first, then one box per hand in order, the decider last (${boxes.join(' ')})`);
+    // Archie files the item in Teamwork Graph on each chain write (one box, wherever his newest push fell).
+    await chk(page, boxes.filter((b) => b !== 'agent-stamp-archie').join(' ') === 'agent-stamp-memory agent-stamp-person agent-stamp-iris agent-stamp-portia agent-stamp-you' && boxes.filter((b) => b === 'agent-stamp-archie').length === 1, `engineer: the memory first, then one box per hand in order with Archie once, the decider last (${boxes.join(' ')})`);
     await chk(page, (await page.evaluate(() => document.querySelector('[data-testid="agent-stamp-you"]').tagName)) !== 'BUTTON', "engineer: the decider's box is not a button");
     await chk(page, (await text(page, '[data-testid="agent-stamp-you"]')).includes('Paula Nash'), 'engineer: the decider is Paula Nash');
     await chk(page, (await count(page, '[data-testid="decide-witness"]')) === 1 && (await text(page, '[data-testid="decide-witness"]')).trim() === 'Approve step 5', 'engineer: one filled button, Approve step 5');
