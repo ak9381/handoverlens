@@ -38,7 +38,7 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'rca_confirmed': return 'Confirmed the cause';
     case 'rca_returned': return 'Returned the cause';
     case 'plan_proposed': return 'Proposed the plan';
-    case 'plan_proposed_by_agent': return 'Rovo drafted the plan';
+    case 'plan_proposed_by_agent': return 'Penn drafted the plan in Rovo';
     case 'plan_approved': return 'Approved the plan';
     case 'plan_returned': return 'Returned the plan';
     case 'stage_verified': case 'stage_witness_pending': case 'stage_headcount_pending': case 'stage_claim_pending': return `Recorded ${step}${onPhone(d)}`;
@@ -69,7 +69,7 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'close_refused': return `Close refused: ${d.missing ?? 'some'} step${d.missing === 1 ? '' : 's'} missing`;
     case 'signed': return 'Signed';
     case 'closed': return 'Closed';
-    case 'payer_drafted': return 'Rovo drafted who pays';
+    case 'payer_drafted': return 'Penn drafted who pays in Rovo';
     case 'payer_confirmed': return 'Confirmed who pays';
     case 'payer_disputed': return 'Disputed who pays';
     case 'dispute_decided': return d.to ? `Decided the dispute: changed the cause from ${d.from?.replace(/_/g, ' ')} to ${d.to.replace(/_/g, ' ')}` : 'Decided the dispute: the draft stands';

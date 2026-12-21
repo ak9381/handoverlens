@@ -92,7 +92,7 @@ describe('setup outcome', () => {
 
 describe('who drafted a resident request change', () => {
   it('in Jira it is Rovo; in the local preview it says plainly that a rule stands in for Rovo', () => {
-    expect(draftSource(true)).toEqual({ label: 'Rovo draft', note: "Nothing changes until QA accepts. The person who asked can't accept." });
+    expect(draftSource(true)).toEqual({ label: 'draft in Rovo', note: "Nothing changes until QA accepts. The person who asked can't accept." });
     expect(draftSource(false)).toEqual({ label: 'Rule check', note: "A rule read this (water near a light or outlet is urgent). In Jira, Rovo reads the brief and proposes. Nothing changes until QA accepts; the person who asked can't accept." });
   });
 });

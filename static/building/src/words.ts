@@ -124,6 +124,6 @@ export function setupOutcome(name: string, lines: { label: string; state: string
 /** Who drafted a resident request change: Rovo in Jira; in the local preview (no Rovo) a rule stands in, and says so. */
 export function draftSource(inForge: boolean): { label: string; note: string } {
   return inForge
-    ? { label: 'Rovo draft', note: "Nothing changes until QA accepts. The person who asked can't accept." }
+    ? { label: 'draft in Rovo', note: "Nothing changes until QA accepts. The person who asked can't accept." }
     : { label: 'Rule check', note: "A rule read this (water near a light or outlet is urgent). In Jira, Rovo reads the brief and proposes. Nothing changes until QA accepts; the person who asked can't accept." };
 }

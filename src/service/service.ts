@@ -5524,7 +5524,7 @@ export class HandoverService {
         const c = chain!;
         const rail = railOf(stageStatuses(c));
         if (rail.length) Object.assign(base, { rail }, rowPhoto(sn, stageStatuses(c)));
-        if (sn.state === 'raised' && !c.plan) approvals.push({ ...base, role: 'qa', what: 'Ask SmartSnagFix for a fix plan' });
+        if (sn.state === 'raised' && !c.plan) approvals.push({ ...base, role: 'qa', what: 'Ask Penn for a fix plan' });
         if (sn.state === 'rca_recorded') approvals.push({ ...base, role: 'qa', what: 'Confirm the root cause', since: c.rca?.recordedAt ?? base.since });
         if (sn.state === 'rca_confirmed' && c.plan?.status === 'proposed') approvals.push({ ...base, role: 'approver', what: 'Approve the fix plan', since: c.rca?.confirmedAt ?? base.since });
         for (const st of stageStatuses(c)) {

@@ -131,7 +131,7 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, 
                     {change.comebacks.map((k) => <span key={k} className="hl-flag">{k}</span>)}
                     {change.status === 'approved' && <a className="hl-link" href={change.url} target="_blank" rel="noreferrer" data-testid="procedure-version">Version {change.toVersion}</a>}
                   </p>
-                  <Why label="Rovo's reading">{change.reading} {change.kind === 'tighten-limit' ? 'Rules grouped the comebacks and allow only a stricter limit; Rovo picked the number.' : 'Rules grouped the comebacks; Rovo wrote these words.'}</Why>
+                  <Why label="Vera's reading">{change.reading} {change.kind === 'tighten-limit' ? 'Rules grouped the comebacks and allow only a stricter limit; Vera picked the number.' : 'Rules grouped the comebacks; Vera wrote these words.'}</Why>
                 </div>
                 {change.status === 'draft' && view.canDecide && (
                   <div className="hl-set-actions">

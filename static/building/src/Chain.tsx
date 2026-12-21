@@ -525,7 +525,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     const prompts = { propose: 'Propose a fix plan for this punch item', explain: "Why can't this punch item close?", payer: 'Who pays for this punch item?', report: 'Create the handover record for this punch item' };
     const res = await askAgent(`${prompts[job]} (${issueKey})`, job === 'explain' ? 'janus' : 'penn');
     if (res === 'opened') {
-      setMsg({ kind: 'info', text: 'Opened SmartSnagFix in Rovo chat. Refresh this panel after it saves a proposal.' });
+      setMsg({ kind: 'info', text: `Opened ${job === 'explain' ? 'Janus' : 'Penn'} in Rovo chat. Refresh this panel after it saves a proposal.` });
       return;
     }
     if (res === 'unavailable' && job === 'propose') {

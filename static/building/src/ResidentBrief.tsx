@@ -47,7 +47,7 @@ export default function ResidentBriefCard({ issueKey, busy, act }: { issueKey: s
 
   const ask = async () => {
     const res = await askAgent(`Brief me on this resident request (${issueKey}) and propose any change the owner's words support`);
-    if (res === 'opened') return setNote('Opened SmartSnagFix in Rovo chat. Its proposals show here once you refresh.');
+    if (res === 'opened') return setNote('Opened Penn in Rovo chat. Its proposals show here once you refresh.');
     if (res === 'unavailable') return setNote('Rovo is not available on this site. Decide with the rules above.');
     const p = b && standIn(b);
     const saved = p ? await call('proposeTriageChange', { issueKey, ...p }) : null;
