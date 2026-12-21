@@ -24,6 +24,7 @@ import { Icon } from './icons';
 import { RecordVideo } from './Inspection';
 import { DoorField, useDoorCode } from './DoorField';
 import { StepMoney } from './CrewMoney';
+import WallSection, { hasWall } from './WallSection';
 import type { JobMoney } from '@app/core/crewMoney';
 import { clockTime, dayTime, zoneOf } from './clock';
 import { ReadingBar } from './Decide';
@@ -168,10 +169,10 @@ const CELL_ICON = { done: 'check', wait: 'clock', next: 'camera', rejected: 'cam
  * The proof rail built from the counts the portal has: green for the proven steps, amber for a step saved and
  * waiting on someone else, a ring on the step to record now, locks after it. Never more green than the server counted.
  */
-function PortalRail({ v }: { v: PortalView }) {
+function railCells(v: PortalView): Cell[] {
   const pending = new Set([...v.waitingOnWitness, ...(v.claims ?? []).map((c) => c.seq)]);
   let green = v.done;
-  const cells: Cell[] = Array.from({ length: v.total }, (_, n) => {
+  return Array.from({ length: v.total }, (_, n) => {
     const seq = n + 1;
     if (v.next && seq === v.next.seq) return v.next.retry ? 'rejected' : 'next';
     if (pending.has(seq)) return 'wait';
@@ -182,6 +183,10 @@ function PortalRail({ v }: { v: PortalView }) {
     }
     return v.planApproved && v.next ? 'wait' : 'locked';
   });
+}
+
+function PortalRail({ v }: { v: PortalView }) {
+  const cells = railCells(v);
   return (
     <div className="hl-prail" data-testid="portal-rail" style={{ ['--cols' as string]: v.total }} role="progressbar" aria-label="Steps done" aria-valuemin={0} aria-valuemax={v.total} aria-valuenow={v.done} aria-valuetext={`${v.done} of ${v.total} steps proven`}>
       {cells.map((k, n) => (
@@ -346,6 +351,9 @@ function ContractorStep() {
   };
   const slips = v.materialsToConfirm ?? [];
   const quick = v.total === 1;
+  // The wall in section for a waterproofing procedure: drawn only once the server sends the procedure and its proven steps.
+  const wv = v as PortalView & { procedureId?: string; proven?: number[] };
+  const wall = wv.procedureId && wv.proven && hasWall(wv.procedureId) ? { procedureId: wv.procedureId, proven: wv.proven } : null;
   const zone = zoneOf(v.rules);
   const over = !!step && ((step.crewMax !== undefined && crew !== '' && Number(crew) > step.crewMax) || (!!step.material && mat !== '' && Number(Number(mat).toFixed(2)) > step.material.max));
   const needDoor = !!v.doorCodes && !v.doorToday && !numbersOnly && door.code.trim().length < 6;
@@ -444,11 +452,12 @@ function ContractorStep() {
           {/* The visible count sits on the rail above; the words stay here for a screen reader. A quick fix has no rail. */}
           <div className={quick ? 'hl-portal-progress' : 'hl-sr'} data-sr={quick ? undefined : true} data-testid="portal-progress">{quick ? 'Quick fix: one after photo' : `Step ${step.seq} of ${v.total}`}</div>
           <h2 id="p-step">{step.retry ? 'Again: ' : ''}{step.name}</h2>
-          {step.citation && <small className="hl-cite-tag" title={step.citation}><Icon name="doc" size={12} /><span>{citeShort(step.citation)}</span></small>}
+          {/* With the wall drawing under the camera, the drawing names the step: the citation line goes. */}
+          {step.citation && !wall && <small className="hl-cite-tag" title={step.citation}><Icon name="doc" size={12} /><span>{citeShort(step.citation)}</span></small>}
           {/* The rules that bind the crew on this step, in the same call as the step: nothing moves when it paints. */}
           {stepLegal && <LegalLine findings={stepLegal} />}
           {step.evidence && <div className="hl-helper hl-evidence"><Icon name="camera" size={14} /> <span>{step.evidence}</span></div>}
-          <StepMoney job={job} seq={step.seq} testid="portal-step-money" />
+          <StepMoney job={job} seq={step.seq} kinds={railCells(v)} testid="portal-step-money" />
           {step.sentBack !== undefined && <div className="hl-msg warning">Claim sent back: {step.sentBack}</div>}
           {step.rejectedWhy && <div className="hl-msg warning" data-testid="portal-rejected-why">Site engineer: {step.rejectedWhy}</div>}
           {numbersOnly ? (
@@ -468,6 +477,7 @@ function ContractorStep() {
               {perr && <ErrorMsg message={perr} />}
             </>
           )}
+          {wall && <WallSection procedureId={wall.procedureId} current={step.seq} proven={wall.proven} />}
           {step.kind === 'test' && !numbersOnly && <ReadingField value={reading} onChange={setReading} limit={step.limit} />}
           {hasMore && (
             <details className="hl-pmore" data-testid="portal-more" open={more || mustOpen} onToggle={(e) => setMore(e.currentTarget.open)}>

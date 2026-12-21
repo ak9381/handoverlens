@@ -1,7 +1,9 @@
 // The replay's room: the same Room in 3D dollhouse, unchanged, with two overlays in the room's own coordinates.
 // The spot is a marker in the state color (red open, amber being fixed, green proven) with a steady ring on the floor;
 // the crew on the step is a row of small ink figures beside it. Lazy chunk: only an opened replay loads three.js.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Edges } from '@react-three/drei';
 import * as THREE from 'three';
 import type { ReplaySpot, ReplayState } from '@app/core/replay';
 import { hasLayout, type RoomScan } from '@app/core/roomScan';
@@ -102,6 +104,111 @@ export function crewSpots(n: number, at: { x: number; z: number }, box: { x0: nu
     out.push([clamp(at.x + side * 0.42 * step, box.x0 + m, box.x1 - m), clamp(at.z - 0.35 - 0.1 * step, box.z0 + m, box.z1 - m)]);
   }
   return out;
+}
+
+/** A step's number drawn once on a small texture, for its frame's corner. */
+const numberTextures = new Map<string, THREE.CanvasTexture>();
+function numberTexture(n: number, ink: string): THREE.CanvasTexture {
+  const k = `${n}|${ink}`;
+  let t = numberTextures.get(k);
+  if (t) return t;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = ink;
+  g.font = '700 44px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(String(n), 32, 35);
+  numberTextures.set(k, (t = new THREE.CanvasTexture(c)));
+  return t;
+}
+
+/** The wall as a grid of step panels, four to a row; a panel not yet proven hangs this far out in front of its slot. */
+const FRAME = { w: 1, h: 0.75, gap: 0.08, cols: 4, pulled: 0.75 };
+const slot = (k: number, n: number): [number, number] => {
+  const rows = Math.ceil(n / FRAME.cols);
+  const col = k % FRAME.cols;
+  const row = Math.floor(k / FRAME.cols);
+  return [(col - (FRAME.cols - 1) / 2) * (FRAME.w + FRAME.gap), ((rows - 1) / 2 - row) * (FRAME.h + FRAME.gap)];
+};
+
+/**
+ * One step as a panel of the wall: proven, it carries its photo and sits in its slot; not yet proven, it hangs pulled
+ * out in front of the slot as an empty outline in the gate's red; the step at hand is amber. It moves only when its
+ * state changes.
+ */
+function StepFrame({ n, k, of, state, photo, reduced }: { n: number; k: number; of: number; state: 'proven' | 'current' | 'later'; photo?: string; reduced: boolean }) {
+  const S = useScene();
+  const g = useRef<THREE.Group>(null);
+  const invalidate = useThree((t) => t.invalidate);
+  const [map, setMap] = useState<THREE.Texture | null>(null);
+  useEffect(() => {
+    if (!photo || state !== 'proven') return;
+    let live = true;
+    new THREE.TextureLoader().load(photo, (t) => {
+      if (!live) return;
+      t.colorSpace = THREE.SRGBColorSpace;
+      setMap(t);
+      invalidate();
+    });
+    return () => {
+      live = false;
+    };
+  }, [photo, state]);
+  const [x, y] = slot(k, of);
+  // Pulled panels stagger a little in depth by column, so their outlines never sit on one line.
+  const z = state === 'proven' ? 0 : FRAME.pulled + (k % FRAME.cols) * 0.06;
+  useFrame((_, dt) => {
+    const o = g.current;
+    if (!o) return;
+    const d = z - o.position.z;
+    if (Math.abs(d) < 0.001) return;
+    // About 300 ms to slide into place; reduced motion lands at once.
+    o.position.z = reduced ? z : o.position.z + d * (1 - Math.pow(2e-6, Math.min(dt, 0.1)));
+    invalidate();
+  });
+  const edge = state === 'proven' ? S.select : state === 'current' ? S.fixing : S.open;
+  return (
+    <group ref={g} position={[x, y, z]}>
+      <mesh>
+        <planeGeometry args={[FRAME.w, FRAME.h]} />
+        {/* Keyed, so the photo arriving builds a new material with its map rather than reusing the plain one. */}
+        {state === 'proven' ? (
+          map ? <meshBasicMaterial key="photo" map={map} side={THREE.DoubleSide} /> : <meshBasicMaterial key="plain" color={S.verified} side={THREE.DoubleSide} />
+        ) : (
+          <meshBasicMaterial color={state === 'current' ? S.fixing : S.open} transparent opacity={state === 'current' ? 0.18 : 0.04} side={THREE.DoubleSide} depthWrite={false} />
+        )}
+        <Edges color={edge} threshold={1} />
+      </mesh>
+      <mesh position={[-FRAME.w / 2 + 0.15, FRAME.h / 2 - 0.15, 0.002]}>
+        <planeGeometry args={[0.26, 0.26]} />
+        <meshBasicMaterial map={numberTexture(n, state === 'proven' ? '#ffffff' : edge)} transparent depthWrite={false} color={state === 'proven' ? S.select : '#ffffff'} />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * Watch the repair's hero: the wall taken apart, one frame per step of the procedure, photos where the step is proven
+ * and hollow red frames where the gate still waits. As the replay plays, each proven frame slides back into the wall.
+ * Lazy with this chunk (three.js is already here); no new geometry beyond planes.
+ */
+export function WallLayers3D({ steps, current, proven, photos, reduced }: { steps: number[]; current: number; proven: number[]; photos: Record<number, string | undefined>; reduced: boolean }) {
+  const S = useScene();
+  const rows = Math.ceil(steps.length / FRAME.cols);
+  return (
+    // From the front and to the right, a little above: the panels' faces read, and the gap to the wall shows.
+    <Canvas frameloop="demand" dpr={[1, 2]} camera={{ fov: 36, position: [1.3, 0.9, 6.1] }} gl={{ antialias: true, alpha: true }} onCreated={({ camera }) => camera.lookAt(0.15, 0, 0.35)}>
+      {/* The wall itself, behind the panels: each slot an empty recess until its step is proven. */}
+      <mesh position={[0, 0, -0.03]}>
+        <planeGeometry args={[FRAME.cols * (FRAME.w + FRAME.gap) + 0.1, rows * (FRAME.h + FRAME.gap) + 0.1]} />
+        <meshBasicMaterial color={S.clear} />
+        <Edges color={S.unitEdge} threshold={1} />
+      </mesh>
+      {steps.map((n, k) => <StepFrame key={n} n={n} k={k} of={steps.length} state={proven.includes(n) ? 'proven' : n === current ? 'current' : 'later'} photo={photos[n]} reduced={reduced} />)}
+    </Canvas>
+  );
 }
 
 export default function Replay3D({ focus, spot, issueKey, state, crew, onRoom }: { focus: string; spot: ReplaySpot; issueKey: string; state: ReplayState; crew: number; onRoom: (r: { sample: boolean }) => void }) {

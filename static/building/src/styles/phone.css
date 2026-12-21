@@ -27,6 +27,8 @@
 .hl-qcard .hl-qwait { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); text-wrap: pretty; }
 .hl-qmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
 .hl-qmeta .hl-progress.cells { grid-auto-columns: 12px; height: 6px; }
+/* A queue row's rail with its held money under it, cell for cell (visual pass 21 Dec). */
+.hl-qrails { display: inline-grid; gap: 3px; justify-items: start; }
 /* The row's one action: an ink bar across the card. Redo keeps the ink; the red is on the card and its rail cell. */
 .hl-qcard .hl-qgo { display: flex; align-items: center; justify-content: center; gap: 4px; justify-self: start; min-height: 32px; padding: 0 12px; border-radius: var(--hl-r-sm); background: var(--hl-text); color: var(--hl-on-ink); font-size: var(--hl-fs-body); font-weight: 700; }
 .hl-qcard.redo .hl-qgo { background: var(--hl-text); }

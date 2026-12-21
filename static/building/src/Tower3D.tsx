@@ -191,8 +191,19 @@ function FlatMesh({ unit, paint, unitId, floor, slot, mode, hovered, selected, g
   const h = TOWER.floorHeight - 0.42;
   // A ghost is glass in the clear tone, never a state color (no ochre or brick cast through the building).
   const color = useMemo(() => new THREE.Color(ghost ? S.clear : paint ?? toneColor(tone, S)), [ghost, paint, tone, S]);
+  // The material starts at the first colour and then follows `color` itself, so a new tone fades in over about 400 ms
+  // (the unit turning green on sign, a lens switch) instead of jumping. Reduced motion sets it at once.
+  const [first] = useState(() => color.clone());
+  const invalidate = useThree((t) => t.invalidate);
   useFrame((_, dt) => {
     if (!mat.current || !mesh.current) return;
+    const c = mat.current.color;
+    if (!c.equals(color)) {
+      // 1e-5 per second: 99 percent of the way in 0.4 s. The canvas draws on demand, so each frame asks for the next.
+      if (reducedMotion() || Math.abs(c.r - color.r) + Math.abs(c.g - color.g) + Math.abs(c.b - color.b) < 0.004) c.copy(color);
+      else c.lerp(color, 1 - Math.pow(1e-5, Math.min(dt, 0.1)));
+      invalidate();
+    }
     const k = 1 - Math.pow(0.002, dt);
     // Solid units at the solid opacity; a unit outside the selection, floor or filter goes to glass, its edge kept.
     const targetOpacity = mode === 'lifted' || mode === 'sliced' ? 0 : ghost ? S.ghost : S.solid;
@@ -236,7 +247,7 @@ function FlatMesh({ unit, paint, unitId, floor, slot, mode, hovered, selected, g
       }}
     >
       <boxGeometry args={[f.w - 0.12, h, f.d - 0.12]} />
-      <meshStandardMaterial ref={mat} color={color} transparent opacity={S.solid} roughness={0.18} metalness={0.15} depthWrite={!ghost} />
+      <meshStandardMaterial ref={mat} color={first} transparent opacity={S.solid} roughness={0.18} metalness={0.15} depthWrite={!ghost} />
       {/* A thin edge keeps a white unit apart from the gray ground; hover and focus turn it to ink. */}
       <Edges ref={edge as never} color={hovered || selected ? S.select : S.unitEdge} threshold={20} transparent />
     </mesh>
