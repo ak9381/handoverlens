@@ -269,7 +269,10 @@ export class VpDesk {
       if (!s.spaceKey) return fail('VALIDATION', 'Set a Confluence space key on the setup page to write the weekly report.');
       const sum = await this.summary(s);
       const title = vpReportTitle(sum.week.from);
-      const body = vpReportPage(sum, { projectName: sum.projectName, writtenBy: this.h.nameOf(v.actorId, v) });
+      // One towerUrl call, made synchronous: the link it gives ends in the query, so a query swaps in at the end.
+      const probe = await this.h.deps.towerUrl?.('q').catch(() => undefined);
+      const tower = probe?.endsWith('?q') ? (q: string) => `${probe.slice(0, -1)}${q}` : undefined;
+      const body = vpReportPage(sum, { projectName: sum.projectName, writtenBy: this.h.nameOf(v.actorId, v), tower });
       const confluence = this.h.deps.confluence;
       try {
         // This week's page may carry the title used before 14 Dec 2026 (" · "): update it in place under the new title.
