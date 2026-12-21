@@ -14,6 +14,8 @@ import { HoldTag, Skeleton, StatusGlyph, statusShape, type StatusShape } from '.
 import { spreadPins } from './pinSpread';
 import { Icon } from './icons';
 import { MiniRail } from './viz';
+import RowThumb from './Rows';
+import './styles/plantile.css';
 import type { PlanUnit, PlanView } from '@app/service/service';
 import { call } from './api';
 import { BUCKET_LABEL, type Bucket } from './colors';
@@ -30,20 +32,19 @@ import type { WalkView } from '@app/service/qaWalk';
 type Draft = { room: string; x: number; y: number; onPlan?: boolean; pick?: boolean };
 type Props = { unit: PlanUnit; view: PlanView; role?: string; selectedSnag: string | null; onPickSnag: (k: string) => void; onClose: () => void; onCreated: (key: string) => void; onActAsQa?: () => Promise<void>; onModel?: () => void };
 
-/** One punch item as the plan lists it: hold tag, step rail, status, room and words, who has it. Also the 3D unit's card. */
+/** One punch item as the plan shows it: a tile of its photo, hold tag, step rail and a status square; the sentence shows on focus or hover. */
 export function SnagLines({ s, view }: { s: PlanUnit['snags'][number]; view: PlanView }) {
   const who = s.woId ? view.workorders.find((w) => w.woId === s.woId)?.contractorName : 'Needs a contractor';
   return (
     <>
+      <RowThumb photo={s.photo} size={56} />
       <span className="top">
-        <span className="hl-plan-rail">
-          <HoldTag issueKey={s.issueKey} proven={s.bucket === 'verified'} />
-          {s.rail && <MiniRail kinds={s.rail} label={`${s.rail.filter((k) => k === 'done').length} of ${s.rail.length} steps proven`} />}
-        </span>
-        <span className={`hl-tag ${s.bucket}`}><StatusGlyph shape={statusShape(s.state)} />{statusWord(s.state)}</span>
+        <HoldTag issueKey={s.issueKey} proven={s.bucket === 'verified'} />
+        <StatusGlyph shape={statusShape(s.state)} />
+        <span className="hl-sr">{statusWord(s.state)}</span>
       </span>
-      <span className="words"><b>{s.room}:</b> {s.rawText}</span>
-      <span className="who">{who}, {s.bucket === 'verified' ? 'proven' : `waiting on ${s.waitingOn}`}</span>
+      {s.rail && <MiniRail kinds={s.rail} label={`${s.rail.filter((k) => k === 'done').length} of ${s.rail.length} steps proven`} />}
+      <span className="words"><b>{s.room}:</b> {s.rawText} <span className="who">{who}, {s.bucket === 'verified' ? 'proven' : `waiting on ${s.waitingOn}`}</span></span>
     </>
   );
 }

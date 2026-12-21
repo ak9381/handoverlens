@@ -16,6 +16,8 @@ const RULES = [
   ['middle dot', /\u00B7/],
   // shortcut: any "real" outside "real estate" counts; widen the exception when a legitimate use turns up.
   ['"real" as an intensifier', /\breal\b(?! estate)/i],
+  // The owner's list (21 Dec): demo things are called demo or example, never sample.
+  ['the word sample', /\bsamples?\b/i],
   ['India site term', /\b(snag lists?|flats?|lakhs?|crores?|RERA)\b/i],
 ];
 const ARROW = '\u2039\u203A\u00AB\u00BB\u2192\u2190';
@@ -55,6 +57,7 @@ if (process.argv[2] === '--self-test') {
   assert.equal(lint('Open the flat plan').length, 1);
   assert.equal(lint('Snag list for RERA').length, 1);
   assert.deepEqual(lint('Unit 1204 has 3 open punch items.'), []);
+  assert.equal(lint('Download a sample file').length, 1);
   assert.equal(lintButton('\u2039 Queue').length, 1);
   assert.equal(lintButton('Next \u2192').length, 1);
   assert.deepEqual(lintButton('Back to queue'), []);

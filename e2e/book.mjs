@@ -52,7 +52,7 @@ let page = await open('?mock&fresh&reset');
 await toRooms(page);
 const types = await page.getByTestId('unit-types').innerText();
 check(/Type A/.test(types) && /Type B/.test(types), 'sample drawings: Type A and Type B');
-check(/Sample drawings \(labelled Illustration\) for Type A, Type B\./.test(await page.getByTestId('setup-units').innerText()) && (await page.getByTestId('type-name').count()) === 0 && (await page.getByTestId('type-order').getAttribute('open')) === null, 'units: one drawings line says the samples are labelled; rename and the position grid are folded');
+check(/Demo drawings \(labelled Illustration\) for Type A, Type B\./.test(await page.getByTestId('setup-units').innerText()) && (await page.getByTestId('type-name').count()) === 0 && (await page.getByTestId('type-order').getAttribute('open')) === null, 'units: one drawings line says the samples are labelled; rename and the position grid are folded');
 await page.getByTestId('type-rename').click();
 check((await page.getByTestId('type-name').inputValue()) === 'Type A', 'Rename opens the selected type\'s name');
 await page.screenshot({ path: `${OUT}/b01-units.png` });

@@ -79,7 +79,7 @@ export function PunchImport({ onDone, open: startOpen = false }: { onDone?: (cre
     <section className="hl-book" data-testid="punch-import" aria-labelledby="punch-h">
       <h3 id="punch-h" tabIndex={-1} ref={head}><Icon name="plus" size={16} />{startOpen ? 'Import a CSV' : 'Punch items you already have'}</h3>
       <p className="hl-book-lead">A CSV with unit, room, trade and description. Each row goes to the contractor for its trade.</p>
-      <button type="button" className="hl-btn subtle hl-import-sample" onClick={() => download('punch-items-sample.csv', SAMPLE)}><Icon name="download" size={14} /> Download a sample file</button>
+      <button type="button" className="hl-btn subtle hl-import-sample" onClick={() => download('punch-items-example.csv', SAMPLE)}><Icon name="download" size={14} /> Download an example file</button>
       <div className="hl-raise-bare">
         {/* Once the rows are in, the file is a name, not a dead button. */}
         {finished && csv ? <span className="hl-import-file">{csv.name}</span> : <button type="button" className="hl-btn" disabled={!!progress} onClick={() => file.current?.click()}>{csv ? csv.name : 'Pick a CSV file'}</button>}

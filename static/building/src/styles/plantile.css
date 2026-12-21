@@ -1,0 +1,32 @@
+/* The unit plan's item tile (FlatPlan): number, photo, hold tag with a status square, the step rail. The sentence
+   shows only for the tile that is hovered, focused or picked, so the list reads as pictures. */
+.hl-plan-snag {
+  display: grid;
+  grid-template-columns: 24px 56px 1fr;
+  grid-template-areas: 'n photo top' 'n photo rail' 'words words words';
+  align-items: center;
+  column-gap: var(--hl-s-100);
+  row-gap: var(--hl-s-050);
+  width: 100%;
+  padding: var(--hl-s-100) var(--hl-s-050);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--hl-dur-1) var(--hl-ease);
+}
+.hl-plan-snag:hover,
+.hl-plan-snag.hot { background: var(--hl-hover); }
+.hl-plan-snag[aria-pressed='true'] { background: var(--hl-selected); }
+.hl-plan-snag:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: -2px; }
+.hl-plan-snag .hl-plan-n { grid-area: n; align-self: start; font-variant-numeric: tabular-nums; font-weight: 600; text-align: center; }
+.hl-plan-snag .hl-rowthumb { grid-area: photo; }
+.hl-plan-snag .top { grid-area: top; display: flex; align-items: center; gap: var(--hl-s-100); }
+.hl-plan-snag .hl-progress { grid-area: rail; }
+.hl-plan-snag .words { grid-area: words; display: none; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small, 20px); text-wrap: pretty; }
+.hl-plan-snag .words .who { display: block; color: var(--hl-subtle); }
+.hl-plan-snag.hot .words,
+.hl-plan-snag:focus-visible .words,
+.hl-plan-snag[aria-pressed='true'] .words { display: block; }

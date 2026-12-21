@@ -131,7 +131,7 @@ export function RecheckCard({ data, role, busy, act }: Props) {
           {!shot && (
             <div className="hl-recheck-pair">
               <Snap photoKey={before.photoKey} hint={before.hint} caption={before.caption} testid="recheck-before" />
-              <span className="hl-snap hl-snap-slot" aria-hidden="true"><span className="hl-snap-none" /><span className="hl-snap-cap">New photo</span></span>
+              <span className="hl-snap hl-snap-slot" aria-hidden="true"><span className="hl-snap-none"><Icon name="camera" size={28} /></span><span className="hl-snap-cap">New photo</span></span>
             </div>
           )}
           {/* With the new photo: the raise photo (its pointed ring) against it on the slider, to drag across. */}
