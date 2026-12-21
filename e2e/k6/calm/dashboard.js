@@ -71,17 +71,15 @@ async function oneOpenCount() {
     ok(badge === waiting && badge > 0, `counts: the Site badge is the waiting count (${badge} and ${waiting})`);
     await page.getByTestId('dash-tab-overview').click();
     await page.locator('[data-testid="kpi-open"]').waitFor();
-    const overview = await num(page, '[data-testid="kpi-open"]');
+    // One vocabulary (22 Dec): open = not started, left = open plus being fixed. The Overview names both parts; the
+    // Rework view shows left. The tower's sentence counts what waits on you, a different count, so it is not compared.
+    const overview = (await num(page, '[data-testid="kpi-open"]')) + (await num(page, '[data-testid="kpi-fixing"]'));
     await page.getByTestId('dash-tab-vp').click();
     // The Rework lens keeps its numbers behind Rework list.
     await page.getByTestId('vp-list').click();
     await page.locator('[data-testid="vp-num-open"]').waitFor();
     const vp = await num(page, '[data-testid="vp-num-open"] b');
-    // The tower's own sentence carries the open count as its baseline ("13 punch items wait on you, of N open").
-    await page.goto(BASE + '?mock&role=qa', { waitUntil: 'load' });
-    await page.locator('[data-testid="tower-open"]').waitFor();
-    const tower = await num(page, '[data-testid="tower-open"]');
-    ok(overview === vp && vp === tower && overview > 0, `counts: one "open" count (Overview ${overview}, VP ${vp}, tower ${tower})`);
+    ok(overview === vp && overview > 0, `counts: one "left" count (Overview open plus being fixed ${overview}, Rework left ${vp})`);
   } finally {
     await context.close();
   }
