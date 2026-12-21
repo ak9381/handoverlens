@@ -132,6 +132,11 @@ async function run(width) {
     await chk(page, /looks done/.test(await text(page, `[data-testid="tfixer-done-${item}"]`)), `public ${w} check: the owner's card shows the fixer's photo and the site team's look`);
     await chk(page, /Ready to sign/.test(await text(page, `[data-testid="tsnag-${item}"] .hl-ps-head .hl-tag`)), `public ${w} check: the owner's chip says the one state, Ready to sign`);
     await snap(page, `I-owner-card-${w}`);
+    // Round 3, K4: staff on the Owners lens see the same faces row, the picked fixer and the price as quoted.
+    await go(page, '?mock&role=qa&tab=owners&flat=A-12-1204');
+    const faces = await until(page, (k) => /\$450/.test(document.querySelector(`[data-testid="owner-unit-fixer-${k}"]`)?.textContent ?? ''), item, 15000);
+    await chk(page, faces && /Northgate Roof Care/.test(await text(page, `[data-testid="owner-unit-fixer-${item}"]`)), `public ${w} owners lens: the faces row with the pick and the $450 quote`);
+    await snap(page, `K-owners-lens-faces-${w}`);
   } finally {
     await snap(page, `public-${w}-end`);
     await context.close();

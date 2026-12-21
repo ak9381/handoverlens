@@ -293,6 +293,15 @@ function useReopenNext(set: (n: { next: Next; words: string; room: string; jobId
 const FACE: Record<string, string> = { sent: 'wait', quoted: 'quoted', chosen: 'yes', done: 'yes', declined: 'no', not_chosen: 'no' };
 const CHECK = { done: { tone: 'verified', word: 'The site team says your fixer\'s work looks done. They sign it off next.' }, not: { tone: 'open', word: 'The site team says your fixer\'s work is not done. Your fixer is asked to finish it.' }, wait: { tone: 'fixing', word: 'The site team checks your fixer\'s photo.' } } as const;
 
+/** One numbered face per fixer asked (the number on the rings), the price once in, as quoted: the owner's card and the Owners lens. */
+export function FixerFaces({ f }: { f: NonNullable<TenantSnag['fixer']> }) {
+  return (
+    <span className="hl-fx-faces" aria-hidden="true">
+      {f.faces.map((x, i) => <span key={x.fixer} className={`hl-fx-face ${FACE[x.status]}`}>{x.price !== undefined && x.status !== 'not_chosen' ? `$${x.price}` : i + 1}</span>)}
+    </span>
+  );
+}
+
 /**
  * The owner's fixer job on the card: one numbered face per fixer asked (the number on the rings), the price once in,
  * then the fixer's done photo and the site team's look at it. A tap reopens What happens next. An open item the owner
@@ -303,11 +312,7 @@ function FixerRow({ s, onNext, read }: { s: TenantSnag; onNext?: (ref: string) =
   const done = usePhotoUrl(f?.done?.photoKey, s.description, read).url;
   if (!f && !(onNext && s.reportedBy === 'you' && isOpen(s))) return null;
   const check = f?.done ? CHECK[f.check ?? 'wait'] : null;
-  const faces = f && (
-    <span className="hl-fx-faces" aria-hidden="true">
-      {f.faces.map((x, i) => <span key={x.fixer} className={`hl-fx-face ${FACE[x.status]}`}>{x.price !== undefined && x.status !== 'not_chosen' ? `$${x.price}` : i + 1}</span>)}
-    </span>
-  );
+  const faces = f && <FixerFaces f={f} />;
   const label = f ? (f.picked ? `You picked ${f.picked}. What happens next` : `${f.faces.length} fixers asked for a price. What happens next`) : 'What happens next';
   return (
     <div className="hl-fx-row" data-testid={`tfixer-${s.ref}`}>

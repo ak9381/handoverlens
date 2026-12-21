@@ -56,7 +56,7 @@ const ruleLine = (flat: string, t?: RuleTone) => `Unit ${flat}: ${t === 'open' ?
 
 export type MoneyKind = 'proven' | 'held' | 'back';
 /** One unit's dollars on the pay app: its tag ("$1,654"), its hover line, and its parts in order (proven first). */
-export type MoneyPaint = { tag: string; line: string; parts: { amount: number; kind: MoneyKind }[]; /** Who pays is disputed on an item here (lane H F12): a mark on the tag. */ disputed?: true };
+export type MoneyPaint = { tag: string; line: string; parts: { amount: number; kind: MoneyKind }[]; /** Who pays is disputed on an item here (lane H F12): a mark on the tag. */ disputed?: true; /** An outside fixer's price here, as quoted (round 3, K4): its own tagged cell on the tag, never in the dollars. */ quote?: string };
 /** max: the largest unit total, the scale every block is drawn to. picked: the unit whose piece is open. */
 /** The camera fits the lit units, and each tag stands in a column beside the drawing with a leader to its unit. */
 /** floors: retainage per floor ("release": every item there proven; "held": an item still holds it), drawn as a band. */
@@ -730,7 +730,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
               const paid = money?.units[unitId];
               return (<group key={unitId}>
                 {paid && <MoneyBlocks floor={floor} slot={slot} paint={paid} max={money!.max} onPick={() => onPickUnit(unitId, floor)} anchor={anchorFor(unitId)} inPlace={money!.inPlace} />}
-                <FlatMesh key={unitId} paint={money ? (paid ? moneyColor(moneyKind(paid), S) : S.clear) : rules ? ruleColor(rules[unitId], S) : paint ? toneColor(paint[unitId] ?? 'clear', S) : undefined} unit={byId.get(unitId)} unitId={unitId} floor={floor} slot={slot} mode={mode(floor)} hovered={hoverUnit === unitId} selected={selectedUnit === unitId} ghost={!!solid && !solid.has(unitId)} tapped={tapped} onHover={onHover} onPickUnit={onPickUnit} onOpenPlan={onOpenPlan} dragState={dragState} />
+                <FlatMesh key={unitId} paint={money ? (paid?.parts.length ? moneyColor(moneyKind(paid), S) : S.clear) : rules ? ruleColor(rules[unitId], S) : paint ? toneColor(paint[unitId] ?? 'clear', S) : undefined} unit={byId.get(unitId)} unitId={unitId} floor={floor} slot={slot} mode={mode(floor)} hovered={hoverUnit === unitId} selected={selectedUnit === unitId} ghost={!!solid && !solid.has(unitId)} tapped={tapped} onHover={onHover} onPickUnit={onPickUnit} onOpenPlan={onOpenPlan} dragState={dragState} />
               </group>);
             })}
             {money?.floors?.[floor] && selectedFloor === null && <RetainBand floor={floor} kind={money.floors[floor]} />}
@@ -753,7 +753,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
       {hovered && hoverPos && (
         <Html position={hoverPos} zIndexRange={[30, 20]} style={{ pointerEvents: 'none', transform: narrow ? 'translate(-50%, calc(-100% - 10px))' : 'translate(14px, -50%)' }}>
           <div className="hl-card line" data-testid="hover-card">
-            <i className={`hl-dot tone-${money ? (money.units[hovered.unitId] ? MONEY_TONE[moneyKind(money.units[hovered.unitId])] : 'clear') : rules ? (rules[hovered.unitId] ? RULE_TONE[rules[hovered.unitId]] : 'clear') : paint ? paint[hovered.unitId] ?? 'clear' : toneOf(hovered).tone}`} />
+            <i className={`hl-dot tone-${money ? (money.units[hovered.unitId]?.parts.length ? MONEY_TONE[moneyKind(money.units[hovered.unitId])] : 'clear') : rules ? (rules[hovered.unitId] ? RULE_TONE[rules[hovered.unitId]] : 'clear') : paint ? paint[hovered.unitId] ?? 'clear' : toneOf(hovered).tone}`} />
             {money ? money.units[hovered.unitId]?.line ?? `Unit ${hovered.flat}: nothing billed on this pay app.` : rules ? ruleLine(hovered.flat, rules[hovered.unitId]) : paint && paintLine ? paintLine(hovered.flat, hovered.unitId) : lineOf(hovered, role)}
           </div>
         </Html>
@@ -835,7 +835,7 @@ export default function Tower3D(props: TowerProps) {
   const money = props.money;
   const flatOf = useMemo(() => new Map(props.units.map((u) => [u.unitId, u.flat])), [props.units]);
   // The color each unit block is drawn in, for the e2e checks: WebGL pixels can't be read by unit.
-  const drawn = useMemo(() => JSON.stringify(Object.fromEntries(props.units.map((u) => [u.unitId, props.money ? (props.money.units[u.unitId] ? moneyColor(moneyKind(props.money.units[u.unitId]), S) : S.clear) : props.rules ? ruleColor(props.rules[u.unitId], S) : props.paint ? toneColor(props.paint[u.unitId] ?? 'clear', S) : toneColor(toneOf(u).tone, S)]))), [props.units, props.money, props.rules, props.paint, S]);
+  const drawn = useMemo(() => JSON.stringify(Object.fromEntries(props.units.map((u) => [u.unitId, props.money ? (props.money.units[u.unitId]?.parts.length ? moneyColor(moneyKind(props.money.units[u.unitId]), S) : S.clear) : props.rules ? ruleColor(props.rules[u.unitId], S) : props.paint ? toneColor(props.paint[u.unitId] ?? 'clear', S) : toneColor(toneOf(u).tone, S)]))), [props.units, props.money, props.rules, props.paint, S]);
   // The units drawn solid, for the e2e checks (every unit when nothing is ghosted).
   const solidIds = props.solid ? [...props.solid].sort().join(' ') : undefined;
   useEffect(() => {
@@ -941,7 +941,7 @@ export default function Tower3D(props: TowerProps) {
           </svg>
           {Object.entries(money.units).map(([id, paint]) => {
             const flat = flatOf.get(id) ?? id.slice(-4);
-            return <button key={id} ref={(el) => void (el ? tagDom.tags.set(id, el) : tagDom.tags.delete(id))} type="button" className={`hl-mtag${money.picked === id ? ' on' : ''}`} style={{ display: 'none' }} data-testid={`money-tag-${flat}`} aria-label={paint.line} onClick={() => props.onPickUnit(id, Number(id.split('-')[1]))}>{flat}{paint.tag && <> <b>{paint.tag}</b></>}{paint.disputed && <i className="hl-mdisp" data-testid={`money-disputed-${flat}`} aria-hidden="true"><Icon name="scale" size={12} /></i>}</button>;
+            return <button key={id} ref={(el) => void (el ? tagDom.tags.set(id, el) : tagDom.tags.delete(id))} type="button" className={`hl-mtag${money.picked === id ? ' on' : ''}`} style={{ display: 'none' }} data-testid={`money-tag-${flat}`} aria-label={paint.line} onClick={() => props.onPickUnit(id, Number(id.split('-')[1]))}>{flat}{paint.tag && <> <b>{paint.tag}</b></>}{paint.disputed && <i className="hl-mdisp" data-testid={`money-disputed-${flat}`} aria-hidden="true"><Icon name="scale" size={12} /></i>}{paint.quote && <i className="hl-mquote" data-testid={`money-quote-${flat}`} aria-hidden="true"><Icon name="tag" size={12} />{paint.quote}</i>}</button>;
           })}
         </div>
       )}

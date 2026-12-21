@@ -155,6 +155,24 @@ describe('the owner fixer chain (service)', () => {
     expect(job.rows[0].bearing).toBeTypeOf('number');
   });
 
+  it('K4: the ask, each price and the pick reach the item trail; the one price is the quote, never summed', async () => {
+    const { m, issueKey, tiles: _t } = await doneJob();
+    const acts = (await m.store.listAudit(issueKey)).map((a) => a.action);
+    for (const a of ['fixer_asked', 'fixer_priced', 'fixer_picked', 'fixer_done']) expect(acts).toContain(a);
+    const thread = data(await m.svc.getItemThread(QA, { issueKey })).rows.map((r) => r.words);
+    expect(thread).toEqual(expect.arrayContaining([expect.stringMatching(/^Asked 3 fixers near the home for a price$/), expect.stringMatching(/quoted \$180$/), expect.stringMatching(/^Picked .* at the quoted \$180$/)]));
+    expect(data(await m.svc.ownerNextForUnit(QA, { unitId: 'A-13-1302' })).items.find((i) => i.issueKey === issueKey)?.fixer?.quote).toMatchObject({ amount: 180, picked: true });
+  });
+
+  it('K4: jobQuote is the picked price, else the lowest quote with from; the record shows it as a lozenge', async () => {
+    const { jobQuote, fixerQuoteWords } = await import('../src/core/fixerNetwork');
+    const o = (fixerId: string, status: string, price?: number) => ({ fixerId, name: fixerId, status, ...(price !== undefined ? { price } : {}) }) as never;
+    expect(jobQuote({ offers: [o('a', 'sent')] })).toBeUndefined();
+    expect(jobQuote({ offers: [o('a', 'quoted', 300), o('b', 'quoted', 200)] })).toEqual({ fixer: 'b', amount: 200, picked: false, from: true });
+    expect(jobQuote({ offers: [o('a', 'chosen', 300), o('b', 'not_chosen', 200)], pickedFixerId: 'a' })).toEqual({ fixer: 'a', amount: 300, picked: true });
+    expect(fixerQuoteWords({ fixer: 'Leakwise Plumbing', amount: 180, picked: true })).toBe('Leakwise Plumbing quoted $180, picked');
+  });
+
   it('staff see the owner\'s What happens next read only, with the Jira link; the owner cannot call it', async () => {
     const { m, issueKey } = await chain();
     const r = data(await m.svc.ownerNextForUnit(QA, { unitId: 'A-13-1302' }));

@@ -9,7 +9,7 @@ import { ROLE_WORDS } from './notify';
 /** The app's own rows (a reviewer notified) are written with this actor. */
 export const APP_ACTOR = 'smartsnagfix';
 
-type Detail = { answer?: string; seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; mark?: string; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; fixer?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string; woId?: string; when?: string; lane?: string; channel?: string; severity?: string; amount?: number; company?: string; count?: number; line?: string; cite?: string; why?: string; title?: string };
+type Detail = { looksDone?: boolean; answer?: string; seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; mark?: string; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; fixer?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string; woId?: string; when?: string; lane?: string; channel?: string; severity?: string; amount?: number; company?: string; count?: number; line?: string; cite?: string; why?: string; title?: string };
 
 const stepNo = (stepId?: string) => (stepId ? stepId.split('#')[1] : undefined);
 const citeOf = (stepId?: string) => (stepId?.includes('#') ? `${stepId.split('#')[0]}, step ${stepNo(stepId)}` : undefined);
@@ -46,6 +46,10 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'quick_fix_recorded': return `Recorded the quick fix${onPhone(d)}`;
     case 'quick_fix_rejected': return 'Rejected the quick fix';
     case 'fixer_done': return `${d.fixer ?? 'The fixer'} finished the work and added a photo; QA checks and signs`;
+    case 'fixer_asked': return `Asked ${d.count ?? 'the'} ${d.count === 1 ? 'fixer' : 'fixers'} near the home for a price`;
+    case 'fixer_priced': return `${d.fixer ?? 'A fixer'} quoted $${d.amount}`;
+    case 'fixer_picked': return `Picked ${d.fixer ?? 'a fixer'}${d.amount !== undefined ? ` at the quoted $${d.amount}` : ''}`;
+    case 'fixer_checked': return d.looksDone ? 'QA looked at the fixer\'s photo: looks done' : 'QA looked at the fixer\'s photo: not done';
     case 'reviewer_notified': {
       const who = ROLE_WORDS[readRole(d.role) ?? 'qa'];
       return d.accountIds?.length ? `Notified ${d.accountIds.map(nameOf).join(', ')} (${who})` : `No one else to notify (${who})`;

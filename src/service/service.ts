@@ -4189,7 +4189,7 @@ export class HandoverService {
 
   // ---------- fixer network (src/service/fixers.ts) ----------
   protected get fixers(): FixerDesk {
-    return new FixerDesk({ deps: this.deps, store: this.store, now: () => this.now(), viewer: (c) => this.viewer(c), safe: (fn) => this.safe(fn), itemFor: (c, k) => this.fixerItem(c, k), handToQa: (k, a, d) => this.fixerDone(k, a, d) });
+    return new FixerDesk({ deps: this.deps, store: this.store, now: () => this.now(), viewer: (c) => this.viewer(c), safe: (fn) => this.safe(fn), itemFor: (c, k) => this.fixerItem(c, k), handToQa: (k, a, d) => this.fixerDone(k, a, d), note: (k, a, action, d) => this.fixerNote(k, a, action, d) });
   }
   /** An owner sends a job from an item in their own unit; the site team from an item the gate lets them see. */
   private async fixerItem(caller: Caller, issueKey: string): Promise<{ issueKey: string; photoKey?: string } | Result<never>> {
@@ -4200,6 +4200,10 @@ export class HandoverService {
     return { issueKey: snag!.issueKey, ...(snag!.photoKey ? { photoKey: snag!.photoKey } : {}) };
   }
   /** The fixer's Done on the item's trail; the review loop tells QA it waits on their check (src/core/notify.ts). */
+  private async fixerNote(issueKey: string, actor: string, action: string, detail: Record<string, unknown>): Promise<void> {
+    const snag = await this.store.getSnag(issueKey);
+    if (snag) await this.commit([{ kind: 'audit', value: await this.audit(issueKey, actor, action, detail) }, { kind: 'snag', value: snag }]);
+  }
   private async fixerDone(issueKey: string, actor: string, detail: { fixer: string; photoKey: string }): Promise<void> {
     const snag = await this.store.getSnag(issueKey);
     if (snag) await this.commit([{ kind: 'audit', value: await this.audit(issueKey, actor, 'fixer_done', detail) }, { kind: 'snag', value: snag }]);
@@ -4620,7 +4624,8 @@ export class HandoverService {
       const look = await this.readLook(c.snag.issueKey);
       const photoRead = look && (look.seen || look.answers?.length) ? { photoRead: { seen: look.seen ?? '', answers: look.answers ?? [] } } : {};
       const towerUrl = await this.deps.towerUrl?.(`flat=${encodeURIComponent(c.snag.unitId)}&snag=${encodeURIComponent(c.snag.issueKey)}`).catch(() => undefined);
-      const report = (urls?: { before: string; after: string }) => buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel, ...photoRead, ...(towerUrl ? { towerUrl } : {}), ...(urls || line ? { beforeAfter: { ...(urls ? { urls } : {}), ...(line ? { line } : {}) } } : {}) });
+      const quote = (await this.fixers.itemJobs()).get(c.snag.issueKey)?.quote;
+      const report = (urls?: { before: string; after: string }) => buildHandoverReport({ ...c, workorder: wo, ...(quote ? { fixerQuote: quote } : {}), name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel, ...photoRead, ...(towerUrl ? { towerUrl } : {}), ...(urls || line ? { beforeAfter: { ...(urls ? { urls } : {}), ...(line ? { line } : {}) } } : {}) });
       const body = report();
       let title = reportTitle(c.snag, unitLabel);
       const existing = await this.findRecordPage(spaceKey, c.snag, unitLabel);
