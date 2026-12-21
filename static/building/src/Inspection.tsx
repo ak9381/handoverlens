@@ -135,7 +135,7 @@ function Frame({ photoKey, n, mark, onOpen, open, testid }: { photoKey: string; 
   const { url } = usePhotoUrl(photoKey);
   return (
     <li>
-      <button type="button" className={`hl-inspect-frame${mark ? ' marked' : ''}${open ? ' open' : ''}`} aria-label={`Frame ${n}${mark ? ', the AI check names it' : ''}`} aria-pressed={open} onClick={onOpen} data-testid={testid}>
+      <button type="button" className={`hl-inspect-frame${mark ? ' marked' : ''}${open ? ' open' : ''}`} aria-label={`Frame ${n}${mark ? ', the video check names it' : ''}`} aria-pressed={open} onClick={onOpen} data-testid={testid}>
         {url ? <img src={url} alt="" /> : <span className="hl-inspect-ph" />}
         <span className="hl-inspect-n">{n}</span>
       </button>
@@ -207,7 +207,7 @@ export function CheckVideo({ data, stage: s, act, busy, decide }: { data: SnagCh
         {r?.look && <p>Look at: {r.look}</p>}
       </details>
       {r?.status === 'error' && (
-        <button type="button" className="hl-btn" disabled={busy} data-testid={`inspect-again-${s.seq}`} onClick={() => act('inspectRead', { seq: s.seq }, 'AI check ran again.')}>Run AI check again</button>
+        <button type="button" className="hl-btn" disabled={busy} data-testid={`inspect-again-${s.seq}`} onClick={() => act('inspectRead', { seq: s.seq }, 'Video check ran again.')}>Run the video check again</button>
       )}
       {clock && (
         <p className={`hl-inspect-clock${clock.late ? ' late' : ''}`} data-testid={`inspect-clock-${s.seq}`} role="status">

@@ -12,6 +12,8 @@ import { musterKey, siteDay } from '../core/muster';
 import { atLocal, lastSiteTime, localHour, localParts, SITE_CLOSE_HOUR, SITE_OPEN_HOUR } from '../core/siteTime';
 import { blankDraft, draftFromPack, packFromDraft, parseRulesPage, renderRulesPage } from '../core/rulesPage';
 import { buildFlatReport, type FlatReportRow } from '../core/report';
+import { esc } from '../core/html';
+import { STARTER_PROCEDURES } from '../seed/starter';
 import { guessDiscipline } from '../core/scope';
 import { evaluateGate, holdBefore, shortGateMessage, stageStatuses, latestRecords, laneFor, QUICK_STEP, URGENT_SIGNS } from '../core/gate';
 import { actorId, canApprovePlan, canConfirmRca, canWitness, personOf, roleOf, sameActor } from '../core/sod';
@@ -145,6 +147,10 @@ const SEED_GROUP = 5;
 const KEEPER_KEY = 'smartsnagfix-keeper';
 /** procedureId to the last version a person approved (or the demo wrote). */
 const BASELINE_KEY = 'procedureBaseline';
+/** Where Reset's page refresh stopped when its call ran out of time: the next call carries on from there. */
+const REFRESH_AT = 'resetPagesAt';
+/** Pages Reset's refresh writes side by side; the time budget is checked between groups. */
+const PAGE_GROUP = 4;
 /** How long a new Jira issue may be missing from search before the demo load makes it again. */
 const SEARCH_LAG_MS = 90_000;
 type ProposeInput = { kind?: unknown; procedureId?: unknown; stepName?: unknown; evidence?: unknown; comebackKeys?: unknown; reading?: unknown; limit?: unknown; to?: unknown };
@@ -1004,8 +1010,8 @@ export class HandoverService {
       if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'Site staff only.');
       const pageId = String(p?.pageId ?? '');
       const proc = (await this.store.listProcedureCache()).find((x) => x.pageId === pageId);
-      if (!proc) return ok({ procedure: null, items: [], comebacks: 0, pending: 0 });
-      const [snags, facts, changes] = await Promise.all([this.store.listSnags(), this.comebackFacts(), this.procedureChanges()]);
+      if (!proc) return ok<ProcedurePageView>({ procedure: null, items: [], comebacks: 0, pending: 0, steps: [] });
+      const [snags, facts, changes, pat] = await Promise.all([this.store.listSnags(), this.comebackFacts(), this.procedureChanges(), this.patterns(proc.procedureId)]);
       const back = new Set(facts.filter((f) => f.procedureId === proc.procedureId).map((f) => f.comebackOf));
       const items = await Promise.all(snags.filter((s) => s.procedureId === proc.procedureId).map(async (s) => ({
         issueKey: s.issueKey,
@@ -1016,7 +1022,20 @@ export class HandoverService {
         link: await this.deps.towerUrl?.(`flat=${encodeURIComponent(s.unitId)}&snag=${encodeURIComponent(s.issueKey)}`).catch(() => undefined),
       })));
       const pending = changes.filter((c) => c.procedureId === proc.procedureId && c.status === 'draft').length;
-      return ok({ procedure: { title: proc.title, version: proc.version, procedureId: proc.procedureId } as { title: string; version: number; procedureId: string } | null, items, comebacks: back.size, pending });
+      // Each open item counts at the first step not yet proven; comebacks count on the step QA marked failed.
+      const waitAt = new Map<number, string[]>();
+      for (const s of snags.filter((x) => x.procedureId === proc.procedureId && !DONE_STATES.includes(x.state))) {
+        const c = await this.loadChain(s.issueKey);
+        const at = c?.plan ? stageStatuses(c).find((x) => x.status !== 'verified')?.seq : undefined;
+        if (at) waitAt.set(at, [...(waitAt.get(at) ?? []), s.issueKey]);
+      }
+      const groups = pat.procedures[0]?.groups ?? [];
+      const steps: ProcedureStepCell[] = proc.steps.map((st) => {
+        const keys = waitAt.get(st.stepNo) ?? [];
+        return { n: st.stepNo, name: st.name, atStep: keys.length, cameBack: groups.filter((g) => g.stepNo === st.stepNo).reduce((n, g) => n + g.comebacks.length, 0), ...(keys[0] ? { first: keys[0] } : {}) };
+      });
+      const vpLink = await this.deps.towerUrl?.('tab=vp').catch(() => undefined);
+      return ok<ProcedurePageView>({ procedure: { title: proc.title, version: proc.version, procedureId: proc.procedureId }, items, comebacks: back.size, pending, steps, ...(vpLink ? { vpLink } : {}) });
     });
   }
 
@@ -2701,7 +2720,7 @@ export class HandoverService {
       const draft = known ? draftFromPack(known) : blankDraft(country);
       const note = known ? `Drafted by SmartSnagFix from its cited library for ${known.label}. Check each source before approving.` : `No cited library for ${country} yet: fill every "not found" value from a cited source, then approve.`;
       const title = `${s.property?.name ?? 'DemoDev'} local rules: ${draft.label}`;
-      const body = renderRulesPage(draft, 'Draft', note);
+      const body = renderRulesPage(draft, 'Draft', note) + (await this.towerLine('tab=rules', 'See the rules on the tower'));
       const existing = await this.deps.confluence.findPageByTitle(s.spaceKey, title);
       let page: { pageId: string; url: string };
       if (existing) {
@@ -3084,6 +3103,8 @@ export class HandoverService {
         company: pc.v.company!,
         done: stages.filter((x) => x.status === 'verified').length,
         total: stages.length,
+        ...(c.procedure ? { procedureId: c.procedure.procedureId } : {}),
+        proven: stages.filter((x) => x.status === 'verified').map((x) => x.seq),
         waitingOnWitness: stages.filter((x) => x.status === 'witness_pending').map((x) => x.seq),
         next: next?.step
           ? {
@@ -4347,17 +4368,25 @@ export class HandoverService {
       // A phone capture's follow-up questions and answers (handoverlens.look) go on the record with the item.
       const look = await this.readLook(c.snag.issueKey);
       const photoRead = look && (look.seen || look.answers?.length) ? { photoRead: { seen: look.seen ?? '', answers: look.answers ?? [] } } : {};
-      const report = (urls?: { before: string; after: string }) => buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel, ...photoRead, ...(urls || line ? { beforeAfter: { ...(urls ? { urls } : {}), ...(line ? { line } : {}) } } : {}) });
+      const towerUrl = await this.deps.towerUrl?.(`flat=${encodeURIComponent(c.snag.unitId)}&snag=${encodeURIComponent(c.snag.issueKey)}`).catch(() => undefined);
+      const report = (urls?: { before: string; after: string }) => buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel, ...photoRead, ...(towerUrl ? { towerUrl } : {}), ...(urls || line ? { beforeAfter: { ...(urls ? { urls } : {}), ...(line ? { line } : {}) } } : {}) });
       const body = report();
       let title = reportTitle(c.snag, unitLabel);
       const existing = await this.findRecordPage(spaceKey, c.snag, unitLabel);
-      if (existing) return ok({ pageId: existing.pageId, url: existing.url, title });
-      let res = await this.deps.confluence.createPage(spaceKey, title, body, 'punchwalk-handover');
-      if ('conflict' in res) {
-        title = `${title} (2)`;
+      let res: { pageId: string; url: string; title: string } | { conflict: true };
+      if (existing) {
+        // An item closed again (a take after Reset, a comeback fixed) gets today's record on its page, not the old one.
+        await this.deps.confluence.updatePage(existing.pageId, title, body);
+        res = { ...existing, title };
+      } else {
         res = await this.deps.confluence.createPage(spaceKey, title, body, 'punchwalk-handover');
-        if ('conflict' in res) return fail('CONFLICT', 'A page with this title already exists.');
+        if ('conflict' in res) {
+          title = `${title} (2)`;
+          res = await this.deps.confluence.createPage(spaceKey, title, body, 'punchwalk-handover');
+          if ('conflict' in res) return fail('CONFLICT', 'A page with this title already exists.');
+        }
       }
+      await this.fullWidth(res.pageId);
       if (pair) await this.attachBeforeAfter(res.pageId, title, c.snag.issueKey, pair, report);
       await this.store.addAudit(await this.audit(c.snag.issueKey, v.actorId, 'handover_report_created', { url: res.url }));
       return ok(res);
@@ -5518,7 +5547,13 @@ export class HandoverService {
       // so it builds only 2 items; the bills and the property book get a call of their own after the last items.
       const batched = p?.count !== undefined;
       const here0 = () => this.store.getMeta<string[]>(JIRA_DELETED).then((g) => keys.filter((k) => !(g ?? []).includes(k)).length);
-      // The keeper's own call after the last batch (from past the last item): Confluence is slow, so it never rides a batch.
+      // Two calls of their own after the last batch, as Confluence is slow: the page refresh (keys.length + 1, as many
+      // calls as its time budget needs), then the keeper (keys.length + 2), so the keeper reads the refreshed pages.
+      if (Number(p?.from ?? 0) === keys.length + 1) {
+        const all = await this.refreshPages(s, batched ? (this.deps.itemBudgetMs ?? 8_000) : undefined);
+        const n = await here0();
+        return ok({ reset: 0, wowIssueKey: s.wowIssueKey, total: n, done: n, next: all ? keys.length + 2 : keys.length + 1 });
+      }
       if (Number(p?.from ?? 0) > keys.length) {
         await this.keepProcedures().catch((e) => console.warn(`keeper after reset: ${String(e).slice(0, 200)}`));
         const n = await here0();
@@ -5543,7 +5578,7 @@ export class HandoverService {
       // A site loaded by an older seed, or with a switch turned off since, gets the demo's switches back: daily headcounts
       // (the crew evidence and the bill's not-seen rule hang off them) and door codes, as a fresh seed sets them.
       if (first) {
-        const policy = await this.materials.demoPolicy(s, true);
+        const policy = await this.materials.demoPolicy(s, true, await this.towerLine('', 'Open the tower in Jira'));
         const flags = s.crewMusters === false || !s.doorCodes;
         if (flags) await this.doorSecret();
         if (policy.materialsPolicy || flags) await this.store.putSettings({ ...(await this.store.getSettings()), ...policy, ...(flags ? { crewMusters: undefined, doorCodes: true } : {}) });
@@ -5633,18 +5668,94 @@ export class HandoverService {
         // Agent activity's sample calls read single items only, so they run beside the bills too.
         // The DemoDev site rules pages, pinned, with the one acknowledged flag on WO-121, beside them.
         await Promise.all([this.seedBilling(keys).then(() => this.seedComebackSteps(keys)).then(() => this.seedProcedureDraft()), new PropertyBook(this.deps).writeDemoBook(caller), this.seedActivity(caller, keys.filter((k) => !gone.has(k))), this.seedDemoLegal(s)]);
-        // The keeper once, so MS-WP-03 shows Needs review right away: here unbatched, else in its own call (next below).
+        // The pages, then the keeper once, so MS-WP-03 shows Needs review right away: here unbatched, else each in its own call.
+        if (!batched) await this.refreshPages(await this.store.getSettings());
         if (!batched) await this.keepProcedures().catch((e) => console.warn(`keeper after reset: ${String(e).slice(0, 200)}`));
         // Every punch item ends in Teamwork Graph: one whose record went missing (or whose push never landed) goes up now.
         await this.graph.syncMissing(keys.filter((k) => !gone.has(k))).catch(() => undefined);
       }
-      // After the last part, one more call runs the keeper on its own (from keys.length + 1).
+      // After the last part, the page refresh (from keys.length + 1) and the keeper (keys.length + 2) run on their own.
       const next = to < keys.length ? Math.max(to, from) : !add && !finish ? keys.length : batched ? keys.length + 1 : undefined;
       // total and done count the demo items here now (one deleted in Jira stays forgotten); next is a place in the seed's keys.
       const here = keys.filter((k) => !gone.has(k));
       const done = keys.slice(0, next ?? keys.length).filter((k) => !gone.has(k)).length;
       return ok({ reset: Math.max(0, to - from), wowIssueKey: s.wowIssueKey, total: here.length, done, ...(next !== undefined ? { next } : {}), ...(removedDeleted ? { removedDeleted } : {}) });
     });
+  }
+
+  /** A line that takes a page's reader back to the tower in Jira; '' where the app's page is not known (tests, the preview). */
+  private async towerLine(query: string, words: string): Promise<string> {
+    const url = await this.deps.towerUrl?.(query).catch(() => undefined);
+    return url ? `<p><a href="${esc(url)}">${esc(words)}</a></p>` : '';
+  }
+
+  /**
+   * Reset's page refresh: pages an older version of the app wrote (the space home, the starter procedures, the local
+   * rules page of the rules in use, the demo's materials policy) read in today's words. A page is written only when its
+   * text differs, so a second Reset makes no new version; a page deleted or renamed by hand is skipped, never an error.
+   * budgetMs: stop between groups when the next group would pass it and carry on in the next call (REFRESH_AT).
+   * True when every page is done.
+   */
+  private async refreshPages(s: Settings, budgetMs?: number): Promise<boolean> {
+    if (!s.spaceKey || s.property) return true;
+    const space = s.spaceKey;
+    const c = this.deps.confluence;
+    const write = async (pageId: string, title: string, body: string) => {
+      await c.updatePage(pageId, title, body);
+      await this.fullWidth(pageId);
+    };
+    const home = async () => {
+      const id = await c.spaceId(space, 'homepage');
+      const page = id ? await c.getPage(id) : undefined;
+      // Confluence's own template, or ours from an earlier Reset: a home page a person wrote stays theirs.
+      if (!page || !/Welcome to your new space|kept by SmartSnagFix/i.test(page.body)) return;
+      const body = `<p>Repair procedures, handover records and pay apps for DemoDev Skyline, kept by SmartSnagFix.</p>${await this.towerLine('', 'Open the tower in Jira')}<ac:structured-macro ac:name="children" />`;
+      if (page.body !== body) await write(page.pageId, page.title, body);
+    };
+    const rules = async () => {
+      const active = this.rulesOf(s);
+      // "Texas, USA" from the library; a page drafted before the library existed is titled by the place alone ("Texas").
+      const titles = [...new Set([active.label, active.label.split(',')[0]])].map((l) => `DemoDev local rules: ${l}`);
+      const found = (await Promise.all(titles.map((t) => c.findPageByTitle(space, t)))).find(Boolean);
+      // A draft waiting on the approver, or a page a person approved, is theirs as it stands.
+      if (!found || found.pageId === s.rulesDraft?.pageId || found.pageId === s.rulesApproval?.pageId) return;
+      const page = await c.getPage(found.pageId);
+      const body = renderRulesPage(draftFromPack(active), 'Approved', 'In use on this site, as set in SmartSnagFix setup.') + (await this.towerLine('tab=rules', 'See the rules on the tower'));
+      if (page && page.body !== body) await write(page.pageId, page.title, body);
+    };
+    const policy = async () => this.materials.refreshDemoPolicy(await this.towerLine('', 'Open the tower in Jira'));
+    const starter = (def: (typeof STARTER_PROCEDURES)[number]) => async (): Promise<[string, Baseline] | undefined> => {
+      const found = await c.findPageByTitle(space, def.title);
+      const page = found ? await c.getPage(found.pageId) : undefined;
+      const body = renderProcedurePage(def);
+      if (!page || page.body === body) return undefined;
+      await write(page.pageId, def.title, body);
+      await this.loadProcedure(page.pageId, true);
+      const fresh = await c.getPage(page.pageId);
+      return fresh ? [def.procedureId, await baselineOf(fresh)] : undefined;
+    };
+    const tasks: (() => Promise<[string, Baseline] | void | undefined>)[] = [home, rules, policy, ...STARTER_PROCEDURES.map(starter)];
+    const clock = this.deps.clockMs ?? Date.now;
+    const started = clock();
+    // A resume point is left only by a call that ran out of time; an earlier Reset that stopped there resumes too, as
+    // the pages before it were written then.
+    const saved = budgetMs === undefined ? undefined : await this.store.getMeta<number>(REFRESH_AT);
+    const from = saved ?? 0;
+    let slowest = 0;
+    for (let at = from; at < tasks.length; at += PAGE_GROUP) {
+      if (budgetMs !== undefined && at > from && clock() - started + slowest > budgetMs) {
+        await this.store.putMeta(REFRESH_AT, at);
+        return false;
+      }
+      const t0 = clock();
+      const out = await Promise.all(tasks.slice(at, at + PAGE_GROUP).map((t) => t().catch((e) => void console.warn(`reset page refresh: ${String(e).slice(0, 200)}`))));
+      // One baseline write per group: writes side by side would drop each other's entries.
+      const base = out.filter((x): x is [string, Baseline] => Array.isArray(x));
+      if (base.length) await this.setBaselines(Object.fromEntries(base));
+      slowest = Math.max(slowest, clock() - t0);
+    }
+    if (saved !== undefined) await this.store.deleteMeta(REFRESH_AT);
+    return true;
   }
 
   /**
@@ -5982,7 +6093,7 @@ export class HandoverService {
       // The demo tower has door codes on, so the sheet and the check can be tried.
       await this.doorSecret();
       // The demo's Materials policy page sits next to the procedure pages, approved like the rest of the seeded chain.
-      const s: Settings = { ...s0, doorCodes: true, ...(await this.materials.demoPolicy(s0)) };
+      const s: Settings = { ...s0, doorCodes: true, ...(await this.materials.demoPolicy(s0, false, await this.towerLine('', 'Open the tower in Jira'))) };
       await this.store.putSettings(s);
       // The demo was here before a property replaced it: bring back the same Jira issues instead of creating new ones.
       // Put away with an older, shorter seed, it also gets the items the seed has gained since (new issues at its end).
@@ -6123,8 +6234,9 @@ export class HandoverService {
    */
   async seedDemoLegal(s: Settings): Promise<void> {
     const at = this.now();
+    const link = await this.towerLine('tab=rules', 'See the rules on the tower');
     const pins = await Promise.all(([[DEMO_HOA_TITLE, DEMO_HOA], [DEMO_SUBCONTRACT_TITLE, DEMO_SUBCONTRACT]] as const).map(async ([title, draft]): Promise<PinnedRules> => {
-      const body = renderSiteRulesPage(draft, 'Pinned', 'Not legal advice.');
+      const body = renderSiteRulesPage(draft, 'Pinned', 'Not legal advice.') + link;
       let page = { pageId: `local-${draft.kind}`, url: '', version: 1 };
       if (s.spaceKey) {
         try {
@@ -6234,8 +6346,18 @@ const isDemoKey = (s: Settings, key: string) => !!s.seedKeys?.includes(key) || !
 export type SetupPhase = 'project' | 'space' | 'workflow' | 'portal' | 'data' | 'issues' | 'book' | 'phone';
 /** Demo issues per call on a fresh site: one bulk create, a few seconds even on a slow site. */
 const SEED_ISSUE_BATCH = 10;
+/** One cell of the procedure byline's step rail: open items waiting at this step (first: the oldest key) and its comebacks. */
+export type ProcedureStepCell = { n: number; name: string; atStep: number; cameBack: number; first?: string };
+/** The Confluence byline's read (procedurePage). vpLink: the Rework lens on the tower, for the comeback cell. */
+export type ProcedurePageView = {
+  procedure: { title: string; version: number; procedureId: string } | null;
+  items: { issueKey: string; unitId: string; state: string; done: boolean; cameBack: boolean; link?: string }[];
+  comebacks: number; pending: number; steps: ProcedureStepCell[]; vpLink?: string;
+};
 export type PortalView = {
   issueKey: string; unitId: string; room: string; company: string; done: number; total: number; waitingOnWitness: number[];
+  /** The procedure this item follows ("MS-WP-03") and the step numbers proven so far, for the wall drawing. */
+  procedureId?: string; proven?: number[];
   /** Critical steps recorded and waiting on the site engineer: sent once the video is in. */
   inspect?: { seq: number; name: string; sent: boolean }[];
   next: { seq: number; name: string; kind: string; evidence?: string; limit: import('../core/types').Step['limit']; retry: boolean; citation?: string; crewMax?: number; material?: Step['material']; sentBack?: string; /** The site engineer rejected this critical step: his reason. */ rejectedWhy?: string; numbersOnly?: boolean; keptPhoto?: string; /** Rules that bind the contractor or everyone on this step, and the site's work hours (src/service/legalDesk.ts stepLine). */ legal?: Finding[] } | null;

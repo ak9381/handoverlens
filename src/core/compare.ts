@@ -104,7 +104,7 @@ export const markedFixedStillVisible = (state: string, c: PhotoCompare | undefin
 export function compareLine(issueKey: string, c: PhotoCompare): string {
   if (c.status === 'pending') return `${issueKey}: the AI before and after check is running.`;
   if (c.status === 'error' || !c.verdict) return `${issueKey}: the AI before and after check could not run. QA compares the photos.`;
-  const who = c.sample ? 'Sample AI suggestion (no model ran)' : 'AI suggestion';
+  const who = c.sample ? 'Photo check (no model ran)' : 'Photo check';
   const tell = c.verdict === 'cannot_tell' ? 'The AI cannot tell from these photos.' : `${verdictWords(c.verdict)}.`;
   return `${who} on ${issueKey}, raise photo against the latest repair photo: ${tell} ${c.sentence ?? ''} A person decides; the gate and sign-off do not change.`.replace(/\s{2,}/g, ' ').trim();
 }

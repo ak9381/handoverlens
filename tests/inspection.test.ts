@@ -34,8 +34,8 @@ describe('the rules, pure', () => {
     expect(r).toEqual([{ frame: 3, text: 'No water is visible in frame 3.' }, { quote: 'I flooded it', text: 'He says it was flooded.' }, { text: 'A made up quote here.' }]);
   });
   it('the note line: the mark and the first reason, or that the AI could not read it', () => {
-    expect(markLine({ frames: ['a'], report: { status: 'ready', mark: 'green', reasons: [{ text: 'Membrane laps shown at both corners.' }], at: 'x' } })).toBe('AI check: Green. Membrane laps shown at both corners.');
-    expect(markLine({ frames: ['a'], report: { status: 'error', reasons: [], at: 'x' } })).toMatch(/^AI check could not read the video/);
+    expect(markLine({ frames: ['a'], report: { status: 'ready', mark: 'green', reasons: [{ text: 'Membrane laps shown at both corners.' }], at: 'x' } })).toBe('Video check: Green. Membrane laps shown at both corners.');
+    expect(markLine({ frames: ['a'], report: { status: 'error', reasons: [], at: 'x' } })).toMatch(/^Video check could not read the video/);
     for (const t of [markLine({ frames: ['a'] }), markLine(undefined)]) expect(t).not.toMatch(/[–—·]/);
   });
   it('the page column is Video check; Witness and Engineer inspects still parse', () => {

@@ -73,7 +73,6 @@ export default function ResidentBriefCard({ issueKey, busy, act }: { issueKey: s
       <blockquote className="hl-brief-words" data-testid="brief-words">"{b.words}"</blockquote>
       <div className="hl-agent rules">
         <div className="who">
-          <span className="hl-agent-label">Rule check, no AI</span>
           <b>What the rules made of it</b>
         </div>
         <dl className="hl-brief-rows">

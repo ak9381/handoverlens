@@ -116,9 +116,9 @@ async function green() {
     await chk(page, (await count(page, '[data-testid="decide-frames"] li')) === 6 && (await count(page, '[data-testid="decide"] .hl-decide-photo')) === 0, 'green: the card shows the 6 frames in place of the step photo');
     await chk(page, (await count(page, '[data-testid="decide-witness"]')) === 1 && (await count(page, '[data-testid="decide-visit"]')) === 1 && (await count(page, '[data-testid="decide-reject"]')) === 1, 'green: Approve, Visit within 24 hours and Reject are all on the card');
     const cardMark = await text(page, '[data-testid="decide-mark"]');
-    await chk(page, /^AI check: Green\. /.test(cardMark), `green: the card carries the AI check's line ("${cardMark}")`);
+    await chk(page, /^Video check: Green\. /.test(cardMark), `green: the card carries the AI check's line ("${cardMark}")`);
     const mark = await text(page, '[data-testid="inspect-mark-5"]');
-    await chk(page, /^AI check: Green\. /.test(mark), `green: one line says the mark and a reason ("${mark}")`);
+    await chk(page, /^Video check: Green\. /.test(mark), `green: one line says the mark and a reason ("${mark}")`);
     await chk(page, (await count(page, '[data-testid^="inspect-frame-"]')) === 6, 'green: the 6 frames are the picture');
     await page.getByTestId('inspect-frame-1').click();
     await chk(page, await until(page, () => !!document.querySelector('.hl-inspect-big'), null, 5000), 'green: a frame opens large on a tap');
@@ -147,7 +147,7 @@ async function suspicious() {
     await go(page, ENG);
     await openCheck(page);
     const mark = await text(page, '[data-testid="inspect-mark-5"]');
-    await chk(page, /^AI check: Suspicious\. /.test(mark), `suspicious: the mark and its reason ("${mark}")`);
+    await chk(page, /^Video check: Suspicious\. /.test(mark), `suspicious: the mark and its reason ("${mark}")`);
     await chk(page, (await count(page, '[data-testid="inspect-5"] .hl-inspect-frame.marked')) === 1 && (await count(page, '[data-testid="decide-frames"] .hl-inspect-frame.marked')) === 1, 'suspicious: the frame the reason names is marked, on the card and in the step');
     // Play this moment: a tap on the reason's frame opens that frame large on the card; a reason with no frame has no tap.
     await page.locator('[data-testid="inspect-more-5"] summary').click();
@@ -224,7 +224,7 @@ async function aifail() {
     await go(page, `${ENG}&lookfail`);
     await openCheck(page);
     const mark = await text(page, '[data-testid="inspect-mark-5"]');
-    await chk(page, /^AI check could not read the video\. Decide on the frames and what he said\.$/.test(mark.trim()), `aifail: the note says the AI could not read it ("${mark.trim()}")`);
+    await chk(page, /^Video check could not read the video\. Decide on the frames and what he said\.$/.test(mark.trim()), `aifail: the note says the AI could not read it ("${mark.trim()}")`);
     await chk(page, (await count(page, '[data-testid="inspect-again-5"]')) === 1 && (await count(page, '[data-testid^="inspect-frame-"]')) === 6, 'aifail: the frames stay, and the check can run again');
     await snap(page, 'aifail-check');
     await approve(page).click();

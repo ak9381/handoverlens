@@ -2,6 +2,10 @@
 // the last take stops counting, the demo's procedure draft waits for a different approver, and no cursor flies.
 import { describe, expect, it } from 'vitest';
 import { makeService } from './helpers';
+import { renderProcedurePage } from '../src/core/procedure';
+import { renderPolicyPage } from '../src/core/materialsPolicy';
+import { STARTER_PROCEDURES } from '../src/seed/starter';
+import { DEMO_POLICY, DEMO_POLICY_TITLE } from '../src/seed/materialsPolicy';
 
 const me = { accountId: 'akash' };
 
@@ -52,5 +56,58 @@ describe('Reset gives the same take every time', () => {
     // A person's own explain-block still moves their screen.
     await m.svc.explainBlock(me, { issueKey: 'HL-3' });
     expect(pushed).toHaveLength(1);
+  });
+
+  it('Reset brings old pages up to date in its own call: home, starters, the approved rules, the policy; a page gone is skipped', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    const space = (await m.store.getSettings()).spaceKey!;
+    const c = m.confluence;
+    // The live site on 21 Dec: Confluence's own home template, starters in the old words, the Dec 6 Texas draft, an old policy text.
+    const home = await c.createPage(space, 'DemoDev Skyline Home', '<p>Welcome to your new space!</p>', '');
+    const homeId = (home as { pageId: string }).pageId;
+    c.homepages.set(space, homeId);
+    for (const d of STARTER_PROCEDURES) await c.createPage(space, d.title, renderProcedurePage(d).replace('<p>', '<p>Starter procedure from HandoverLens. Fictional DemoDev method statement for demonstration. '), 'punchwalk-procedure');
+    const rules = await c.createPage(space, 'DemoDev local rules: Texas', '<p><strong>Status: Draft.</strong> No cited library for Texas yet.</p>', 'handoverlens-rules');
+    const rulesId = (rules as { pageId: string }).pageId;
+    const policy = await c.findPageByTitle(space, DEMO_POLICY_TITLE);
+    c.pages.get(policy!.pageId)!.body = '<p>Sample policy for the fictional DemoDev demo</p>';
+    let calls = 0;
+    let from: number | undefined = 0;
+    const keys = (await m.store.getSettings()).seedKeys!.length;
+    while (from !== undefined) {
+      const r = await m.svc.resetDemo(me, { from, count: 7 });
+      if (!r.ok) throw new Error(JSON.stringify(r));
+      calls++;
+      // The refresh is its own call after the bills (keys + 1), and the keeper's after it (keys + 2).
+      if (from === keys) expect(r.data.next).toBe(keys + 1);
+      if (from === keys + 1) expect(r.data.next).toBe(keys + 2);
+      from = r.data.next;
+    }
+    const body = (id: string) => c.pages.get(id)!.body;
+    expect(body(homeId)).toContain('ac:name="children"');
+    expect(body(homeId)).toContain('Repair procedures, handover records and pay apps for DemoDev Skyline, kept by SmartSnagFix.');
+    for (const d of STARTER_PROCEDURES) expect(body((await c.findPageByTitle(space, d.title))!.pageId)).toBe(renderProcedurePage(d));
+    expect(body(rulesId)).toContain('Status: Approved.');
+    expect(body(policy!.pageId)).toContain(renderPolicyPage(DEMO_POLICY, 'Approved', ''));
+    // The pinned policy is the page as it reads now, so the app never reports it as changed.
+    expect((await m.store.getMaterialsPolicy())?.version).toBe(c.pages.get(policy!.pageId)!.version);
+    // Starter pages are the keeper's new baseline: no "edited" flag for the rewrite.
+    const base = (await m.store.getMeta<Record<string, { v: number }>>('procedureBaseline'))!;
+    for (const d of STARTER_PROCEDURES) expect(base[d.procedureId]?.v, d.procedureId).toBe(c.pages.get((await c.findPageByTitle(space, d.title))!.pageId)!.version);
+    // A second Reset writes no new version of a page that already reads right.
+    const versions = new Map([...c.pages.values()].map((p) => [p.pageId, p.version]));
+    from = 0;
+    while (from !== undefined) from = ((await m.svc.resetDemo(me, { from, count: 7 })) as { data: { next?: number } }).data.next;
+    for (const id of [homeId, rulesId, ...(await Promise.all(STARTER_PROCEDURES.map(async (d) => (await c.findPageByTitle(space, d.title))!.pageId)))]) expect(c.pages.get(id)!.version, id).toBe(versions.get(id));
+    // The home page deleted by hand: Reset skips it and finishes.
+    c.pages.delete(homeId);
+    from = 0;
+    while (from !== undefined) {
+      const r = await m.svc.resetDemo(me, { from, count: 7 });
+      expect(r.ok).toBe(true);
+      from = r.ok ? r.data.next : undefined;
+    }
+    expect(calls).toBeGreaterThan(3);
   });
 });

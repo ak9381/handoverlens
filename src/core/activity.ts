@@ -107,13 +107,13 @@ export function activityTotals(rows: ActivityEntry[], item: (issueKey: string) =
 }
 
 /**
- * The top line: "6 calls since Dec 16, 11.0 s in all, no cost (all samples from the demo reset). QA kept the suggested
+ * The top line: "6 calls since Dec 16, 11.0 s in all, no cost (all written by the demo reset). QA kept the suggested
  * trade 1 of 1." Counted by the service from the kept rows (src/core/activity.ts activityTotals); nothing is counted here.
  */
 export function totalsLine(t: ActivityTotals): string {
   if (!t.calls) return '';
   const day = t.since ? new Date(t.since).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
-  const samples = t.samples === t.calls ? ' (all samples from the demo reset)' : t.samples ? ` (${t.samples} of them samples)` : '';
+  const samples = t.samples === t.calls ? ' (all written by the demo reset)' : t.samples ? ` (${t.samples} of them written by the demo reset)` : '';
   const trade = t.trade.of ? ` QA kept the suggested trade ${t.trade.kept} of ${t.trade.of}.` : '';
   return `${t.calls} ${t.calls === 1 ? 'call' : 'calls'}${day ? ` since ${day}` : ''}, ${(t.ms / 1000).toFixed(1)} s in all, ${costWords(t.neurons)}${samples}.${trade}`;
 }

@@ -1009,7 +1009,7 @@ export async function fixerNetwork() {
 /**
  * Before and after (owner's ask, 15 Dec): on a phone, the slider follows a drag (mouse and touch) and the arrow keys,
  * the handle moves the visible split, the phase strip steps through every photo (an empty dashed stop for a step with
- * no photo), Raise and final jumps to the ends, the AI line says "AI suggestion" (and "Cannot tell" when it cannot),
+ * no photo), Raise and final jumps to the ends, the AI line says "Photo check" (and "Cannot tell" when it cannot),
  * Watch the repair opens it at the end, and QA still presses Sign: the suggestion never signs. No sideways scroll and
  * no layout shift at 390 px.
  */
@@ -1021,7 +1021,7 @@ async function beforeAfter() {
     const handle = `${card} [data-testid="ba-slider-handle"]`;
     await page.evaluate((s) => document.querySelector(s).scrollIntoView({ block: "start" }), card);
     // The AI line: labelled a suggestion, and honest when it cannot tell.
-    ok(/AI suggestion/.test(await text(page, `${card} [data-testid="ba-ai"]`)), 'the AI line says AI suggestion');
+    ok(/Photo check/.test(await text(page, `${card} [data-testid="ba-ai"]`)), 'the AI line says Photo check');
     // Live 17 Dec: the story item's sample pair is the same tub wall, so the line fits the story (labelled a sample).
     ok((await page.locator(`${card} [data-testid="ba-ai-line"]`).getAttribute('data-verdict')) === 'looks_fixed' && /^Looks fixed:.*wall beside the tub/.test(await text(page, `${card} [data-testid="ba-ai-line"]`)), `HL-10 sample says Looks fixed about the wall it shows ("${await text(page, `${card} [data-testid="ba-ai-line"]`)}")`);
     ok((await count(page, `${card} [data-testid="ba-ai-check"]`)) === 0, 'no Check with AI on the AI sample photos (never sent to the model)');
@@ -1245,6 +1245,34 @@ async function doorSheet() {
     }
   }
 }
+/**
+ * The procedure byline as a rail (21 Dec): MS-WP-03's eight steps in one row, open items counted at their step, the
+ * comeback cell red with x3 and opening the Rework lens; the item keys fold behind See items. A contractor gets nothing,
+ * no error box.
+ */
+async function bylineRail() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { list: true, name: 'site' });
+  try {
+    const pat = await call(page, 'comebackPatterns', { procedure: 'MS-WP-03' });
+    const pageId = pat.ok ? pat.data.procedures[0].pageId : '';
+    ok(!!pageId, `byline: MS-WP-03 has a page (${pageId})`);
+    await page.goto(BASE + `?mock&role=qa&view=procedure&page=${pageId}`, { waitUntil: 'load' });
+    ok(await page.locator('[data-testid="procedure-rail"]').waitFor().then(() => true, () => false), 'byline: the step rail shows');
+    ok((await count(page, '[data-testid="procedure-rail"] li')) === 8, 'byline: one cell per step, eight');
+    const back = await page.evaluate(() => { const li = document.querySelector('[data-testid="rail-step-8"]'); return { cls: li?.className, text: li?.innerText.replace(/\s+/g, ' ') }; });
+    ok(back.cls === 'back' && /x3/.test(back.text ?? ''), `byline: step 8 is the red comeback cell with x3 (${back.cls}, "${back.text}")`);
+    ok(await page.evaluate(() => !document.querySelector('.hl-proc-more').open), 'byline: the item keys fold behind See items');
+    // The preview has no Jira page to link to, so the cell shows its count; procedurePage.test.ts checks the link.
+    ok(await page.evaluate(() => [...document.querySelectorAll('[data-testid="procedure-rail"] li.open .count')].some((e) => Number(e.textContent) > 0)), 'byline: a step with open items shows how many wait there');
+    ok((await errors()).length === 0, 'byline: no console errors');
+    await page.goto(BASE + `?mock&persona=contractor&company=AquaSeal%20Contractors&view=procedure&page=${pageId}`, { waitUntil: 'load' });
+    await page.waitForTimeout(1500);
+    ok((await count(page, '[data-testid="procedure-byline"], .hl-msg.error')) === 0, 'byline: a contractor gets nothing, no error box');
+  } finally {
+    await context.close();
+  }
+}
+GROUPS.bylineRail = bylineRail;
 GROUPS.photoLabels = photoLabels;
 GROUPS.doorSheet = doorSheet;
 

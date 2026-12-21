@@ -94,7 +94,7 @@ describe('the seed shows a stored sample, labelled, with no live call', () => {
     expect(c.data.phases[0]).toMatchObject({ kind: 'raised', photoKey: 'seed/HL-10/raised/a' });
     expect(c.data.phases).toHaveLength(9);
     const read = await svc.photoRead(me, { issueKey: 'HL-10' });
-    expect(read.ok && read.data.compareLine).toMatch(/^Sample AI suggestion \(no model ran\) on HL-10, raise photo against the latest repair photo: Looks fixed. The wall beside the tub is dry/);
+    expect(read.ok && read.data.compareLine).toMatch(/^Photo check \(no model ran\) on HL-10, raise photo against the latest repair photo: Looks fixed. The wall beside the tub is dry/);
     // The demo's sample photos are never sent to the model; a press on the stored pair gets the stored sample back.
     const again = await svc.compareRepair(me, { issueKey: 'HL-10', trigger: 'qa' });
     expect(again.ok && again.data.sample).toBe(true);
@@ -129,7 +129,7 @@ describe('a repair photo runs the check once; it is a suggestion only', () => {
     expect(jira.properties.get('HL-8/handoverlens.gate')).toEqual(gate0);
     const chain = await svc.getSnagChain(me, { issueKey: 'HL-8' });
     expect(chain.ok && chain.data.compare).toMatchObject({ verdict: 'looks_fixed' });
-    expect(compareLine('HL-8', prop('HL-8')!)).toBe('AI suggestion on HL-8, raise photo against the latest repair photo: Looks fixed. The stain is no longer visible. A person decides; the gate and sign-off do not change.');
+    expect(compareLine('HL-8', prop('HL-8')!)).toBe('Photo check on HL-8, raise photo against the latest repair photo: Looks fixed. The stain is no longer visible. A person decides; the gate and sign-off do not change.');
   });
 
   it('a failed call is stored as an error; a page open does not retry it, QA pressing Check with AI does', async () => {
@@ -210,7 +210,7 @@ describe('a repair photo runs the check once; it is a suggestion only', () => {
     const files = [...ctx.jira.attachments.entries()].filter(([, f]) => f.issueKey === 'HL-8').map(([id, f]) => ({ id, name: f.fileName }));
     expect(files.map((f) => f.name)).toEqual(['HL-8-before.jpg', 'HL-8-after.jpg']);
     for (const f of files) expect(page.body).toContain(`/secure/attachment/${f.id}/${f.name}`);
-    expect(page.body).toContain('AI suggestion on HL-8');
+    expect(page.body).toContain('Photo check on HL-8');
     expect(raise).toMatch(/^HL-8\//);
   });
 
@@ -225,7 +225,7 @@ describe('a repair photo runs the check once; it is a suggestion only', () => {
     const r = await ctx.svc.createHandoverReport(me, { issueKey: 'HL-8' });
     if (!r.ok) throw new Error(JSON.stringify(r));
     const body = ctx.confluence.pages.get(r.data.pageId)!.body;
-    expect(body).toContain('AI suggestion on HL-8');
+    expect(body).toContain('Photo check on HL-8');
     expect(body).not.toContain('ri:url');
   });
 });

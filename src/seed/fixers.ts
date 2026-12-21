@@ -3,7 +3,7 @@
 import type { Fixer } from '../core/fixerNetwork';
 
 const f = (n: number, name: string, trades: string[], baseZip: string, radiusMiles: number): Fixer => ({
-  id: `demo-fixer-${n}`, name, trades, baseZip, radiusMiles, licence: `SAMPLE-${trades[0].slice(0, 3).toUpperCase()}-0${300 + n}`, licenceState: 'TX',
+  id: `demo-fixer-${n}`, name, trades, baseZip, radiusMiles, licence: `DD-${trades[0].slice(0, 3).toUpperCase()}-0${300 + n}`, licenceState: 'TX',
   contact: `Front desk ${n}`, status: 'approved', fictional: true,
 });
 

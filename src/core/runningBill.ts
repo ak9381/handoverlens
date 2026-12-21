@@ -12,7 +12,7 @@ import type { LabourDay } from './muster';
 import { csvField, money } from './bill';
 import { boqLine, boqPools, type BoqProof } from './boq';
 import { isLabourUnit, normUnit } from './units';
-import { esc } from './html';
+import { esc, lozenge } from './html';
 export { isLabourUnit, normUnit } from './units';
 
 // ---------- CSV ----------
@@ -670,19 +670,25 @@ export function sheetSummary(s: CertSheet, status: string): string {
 /** "Pay app #1 certification, AquaSeal Contractors WO-113". Pages written before 14 Dec 2026 used " · " (pass it as `sep`). */
 export const certPageTitle = (s: Pick<CertSheet, 'billNo' | 'contractor' | 'woId'>, sep = ', ') => `${billLabel(s.billNo)} certification${sep}${s.contractor} ${s.woId}`;
 
-/** The Confluence page (storage format) for a certified sheet. at: the site day (or time) it was certified. */
-export function certPage(s: CertSheet, by: string, at: string, note?: string): string {
-  const m = (n: number) => esc(money(n, s.currency));
+/**
+ * The Confluence page (storage format) for a certified sheet. at: the site day (or time) it was certified. link: the
+ * Bills lens on the tower in Jira. Two lozenges with the totals lead; each line gets Pay or Hold; no table is wider
+ * than 6 columns, so it reads at page width. Every amount is the sheet's own: nothing is worked out here.
+ */
+export function certPage(s: CertSheet, by: string, at: string, note?: string, link?: string): string {
+  const m = (n: number) => money(n, s.currency);
+  const paid = s.overrides ? `Certified ${m(s.totals.certified)}` : `Certifiable ${m(s.totals.certifiable)}`;
   const rows = s.lines
-    .map((l) => `<tr><td>${l.no}</td><td>${esc(l.description)}</td><td>${esc(`${l.quantity} ${l.unit}`)}</td><td>${m(l.amount)}</td><td>${esc(l.proven)}</td><td>${esc(l.certified)}</td><td>${m(l.certifiedAmount)}</td><td>${m(l.holdAmount)}</td><td>${esc([...l.reasons, ...(l.noRate ? [`${l.noRate}, not in the totals`] : []), ...(l.override ? [`override: ${l.override.reason}`] : [])].join('; '))}</td></tr>`)
+    .map((l) => `<tr><td>${l.no}</td><td>${esc(l.description)}</td><td>${esc(`${l.quantity} ${l.unit}, ${m(l.amount)}`)}</td><td>${l.holdAmount > 0 ? lozenge('Yellow', 'Hold') : lozenge('Green', 'Pay')}</td><td>${l.holdAmount > 0 ? esc(m(l.holdAmount)) : ''}</td><td>${esc([...l.reasons, ...(l.noRate ? [`${l.noRate}, not in the totals`] : []), ...(l.override ? [`override: ${l.override.reason}`] : [])].join('; '))}</td></tr>`)
     .join('');
   return [
-    `<p><strong>${esc(sheetTotalsLine(s))}</strong></p>`,
+    `<p>${lozenge('Green', paid)} ${lozenge('Yellow', `Withheld ${m(s.totals.hold)}`)}</p>`,
+    `<p>Billed ${esc(m(s.totals.billed))}. Work order ${esc(s.woId)}, ${esc(s.contractor)}.${s.from || s.to ? ` Bill period ${esc(s.from ?? '')} to ${esc(s.to ?? '')}.` : ''} Certified by ${esc(by)} on ${esc(at.slice(0, 10))}.</p>`,
+    link ? `<p><a href="${esc(link)}">See this pay app on the tower</a></p>` : '',
+    note ? `<p><em>${esc(note)}</em></p>` : '',
+    `<table><tbody><tr><th>Line</th><th>Description</th><th>Billed</th><th>Status</th><th>Withheld</th><th>Why</th></tr>${rows}</tbody></table>`,
     s.cumulative ? `<p>${esc(cumulativeLine(s.cumulative, s.currency))}</p>` : '',
     s.cumulative?.lines.length ? `<table><tbody><tr><th>SOV line</th><th>Contract</th><th>Previous</th><th>This bill</th><th>To date</th><th>Balance</th></tr>${s.cumulative.lines.map((c) => `<tr><td>${esc(`${c.code} ${c.description}`)}</td><td>${esc(`${c.contractQty} ${c.unit}`)}</td><td>${esc(c.previousQty)}</td><td>${esc(c.thisQty)}</td><td>${esc(c.toDateQty)}</td><td>${esc(c.balanceQty)}</td></tr>`).join('')}</tbody></table>` : '',
-    `<p>Work order ${esc(s.woId)}, ${esc(s.contractor)}.${s.from || s.to ? ` Bill period ${esc(s.from ?? '')} to ${esc(s.to ?? '')}.` : ''} Certified by ${esc(by)} on ${esc(at.slice(0, 10))}.</p>`,
-    note ? `<p><em>${esc(note)}</em></p>` : '',
-    `<table><tbody><tr><th>Line</th><th>Description</th><th>Billed</th><th>Amount</th><th>Proven</th><th>Certified</th><th>Certified amount</th><th>Withheld</th><th>Why</th></tr>${rows}</tbody></table>`,
     '<p>SmartSnagFix recommends from the daily headcount, the procedure allowances and the punch item states; the billing engineer certified this sheet. Labor and material are priced at the rates on the work order; the contractor\'s billed amount is for comparison. What an earlier certified bill already certified is held.</p>',
   ].join('');
 }

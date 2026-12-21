@@ -13,3 +13,13 @@ html:has(.hl-proc), body:has(.hl-proc) { background: var(--hl-bg); }
 .hl-proc-items .sq.back { background: var(--hl-open); }
 .hl-proc-items .unit, .hl-proc-items .state { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
 
+/* The step rail: one cell per step, the count of open items waiting there, a comeback cell in red. */
+.hl-proc-rail { list-style: none; margin: 0 0 var(--hl-s-100); padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; }
+.hl-proc-rail li > * { display: grid; justify-items: center; gap: 2px; width: 100%; min-height: 48px; padding: var(--hl-s-050) 0; border: 1px solid var(--hl-border-bold); background: var(--hl-bg); color: var(--hl-text); font: inherit; font-variant-numeric: tabular-nums; }
+.hl-proc-rail button { cursor: pointer; }
+.hl-proc-rail button:focus-visible { outline: 2px solid var(--hl-focus, currentColor); outline-offset: 1px; }
+.hl-proc-rail .n { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+.hl-proc-rail li.open > * { background: var(--hl-fixing); }
+.hl-proc-rail li.back > * { background: var(--hl-open); color: var(--hl-bg); }
+.hl-proc-rail li.back .n { color: inherit; }
+.hl-proc-more summary { cursor: pointer; color: var(--hl-subtle); margin-bottom: var(--hl-s-050); }

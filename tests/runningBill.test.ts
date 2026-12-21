@@ -293,6 +293,7 @@ describe('running bill (service)', () => {
   it('certify: an override above the recommendation needs a reason; the sheet is then frozen and written to Confluence', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'approver' });
+    (m.svc as unknown as { deps: { towerUrl: (q: string) => Promise<string> } }).deps.towerUrl = async (q) => `https://site/p?${q}`;
     const noReason = await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1', overrides: [{ no: 1, quantity: 3 }] });
     expect(!noReason.ok && noReason.error.code).toBe('VALIDATION');
     const r = await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1', overrides: [{ no: 1, quantity: 3, reason: 'Third man signed in late at the gate' }] });
@@ -302,7 +303,16 @@ describe('running bill (service)', () => {
     const page = [...m.confluence.pages.values()].find((p) => p.title === 'Pay app #1 certification, AquaSeal Contractors WO-113');
     expect(page?.space).toBe('DD');
     expect(page?.body).toMatch(/Third man signed in late/);
-    expect(page?.body).not.toMatch(/Fictional/);
+    expect(page?.body).not.toMatch(/Fictional|sample/i);
+    // Two lozenges with the totals lead the page; a Pay or Hold lozenge per line; no table wider than 6 columns.
+    expect(page?.body).toMatch(/^<p><ac:structured-macro ac:name="status"><ac:parameter ac:name="colour">Green<\/ac:parameter><ac:parameter ac:name="title">Certified \$1,014<\/ac:parameter>/);
+    expect(page?.body).toContain('<ac:parameter ac:name="colour">Yellow</ac:parameter><ac:parameter ac:name="title">Withheld $1,740</ac:parameter>');
+    const lozenges = (re: RegExp) => (page?.body.match(re) ?? []).length;
+    expect(lozenges(/title">Pay</g) + lozenges(/title">Hold</g)).toBe(r.data.sheet.lines.length);
+    for (const row of page!.body.match(/<tr>.*?<\/tr>/g) ?? []) expect((row.match(/<t[hd]>/g) ?? []).length).toBeLessThanOrEqual(6);
+    // Shown full width, so the table never wraps a word letter by letter.
+    expect(m.confluence.props.get(`${page!.pageId}/content-appearance-published`)?.value).toBe('full-width');
+    expect(page?.body).toContain('<a href="https://site/p?tab=bills">See this pay app on the tower</a>');
     expect(r.data.pageUrl).toBe(page?.url);
     // Frozen: no second certification, no re-import, and the frozen copy ignores later proof.
     const again = await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' });

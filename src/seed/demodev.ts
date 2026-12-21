@@ -101,7 +101,7 @@ export const PROCEDURES: ProcedureDef[] = [
 // The AquaSeal crew's WhatsApp number is fictional (US 555-01xx, reserved for fiction) so tests and e2e can use it.
 // On AquaSeal's two work orders the builder supplies the materials (free issue) and AquaSeal bills labor only, so a
 // materials request for their repairs goes to the builder's purchasing. Every other contractor supplies its own.
-const AQUA = { labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }], crew: [{ name: 'Sample Crew A', phone: '15555550100' }], materialsBy: 'builder' as const };
+const AQUA = { labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }], crew: [{ name: 'Crew A', phone: '15555550100' }], materialsBy: 'builder' as const };
 // WO-113's schedule of values (fictional): the membrane in sq ft at a made-up rate, proven by MS-WP-03, with a made-up
 // norm of 60 sq ft per person-day ("your norm"). The labor tolerance is the default 1.2.
 const WO113_BOQ = [{ code: 'WP-02', description: 'Waterproofing membrane', unit: 'sq ft', contractQty: 120, rate: 6.5, procedureId: 'MS-WP-03', norm: { qty: 60, unit: 'sq ft', perPersonDay: 1 } }];
@@ -127,15 +127,15 @@ export const DEMO_HOME_ZIP = '78701';
  * not hired here yet (no closed work in SmartSnagFix), and one whose area does not reach the tower.
  */
 export const DEMO_DIRECTORY: import('../core/nearby').DirectoryEntry[] = [
-  { name: 'AquaSeal Contractors', trades: ['plumbing'], baseZip: '78741', radiusMiles: 25, licence: 'Sample license P-0114' },
-  { name: 'VoltLine Electric', trades: ['electrical'], baseZip: '78723', radiusMiles: 25, licence: 'Sample license E-0121' },
+  { name: 'AquaSeal Contractors', trades: ['plumbing'], baseZip: '78741', radiusMiles: 25, licence: 'License P-0114' },
+  { name: 'VoltLine Electric', trades: ['electrical'], baseZip: '78723', radiusMiles: 25, licence: 'License E-0121' },
   { name: 'Finecraft Interiors', trades: ['architectural'], baseZip: '78704', radiusMiles: 20 },
   { name: 'Bedrock Structures', trades: ['structural'], baseZip: '78744', radiusMiles: 40 },
   { name: 'AirFlow MEP', trades: ['mechanical'], baseZip: '78758', radiusMiles: 30 },
-  { name: 'Bluebonnet Pipeworks', trades: ['plumbing'], baseZip: '78704', radiusMiles: 15, licence: 'Sample license P-0207' },
+  { name: 'Bluebonnet Pipeworks', trades: ['plumbing'], baseZip: '78704', radiusMiles: 15, licence: 'License P-0207' },
   { name: 'Pecan Street Drain Co', trades: ['plumbing'], baseZip: '78745', radiusMiles: 20 },
   { name: 'Brushline Plumbing', trades: ['plumbing'], baseZip: '78613', radiusMiles: 8 },
-  { name: 'Cedar Spark Electric', trades: ['electrical'], baseZip: '78702', radiusMiles: 20, licence: 'Sample license E-0318' },
+  { name: 'Cedar Spark Electric', trades: ['electrical'], baseZip: '78702', radiusMiles: 20, licence: 'License E-0318' },
   { name: 'Northline Wiring', trades: ['electrical'], baseZip: '78758', radiusMiles: 25 },
 ];
 

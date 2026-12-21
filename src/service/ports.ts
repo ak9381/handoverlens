@@ -301,7 +301,8 @@ export interface Confluence {
   /** Procedure pages in one space only (the space set in admin settings). */
   listProcedurePages(spaceKey: string): Promise<ConfluencePage[]>;
   getPage(pageId: string): Promise<ConfluencePage | undefined>;
-  spaceId(spaceKey: string): Promise<string | undefined>;
+  /** The space's id; with 'homepage', the id of its home page instead (the same v2 spaces response). */
+  spaceId(spaceKey: string, part?: 'homepage'): Promise<string | undefined>;
   createPage(spaceKey: string, title: string, body: string, label: string, parentId?: string): Promise<{ pageId: string; url: string; title: string } | { conflict: true }>;
   /** A page content property (v2 API, page scopes). Undefined when the page has none under this key. */
   getPageProperty<T = unknown>(pageId: string, key: string): Promise<{ id: string; version: number; value: T } | undefined>;

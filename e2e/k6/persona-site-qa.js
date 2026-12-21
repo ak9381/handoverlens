@@ -248,9 +248,9 @@ async function warranty() {
     // The AI line the re-check ran: labelled a suggestion; QA's Not fixed stands whatever it says.
     await go(page, `?mock&role=qa&view=panel&issue=${k}`);
     await page.getByTestId('chain').waitFor();
-    const ai = await until(page, () => /AI suggestion/.test(document.querySelector('[data-testid="ba-ai"]')?.innerText ?? '') && !!document.querySelector('[data-testid="ba-ai-line"]'), null, 10000);
+    const ai = await until(page, () => /Photo check/.test(document.querySelector('[data-testid="ba-ai"]')?.innerText ?? '') && !!document.querySelector('[data-testid="ba-ai-line"]'), null, 10000);
     const aiText = (await text(page, '[data-testid="ba-ai"]')).replace(/\s+/g, ' ');
-    await chk(page, ai && /^AI suggestion/.test(aiText) && /(Still there|Looks fixed|Cannot tell):/.test(aiText), `qa recheck: the AI compare line says "AI suggestion" and what it saw ("${aiText.slice(0, 160)}")`);
+    await chk(page, ai && /^Photo check/.test(aiText) && /(Still there|Looks fixed|Cannot tell):/.test(aiText), `qa recheck: the AI compare line says "Photo check" and what it saw ("${aiText.slice(0, 160)}")`);
     const c2 = await chainOf(page, k);
     await chk(page, c2 && !!c2.cameBackAs, 'qa recheck: the AI line never undoes QA\'s Not fixed');
     await chk(page, (await count(page, '[data-testid="came-back"]')) === 1, 'qa recheck: the item says it came back');
@@ -273,7 +273,7 @@ async function warranty() {
     }, () => until(page, (s) => Number(document.querySelector(s).getAttribute('data-split')) <= 22, frame));
     const split = Number(await page.locator(frame).getAttribute('data-split'));
     await chk(page, split >= 18 && split <= 22, `qa before and after: a drag to a fifth moves the split there (${split})`);
-    await chk(page, (await page.locator(`${card} [data-testid="ba-ai-line"]`).getAttribute('data-verdict')) === 'still_there' && /AI suggestion/.test(await text(page, `${card} [data-testid="ba-ai"]`)), 'qa before and after: the comeback\'s AI line says Still there, labelled AI suggestion');
+    await chk(page, (await page.locator(`${card} [data-testid="ba-ai-line"]`).getAttribute('data-verdict')) === 'still_there' && /Photo check/.test(await text(page, `${card} [data-testid="ba-ai"]`)), 'qa before and after: the comeback\'s AI line says Still there, labelled Photo check');
     await page.locator(`${card} [data-testid="ba-all"] > summary`).click();
     const gaps = await page.evaluate((s) => [...document.querySelectorAll(`${s} .hl-ba-stop.gap`)].map((b) => b.getAttribute('aria-label')), card);
     await chk(page, gaps.length >= 1 && /No photo for step 6/.test(gaps[0]), `qa before and after: steps with no photo are empty stops named for the step (${gaps.join(', ')})`);

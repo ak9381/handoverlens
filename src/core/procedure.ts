@@ -2,7 +2,7 @@
 import { parse, HTMLElement } from 'node-html-parser';
 import type { Procedure, Step } from './types';
 import { formatLimit, formatMaterial, formatQuantity, parseLimit, parseMaterial, parseQuantity } from './limit';
-import { esc } from './html';
+import { esc, expand, lozenge } from './html';
 // The limit helpers live in ./limit (no HTML parser); re-exported for the callers that read pages too.
 export { LIMIT_RE, formatLimit, formatMaterial, formatQuantity, parseLimit, parseMaterial, parseQuantity, readingPasses, readingWords } from './limit';
 
@@ -148,14 +148,28 @@ export function renderProcedurePage(p: {
     )
     .join('');
   const refs = p.references.map((r) => `<li>${esc(r)}</li>`).join('');
+  // The full table folds into a native expand and the strip after it carries the steps at a glance. Nothing goes above
+  // the Steps table: parseProcedurePage reads tables[0] and tables[1] by position.
   return (
     `<p>${esc(p.intro)}</p>` +
     `<h2>Properties</h2><table><tbody>${props}</tbody></table>` +
-    `<h2>Steps</h2><table><tbody><tr>${head}</tr>${rows}</tbody></table>` +
+    `<h2>Steps</h2>${expand('Every step in full', `<table><tbody><tr>${head}</tr>${rows}</tbody></table>`)}` +
+    `<table><tbody><tr>${p.steps.map(stripCell).join('')}</tr></tbody></table>` +
     `<h2>References</h2><ul>${refs}</ul>` +
     `<p><em>Not engineering advice.</em></p>`
   );
 }
+
+/** One step in the strip under the Steps table: its number, the name up to the first comma or colon, a lozenge on a video check step. */
+function stripCell(s: { stepNo: number; name: string; witness: boolean }): string {
+  const short = s.name.split(/[,:]/)[0].trim();
+  return `<td><p><strong>${s.stepNo}</strong></p><p>${esc(short)}</p>${s.witness ? `<p>${lozenge('Yellow', 'Video check')}</p>` : ''}</td>`;
+}
+/** The strip row after the Steps table (tables[2]), when the page has one: kept in line when a step is added or renamed. */
+const stripRow = (root: HTMLElement) => {
+  const rows = root.querySelectorAll('table')[2]?.querySelectorAll('tr') ?? [];
+  return rows.length === 1 ? rows[0] : undefined;
+};
 
 /** Local scoring for find-procedure: token overlap with defect types and title. */
 export function scoreProcedure(query: string, p: { title: string; defectTypes: string[]; discipline: string }, discipline?: string): number {
@@ -193,6 +207,8 @@ export function appendStepToPage(storageHtml: string, step: Omit<Step, 'stepId' 
   // Allowance or quantity columns on this page get empty cells: the added step claims none.
   while (cells.length < rows[0].querySelectorAll('th,td').length) cells.push('');
   rows[rows.length - 1].insertAdjacentHTML('afterend', `<tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`);
+  const strip = stripRow(root);
+  if (strip && strip.querySelectorAll('td').length === stepNo - 1) strip.insertAdjacentHTML('beforeend', stripCell({ stepNo, name: step.name, witness: step.witness }));
   return { ok: true, storage: root.toString(), stepNo };
 }
 
@@ -217,5 +233,7 @@ export function replaceStepInPage(storageHtml: string, stepNo: number, step: Omi
   set(8, esc(formatLimit(step.limit)));
   set(header.findIndex((h, i) => i >= 9 && h.startsWith('crew')), step.crewMax === undefined ? '' : String(step.crewMax));
   set(header.findIndex((h, i) => i >= 9 && h.startsWith('material')), esc(formatMaterial(step.material)));
+  const old = stripRow(root)?.querySelectorAll('td')[stepNo - 1];
+  if (old) old.replaceWith(stripCell({ stepNo, name: step.name, witness: yes(cellText(cells[6])) }));
   return { ok: true, storage: root.toString() };
 }

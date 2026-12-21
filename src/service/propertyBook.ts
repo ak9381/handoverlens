@@ -5,6 +5,7 @@ import { parseLayoutTypes, type Property } from '../core/property';
 import { demoProperty } from '../seed/demodev';
 import { fail, internalFail, ok, type Result } from '../core/types';
 import type { Caller, Deps, Settings } from './ports';
+import { esc } from '../core/html';
 
 export class PropertyBook {
   /** Publishes the units for the phone app (HandoverService.publishUnits), when the project exists. */
@@ -99,11 +100,14 @@ export class PropertyBook {
       throw new Error(`the titles "${e.title}" and "${e.title} (2)" are taken in ${space}`);
     };
     const [indexEntry, ...rest] = entries;
+    // The index page links back to the tower in Jira (none where the app page is not known: tests, the preview).
+    const towerUrl = await this.deps.towerUrl?.('').catch(() => undefined);
+    const link = towerUrl ? `<p><a href="${esc(towerUrl)}">Open the tower in Jira</a></p>` : '';
     // The index goes first (the children need its id) and is rewritten last, once it can link to them.
-    const index = await place(indexEntry, renderBookPage(indexEntry.facts, []));
+    const index = await place(indexEntry, renderBookPage(indexEntry.facts, []) + link);
     // Side by side: the pages do not depend on each other, and one at a time a book can pass Forge's 25 s on a slow site.
     const children = await Promise.all(rest.map((e) => place(e, renderBookPage(e.facts, []), index.pageId)));
-    await this.wiki.updatePage(index.pageId, index.title, renderBookPage(indexEntry.facts, children));
+    await this.wiki.updatePage(index.pageId, index.title, renderBookPage(indexEntry.facts, children) + link);
     const pages = [index, ...children];
     await Promise.all(pages.map((p, i) => this.wiki.setPageProperty(p.pageId, BOOK_PROPERTY_KEY, entries[i].facts)));
     await this.store.putSettings({ ...(await this.store.getSettings()), book: { pages, writtenAt: this.now(), ...(property.demo ? { demo: true } : {}) } });

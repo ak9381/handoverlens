@@ -74,13 +74,13 @@ export function cleanReasons(reasons: unknown, frames: number, transcript: strin
 /** The frame a reason calls out, when it names one in range: a tap on the reason opens that moment of the video. */
 export const reasonFrame = (r: InspectReason, frames: number): number | undefined => (r.frame && r.frame >= 1 && r.frame <= frames ? r.frame : undefined);
 
-/** The note's one line: "AI check: Green. Membrane laps shown at both corners." */
+/** The note's one line: "Video check: Green. Membrane laps shown at both corners." */
 export function markLine(i: Inspection | undefined): string {
   const r = i?.report;
-  if (!r) return videoIn(i) ? 'AI check is reading the video.' : '';
-  if (r.status === 'error' || !r.mark) return 'AI check could not read the video. Decide on the frames and what he said.';
+  if (!r) return videoIn(i) ? 'Video check is reading the video.' : '';
+  if (r.status === 'error' || !r.mark) return 'Video check could not read the video. Decide on the frames and what he said.';
   const first = r.reasons[0]?.text ?? (r.mark === 'green' ? 'The step looks right.' : 'Something looks off.');
-  return `AI check: ${r.mark === 'green' ? 'Green' : 'Suspicious'}. ${first}`;
+  return `Video check: ${r.mark === 'green' ? 'Green' : 'Suspicious'}. ${first}`;
 }
 
 /** What the contractor never sees of a check: the engineer's visit (when, what he saw) and the AI check's report. */

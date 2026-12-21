@@ -53,7 +53,7 @@ export function PlanThumb({ typeId, plan, pin, label, tone = 'open' }: { typeId:
         <img src={src} alt={`Plan: ${label}`} />
         <span className={`hl-pin ${tone}`} style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }} aria-hidden="true" />
       </span>
-      <figcaption>{plan.illustration ? 'On the plan (illustration)' : 'On the plan'}</figcaption>
+      <figcaption>On the plan</figcaption>
     </figure>
   );
 }
