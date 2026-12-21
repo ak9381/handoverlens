@@ -22,7 +22,7 @@ export default function RulesBlock({ legal, units, grid, onChanged }: { legal: H
   // No 3D: the floor grid holds the sentence and the card, on the stage.
   if (grid) {
     const floors = live.flatMap((f) => (f.scope.kind === 'wo' && legal.woFloors[f.scope.woId] ? [{ ...legal.woFloors[f.scope.woId], tone: tone(f), flagId: f.id }] : []));
-    return <><LegalLens plan={units} units={{}} floors={floors} sentence={sentence} onPick={setPicked} />{card && <AckFlag key={card.id} flag={card} onDone={() => onChanged?.()} />}</>;
+    return <><LegalLens plan={units} units={{}} floors={floors} sentence={sentence} onPick={setPicked} />{card && <AckFlag key={card.id} flag={card} floors={card.scope.kind === 'wo' ? legal.woFloors[card.scope.woId] : undefined} onDone={() => onChanged?.()} />}</>;
   }
   const first = (live.find((f) => !f.ack) ?? live[0])?.id;
   return (
@@ -30,7 +30,7 @@ export default function RulesBlock({ legal, units, grid, onChanged }: { legal: H
       {first
         ? <button type="button" className="hl-legal-sentence hl-sentence" data-testid="legal-sentence" onClick={() => setPicked(first)}><Icon name="scale" size={20} /><span>{sentence}</span></button>
         : <p className="hl-legal-sentence hl-sentence" data-testid="legal-sentence"><Icon name="scale" size={20} /><span>{sentence}</span></p>}
-      {card && <AckFlag key={card.id} flag={card} onDone={() => onChanged?.()} />}
+      {card && <AckFlag key={card.id} flag={card} floors={card.scope.kind === 'wo' ? legal.woFloors[card.scope.woId] : undefined} onDone={() => onChanged?.()} />}
     </>
   );
 }

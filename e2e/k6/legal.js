@@ -176,6 +176,13 @@ async function vp() {
       await chk(page, await until(page, () => !!document.querySelector('[data-testid="rules-lens"] canvas, [data-testid="rules-lens"] .hl-legal-grid'), null, 20000), `${w}px vp: the building is drawn in the Rules lens`);
       await timed('legal-lens', () => page.getByTestId('legal-sentence').click(), visible(page, '[data-testid="legal-flag"]'));
       await chk(page, (await count(page, '[data-testid="legal-ack"]')) === 0, `${w}px vp: the flag card has no Acknowledge`);
+      // Lane D (D5): two bars on one scale (terms 10%, WO-121 5%), the floors column 1 to 10, and the signed stamp.
+      const pic = await page.evaluate(() => {
+        const c = document.querySelector('[data-testid="legal-flag"]');
+        const w = (sel) => c.querySelector(sel)?.getBoundingClientRect().width ?? 0;
+        return { nums: [...c.querySelectorAll('.hl-legal-pic .bar b')].map((b) => b.textContent), half: Math.round((w('.bar.is .track > i:first-child') / w('.bar.ask .track > i')) * 100), floors: c.querySelectorAll('.hl-legal-pic .floors i.on').length, stamp: !!c.querySelector('.hl-legal-signed .hl-ag') };
+      });
+      await chk(page, pic.nums.join(' ') === '10% 5%' && Math.abs(pic.half - 50) <= 3 && pic.floors === 10 && pic.stamp, `${w}px vp: the card draws the bars, the floors and the signed stamp (${JSON.stringify(pic)})`);
       await screenOk(page, errors, `${w}px vp rules lens`);
     } finally {
       await snap(page, `legal-vp-${w}`);

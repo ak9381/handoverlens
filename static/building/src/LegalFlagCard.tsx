@@ -2,7 +2,9 @@ import { useId, useState } from 'react';
 import type { FlagView } from '@app/core/legalTypes';
 import { Icon } from './icons';
 import { ErrorMsg, WhyDisabled } from './ui';
-import { LEGAL_LABEL, reasonWhy } from './legalMath';
+import { flagBars, LEGAL_LABEL, reasonWhy } from './legalMath';
+import { Glyph } from './agentMarks';
+import { TOWER } from '@app/core/layout';
 import './styles/legal.css';
 
 /** The status sentence under the flag's line: who can acknowledge, who did, or why it closed. */
@@ -12,11 +14,45 @@ function status(f: FlagView) {
   return `${f.who} can acknowledge it.`;
 }
 
+const num = (n: number, unit: string) => (unit === '%' ? `${n}%` : `${n} ${unit}`);
+const day = (at: string) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+/**
+ * The picture (review 6, D5): an outline bar to what the rule asks and a filled bar to what this holds, on one scale
+ * from 0, the gap hatched; beside it the building's floors as a column, the work order's floors in the flag's tone.
+ */
+function FlagPicture({ flag, floors, tone }: { flag: FlagView; floors?: { from: number; to: number }; tone: string }) {
+  const b = flagBars(flag);
+  if (!b) return null;
+  const pct = (n: number) => `${(n / b.scale) * 100}%`;
+  const wo = flag.scope.kind === 'wo' ? flag.scope.woId : null;
+  return (
+    <div className="hl-legal-pic" aria-hidden="true">
+      <div className="bars">
+        <div className="bar ask"><span className="track"><i style={{ width: pct(b.ask) }} /></span><b>{num(b.ask, b.unit)}</b><span>terms ask</span></div>
+        <div className={`bar is tone-${tone}`}>
+          <span className="track">
+            <i style={{ width: pct(b.is) }} />
+            {b.is !== b.ask && <i className="gap" style={{ left: pct(Math.min(b.is, b.ask)), width: pct(Math.abs(b.ask - b.is)) }} />}
+          </span>
+          <b>{num(b.is, b.unit)}</b><span>{wo ?? 'this setting'}</span>
+        </div>
+      </div>
+      {floors && (
+        <div className="floors" title={`Floors ${floors.from} to ${floors.to}`}>
+          {Array.from({ length: TOWER.floors }, (_, i) => TOWER.floors - i).map((f) => <i key={f} className={f >= floors.from && f <= floors.to ? `on tone-${tone}` : undefined} />)}
+          <span>{floors.from === floors.to ? `${floors.from}` : `${floors.from} to ${floors.to}`}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * One legal flag: the line with its cite, who can acknowledge, the reasons behind a tap. Acknowledge shows only when
  * the server says this viewer can (flag.canAck); the server refuses anyone else whatever the card shows.
  */
-export default function LegalFlagCard({ flag, onAck }: { flag: FlagView; onAck: (reason: string) => Promise<void> }) {
+export default function LegalFlagCard({ flag, onAck, floors }: { flag: FlagView; onAck: (reason: string) => Promise<void>; floors?: { from: number; to: number } }) {
   const [asking, setAsking] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -24,6 +60,7 @@ export default function LegalFlagCard({ flag, onAck }: { flag: FlagView; onAck: 
   const id = useId();
   const why = reasonWhy(text);
   const tone = flag.closed ? 'clear' : flag.ack ? 'some' : 'many';
+  const pic = flag.closed ? null : FlagPicture({ flag, floors, tone });
   const save = async () => {
     if (why || busy) return;
     setBusy(true);
@@ -33,11 +70,20 @@ export default function LegalFlagCard({ flag, onAck }: { flag: FlagView; onAck: 
   };
   return (
     <section className={`hl-legal-flag tone-${tone}`} data-testid="legal-flag" aria-label={`Legal flag, ${flag.cite}`}>
-      <p className="hl-legal-row"><Icon name="scale" size={16} /><span>{flag.line}</span></p>
-      <p className="hl-legal-status" data-testid="legal-status"><i className={`hl-sq tone-${tone}`} aria-hidden="true" />{status(flag)}</p>
+      {pic ? (
+        <p className="hl-legal-row"><Icon name="scale" size={16} />{flag.url ? <a className="hl-legal-cite" href={flag.url} target="_blank" rel="noreferrer">{flag.cite}</a> : <span className="hl-legal-cite">{flag.cite}</span>}<span className="hl-sr">{flag.line}</span></p>
+      ) : <p className="hl-legal-row"><Icon name="scale" size={16} /><span>{flag.line}</span></p>}
+      {pic}
+      {flag.ack && !flag.closed ? (
+        <p className="hl-legal-status hl-legal-signed" data-testid="legal-status">
+          <Glyph g="person" size={18} /><b aria-hidden="true">{flag.ackName ?? 'A second person'}</b><span className="when" aria-hidden="true">{day(flag.ack.at)}</span><i className={`hl-sq tone-${tone}`} aria-hidden="true" />
+          <span className="hl-sr">{status(flag)}</span>
+        </p>
+      ) : <p className="hl-legal-status" data-testid="legal-status"><i className={`hl-sq tone-${tone}`} aria-hidden="true" />{status(flag)}</p>}
       <details className="hl-legal-more">
         <summary>Read the reasons</summary>
         <div className="hl-legal-detail">
+          {flag.ack && <p>Acknowledged: {flag.ack.reason}</p>}
           {flag.reason && <p>{flag.byName} wrote: {flag.reason}</p>}
           <p>{flag.url ? <a href={flag.url} target="_blank" rel="noreferrer">{flag.cite}</a> : flag.cite}</p>
           <p className="hl-legal-label">{LEGAL_LABEL}</p>

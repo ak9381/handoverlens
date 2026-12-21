@@ -1,7 +1,34 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+// legalMath reads the shared core through the UI's @app alias, which the root config does not have.
+vi.mock('@app/core/legalTypes', () => import('../src/core/legalTypes'));
 import { makeService } from './helpers';
+import { loadDemo } from '../static/building/src/demoLoad';
 import { dayTicks, waitGroups, waitingUnits } from '../static/building/src/waitingMath';
 import { initials, memTicks } from '../static/building/src/memoryLine';
+// legalMath is read through a path string, as tests/uiLegal.test.ts does: the root tsc has no @app alias.
+const MATH = '../static/building/src/legalMath.ts';
+type Bars = (f: { to: number | string; bound?: { op: '>=' | '<='; value: number; unit: string } }) => { scale: number; ask: number; is: number; unit: string; op: string } | null;
+const bars = async () => ((await import(/* @vite-ignore */ MATH)) as { flagBars: Bars }).flagBars;
+
+describe('the Rules flag card', () => {
+  it('each flag on the Rules lens carries its rule bound, so the card draws the terms and this work order on one scale', async () => {
+    const m = makeService();
+    expect((await loadDemo((name: string, p: any) => (m.svc as any)[name](me, p), () => undefined)).error).toBeUndefined();
+    const home = await m.svc.getHome(me, {});
+    const flags = home.ok ? home.data.legal?.flags ?? [] : [];
+    expect(flags.length).toBeGreaterThan(0);
+    const f = flags.find((x) => x.scope.kind === 'wo')!;
+    expect(f.bound).toMatchObject({ op: '>=', unit: '%' });
+    expect(Number(f.to)).toBeLessThan(f.bound!.value);
+    expect((await bars())(f)).toEqual({ scale: 10, ask: 10, is: 5, unit: '%', op: '>=' });
+  });
+  it('draws no bars without a bound or a number', async () => {
+    const flagBars = await bars();
+    expect(flagBars({ to: 5 })).toBeNull();
+    expect(flagBars({ to: '10 min', bound: { op: '>=', value: 15, unit: 'min' } })).toBeNull();
+    expect(flagBars({ to: '20', bound: { op: '<=', value: 15, unit: 'days' } })).toMatchObject({ scale: 20, ask: 15, is: 20 });
+  });
+});
 
 describe('the job card memory line', () => {
   const d = (kind: 'signed' | 'step_recorded' | 'close_refused', by: string, at: string) => ({ kind, by, at, line: `${kind} ${by}` });

@@ -199,11 +199,14 @@ export class LegalDesk {
     return v.role === 'approver' || (await this.h.deps.jira.isAdmin(v.accountId));
   }
 
-  private async views(flags: LegalFlag[], v: Viewer | undefined): Promise<FlagView[]> {
+  /** rules: when given, each flag carries its rule's bound, so the card can draw the two bars. */
+  private async views(flags: LegalFlag[], v: Viewer | undefined, rules?: LegalRule[]): Promise<FlagView[]> {
     const may = flags.some((f) => f.gate && !f.ack && !f.closed) && (await this.mayAck(v));
     const who = flags.length ? await this.who() : '';
+    const boundOf = (f: LegalFlag) => rules?.find((r) => r.id === f.ruleId)?.bound;
     return flags.map((f) => ({
       ...f,
+      ...(boundOf(f) ? { bound: boundOf(f) } : {}),
       byName: f.by === 'confluence-edit' ? (f.author ? `${this.h.nameOf(f.author, v)} in Confluence` : 'A Confluence edit') : this.h.nameOf(f.by, v),
       ...(f.ack ? { ackName: this.h.nameOf(f.ack.by, v) } : {}),
       canAck: may && !!v && f.gate && !ackProblem(f, v.actorId, 'a reason long enough') && v.accountId !== f.author,
@@ -256,14 +259,14 @@ export class LegalDesk {
   /** For the Rates screen: the setting rules (the page runs the same check as the number is typed) and work order flags. */
   async ratesLegal(v: Viewer): Promise<RatesLegal> {
     const { rules, state, stories } = await this.rules();
-    return { rules: rules.filter((r) => r.target.kind === 'setting'), flags: await this.views(state.flags.filter((f) => f.scope.kind === 'wo' && !f.closed), v), ...(stories ? { stories } : {}) };
+    return { rules: rules.filter((r) => r.target.kind === 'setting'), flags: await this.views(state.flags.filter((f) => f.scope.kind === 'wo' && !f.closed), v, rules), ...(stories ? { stories } : {}) };
   }
 
   /** The tower's Rules lens: flags not closed. The developer's site team only. */
   async homeLegal(v: Viewer | undefined): Promise<{ flags: FlagView[] } | undefined> {
     if (!staff(v)) return undefined;
-    const state = await this.state();
-    return { flags: await this.views(state.flags.filter((f) => !f.closed), v) };
+    const { rules, state } = await this.rules();
+    return { flags: await this.views(state.flags.filter((f) => !f.closed), v, rules) };
   }
 
   /** Each planned step's findings (by seq), and the procedure flags on the version this plan pinned or earlier. */

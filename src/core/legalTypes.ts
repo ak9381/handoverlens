@@ -28,7 +28,7 @@ export type LegalFlag = {
 };
 export type PinnedRules = { pageId: string; url: string; title: string; version: number; kind: 'hoa' | 'subcontract' | 'owner'; rules: LegalRule[]; by: string; at: string; stale?: { version?: number; at: string }; seeded?: boolean };
 export type LegalState = { pins: PinnedRules[]; flags: LegalFlag[] };
-export type FlagView = LegalFlag & { byName: string; ackName?: string; canAck: boolean; who: string }; // who: who can acknowledge, in words
+export type FlagView = LegalFlag & { byName: string; ackName?: string; canAck: boolean; who: string; /** The rule's bound (the Rules lens and Rates only): the card's two bars. */ bound?: Bound }; // who: who can acknowledge, in words
 export type PinView = Omit<PinnedRules, 'rules' | 'by'> & { byName: string; rules: number; problems: string[] };
 export type RatesLegal = { rules: LegalRule[]; flags: FlagView[]; stories?: number };
 export const LEGAL_LABEL = 'Indicative, not legal advice.';

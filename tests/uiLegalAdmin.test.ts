@@ -9,6 +9,7 @@ import type { Finding, LegalRule } from '../src/core/legalTypes';
 // The UI reads the shared core through its @app alias, which the root config does not have.
 vi.mock('@app/core/state', () => import('../src/core/state'));
 vi.mock('@app/core/legalTypes', () => import('../src/core/legalTypes'));
+vi.mock('@app/core/layout', () => import('../src/core/layout'));
 vi.mock('@app/core/rules', () => import('../src/core/rules'));
 vi.mock('@app/seed/demodev', () => import('../src/seed/demodev'));
 
