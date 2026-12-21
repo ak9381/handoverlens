@@ -178,6 +178,38 @@ describe('VP summary', () => {
   });
 });
 
+describe('portfolio (the VP gadget)', () => {
+  it('Skyline: the estimate is the BOQ, 5% of it the allowance by trade share, Plumbing rework against its part', async () => {
+    const m = await seeded();
+    const s = data(await m.vp.getVpSummary(me, {}));
+    const [p] = s.portfolio;
+    expect(s.portfolio).toHaveLength(1);
+    expect(p).toMatchObject({ key: 'HL', name: 'Skyline', estimate: { total: 13277480, allowance: 663874, pct: 5, used: 1100 }, saved: { held: 4340, retainageKept: 180, backCharges: 0 } });
+    expect(p.trades.map((t) => [t.trade, t.boq, t.allowance, t.actual, t.medianDays, t.targetDays, t.comebacks, t.provenFirstTime, t.contractor])).toEqual([
+      ['Structure', 6552500, 327625, 0, 9.8, 30, 0, 0, 'Bedrock Structures'],
+      ['Finishes', 2494000, 124700, 0, 1.8, 30, 0, 0, 'Finecraft Interiors'],
+      ['Plumbing', 1571780, 78589, 1100, 5.1, 30, 4, 1, 'AquaSeal Contractors'],
+      ['Electrical', 1118000, 55900, 0, 2.8, 30, 1, 2, 'VoltLine Electric'],
+      ['HVAC', 1541200, 77060, 0, 0.8, 30, 0, 0, 'AirFlow MEP'],
+    ]);
+    // The rework total is the per-trade rework, and the allowance shares add up to the whole.
+    expect(p.estimate.used).toBe(s.rework.total.n);
+    expect(p.trades.reduce((n, t) => n + t.allowance, 0)).toBe(663874);
+  });
+
+  it('defectAllowancePct: 0 to 25, a Jira admin only, and the allowance follows it', async () => {
+    const m = await seeded();
+    for (const bad of [-1, 26, 'x']) expect((await m.svc.saveSetup(me, { defectAllowancePct: bad as number })).ok).toBe(false);
+    expect((await m.svc.saveSetup(me, { defectAllowancePct: 10 })).ok).toBe(true);
+    expect(data(await m.vp.getVpSummary(me, {})).portfolio[0].estimate).toMatchObject({ pct: 10, allowance: 1327748 });
+    expect((await m.svc.saveSetup(me, { defectAllowancePct: 0 })).ok).toBe(true);
+    expect(data(await m.vp.getVpSummary(me, {})).portfolio[0].trades.every((t) => t.allowance === 0)).toBe(true);
+    m.jira.admins = new Set();
+    const r = await m.svc.saveSetup(me, { defectAllowancePct: 5 });
+    expect(!r.ok && r.error.code).toBe('FORBIDDEN_ROLE');
+  });
+});
+
 describe('access', () => {
   it('owner and contractor refused on the summary; AquaSeal contractor reads HL-19, VoltLine contractor gets NOT_FOUND', async () => {
     const m = await seeded();

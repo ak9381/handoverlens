@@ -106,17 +106,26 @@ const AQUA = { labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal',
 // norm of 60 sq ft per person-day ("your norm"). The labor tolerance is the default 1.2.
 const WO113_BOQ = [{ code: 'WP-02', description: 'Waterproofing membrane', unit: 'sq ft', contractQty: 120, rate: 6.5, procedureId: 'MS-WP-03', norm: { qty: 60, unit: 'sq ft', perPersonDay: 1 } }];
 const VOLT = { labourRate: 360, materialRates: [{ name: 'Conduit', unit: 'ft', rate: 1.5 }, { name: 'Patching plaster', unit: 'lb', rate: 2 }] };
+// Each work order's subcontract schedule of values (fictional, typical US rates for a 20-floor, 80-unit tower): the VP
+// gadget's project estimate is their sum and the defect allowance a share of it. No procedure or norm on these lines.
+const L = (code: string, description: string, unit: string, contractQty: number, rate: number) => ({ code, description, unit, contractQty, rate });
+const STRUCTURE_BOQ = [L('ST-01', 'Cast-in-place concrete', 'cu yd', 9000, 310), L('ST-02', 'Reinforcing steel', 'ton', 1050, 1650), L('ST-03', 'Slab and wall formwork', 'sq ft', 160000, 9.5), L('ST-04', 'Post-tension slab cabling', 'sq ft', 120000, 4.25)];
+const FINISH_BOQ = [L('FN-01', 'Gypsum board partitions', 'sq ft', 90000, 3.2), L('FN-02', 'Porcelain floor and wall tile', 'sq ft', 24000, 14), L('FN-03', 'Interior paint', 'sq ft', 180000, 1.35), L('FN-04', 'Kitchen cabinets and tops', 'no.', 40, 9500)];
+const PLUMB_BOQ = [L('PL-01', 'Domestic water piping', 'ft', 9000, 38), L('PL-02', 'Drain, waste and vent piping', 'ft', 7000, 42), L('PL-03', 'Fixtures set', 'no.', 200, 650)];
+const ELEC_BOQ = [L('EL-01', 'Branch circuit wiring', 'ft', 60000, 4.1), L('EL-02', 'Unit load centers', 'no.', 40, 1450), L('EL-03', 'Light fixtures', 'no.', 600, 185), L('EL-04', 'Feeders and risers', 'ft', 3000, 48)];
+const HVAC_BOQ = [L('HV-01', 'Split heat pump systems', 'no.', 80, 7800), L('HV-02', 'Ductwork', 'lb', 60000, 11), L('HV-03', 'Bathroom exhaust fans', 'no.', 160, 420), L('HV-04', 'Corridor makeup air units', 'no.', 2, 95000)];
 
 export const WORK_ORDERS: WorkOrder[] = [
-  { woId: 'WO-101', contractorName: 'Bedrock Structures', trade: 'Structure', discipline: 'structural', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 340 },
-  { woId: 'WO-111', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 1, floorTo: 10, labourRate: 280 },
-  { woId: 'WO-112', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 11, floorTo: 20, labourRate: 280 },
-  { woId: 'WO-114', contractorName: 'AquaSeal Contractors', trade: 'Plumbing', scope: 'Plumbing and waterproofing repairs', discipline: 'plumbing', tower: 'A', floorFrom: 1, floorTo: 10, ...AQUA },
-  { woId: 'WO-113', contractorName: 'AquaSeal Contractors', trade: 'Plumbing', scope: 'Plumbing and waterproofing repairs', discipline: 'plumbing', tower: 'A', floorFrom: 11, floorTo: 20, ...AQUA, boq: WO113_BOQ },
+  { woId: 'WO-101', contractorName: 'Bedrock Structures', trade: 'Structure', discipline: 'structural', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 340, boq: STRUCTURE_BOQ },
+  { woId: 'WO-111', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 1, floorTo: 10, labourRate: 280, boq: FINISH_BOQ },
+  { woId: 'WO-112', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 11, floorTo: 20, labourRate: 280, boq: FINISH_BOQ },
+  { woId: 'WO-114', contractorName: 'AquaSeal Contractors', trade: 'Plumbing', scope: 'Plumbing and waterproofing repairs', discipline: 'plumbing', tower: 'A', floorFrom: 1, floorTo: 10, ...AQUA, boq: [L('WP-01', 'Wet-area waterproofing membrane', 'sq ft', 6000, 6.5), ...PLUMB_BOQ] },
+  // WP-02 stays the first line: the bill check, materials and tests read it.
+  { woId: 'WO-113', contractorName: 'AquaSeal Contractors', trade: 'Plumbing', scope: 'Plumbing and waterproofing repairs', discipline: 'plumbing', tower: 'A', floorFrom: 11, floorTo: 20, ...AQUA, boq: [...WO113_BOQ, ...PLUMB_BOQ] },
   // 5% retainage, below the DemoDev subcontract's clause 7.2: the demo's one acknowledged legal flag (DEMO_LEGAL_FLAG).
-  { woId: 'WO-121', contractorName: 'VoltLine Electric', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 1, floorTo: 10, ...VOLT, retentionPct: 5 },
-  { woId: 'WO-122', contractorName: 'VoltLine Electric', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 11, floorTo: 20, ...VOLT },
-  { woId: 'WO-131', contractorName: 'AirFlow MEP', trade: 'HVAC', discipline: 'mechanical', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 350 },
+  { woId: 'WO-121', contractorName: 'VoltLine Electric', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 1, floorTo: 10, ...VOLT, retentionPct: 5, boq: ELEC_BOQ },
+  { woId: 'WO-122', contractorName: 'VoltLine Electric', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 11, floorTo: 20, ...VOLT, boq: ELEC_BOQ },
+  { woId: 'WO-131', contractorName: 'AirFlow MEP', trade: 'HVAC', discipline: 'mechanical', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 350, boq: HVAC_BOQ },
 ];
 
 /** The demo tower's ZIP (a real downtown Austin ZIP; the building and its street are fictional). */

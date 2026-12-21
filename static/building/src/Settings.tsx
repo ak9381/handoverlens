@@ -100,7 +100,7 @@ export default function Settings({ onClose, units, start = 'contractors', onCont
           <div className="hl-setpanel" role="tabpanel" id="setpanel" aria-labelledby={`settab-${tab}`} aria-busy={!sum}>
             <Notice msg={msg} />
             {!sum && !msg && <div className="hl-set-loading"><Skeleton height={36} /><Skeleton height={36} /><Skeleton height={36} width="70%" /></div>}
-            {sum && tab === 'contractors' && <Contractors list={sum.contractors} musters={sum.crewMusters} buildings={sum.property?.buildings ?? [{ id: 'A', name: 'Tower A', floors: 20, unitsPerFloor: 4 }]} units={units} onSaved={load} onTower={onContractor} />}
+            {sum && tab === 'contractors' && <Contractors list={sum.contractors} musters={sum.crewMusters} allowance={sum.defectAllowancePct} buildings={sum.property?.buildings ?? [{ id: 'A', name: 'Tower A', floors: 20, unitsPerFloor: 4 }]} units={units} onSaved={load} onTower={onContractor} />}
             {sum && tab === 'layouts' && <Layouts layouts={sum.property?.layouts} plans={sum.plans} onSaved={load} />}
             {sum && tab === 'owners' && <Owners units={units} onSaved={load} owners={sum.owners} />}
             {sum && tab === 'rules' && <Rules current={sum.rulesPack} serviceTarget={sum.serviceTargetDays} warranty={sum.warranty} onSaved={load} />}
@@ -147,6 +147,34 @@ function BillRecount() {
   );
 }
 
+/** The defect-correction allowance (a Jira admin): a share of the project estimate, the VP gadget's mark per trade. */
+function AllowanceSetting({ pct, onSaved }: { pct: number; onSaved: () => void }) {
+  const [v, setV] = useState(String(pct));
+  const [msg, setMsg] = useState<Msg>(null);
+  const n = Number(v);
+  const bad = v.trim() === '' || !(n >= 0 && n <= 25);
+  const save = async () => {
+    const r = await call('saveSetup', { defectAllowancePct: n });
+    if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
+    setMsg({ kind: 'success', text: `Defect allowance set to ${n}% of the estimate.` });
+    onSaved();
+  };
+  return (
+    <section className="hl-set-sec" data-testid="allowance-setting" aria-labelledby="allow-h">
+      <h3 id="allow-h">Defect allowance</h3>
+      <div className="hl-field">
+        <label htmlFor="allow-pct">Share of the project estimate kept for defect repairs (%)</label>
+        <input id="allow-pct" data-testid="allowance-pct" type="number" min={0} max={25} step={0.5} className="hl-input" value={v} aria-invalid={bad} aria-describedby={bad ? 'allow-err' : 'allow-help'} onChange={(e) => setV(e.target.value)} />
+        {bad ? <span className="hl-field-err" id="allow-err">Enter 0 to 25 percent.</span> : <span className="hl-field-help" id="allow-help">The estimate is every work order's schedule of values. Each trade gets its share.</span>}
+      </div>
+      <div className="hl-set-actions">
+        <button type="button" className="hl-btn" data-testid="allowance-save" disabled={bad || n === pct} onClick={save}>Save allowance</button>
+      </div>
+      <Notice msg={msg} />
+    </section>
+  );
+}
+
 /** The daily headcount on or off (a Jira admin): on, labor on the bill check is capped by the crew counted on site each day. */
 function MusterSetting({ on, onSaved }: { on: boolean; onSaved: () => void }) {
   const [msg, setMsg] = useState<Msg>(null);
@@ -166,7 +194,7 @@ function MusterSetting({ on, onSaved }: { on: boolean; onSaved: () => void }) {
   );
 }
 
-function Contractors({ list, musters, buildings, units, onSaved, onTower }: { list: Contractor[]; musters: boolean; buildings: { id: string; name: string; floors: number }[]; units: { unitId: string; flat: string }[]; onSaved: () => void; onTower?: (company: string) => void }) {
+function Contractors({ list, musters, allowance, buildings, units, onSaved, onTower }: { list: Contractor[]; musters: boolean; allowance: number; buildings: { id: string; name: string; floors: number }[]; units: { unitId: string; flat: string }[]; onSaved: () => void; onTower?: (company: string) => void }) {
   const blank: Contractor = { company: '', trades: [], area: { kind: 'all' }, emails: [] };
   const [edit, setEdit] = useState<{ c: Contractor; prev?: string } | null>(list.length ? null : { c: blank });
   const [emails, setEmails] = useState('');
@@ -236,6 +264,7 @@ function Contractors({ list, musters, buildings, units, onSaved, onTower }: { li
             <Notice msg={boqMsg} />
           </div>
           <BillRecount />
+          <AllowanceSetting pct={allowance} onSaved={onSaved} />
           <MusterSetting on={musters} onSaved={onSaved} />
           <WhatsAppConnect setMsg={setWaMsg} />
           <Notice msg={waMsg} />

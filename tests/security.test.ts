@@ -141,7 +141,7 @@ describe('9 Dec review: money on work orders', () => {
     const plan = await svc.getPlanView(admin, {});
     if (!plan.ok) throw new Error(JSON.stringify(plan));
     const own = plan.data.workorders.find((w) => w.woId === 'WO-113')!;
-    expect(own).toMatchObject({ labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }], boq: [expect.objectContaining({ code: 'WP-02', rate: 6.5 })] });
+    expect(own).toMatchObject({ labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }], boq: expect.arrayContaining([expect.objectContaining({ code: 'WP-02', rate: 6.5 })]) });
     const other = plan.data.workorders.find((w) => w.woId === 'WO-121')!;
     expect(other.contractorName).toBe('VoltLine Electric');
     expect(hasMoney(other)).toBe(false);

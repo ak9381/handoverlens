@@ -26,8 +26,8 @@ const ACTIONS = [
 // Bringing the demo back reloads 27 seeded punch items behind a progress line: a batch job a person watches, held to
 // the 3 s first-screen budget rather than the 1 s tap budget.
 const BATCH = ['demo-back'];
-// The gadget's Ask with Rovo off loads the whole SmartSnagFix page on its VP tab: a first screen, not a tap.
-const PAGE = ['vp-gadget-ask'];
+// The gadget's rules link loads the whole SmartSnagFix page on its Rework lens: a first screen, not a tap.
+const PAGE = ['vp-gadget-rules'];
 const t = thresholds(ACTIONS);
 for (const a of [...BATCH, ...PAGE]) t[`action_ms{action:${a}}`] = ['max<3000'];
 export const options = { scenarios: { features: browserScenario({ maxDuration: '6m' }) }, thresholds: t };
@@ -796,11 +796,11 @@ export async function vp() {
     await context.close();
   }
 
-  // The gadget: the strip and the discrepancies, and none of the 3D code.
+  // The gadget (22 Dec): the project's estimate and a row per trade, and none of the 3D code.
   const g = await openPage(browser, '?mock&role=qa&view=gadget', '[data-testid="vp-gadget"]', { name: 'gadget' });
   try {
-    await timed('vp-gadget', async () => undefined, visible(g.page, '[data-testid="vp-gadget"] [data-testid="vp-strip"]'));
-    ok((await count(g.page, '[data-testid="vp-gadget"] [data-testid^="vp-disc-"]')) >= 3 && /3 of 8/.test(await text(g.page, '[data-testid="vp-num-provenFirstTime"]')), 'vp: the gadget shows the strip and the discrepancies');
+    await timed('vp-gadget', async () => undefined, visible(g.page, '[data-testid="vp-gadget"] [data-testid="vp-pf-HL"]'));
+    ok((await count(g.page, '[data-testid="vp-gadget"] [data-testid^="vp-pf-trade-"]')) === 5 && /estimate/.test(await text(g.page, '[data-testid="vp-pf-estimate"]')), 'vp: the gadget shows the estimate and a row per trade');
     const three = await loaded3d(g.page);
     ok(three.length === 0, `vp: the gadget loads no 3D code (${three.slice(0, 3).join(', ')})`);
     const errs = await g.errors();
@@ -809,12 +809,12 @@ export async function vp() {
     await g.context.close();
   }
 
-  // Rovo off (or not open in a gadget): Ask opens the VP tab instead.
+  // The rules link opens the Rework lens on the tower.
   const off = await openPage(browser, '?mock&role=qa&view=gadget&rovo=off', '[data-testid="vp-gadget"]', { name: 'gadget' });
   try {
-    await off.page.getByTestId('vp-ask-comebacks_at_step').waitFor();
-    await timed('vp-gadget-ask', () => off.page.getByTestId('vp-ask-comebacks_at_step').click(), visible(off.page, '[data-testid="dashboard"][data-tab="vp"] [data-testid="vp-strip"]'));
-    ok((await count(off.page, '[data-testid="vp-gadget"]')) === 0 && (await count(off.page, '[data-testid="dashboard"][data-tab="vp"]')) === 1, 'vp: with Rovo off the gadget\'s Ask opens the VP tab');
+    await off.page.getByTestId('vp-pf-rules').waitFor();
+    await timed('vp-gadget-rules', () => off.page.getByTestId('vp-pf-rules').click(), visible(off.page, '[data-testid="dashboard"][data-tab="vp"]'));
+    ok((await count(off.page, '[data-testid="vp-gadget"]')) === 0 && (await count(off.page, '[data-testid="dashboard"][data-tab="vp"]')) === 1, 'vp: the gadget\'s rules link opens the Rework lens');
     const errs = await off.errors();
     ok(errs.length === 0, `vp: no console errors on the gadget fallback (${errs.join(' | ')})`);
   } finally {

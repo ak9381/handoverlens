@@ -17,6 +17,7 @@ import type { RulesPack } from '../core/rules';
 import type { LedgerEntry } from '../core/ledger';
 import type { BillingDesk } from './billing';
 import { retainageLine, type WoRetention } from '../core/retention';
+import { allowanceByTrade, daysByTrade, DEFAULT_DEFECT_ALLOWANCE_PCT, issuedCharges, tradeHealth, type TradeHealth } from '../core/portfolio';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
 
@@ -49,7 +50,12 @@ const BANNED_WORDS = /\b(best|worst|recommend|keep|stop)\b/i;
 
 /** Retainage held across work orders: the total, what the billing engineer can release now, one line per work order. Read only. */
 export type VpRetainage = { n: number; text: string; releasable: number; releasableText: string; lines: string[]; sources: string[] };
-export type VpSummaryView = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; /** Procedures Vera marked Needs review. */ review?: string[]; /** The highest floor a work order covers: the gadget draws its mini tower this tall. */ floors?: number };
+/**
+ * One project at a glance (the VP gadget): the estimate is the BOQ, the defect allowance a share of it, each trade's
+ * rework and days against its part; saved is what the pay apps held back, retainage kept and back charges issued.
+ */
+export type ProjectHealth = { key: string; name: string; estimate: { total: number; allowance: number; pct: number; used: number }; trades: TradeHealth[]; saved: { held: number; retainageKept: number; backCharges: number } };
+export type VpSummaryView = VpSummary & { portfolio: ProjectHealth[]; projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; /** Procedures Vera marked Needs review. */ review?: string[]; /** The highest floor a work order covers: the gadget draws its mini tower this tall. */ floors?: number };
 
 export function retainageSummary(rs: WoRetention[], currency: string): VpRetainage {
   const n = Number(rs.reduce((t, r) => t + r.held, 0).toFixed(2));
@@ -152,19 +158,34 @@ export class VpDesk {
     // The ledger's rule price per item ('ledger:' rows, src/service/ledger.ts): a return visit not billed yet counts at it.
     const [ledger, review] = await Promise.all([this.h.store.listMeta<LedgerEntry>('ledger:'), this.h.store.getMeta<string[]>(KEEPER_REVIEW)]);
     const rulePrices = Object.fromEntries(ledger.filter((m) => m.value?.amount).map((m) => [m.value.issueKey, m.value.amount!]));
+    const numbers = vpNumbers(g.input);
+    const rw = rework({ ...g.input, rulePrices });
+    const contractors = rollups(g.input);
+    const ret = retainage.length ? retainageSummary(retainage, g.input.currency) : undefined;
+    const est = allowanceByTrade(wos, s.defectAllowancePct ?? DEFAULT_DEFECT_ALLOWANCE_PCT);
+    const name = projects[0]?.name ?? 'Skyline';
+    // One project per site today; more projects slot in as more rows.
+    const portfolio: ProjectHealth[] = [{
+      key: projects[0]?.key ?? '',
+      name,
+      estimate: { total: est.total, allowance: est.allowance, pct: est.pct, used: rw.total.n },
+      trades: tradeHealth(est.trades, rw.byTrade, daysByTrade(snags, wos, g.input.now), s.serviceTargetDays ?? 30, contractors),
+      saved: { held: numbers.held.n, retainageKept: ret?.n ?? 0, backCharges: issuedCharges(ledger.map((m) => m.value).filter(Boolean)) },
+    }];
     return {
       asOf: g.input.now,
       ...(g.input.timeZone ? { timeZone: g.input.timeZone } : {}),
       week: { from: g.input.weekFrom, to: g.input.weekTo },
       currency: g.input.currency,
-      numbers: vpNumbers(g.input),
-      rework: rework({ ...g.input, rulePrices }),
-      contractors: rollups(g.input),
+      numbers,
+      rework: rw,
+      contractors,
       discrepancies: discrepancies(g),
       note: VP_NOTE,
-      projectName: projects[0]?.name ?? 'Skyline',
+      projectName: name,
       projects,
-      ...(retainage.length ? { retainage: retainageSummary(retainage, g.input.currency) } : {}),
+      portfolio,
+      ...(ret ? { retainage: ret } : {}),
       ...(review?.length ? { review } : {}),
       ...(wos.length ? { floors: Math.max(0, ...wos.map((w) => w.floorTo ?? 0)) } : {}),
     };

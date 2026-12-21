@@ -4,7 +4,7 @@
 // counted by the service (getVpSummary); nothing here counts.
 import { Fragment, Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Cited, Discrepancy, ProjectOption, Rollup as RollupData, VpSummary } from '@app/core/vpTypes';
-import type { VpRetainage } from '@app/service/vp';
+import type { ProjectHealth, VpRetainage } from '@app/service/vp';
 import type { Role } from '@app/core/types';
 import type { PlanUnit } from '@app/service/service';
 import { askAgent, call, openTowerAt } from './api';
@@ -20,7 +20,7 @@ import { causeOf, citedLabel, gateLine, isIssueKey, projectsLine } from './vpMat
 // The rework tower brings the 3D code with it: loaded only where it is drawn, so the VP gadget stays light.
 const ReworkTower = lazy(() => import('./ReworkTower'));
 
-export type Summary = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; review?: string[]; floors?: number };
+export type Summary = VpSummary & { projectName: string; projects: ProjectOption[]; portfolio?: ProjectHealth[]; retainage?: VpRetainage; review?: string[]; floors?: number };
 export const REFUSED = 'Rework is for the site team. Ask a Jira admin to add you in SmartSnagFix setup.';
 export const EMPTY = 'No punch items yet. Numbers appear when the site engineer raises the first one.';
 

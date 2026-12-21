@@ -465,7 +465,7 @@ async function vpEdges() {
     let r = await sideways(p.page);
     ok(r.scroll <= 0, `${w}px VP tab with a roll-up open: no sideways scroll (${r.scroll}px${r.wide.length ? `: ${r.wide.join(', ')}` : ''})`);
     await p.page.goto(BASE + '?mock&role=qa&view=gadget', { waitUntil: 'load' });
-    await p.page.getByTestId('vp-strip').waitFor();
+    await p.page.getByTestId('vp-pf-HL').waitFor();
     r = await sideways(p.page);
     ok(r.scroll <= 0, `${w}px gadget: no sideways scroll (${r.scroll}px${r.wide.length ? `: ${r.wide.join(', ')}` : ''})`);
     await p.page.goto(BASE + '?mock&role=qa&view=panel&issue=HL-19', { waitUntil: 'load' });
@@ -501,7 +501,7 @@ async function vpEdges() {
   await c.context.close();
 
   // The gadget from a link: nothing moves as it loads, and no 3D code.
-  const g = await openPage(browser, '?mock&role=qa&view=gadget', '[data-testid="vp-strip"]', { name: 'gadget' });
+  const g = await openPage(browser, '?mock&role=qa&view=gadget', '[data-testid="vp-pf-HL"]', { name: 'gadget' });
   await g.page.waitForTimeout(1500);
   const sh = await shiftSoFar(g.page);
   ok(sh.total < 0.001, `gadget from a link: layout shift ${sh.total.toFixed(4)}${sh.big ? ` (${sh.big})` : ''}`);

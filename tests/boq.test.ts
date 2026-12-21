@@ -197,7 +197,9 @@ describe('BOQ cards', () => {
 
   it('the demo BOQ: WO-113 WP-02, 120 sq ft, proven by MS-WP-03, norm 60 sq ft per person-day', () => {
     const wo = WORK_ORDERS.find((w) => w.woId === 'WO-113')!;
-    expect(wo.boq).toEqual([expect.objectContaining({ code: 'WP-02', unit: 'sq ft', contractQty: 120, procedureId: 'MS-WP-03', norm: { qty: 60, unit: 'sq ft', perPersonDay: 1 } })]);
+    expect(wo.boq?.[0]).toEqual(expect.objectContaining({ code: 'WP-02', unit: 'sq ft', contractQty: 120, procedureId: 'MS-WP-03', norm: { qty: 60, unit: 'sq ft', perPersonDay: 1 } }));
+    // The rest of its schedule of values carries no procedure, so only WP-02 meets a recorded quantity.
+    expect(wo.boq!.slice(1).every((i) => !i.procedureId)).toBe(true);
   });
 });
 
@@ -274,7 +276,7 @@ describe('BOQ items and status (service)', () => {
     await m.svc.setActingRole(me, { role: 'qa' });
     expect((await m.svc.saveBoqItems(me, { woId: 'WO-113', items })).ok).toBe(false);
     const view = await m.svc.boqItems(me, { woId: 'WO-113' });
-    expect(view.ok && view.data).toMatchObject({ canEdit: false, tolerance: 1.2, items: [{ code: 'WP-02', contractQty: 120 }], procedures: [{ procedureId: 'MS-WP-03', quantities: [{ name: 'Membrane area', unit: 'sq ft' }] }] });
+    expect(view.ok && view.data).toMatchObject({ canEdit: false, tolerance: 1.2, items: expect.arrayContaining([expect.objectContaining({ code: 'WP-02', contractQty: 120 })]), procedures: [{ procedureId: 'MS-WP-03', quantities: [{ name: 'Membrane area', unit: 'sq ft' }] }] });
     await m.svc.setActingRole(me, { role: 'contractor', company: 'AquaSeal Contractors' });
     const c = await m.svc.saveBoqItems(me, { woId: 'WO-113', items });
     expect(!c.ok && c.error.code).toBe('FORBIDDEN_ROLE');

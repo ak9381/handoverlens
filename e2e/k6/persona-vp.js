@@ -5,11 +5,11 @@
 // The VP is the demo's read-only role (role=vp): it lands on the Rework lens, reads the Money lens and takes no action.
 // The preview's person is a Jira admin, and an admin may certify: the VP role is never taken for one (16 Dec; this
 // was the journey's FINDING, now a check).
-// Run: k6 run e2e/k6/persona-vp.js (HL_ONLY=day|phone). HL_SHOTS=<folder> keeps screenshots.
+// Run: k6 run e2e/k6/persona-vp.js (HL_ONLY=day|gadget|phone). HL_SHOTS=<folder> keeps screenshots.
 import { browser } from 'k6/browser';
 import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, previewWait, seedPhoto, chk, go, screenOk, runGroups, snap, dataUrl } from './lib.js';
 
-const ACTIONS = ['vp-rework-lens', 'vp-unit-open-cold', 'vp-unit-open', 'vp-trail-open', 'vp-replay-open', 'vp-ask', 'vp-money-lens'];
+const ACTIONS = ['vp-gadget-trade', 'vp-rework-lens', 'vp-unit-open-cold', 'vp-unit-open', 'vp-trail-open', 'vp-replay-open', 'vp-ask', 'vp-money-lens'];
 const t = thresholds(ACTIONS);
 delete t.browser_web_vital_lcp;
 delete t.browser_web_vital_cls;
@@ -141,33 +141,41 @@ async function day() {
     await snap(page, 'vp-day-end');
     await context.close();
   }
+}
 
-  // 9. The gadget on the VP's Jira dashboard: the numbers and findings, read only, no money decision, no 3D code.
-  const g = await openPage(browser, '?mock&role=vp&view=gadget', '[data-testid="vp-gadget"]', { name: 'vp-gadget' });
+/**
+ * 9. The gadget on the VP's Jira dashboard (22 Dec): one glance per project. The estimate is the BOQ, the defect
+ * allowance 5% of it, each trade's rework against its share and its days against the target as bars with a mark;
+ * then saved and the rules link. Read only, no 3D code. Run alone: HL_ONLY=gadget.
+ */
+async function gadget() {
+  const g = await openPage(browser, '?mock&reset&role=vp&view=gadget', '[data-testid="vp-pf-HL"]', { name: 'vp-gadget' });
   try {
-    await g.page.locator('[data-testid="vp-gadget"] [data-testid="vp-strip"]').waitFor();
-    await chk(g.page, /3 of 8/.test(await text(g.page, '[data-testid="vp-num-provenFirstTime"]')) && (await count(g.page, '[data-testid="vp-gadget"] [data-testid^="vp-disc-"]')) >= 3, 'vp gadget: the numbers and findings');
+    const sum = await call(g.page, 'getVpSummary', {});
+    const p = sum.ok ? sum.data.portfolio[0] : null;
+    await chk(g.page, !!p && p.estimate.total === 13277480 && p.estimate.allowance === 663874 && p.estimate.pct === 5, `vp gadget: the estimate is the BOQ and the allowance 5% of it (${p ? `${p.estimate.total} ${p.estimate.allowance}` : sum.error?.message})`);
+    const est = (await text(g.page, '[data-testid="vp-pf-estimate"]')).replace(/\s+/g, ' ').trim();
+    await chk(g.page, est === '$13.3M estimate $663.9K defect allowance at 5% $1.1K used on rework', `vp gadget: the project line ("${est}")`);
+    const plumb = p && p.trades.find((t) => t.trade === 'Plumbing');
+    await chk(g.page, !!plumb && plumb.actual === 1100 && plumb.allowance === 78589 && plumb.comebacks === 4 && plumb.contractor === 'AquaSeal Contractors', `vp gadget: Plumbing rework $1,100 against its $78,589 share, 4 came back (${JSON.stringify(plumb)})`);
+    const look = await g.page.evaluate(() => {
+      const rows = [...document.querySelectorAll('[data-testid^="vp-pf-trade-"]')];
+      return { rows: rows.length, buttons: rows.filter((r) => r.tagName === 'BUTTON').length, bars: rows.map((r) => r.querySelectorAll('.hl-pf-bar').length), marks: rows.map((r) => r.querySelectorAll('.hl-pf-bar .mark').length), tables: document.querySelectorAll('[data-testid="vp-gadget"] table, [data-testid="vp-gadget"] .hl-bignum, [data-testid="vp-gadget"] [data-testid^="vp-disc-"]').length, words: document.querySelector('[data-testid="vp-gadget"]').innerText };
+    });
+    await chk(g.page, look.rows === 5 && look.buttons === 5 && look.bars.every((n) => n === 2) && look.marks.every((n) => n === 2), `vp gadget: one button per trade, each with two bars and two marks (${look.rows} rows, bars ${look.bars.join(',')}, marks ${look.marks.join(',')})`);
+    await chk(g.page, look.tables === 0, `vp gadget: no tables, tiles or prose rows (${look.tables})`);
+    await chk(g.page, !/[\u2013\u2014\u00b7!]|\b(demo|sample|fictional|real|snag|witness|India)\b/i.test(look.words), 'vp gadget: no dashes, middle dots, exclamation marks or banned words');
+    await chk(g.page, /\$4\.3K held/.test(await text(g.page, '[data-testid="vp-pf-saved"]')) && /\d+ found by rules/.test(await text(g.page, '[data-testid="vp-pf-rules"]')), 'vp gadget: saved line and the rules link');
     await chk(g.page, (await count(g.page, '[data-testid="money-certify"], [data-testid="ra-certify"], [data-testid^="decide-"]')) === 0, 'vp gadget: read only, no Certify and no decision');
     const three = await g.page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\/three\/|three\.module|Tower3D|Dollhouse/.test(n)));
     await chk(g.page, three.length === 0, `vp gadget: no 3D code loaded (${three.slice(0, 2).join(', ')})`);
-    // Pictures, not tiles (21 Dec): the numbers on one line with no tile grid, a bar per contractor, every row to the tower.
-    const look = await g.page.evaluate(() => {
-      const strip = document.querySelector('[data-testid="vp-gadget"] [data-testid="vp-strip"]');
-      const tops = new Set([...strip.querySelectorAll('.hl-kpi')].map((k) => Math.round(k.getBoundingClientRect().top)));
-      const rows = document.querySelectorAll('[data-testid="vp-gadget"] [data-testid^="vp-row-"]');
-      return { lines: tops.size, bg: getComputedStyle(strip).backgroundColor, rows: rows.length, bars: document.querySelectorAll('[data-testid="vp-gadget"] [data-testid^="vp-row-"] .hl-recbar').length, mini: document.querySelectorAll('[data-testid="vp-gadget-mini"] rect.back').length, buttons: [...rows].filter((r) => r.tagName === 'BUTTON').length };
-    });
-    await chk(g.page, look.lines === 1 && /rgba\(0, 0, 0, 0\)|transparent/.test(look.bg), `vp gadget: the numbers sit on one line with no tile grid (${look.lines} lines, ${look.bg})`);
-    await chk(g.page, look.rows > 0 && look.bars === look.rows && look.buttons === look.rows, `vp gadget: each contractor row is a bar and opens the tower (${look.bars} bars, ${look.buttons} buttons, ${look.rows} rows)`);
     await chk(g.page, await g.page.locator('[data-testid="vp-gadget-tower"]').isVisible(), 'vp gadget: one "Open the tower" link at the top');
-    await chk(g.page, look.mini > 0, `vp gadget: a small tower with the floors where a repair came back in red (${look.mini} floors)`);
     await snap(g.page, 'J-gadget');
-    await g.page.locator('[data-testid="vp-gadget"] [data-testid^="vp-row-"]').nth(2).click();
-    await chk(g.page, await until(g.page, () => /tab=contractors&pick=/.test(location.search)), `vp gadget: a contractor row opens the Contractors lens with that contractor picked`);
-    await g.page.locator('[data-testid="contractor-row"][aria-pressed="true"]').waitFor({ timeout: 15000 }).catch(() => undefined);
-    await chk(g.page, (await count(g.page, '[data-testid="contractor-row"][aria-pressed="true"]')) === 1, 'vp gadget: the tower opens on the Contractors lens');
+    await timed('vp-gadget-trade', () => g.page.getByTestId('vp-pf-trade-Plumbing').click(), visible(g.page, '[data-testid="contractor-row"][aria-pressed="true"]'));
+    await chk(g.page, /tab=contractors&pick=AquaSeal/.test(await g.page.evaluate(() => location.search)), 'vp gadget: the Plumbing row opens the Contractors lens with AquaSeal picked');
     await go(g.page, '?mock&role=vp&view=gadget');
-    await g.page.locator('[data-testid="vp-gadget"] [data-testid="vp-strip"]').waitFor();
+    await g.page.getByTestId('vp-pf-rules').click();
+    await chk(g.page, await until(g.page, () => /tab=vp/.test(location.search)), 'vp gadget: the rules link opens the Rework lens');
   } finally {
     await g.context.close();
   }
@@ -183,7 +191,7 @@ async function phone() {
     await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });
     await screenOk(page, errors, 'vp 390 rework', { shift: true });
     await go(page, '?mock&role=vp&view=gadget');
-    await page.locator('[data-testid="vp-gadget"] [data-testid="vp-strip"]').waitFor();
+    await page.locator('[data-testid="vp-pf-HL"]').waitFor();
     await screenOk(page, errors, 'vp 390 gadget', { shift: true });
   } finally {
     await snap(page, 'vp-phone-end');
@@ -192,5 +200,5 @@ async function phone() {
 }
 
 export default async function () {
-  await runGroups({ day, phone });
+  await runGroups({ day, gadget, phone });
 }

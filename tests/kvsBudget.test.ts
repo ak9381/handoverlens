@@ -148,36 +148,62 @@ const CEILING: Record<string, number> = {
   // 21 Dec (review 4): +54 KB, the load ends with the procedure keeper in its own call (the comeback groups, every
   // item once) and the demo's one procedure draft (the groups again), so MS-WP-03 shows Needs review at once.
   // 21 Dec (visual pass): +3 KB, Reset's page refresh in its own call reads the settings and its resume point.
-  'demo first load (Try the demo, all parts)': 699392,
+  // 22 Dec (VP gadget): +40 KB, every work order now carries its schedule of values (the project estimate), and the
+  // load reads the work order list many times.
+  'demo first load (Try the demo, all parts)': 741376,
   // 20 Dec: +1 KB, Reset records each procedure's written version as the keeper's baseline.
   // 21 Dec (review 4): +54 KB, the keeper's own last call and the demo's procedure draft, as on the first load.
   // 21 Dec (visual pass): +3 KB, the page refresh's own call, as on the first load.
-  'demo reset (UI, batches of 5)': 617472,
+  // 22 Dec (VP gadget): every work order now carries its schedule of values (the project estimate), so the work
+  // order list and each bill snapshot (its SOV status) are larger.
+  'demo reset (UI, batches of 5)': 681984,
   // New 17 Dec: the Money lens's retainage, every work order's stored inputs once and the release rows.
-  'Money lens retainage': 78848,
+  // 22 Dec (VP gadget): every work order now carries its schedule of values (the project estimate), so the work
+  // order list and each bill snapshot (its SOV status) are larger.
+  'Money lens retainage': 90112,
   // 21 Dec (lane H F7): +10 KB, the waiting strip's desk tiles: each work order's headcounts and pay apps, the fixers.
-  'tower dashboard load': 328704,
-  'VP page load': 222208,
+  // 22 Dec (VP gadget): every work order now carries its schedule of values (the project estimate), so the work
+  // order list and each bill snapshot (its SOV status) are larger.
+  'tower dashboard load': 370688,
+  // 22 Dec (VP gadget): every work order now carries its schedule of values (the project estimate), so the work
+  // order list and each bill snapshot (its SOV status) are larger.
+  'VP page load': 234496,
   // 18 Dec (legal agent): +1 KB, the Rules lens reads the legal key once (empty, billed 1 KB).
   // 21 Dec (lane H F7): +2 KB, the same desk tiles in the one call.
   // 21 Dec (lane I A1): +1 KB, the fixer jobs listed once for QA's Check tiles (the fixer's done photo).
-  'tower dashboard load (getHome, one call)': 187392,
+  // 22 Dec (VP gadget): every work order now carries its schedule of values (the project estimate), so the work
+  // order list and each bill snapshot (its SOV status) are larger.
+  'tower dashboard load (getHome, one call)': 211968,
   // 16 Dec: +41 KB, each item's audit log is read for its decisions (who approved, witnessed, signed, refused).
   // 20 Dec: +11 KB, each item's agent hops are read once so what the agents said becomes memory on its graph record.
-  'Teamwork Graph sync': 251904,
+  // 22 Dec (VP gadget): every work order now carries its schedule of values (the project estimate), so the work
+  // order list and each bill snapshot (its SOV status) are larger.
+  'Teamwork Graph sync': 267264,
   // New 16 Dec. approvals reads every chain and audit log, as the comebacks topic always has; money reads the bill
   // snapshots; a refused close pushes its item with the parents' context (units, items, procedures).
   'Rovo graph-patterns approvals': 230400,
-  'Rovo graph-patterns money': 101376,
-  'refused close (Teamwork Graph push)': 54272,
-  'issue panel open': 141312,
+  // 22 Dec (VP gadget): every work order now carries its schedule of values (the project estimate), so the work
+  // order list and each bill snapshot (its SOV status) are larger.
+  'Rovo graph-patterns money': 113664,
+  // 22 Dec (VP gadget): every work order now carries its schedule of values (the project estimate), so the work
+  // order list and each bill snapshot (its SOV status) are larger.
+  'refused close (Teamwork Graph push)': 59392,
+  // 22 Dec (VP gadget): every work order now carries its schedule of values (the project estimate), so the work
+  // order list and each bill snapshot (its SOV status) are larger.
+  'issue panel open': 165888,
   // 18 Dec (legal agent): +1 KB, each step's rule line reads the legal key once (empty, billed 1 KB).
-  'issue panel open (getIssuePanel, one call)': 63488,
+  // 22 Dec (VP gadget): every work order now carries its schedule of values (the project estimate), so the work
+  // order list and each bill snapshot (its SOV status) are larger.
+  'issue panel open (getIssuePanel, one call)': 69632,
   'unit open (3D)': 34816,
   // New 15 Dec (deleted work items): the item's bill part, its work order's snapshot summed again, its link rows.
-  'issue deleted event': 29696,
+  // 22 Dec (VP gadget): every work order now carries its schedule of values (the project estimate), so the work
+  // order list and each bill snapshot (its SOV status) are larger.
+  'issue deleted event': 35840,
   'issue deleted in another project': 1024,
-  'phone capture (create+photo update events)': 19456,
+  // 22 Dec (VP gadget): every work order now carries its schedule of values (the project estimate), so the work
+  // order list and each bill snapshot (its SOV status) are larger.
+  'phone capture (create+photo update events)': 24576,
   // 18 Dec (legal agent): +1 KB, the daily check of pinned site rules pages reads the legal key once (empty, billed 1 KB).
   // 20 Dec: the procedure keeper runs once a day: every item's facts and the comeback groups (about 220 KB, once a day).
   // 21 Dec: -186 KB, the keeper counts items from the snag list, not every chain's facts (44 KB measured).
@@ -199,7 +225,9 @@ const CEILING: Record<string, number> = {
   // New 18 Dec (Agents lens, measured plus about 10%): the lens reads the hop index once; the job card is the chain load
   // the unit stage makes plus the item's hop log.
   'Agents lens (getAgentsLens)': 4096,
-  'Agents job card (getAgentCard)': 13312,
+  // 22 Dec (VP gadget): every work order now carries its schedule of values (the project estimate), so the work
+  // order list and each bill snapshot (its SOV status) are larger.
+  'Agents job card (getAgentCard)': 16384,
   'Rovo legal-flags (a building)': 4096,
 };
 
@@ -213,14 +241,18 @@ const CEILING_W: Record<string, number> = {
   // 21 Dec (review 4): +3 KB, the demo's procedure draft, its 3 audit lines and the keeper's baseline.
   // 21 Dec (visual pass): +4 KB, Reset's page refresh puts the tower link on the demo's policy page once and pins
   // that version again (the settings row), where the page was written before the link existed.
-  'demo first load (Try the demo, all parts)': 327680,
+  // 22 Dec (VP gadget): every work order now carries its schedule of values (the project estimate), so the work
+  // order list and each bill snapshot (its SOV status) are larger.
+  'demo first load (Try the demo, all parts)': 363520,
   // 15 Dec wave 2: +3 KB, the back-charge ledger rows of the demo's 5 chargeable items written again (src/core/ledger.ts).
   // 16 Dec: +1 KB, the demo's three refused closes and the phone capture's triage line and sample clip (live 16 Dec fixes).
   // 17 Dec (retainage): +1 KB, the certified VoltLine Pay app #1 written again.
   // 18 Dec (legal agent, Task 8): +3938 bytes as measured, the legal key written back to the seeded pins and flag.
   // 21 Dec (review 4): +3 KB, the demo's procedure draft and its 3 audit lines again.
   // 21 Dec (visual pass): +3 KB, the same one-time policy link and pin as the first load.
-  'demo reset (UI, batches of 5)': 289792,
+  // 22 Dec (VP gadget): every work order now carries its schedule of values (the project estimate), so the work
+  // order list and each bill snapshot (its SOV status) are larger.
+  'demo reset (UI, batches of 5)': 312320,
   'Money lens retainage': 0,
   'tower dashboard load': 0,
   'VP page load': 0,

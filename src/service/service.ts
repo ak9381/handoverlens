@@ -25,6 +25,7 @@ import { keeperVerdict, KEEPER_REVIEW, KEEPER_STATE } from '../core/keeper';
 import { appendHops, limitWords, HOPS_INDEX, MONEY_ACTIONS, hopsKey, type AgentId, type Hop, type HopState, type HopUnit, type HopWho } from '../core/hops';
 import { contractorAudit, forContractor, rejectReason, usedPhotos, FRAMES, MAX_FINDING_PHOTOS, NOTE_MAX, TRANSCRIPT_MAX, approveBlock, cleanReasons, videoIn, visitClock, visitDue } from '../core/inspection';
 import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
+import { MAX_DEFECT_ALLOWANCE_PCT } from '../core/portfolio';
 import { claimLines, type ClaimLine } from '../core/claimLines';
 import { MaterialsDesk } from './materialsDesk';
 import { BillingDesk, reviewerRole } from './billing';
@@ -5702,6 +5703,11 @@ export class HandoverService {
         const n = Math.floor(Number(p.serviceTargetDays));
         if (!(n >= 1 && n <= 365)) return fail('VALIDATION', 'Service target must be 1 to 365 days.');
         next.serviceTargetDays = n;
+      }
+      if (p.defectAllowancePct !== undefined) {
+        const n = Number(p.defectAllowancePct);
+        if (!(Number.isFinite(n) && n >= 0 && n <= MAX_DEFECT_ALLOWANCE_PCT)) return fail('VALIDATION', `Defect allowance must be 0 to ${MAX_DEFECT_ALLOWANCE_PCT} percent.`);
+        next.defectAllowancePct = Number(n.toFixed(1));
       }
       if (p.possessionDate !== undefined) {
         const d = new Date(String(p.possessionDate));
