@@ -388,3 +388,36 @@ Lane D starts when the first of lanes A to C finishes (8 GB Mac: three builders 
 - Files: only those in review 6's Lane D table plus TenantHome.tsx and ContractorActions.tsx; mounts into files
   other lanes own (Sheet.tsx, Decide.tsx) are done by the main session at merge.
 Same global constraints, test and commit rules as the other lanes.
+
+# Revision 3: Lane E, the homeowner path judges try (owner, 21 Dec 20:30 IST)
+
+Owner: "show every feature for one punch list, and then for judges ... a normal user where they can point and mention
+the issue and that creates a Jira issue, and the entire flow: find a suitable vendor near him and send a list of things
+the user has to be aware of, like switching off power, what this state's laws provide, and recommend what kind of
+procedure he should ask the vendors so he does not get cheated."
+
+What exists: the owner home "Report a problem" (TenantHome.tsx) files an owner report that lands in Jira for triage;
+the public phone page (remote-agent: ZIP, point and speak, Gemma photo read, fixed-rule safety line, fixers near);
+in the app, WhoCanFix.tsx (ranked fixers with distance rings, src/core/nearby.ts), the state rules pack (warranty years,
+response days, cited), the procedure library (steps per defect, src/core/procedure.ts and the seed).
+
+Build: after the owner sends a report, one screen "What happens next" (new OwnerNext.tsx, pure core in new
+src/core/ownerNext.ts with vitest), drawn, not rows of text:
+1. Safe now: the fixed-rule safety line for the hazard (switch off the power at the breaker, shut the water valve), as
+   one icon and one sentence; same rules as public.ts SAFETY (move the table to src/core so both use it).
+2. Your rights here: the state's rules as a line of years and days (builder fixes within N days, systems covered to a
+   date), each with its citation on tap. Information only, not legal advice.
+3. Who can fix it near you: WhoCanFix with the rings; covered by warranty means the builder's contractor is assigned
+   and shown first; outside warranty shows the nearby fixers.
+4. Ask the fixer for these: the matched procedure's critical steps as a rail of icons with a few words each (photo of
+   the moisture reading, pressure test held 15 minutes, membrane 4 in up the wall), "so you are not charged for a step
+   nobody did". Steps come from the procedure, never a model.
+5. The Jira item it created, as a link for staff; the owner sees its state on the owner home rail.
+Also on the public phone page (remote-agent/web/app.ts, src/public.ts): add 2 and 4 after the fixers (no Jira item
+there; it stores nothing by design).
+Judge path: README Try it and Start here gain "As a homeowner: open the portal as the owner of Unit 0504, Report a
+problem, point the camera, see what happens next" (README edit by the main session).
+Files: TenantHome.tsx, OwnerNext.tsx (new), styles/owner.css (new), src/core/ownerNext.ts (new), src/core/safety.ts
+(new, moved from public.ts), remote-agent/src/public.ts, remote-agent/web/app.ts, the owner report resolver in
+src/service (only the function that files the owner report, to return the hazard, trade, state and matched procedure),
+tests, k6 persona-resident.js and persona-public.js.
