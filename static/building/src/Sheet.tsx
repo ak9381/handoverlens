@@ -32,6 +32,7 @@ const UnitView = lazy(() => import('./UnitView'));
 const ProofStrip = lazy(() => import('./ProofStrip'));
 const MoneyBlock = lazy(() => import('./MoneyTower'));
 const WaitingStrip = lazy(() => import('./WaitingStrip'));
+const GraphGlance = lazy(() => import('./GraphLine').then((m) => ({ default: m.GraphGlance })));
 import { AgentChains, AgentsSheet, lensSentence as agentsSentence, unitNo as agentUnitNo, useAgentsLens } from './AgentsLens';
 import { plural, unitNo } from './words';
 
@@ -697,6 +698,7 @@ export default function Sheet(p: SheetProps) {
               ) : (
                 <>
                   <h1 ref={sentenceRef} className="hl-sentence" data-testid="agents-sentence">{agents.units ? agentsSentence(agents.units, litUnit) : ' '}</h1>
+                  {agents.units && <Suspense fallback={null}><GraphGlance /></Suspense>}
                   {agents.units?.[0] && ((u) => <button type="button" className="hl-btn primary" data-variant="primary" data-testid="agents-open" onClick={() => setAgentView({ card: u.issueKey })}>Open Unit {agentUnitNo(u.unitId)}</button>)(litUnit ?? agents.units[0])}
                 </>
               )}

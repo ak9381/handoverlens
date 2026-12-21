@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { call } from './api';
 import { FLAT_SLOTS, TOWER } from '@app/core/layout';
 import type { GraphSyncStatus } from '@app/service/graphSync';
+import { Mark } from './agentMarks';
 import './styles/graph.css';
 
 type Status = GraphSyncStatus;
@@ -60,6 +61,28 @@ function GraphPicture({ s, filled }: { s: Status; filled?: number }) {
       <text x={GX} y={STRIP_Y + 28} className="count"><tspan className="n">{decisions}</tspan> decisions</text>
       {s.money !== undefined && <text x={NX - 6} y={STRIP_Y + 28} className="count"><tspan className="n">{s.money}</tspan> money records, billing group only</text>}
     </svg>
+  );
+}
+
+/**
+ * The Agents lens's view of the same picture (B9): beside Archie's mark, what he filed in Teamwork Graph, read only.
+ * Admins only, as on the setup page (graphStatus refuses anyone else): anyone else sees nothing, never an error.
+ */
+export function GraphGlance() {
+  const [s, setS] = useState<Status | null>(null);
+  useEffect(() => {
+    let live = true;
+    call<Status>('graphStatus').then((r) => live && r.ok && setS(r.data));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!s) return null;
+  return (
+    <figure className="hl-graph-glance" data-testid="agents-graph">
+      <figcaption><Mark id="archie" size={18} /><b>Archie</b> files each record in Teamwork Graph</figcaption>
+      <GraphPicture s={s} />
+    </figure>
   );
 }
 

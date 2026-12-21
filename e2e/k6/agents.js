@@ -330,6 +330,11 @@ async function screens() {
         await chk(page, moved, `screens from ${from}: the ${screen} move lands (${sel})`);
       }
     }
+    // B9: the Agents lens shows Archie's Teamwork Graph picture beside the chains (an admin, as the preview user is).
+    await go(page, '?mock&role=qa&tab=agents');
+    const graph = await page.locator('[data-testid="agents-graph"] [data-testid="graph-picture"]').waitFor({ timeout: 10000 }).then(() => true, () => false);
+    await chk(page, graph && (await text(page, '[data-testid="agents-graph"] figcaption')).includes('Archie'), 'screens: the Agents lens draws the Teamwork Graph picture under Archie\'s mark');
+    await snap(page, 'J-agents-graph');
     // A change link: its card over the Rework lens, the failed step a red cell on the procedure's rail.
     await go(page, '?mock&role=qa&tab=site&change=MS-WP-03');
     await page.locator('[data-testid="drawer"] [data-testid="procedure-change-MS-WP-03"]').waitFor({ timeout: 10000 });
