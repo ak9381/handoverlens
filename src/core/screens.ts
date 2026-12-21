@@ -1,13 +1,13 @@
 // open-screen: the screens an agent can take a person to. Agents only navigate: the link opens a screen, a person acts.
 // Each screen is a query on the SmartSnagFix page that the app reads on open (Building.tsx, forwarded by api.ts).
 
-export const SCREENS = ['tower', 'unit', 'floor', 'item', 'replay', 'money', 'money-lines', 'rules', 'rework', 'agents', 'schedule', 'crew', 'owners', 'door-codes', 'settings'] as const;
+export const SCREENS = ['tower', 'unit', 'floor', 'item', 'replay', 'money', 'money-lines', 'rules', 'rework', 'agents', 'schedule', 'crew', 'contractors', 'owners', 'door-codes', 'settings'] as const;
 export type Screen = (typeof SCREENS)[number];
 
 /** What a screen needs: a unit (unit), a floor (floor), an item (item, replay). */
 export type ScreenTarget = { unitId?: string; flat?: string; floor?: number; issueKey?: string };
 
-const LENS: Partial<Record<Screen, string>> = { tower: 'items', money: 'bills', rules: 'rules', rework: 'vp', agents: 'agents', schedule: 'schedule', crew: 'crew', owners: 'owners' };
+const LENS: Partial<Record<Screen, string>> = { tower: 'items', money: 'bills', rules: 'rules', rework: 'vp', agents: 'agents', schedule: 'schedule', crew: 'crew', contractors: 'contractors', owners: 'owners' };
 
 /** The query and the link words for a screen, or what is missing. */
 export function screenLink(screen: Screen, t: ScreenTarget): { query: string; words: string } | { missing: string } {

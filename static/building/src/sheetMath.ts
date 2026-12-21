@@ -7,7 +7,7 @@ import { DONE_STATES } from '../../../src/core/state';
 import type { SnagState } from '../../../src/core/types';
 import { plural } from './words';
 
-type Snag = { issueKey: string; state: SnagState; bucket: 'open' | 'fixing' | 'verified'; discipline: string; source: string; triage?: string; comeback?: true; severity?: 'cosmetic' | 'standard' | 'urgent'; urgent?: true; rawText?: string; waitingOn?: string; rail?: string[] };
+type Snag = { issueKey: string; state: SnagState; bucket: 'open' | 'fixing' | 'verified'; discipline: string; source: string; woId?: string; triage?: string; comeback?: true; severity?: 'cosmetic' | 'standard' | 'urgent'; urgent?: true; rawText?: string; waitingOn?: string; rail?: string[] };
 type Unit = { unitId: string; floor: number; flat: string; snags: Snag[] };
 export type Late = { issueKey: string; unitId: string; daysLate: number };
 export type CrewRow = { unitId: string; crewClaimed?: number; crewAllowed?: number; crewOver?: number; status: string; withheldAmount?: number };
@@ -24,13 +24,70 @@ const open = (s: Snag) => live(s) && !DONE_STATES.includes(s.state);
  * The re-walk in one sentence: "7 proven, 2 still open, 3 need a look." Need a look: the repair is in and a person
  * checks it now (a step's video, claim or crew on the rail, the after photo, or sign-off). Still open: every other item not done.
  */
+// A step on the rail that waits (a video, claim or crew check) is waiting on an engineer, as is the final check.
+const needsLook = (s: Snag) => open(s) && (s.state === 'chain_complete' || !!s.rail?.includes('wait') || /^QA: check/.test(s.waitingOn ?? ''));
+
 export function rewalkLine(units: Unit[]): string {
   const all = units.flatMap((u) => u.snags).filter(live);
   if (!all.length) return '';
   const proven = all.filter((s) => DONE_STATES.includes(s.state)).length;
-  // A step on the rail that waits (a video, claim or crew check) is waiting on an engineer, as is the final check.
-  const look = all.filter((s) => open(s) && (s.state === 'chain_complete' || !!s.rail?.includes('wait') || /^QA: check/.test(s.waitingOn ?? ''))).length;
+  const look = all.filter(needsLook).length;
   return `${proven} proven, ${all.length - proven - look} still open, ${look} ${look === 1 ? 'needs' : 'need'} a look.`;
+}
+
+type WoLite = { woId: string; contractorName: string; trade: string; floorFrom: number; floorTo: number };
+/** One contractor on the Contractors lens: its work orders' floor spans, items it owes a step on, items it waits on the site team for. */
+export type ContractorRow = { name: string; trade: string; spans: [number, number][]; waiting: number; withSite: number };
+
+/** "1 to 7 and 12": spans that touch read as one. */
+const floorWords = (spans: [number, number][]) => {
+  const joined: [number, number][] = [];
+  for (const [a, b] of spans) {
+    const last = joined[joined.length - 1];
+    if (last && a <= last[1] + 1) last[1] = Math.max(last[1], b);
+    else joined.push([a, b]);
+  }
+  const one = joined.length === 1 && joined[0][0] === joined[0][1];
+  return `${one ? 'floor' : 'floors'} ${joined.map(([a, b]) => (a === b ? `${a}` : `${a} to ${b}`)).join(' and ')}`;
+};
+const keyNo = (k: string) => Number(/(\d+)$/.exec(k)?.[1] ?? Infinity);
+
+/**
+ * Contractors: who holds which floors (its work orders, split ones merged into one row) and what waits on it. Hue stays
+ * state: a unit with items waiting on the picked contractor is ochre (one) or brick (two or more), every other unit on
+ * its floors clear, and floors it does not hold go to glass. An owner report still in triage is not the contractor's yet.
+ * shortcut: an item's contractor is its work order's; a person's re-pick (snag.pick) is ignored, upgrade when reassignment ships.
+ */
+export function contractorsLens(units: Unit[], workorders: WoLite[], picked: string | null) {
+  const byWo = new Map(workorders.map((w) => [w.woId, w.contractorName]));
+  const theirs = (name: string) => (s: Snag) => open(s) && s.triage !== 'pending' && !!s.woId && byWo.get(s.woId) === name;
+  const names = [...new Set(workorders.map((w) => w.contractorName))];
+  const rows: ContractorRow[] = names.map((name) => {
+    const wos = workorders.filter((w) => w.contractorName === name).sort((a, b) => a.floorFrom - b.floorFrom);
+    const items = units.flatMap((u) => u.snags.filter(theirs(name)));
+    const withSite = items.filter(needsLook).length;
+    return { name, trade: wos[0].trade, spans: wos.map((w) => [w.floorFrom, w.floorTo] as [number, number]), waiting: items.length - withSite, withSite };
+  }).sort((a, b) => b.waiting - a.waiting || a.name.localeCompare(b.name));
+  const row = rows.find((r) => r.name === picked) ?? rows[0];
+  const paint: Record<string, UnitTone> = {};
+  const counts: Record<number, number> = {};
+  if (!row) return { rows, picked: null, paint, solid: null, counts, sentence: 'No work order names a contractor yet.', lead: null };
+  const mine = theirs(row.name);
+  const solid = new Set<string>();
+  let lead: { unitId: string; issueKey: string } | null = null;
+  for (const u of units) {
+    if (!row.spans.some(([a, b]) => u.floor >= a && u.floor <= b)) continue;
+    solid.add(u.unitId);
+    const waits = u.snags.filter((s) => mine(s) && !needsLook(s));
+    paint[u.unitId] = waits.length >= 2 ? 'many' : waits.length ? 'some' : 'clear';
+    if (waits.length) counts[u.floor] = (counts[u.floor] ?? 0) + waits.length;
+    for (const s of waits) if (!lead || keyNo(s.issueKey) < keyNo(lead.issueKey)) lead = { unitId: u.unitId, issueKey: s.issueKey };
+  }
+  const trade = /^[A-Z]{2,}$/.test(row.trade) ? row.trade : row.trade.toLowerCase();
+  const sentence = row.waiting
+    ? `${row.name} holds ${floorWords(row.spans)} for ${trade}. ${plural(row.waiting, 'item waits', 'items wait')} on it.`
+    : `${row.name} has nothing waiting on ${floorWords(row.spans)}.`;
+  return { rows, picked: row.name, paint, solid, counts, sentence, lead };
 }
 
 /** The units a filter keeps solid. trade narrows any filter to the units with an open item of that trade. */

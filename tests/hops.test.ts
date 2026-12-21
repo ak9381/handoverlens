@@ -137,6 +137,7 @@ describe('the hop writes on the service', () => {
     expect(await m.svc.openScreen(me, { screen: 'replay', issueKey: 'hl-3' })).toMatchObject({ ok: true, data: { link: `[Watch the repair of HL-3](https://site/p?flat=${unitId}&snag=HL-3&replay=1)` } });
     expect(await m.svc.openScreen(me, { screen: 'money-lines' })).toMatchObject({ ok: true, data: { link: '[Show the pay app lines](https://site/p?tab=bills&lines=1)' } });
     expect(await m.svc.openScreen(me, { screen: 'rework' })).toMatchObject({ ok: true, data: { link: '[Show the rework on the tower](https://site/p?tab=vp)' } });
+    expect(await m.svc.openScreen(me, { screen: 'contractors' })).toMatchObject({ ok: true, data: { link: '[Show the contractors on the tower](https://site/p?tab=contractors)' } });
     expect(await m.svc.openScreen(me, { screen: 'unit', unit: '9999' })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
     expect(await m.svc.openScreen(me, { screen: 'item' })).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
     expect(await m.svc.openScreen(me, { screen: 'approve' })).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });

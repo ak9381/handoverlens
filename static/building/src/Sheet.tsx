@@ -24,7 +24,7 @@ import type { MoneyLens, RuleTone } from './Tower3D';
 import type { HomeLegal } from './Dashboard';
 import type { Summary } from './VpView';
 import type { Timeline } from './Replay';
-import { FILTER_WORD, crewLens, filterSentence, filterUnits, floorSentence, floorSums, ownersLens, rewalkLine, scheduleLens, tradesOf, type CrewRow, type FilterId } from './sheetMath';
+import { FILTER_WORD, contractorsLens, crewLens, filterSentence, filterUnits, floorSentence, floorSums, ownersLens, rewalkLine, scheduleLens, tradesOf, type CrewRow, type FilterId } from './sheetMath';
 
 const VpView = lazy(() => import('./VpView'));
 const RulesBlock = lazy(() => import('./RulesBlock'));
@@ -32,13 +32,13 @@ const UnitView = lazy(() => import('./UnitView'));
 const ProofStrip = lazy(() => import('./ProofStrip'));
 const MoneyBlock = lazy(() => import('./MoneyTower'));
 import { AgentChains, AgentsSheet, lensSentence as agentsSentence, unitNo as agentUnitNo, useAgentsLens } from './AgentsLens';
-import { unitNo } from './words';
+import { plural, unitNo } from './words';
 
 // Mock mode only: the turn rule the e2e checks compare against, so they run on a production preview too.
 if (typeof window !== 'undefined' && new URLSearchParams(location.search).has('mock')) (window as unknown as { __hlTone?: unknown }).__hlTone = { turnToFace, turnToShow };
 
 /** The lenses drawn on the sheet's own tower. */
-export type SheetLens = 'items' | 'money' | 'vp' | 'rules' | 'schedule' | 'crew' | 'owners' | 'agents';
+export type SheetLens = 'items' | 'money' | 'vp' | 'rules' | 'schedule' | 'crew' | 'contractors' | 'owners' | 'agents';
 type Approval = Data['approvals'][number];
 const stepWords = (what: string) => what.replace(/\bstage\b/g, 'step');
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -76,7 +76,43 @@ export function LensRow({ lens, roles, tower = true, onLens }: { lens: SheetLens
       {roles.agents && b('agents', 'Agents', 'lens-agents')}
       {roles.schedule && b('schedule', 'Schedule', 'lens-schedule')}
       {roles.crew && b('crew', 'Crew', 'lens-crew')}
+      {tower && b('contractors', 'Contractors', 'lens-contractors')}
       {tower && b('owners', 'Owners', 'lens-owners')}
+    </div>
+  );
+}
+
+/**
+ * The Contractors lens's riser diagram: one column per contractor, a notch per floor (floor 1 at the foot), its work
+ * orders' floors filled with a gap where one ends and the next starts. Under it the items waiting on it as a numeral
+ * and the items it waits on the site team for as hollow squares. The picked column marks the floors with waiting items
+ * and draws up from the foot when picked (no draw with reduced motion).
+ */
+export function ContractorRisers({ rows, picked, counts, onPick }: { rows: import('./sheetMath').ContractorRow[]; picked: string | null; counts: Record<number, number>; onPick: (name: string) => void }) {
+  if (!rows.length) return null;
+  const floors = Array.from({ length: TOWER.floors }, (_, i) => TOWER.floors - i);
+  return (
+    <div className="hl-risers" role="group" aria-label="Contractors" data-testid="contractor-rows">
+      {rows.map((r) => {
+        const on = r.name === picked;
+        const spanOf = (f: number) => r.spans.findIndex(([a, b]) => f >= a && f <= b);
+        const words = `${r.name}, ${r.trade}: ${plural(r.waiting, 'item waits', 'items wait')} on it${r.withSite ? `, ${r.withSite} with the site team` : ''}.`;
+        return (
+          <button key={r.name} type="button" className="hl-riser" aria-pressed={on} aria-label={words} title={words} data-testid="contractor-row" data-name={r.name} data-waiting={r.waiting} onClick={() => onPick(r.name)}>
+            <span key={on ? 'on' : 'off'} className="hl-riser-bar" aria-hidden="true">
+              {floors.map((f) => {
+                const at = spanOf(f);
+                const cut = at >= 0 && r.spans[at][1] === f && f < TOWER.floors && spanOf(f + 1) >= 0;
+                const n = on ? counts[f] ?? 0 : 0;
+                return <i key={f} className={`${at >= 0 ? 'held' : ''}${cut ? ' cut' : ''}${n ? ` tone-${n >= 2 ? 'many' : 'some'}` : ''}`} />;
+              })}
+            </span>
+            <span className="hl-riser-n" aria-hidden="true"><b>{r.waiting}</b>{Array.from({ length: Math.min(r.withSite, 6) }, (_, i) => <i key={i} />)}</span>
+            <span className="hl-riser-name" aria-hidden="true">{r.name.split(' ')[0]}</span>
+            <span className="hl-riser-trade" aria-hidden="true">{r.trade}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -165,6 +201,10 @@ export type SheetProps = {
   onVp: (s: Summary) => void;
   /** The punch item drawer is open: the leader steps away. */
   drawerOpen?: boolean;
+  /** The Contractors lens: the work orders it reads, and the contractor picked there (?pick= links to one). */
+  workorders?: import('@app/core/types').WorkOrder[];
+  contractor?: string | null;
+  onContractor?: (name: string) => void;
 };
 
 export default function Sheet(p: SheetProps) {
@@ -190,8 +230,9 @@ export default function Sheet(p: SheetProps) {
   const moneyOn = lens === 'money';
   const [moneyPaint, setMoneyPaint] = useState<MoneyLens | null>(null);
   const moneyTap = useRef<(unitId: string) => void>(undefined);
-  // The Money and Rules lenses show no filter row and no unit finder: their colors are the lens.
-  const bare = moneyOn || lens === 'rules';
+  // The Money, Rules and Contractors lenses show no filter row and no unit finder: their colors are the lens.
+  const contractorsOn = lens === 'contractors';
+  const bare = moneyOn || lens === 'rules' || contractorsOn;
   // Without 3D the money grid stands on the stage; the lens's own chunk draws it there.
   const [gridSlot, setGridSlot] = useState<HTMLDivElement | null>(null);
 
@@ -223,6 +264,7 @@ export default function Sheet(p: SheetProps) {
   const rules = useMemo(() => (p.legal ? rulesTones(p.legal, drawn) : {}), [p.legal, drawn]);
   const legalUnits = useMemo(() => new Set(Object.keys(rules)), [rules]);
   const crew = useMemo(() => (crewRows ? crewLens(crewRows, flatOf) : null), [crewRows, flatOf]);
+  const cl = useMemo(() => (contractorsOn ? contractorsLens(drawn, p.workorders ?? [], p.contractor ?? null) : null), [contractorsOn, drawn, p.workorders, p.contractor]);
   const staff = true;
   const roles = { rework: staff, rules: !!p.legal && p.legal.flags.some((f) => !f.closed), schedule: staff, crew: role === 'qa' || role === 'approver', agents: staff };
   // The Agents lens: its one read, the chain lit by a hover, a focus or a hop that just arrived, and its job card.
@@ -292,17 +334,18 @@ export default function Sheet(p: SheetProps) {
     return filterUnits(drawn, filter, { late, legalUnits, heldUnits: crew?.held, trade, keep: severityKeep });
   }, [drawn, filter, trade, toneOnly, late, legalUnits, crew]);
   // The Agents lens: the units agents touched keep their color, every other is glass (all glass when none did).
-  const solid = useMemo(() => (unitId ? new Set([unitId]) : floor ? new Set(drawn.filter((u) => u.floor === floor).map((u) => u.unitId)) : agentsOn && agents.units ? new Set(agents.units.map((u) => u.unitId)) : moneyOn && moneyPaint ? new Set(moneyPaint.picked ? [moneyPaint.picked] : Object.keys(moneyPaint.units)) : filtered), [unitId, floor, drawn, filtered, agentsOn, agents.units, moneyOn, moneyPaint]);
+  const solid = useMemo(() => (unitId ? new Set([unitId]) : floor ? new Set(drawn.filter((u) => u.floor === floor).map((u) => u.unitId)) : agentsOn && agents.units ? new Set(agents.units.map((u) => u.unitId)) : moneyOn && moneyPaint ? new Set(moneyPaint.picked ? [moneyPaint.picked] : Object.keys(moneyPaint.units)) : cl ? cl.solid : filtered), [unitId, floor, drawn, filtered, agentsOn, agents.units, moneyOn, moneyPaint, cl]);
 
   // The lens's colors and its one sentence (a baseline in every one).
   const schedule = useMemo(() => scheduleLens(late), [late]);
   const owners = useMemo(() => ownersLens(drawn), [drawn]);
   const rework = useMemo<MoneyLens | undefined>(() => (lens === 'vp' && vp && !p.flat ? { ...reworkLens(vp, flatOf), inPlace: true } : moneyOn && !p.flat ? moneyPaint ?? undefined : undefined), [lens, vp, p.flat, flatOf, moneyOn, moneyPaint]);
-  const paint = lens === 'schedule' ? schedule.paint : lens === 'owners' ? owners.paint : lens === 'crew' && crew ? crew.paint : undefined;
-  const paintLine = (flat: string, id: string) => `Unit ${flat}: ${lens === 'schedule' ? (paint?.[id] ? `${late.filter((l) => l.unitId === id).length} late.` : 'nothing late.') : lens === 'owners' ? (paint?.[id] ? 'an owner report is open.' : 'no owner report open.') : paint?.[id] === 'many' ? 'a crew claim is over its allowance.' : paint?.[id] === 'some' ? 'crew evidence waits on review.' : 'no crew claim over.'}`;
+  const paint = lens === 'schedule' ? schedule.paint : lens === 'owners' ? owners.paint : lens === 'crew' && crew ? crew.paint : cl ? cl.paint : undefined;
+  const painted = paint ? Object.keys(paint).filter((id) => paint[id] !== 'clear') : [];
+  const paintLine = (flat: string, id: string) => `Unit ${flat}: ${cl ? (cl.paint[id] && cl.paint[id] !== 'clear' ? `items wait on ${cl.picked}.` : `nothing waits on ${cl.picked ?? 'a contractor'}.`) : lens === 'schedule' ? (paint?.[id] ? `${late.filter((l) => l.unitId === id).length} late.` : 'nothing late.') : lens === 'owners' ? (paint?.[id] ? 'an owner report is open.' : 'no owner report open.') : paint?.[id] === 'many' ? 'a crew claim is over its allowance.' : paint?.[id] === 'some' ? 'crew evidence waits on review.' : 'no crew claim over.'}`;
 
   // A filter or a lens turns the tower to the corner that shows the most of its matches (a corner hides one unit a floor).
-  const matchKey = !unitId && !floor ? [...(filtered ?? []), ...Object.keys(paint ?? {}), ...(lens === 'vp' && vp ? vp.rework.units : []), ...(lens === 'agents' && agents.units ? agents.units.map((u) => u.unitId) : [])].sort().join(' ') : '';
+  const matchKey = !unitId && !floor ? [...(filtered ?? []), ...painted, ...(lens === 'vp' && vp ? vp.rework.units : []), ...(lens === 'agents' && agents.units ? agents.units.map((u) => u.unitId) : [])].sort().join(' ') : '';
   useEffect(() => {
     if (!matchKey || p.dragState.current.moved) return;
     const lead = lens === 'vp' && vp ? vp.rework.byUnit[0]?.unitId : lens === 'agents' ? agents.units?.[0]?.unitId : undefined;
@@ -348,11 +391,15 @@ export default function Sheet(p: SheetProps) {
     if (first) action = { word: `Open Unit ${flatOf(first)}`, go: () => p.onOpenUnit(first), unit: first };
   } else if (lens === 'rules') {
     sentence = p.legal ? lensSentence(p.legal.flags, p.legal.woFloors) : '';
+  } else if (cl) {
+    sentence = cl.sentence;
+    const l = cl.lead;
+    if (l) action = { word: `Open Unit ${flatOf(l.unitId)}`, go: () => p.onOpenUnit(l.unitId, l.issueKey), unit: l.unitId };
   }
   // A filter narrows what is solid inside the lens: its sentence leads, the lens's own follows, and the filled button
   // opens a unit that matches (the lens's own unit when it matches, else the highest match).
   let narrowed = filtered ? filterSentence(toneOnly ? 'all' : filter, filtered.size, trade) : null;
-  if (filtered && narrowed && lens !== 'vp' && lens !== 'rules') {
+  if (filtered && narrowed && lens !== 'vp' && lens !== 'rules' && !contractorsOn) {
     const keep = sentence;
     sentence = narrowed;
     narrowed = keep;
@@ -490,7 +537,7 @@ export default function Sheet(p: SheetProps) {
   );
 
   return (
-    <div ref={sheetRef} className={`hl-sheet${unitId ? ' is-unit' : floor ? ' is-floor' : ''}${inside ? ' inside' : ''}`} data-testid="dashboard" data-view="tower" data-tab={lens === 'items' ? 'site' : moneyOn ? 'bills' : lens} data-lens={lens} data-leader={calloutUnit ?? undefined}>
+    <div ref={sheetRef} className={`hl-sheet${unitId ? ' is-unit' : floor ? ' is-floor' : ''}${inside ? ' inside' : ''}`} data-testid="dashboard" data-view="tower" data-tab={lens === 'items' ? 'site' : moneyOn ? 'bills' : lens} data-lens={lens} data-leader={calloutUnit ?? undefined} data-painted={paint ? painted.length : undefined}>
       <svg className="hl-leader" aria-hidden="true" visibility={p.drawerOpen ? 'hidden' : undefined}><defs><marker id="hl-leader-dot" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse"><circle cx="4" cy="4" r="3" /></marker></defs><polyline ref={leaderRef} visibility="hidden" markerStart="url(#hl-leader-dot)" /></svg>
       {agentsOn && agentView && <AgentsSheet view={agentView} units={agentUnits} onView={closeAgents} onOpenItem={(k, u) => p.onOpenSnag(k, u)} foot={p.foot} demo={p.isDemo} />}
       <div ref={bodyRef} className="hl-sheet-body" inert={(agentsOn && !!agentView) || undefined} data-testid={unitId ? 'unit-view' : undefined} role={unitId ? 'region' : undefined} aria-label={unitId ? `Unit ${flatOf(unitId)}` : undefined} tabIndex={unitId ? -1 : undefined}>
@@ -552,7 +599,7 @@ export default function Sheet(p: SheetProps) {
             <div className="hl-stage-tower" inert={(!!unitId && inside) || undefined}>
             <TowerBoard units={units} role={role} flat={p.flat} homes={p.homes} floor={floor} onFloor={(f) => p.onFloor(f)} hover={p.hover} onHover={p.onHover} onOpenUnit={pickOnTower} onSlow={p.onSlow} dragState={p.dragState} rotation={p.rotation}
               paused={p.paused || (!!unitId && inside) || (agentsOn && !!agentView)} legend={false} solid={solid} focusUnit={unitId} selectedUnit={unitId} paint={paint} paintLine={paintLine} money={rework} rules={lens === 'rules' ? rules : undefined}
-              callout={unitId ? null : calloutUnit} onCallout={unitId ? undefined : drawLeader} railMarks={!noItemsNow}
+              callout={unitId ? null : calloutUnit} onCallout={unitId ? undefined : drawLeader} railMarks={!noItemsNow} counts={cl && !unitId ? cl.counts : undefined}
               anchors={agentsOn && atRestNow ? agentAnchors : undefined} onAnchors={agentsOn && atRestNow ? onAgentAnchors : undefined} />
             </div>
           )}
@@ -666,10 +713,11 @@ export default function Sheet(p: SheetProps) {
           ) : (
             <>
               {!noItemsNow && p.tip}
-              <h1 ref={sentenceRef} className="hl-sentence" data-testid={noItemsNow ? 'tower-empty' : 'sheet-sentence'}>{noItemsNow ? 'No punch items yet. Raise the first one from a unit.' : sentence || ' '}</h1>
+              <h1 ref={sentenceRef} className={`hl-sentence${contractorsOn ? ' long' : ''}`} data-testid={noItemsNow ? 'tower-empty' : 'sheet-sentence'}>{noItemsNow ? 'No punch items yet. Raise the first one from a unit.' : sentence || ' '}</h1>
               {!noItemsNow && narrowed && <p className="hl-support" data-testid="filter-sentence">{narrowed}</p>}
               {!noItemsNow && support && <p className="hl-support">{support}</p>}
-              {lens === 'items' && !noItemsNow && <p className="hl-support" data-testid="rewalk-line">{rewalkLine(drawn)}</p>}
+              {cl && <ContractorRisers rows={cl.rows} picked={cl.picked} counts={cl.counts} onPick={(n) => p.onContractor?.(n)} />}
+              {lens === 'items' && !noItemsNow && <p className="hl-sr" data-sr data-testid="rewalk-line">{rewalkLine(drawn)}</p>}
               {lens === 'items' && !noItemsNow && <ToneLegend units={drawn} picked={toneOnly} onPick={(t) => { setToneOnly(toneOnly === t ? null : t); setFilter('all'); }} />}
               {action && <button type="button" className="hl-btn primary" data-variant="primary" data-testid="sheet-open" onClick={action.go}>{action.word}</button>}
               {seeAll}
