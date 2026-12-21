@@ -3,7 +3,7 @@
 // Run: k6 run e2e/k6/linkage-h.js (HL_ONLY=fixerJob runs one group; HL_URL for another preview port;
 // HL_AFTER=<folder> keeps H-<name>.png pictures).
 import { browser } from 'k6/browser';
-import { BASE, browserScenario, thresholds, openPage, ok, until, text, count, call, runGroups, sideways } from './lib.js';
+import { BASE, browserScenario, thresholds, openPage, ok, until, text, count, call, runGroups, sideways, asRole, previewWait } from './lib.js';
 
 const t = thresholds([]);
 delete t.browser_web_vital_lcp;
@@ -132,6 +132,62 @@ async function bells() {
   }
 }
 
+/**
+ * F10 and F12. HL-21's back-charge issued by the billing engineer is a cut on WO-111's pay app bar, with its tag and
+ * amount; once the crew disputes who pays, its unit carries the disputed mark on the Money lens.
+ */
+async function money() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=approver', '[data-testid="building"]', { name: 'money' });
+  try {
+    const lump = { description: 'Tile repair (lump sum) HL-21', quantity: 1, unit: 'item', rate: 900, amount: 900, issueKey: 'HL-21' };
+    const imp = await call(page, 'importRunningBill', { woId: 'WO-111', billNo: 'RA-1', lines: [lump] });
+    ok(imp.ok, `money: WO-111 has a pay app (${imp.ok ? '' : imp.error.message})`);
+    const iss = await call(page, 'issueCharge', { issueKey: 'HL-21' });
+    ok(iss.ok, `money: the billing engineer issues HL-21's charge (${iss.ok ? '' : iss.error.message})`);
+    // The crew disputes who pays on an item of the pay app the Money lens opens on (WO-113's first).
+    const sheet = await call(page, 'runningBillSheet', { woId: 'WO-113', billNo: 'RA-1' });
+    const keys = sheet.ok ? [...new Set(sheet.data.sheet.lines.map((l) => l.issueKey).filter(Boolean))] : [];
+    let disputed = '';
+    for (const k of keys) {
+      await call(page, 'setActingRole', { role: 'contractor', issueKey: k });
+      const d = await call(page, 'disputePayer', { issueKey: k, reason: 'The leak came from the unit above' });
+      if (d.ok) {
+        disputed = k;
+        break;
+      }
+    }
+    ok(!!disputed, `money: the crew disputes who pays on an item of the pay app (${disputed} of ${keys.join(',')})`);
+    await call(page, 'setActingRole', { role: 'approver' });
+    await page.goto(BASE + '?mock&role=approver&tab=money', { waitUntil: 'load' });
+    await page.locator('[data-testid="money-headline"]').waitFor({ timeout: 15000 });
+    ok(await until(page, () => document.querySelectorAll('[data-testid^="money-disputed-"]').length > 0, null, 15000), 'money: the unit carries the disputed mark');
+    await page.waitForTimeout(800);
+    await shot(page, 'F12-disputed');
+    // A charge on a work order the Money lens shows: HL-10's who pays, a notice, the cure time run out, drafted, issued.
+    await asRole(page, 'HL-10', 'qa', 'draftPayer', {});
+    await asRole(page, 'HL-10', 'approver', 'reviewPayer', { decision: 'confirm' });
+    await asRole(page, 'HL-10', 'approver', 'recordCureNotice', {});
+    await previewWait(page, 5 * 86400000);
+    await previewWait(page, 4 * 86400000);
+    const draft10 = await asRole(page, 'HL-10', 'approver', 'draftCharge', {});
+    ok(draft10.ok, `money: HL-10's charge is drafted after the cure date (${draft10.ok ? '' : draft10.error.message})`);
+    const iss10 = await asRole(page, 'HL-10', 'approver', 'issueCharge', {});
+    ok(iss10.ok, `money: HL-10's charge is issued (${iss10.ok ? '' : iss10.error.message})`);
+    const wo10 = iss10.ok ? iss10.data.row.woId : '';
+    await page.goto(BASE + '?mock&role=approver&tab=money', { waitUntil: 'load' });
+    await page.locator('[data-testid="money-headline"]').waitFor({ timeout: 15000 });
+    if (await count(page, '[data-testid="money-wo"]')) await page.locator('[data-testid="money-wo"]').selectOption(wo10);
+    ok(await seen(page, '[data-testid="money-cut"]', 15000), `money: ${wo10}'s pay app shows the back-charge cut`);
+    ok(/HL-10/.test(await text(page, '[data-testid="money-cut"]')), 'money: with the item tag');
+    ok((await count(page, '[data-testid="money-cut-mark"]')) === 1, 'money: the cut is drawn on the bar');
+    await shot(page, 'F10-cut');
+    await narrow(page, 'money');
+    await noErrors('money', errors);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  await runGroups({ fixerJob, visit, bells });
+  await runGroups({ fixerJob, visit, bells, money });
 }

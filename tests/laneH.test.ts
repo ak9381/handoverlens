@@ -5,6 +5,7 @@ import { PropertySetup } from '../src/service/propertySetup';
 import { auditWords } from '../src/core/thread';
 import { inHours, visitWords } from '../src/core/visitTime';
 import type { AuditEntry } from '../src/core/types';
+import { billCut, type LedgerEntry } from '../src/core/ledger';
 import { makeService } from './helpers';
 
 const admin = { accountId: 'akash' };
@@ -101,5 +102,43 @@ describe('F14 and F15: the crew proposes a visit time, the owner answers', () =>
     await w.svc.needAccess(admin, { issueKey: w.key, when: '', at: '2026-12-23T10:00' });
     const again = await w.svc.getSnagChain(admin, { issueKey: w.key });
     expect(again.ok && again.data.visit).toEqual({ when: 'Wed, Dec 23, 10:00 AM', at: '2026-12-23T10:00' });
+  });
+});
+
+describe('F10: an issued back charge is a read-only cut on the pay app bar', () => {
+  const entry = (issueKey: string, woId: string, charge?: { amount: number; issuedAt?: string }): LedgerEntry => ({ issueKey, unitId: 'A-01-101', room: 'Bath', woId, contractor: 'X', basis: 'workmanship', payerKind: 'back_charge', currency: 'USD', ...(charge ? { charge: { amount: charge.amount, draftedBy: 'a', draftedAt: 'T', ...(charge.issuedAt ? { issuedAt: charge.issuedAt, issuedBy: 'b' } : {}) } } : {}) });
+  it('issued charges on this work order only; a draft takes nothing; the net never goes below zero', () => {
+    expect(billCut([entry('HL-2', 'WO-1', { amount: 300 })], 'WO-1', 1000)).toBeUndefined();
+    expect(billCut([entry('HL-2', 'WO-1', { amount: 300, issuedAt: 'T2' }), entry('HL-1', 'WO-1', { amount: 200.5, issuedAt: 'T2' }), entry('HL-3', 'WO-2', { amount: 99, issuedAt: 'T2' })], 'WO-1', 1000)).toEqual({ items: [{ issueKey: 'HL-1', amount: 200.5 }, { issueKey: 'HL-2', amount: 300 }], total: 500.5, net: 499.5 });
+    expect(billCut([entry('HL-2', 'WO-1', { amount: 300, issuedAt: 'T2' })], 'WO-1', 100)?.net).toBe(0);
+  });
+  it("the billing engineer issues HL-21's charge: WO-111's open pay app carries it; the sheet's own totals stay", async () => {
+    const m = makeService();
+    await m.svc.seedDemo(admin, {});
+    await m.svc.setActingRole(admin, { role: 'approver' });
+    const LUMP = { description: 'Tile repair (lump sum) HL-21', quantity: 1, unit: 'item', rate: 900, amount: 900, issueKey: 'HL-21' };
+    expect((await m.svc.importRunningBill(admin, { woId: 'WO-111', billNo: 'RA-1', lines: [LUMP] })).ok).toBe(true);
+    const before = data(await m.svc.runningBillSheet(admin, { woId: 'WO-111', billNo: 'RA-1' }));
+    expect(before.backCharge).toBeUndefined();
+    const issued = data(await m.svc.issueCharge(admin, { issueKey: 'HL-21' }));
+    const after = data(await m.svc.runningBillSheet(admin, { woId: 'WO-111', billNo: 'RA-1' }));
+    expect(after.backCharge?.items).toEqual([{ issueKey: 'HL-21', amount: issued.row.charge!.amount }]);
+    expect(after.sheet.totals).toEqual(before.sheet.totals);
+  });
+});
+
+describe('F12: disputed money is a mark on the unit in the Money lens', () => {
+  it("the crew disputes HL-21's who pays: the pay app names the item and its unit until the approver decides", async () => {
+    const m = makeService();
+    await m.svc.seedDemo(admin, {});
+    await m.svc.setActingRole(admin, { role: 'approver' });
+    const LUMP = { description: 'Tile repair (lump sum) HL-21', quantity: 1, unit: 'item', rate: 900, amount: 900, issueKey: 'HL-21' };
+    expect((await m.svc.importRunningBill(admin, { woId: 'WO-111', billNo: 'RA-1', lines: [LUMP] })).ok).toBe(true);
+    expect(data(await m.svc.runningBillSheet(admin, { woId: 'WO-111', billNo: 'RA-1' })).disputed).toBeUndefined();
+    await m.svc.setActingRole(admin, { role: 'contractor', issueKey: 'HL-21' });
+    data(await m.svc.disputePayer(admin, { issueKey: 'HL-21', reason: 'The grout was ours but the tub leaked first' }));
+    await m.svc.setActingRole(admin, { role: 'approver' });
+    const unitId = (await m.store.getSnag('HL-21'))!.unitId;
+    expect(data(await m.svc.runningBillSheet(admin, { woId: 'WO-111', billNo: 'RA-1' })).disputed).toEqual([{ issueKey: 'HL-21', unitId }]);
   });
 });

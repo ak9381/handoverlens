@@ -15,17 +15,18 @@ import { askLine, owedLine } from '@app/core/crewMoney';
 import type { MoneyPiece, MoneyReason } from '@app/core/moneyMap';
 import { fmtDate } from '@app/core/rera';
 import type { Role } from '@app/core/types';
-import { call } from './api';
+import { call, openItem } from './api';
 import BillCheck, { billOrder, woClear } from './BillCheck';
 import type { DateRules } from './RunningBill';
 import { Icon } from './icons';
 import { LaborTrail } from './LaborEvidence';
 import RowThumb from './Rows';
 import { Drawer } from './Prims';
-import { Skeleton } from './ui';
+import { HoldTag, Skeleton } from './ui';
 import type { MoneyKind, MoneyLens, MoneyPaint } from './Tower3D';
 import { billWords, payApp, plural } from './words';
 import './styles/money.css';
+import './styles/cut.css';
 
 
 const REASON: Record<MoneyReason, { label: string; kind: MoneyKind }> = {
@@ -69,6 +70,7 @@ export function MoneyGrid({ units, lens, onPick }: { units: PlanUnit[]; lens: Mo
                 <span className="hl-mgrid-band" aria-hidden="true">{paid.parts.map((p, i) => <i key={i} className={p.kind} data-kind={p.kind} style={{ flexGrow: p.amount }} />)}</span>
                 <b>{u.flat}</b>
                 <em>{paid.tag}</em>
+                {paid.disputed && <i className="hl-mdisp" data-testid={`money-disputed-${u.flat}`} aria-hidden="true"><Icon name="scale" size={12} /></i>}
               </button>
             );
           })}
@@ -242,6 +244,9 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
     return { ...(u.unitId ? { unitId: u.unitId } : {}), flat: flatOf(u.unitId, byId), room: u.pieces.find((p) => p.room)?.room, floor: u.unitId ? byId.get(u.unitId)?.floor : undefined, total: u.proven + u.held, segs };
   }), [mm, byId]);
   const scale = Math.max(1, ...bars.map((b) => b.total));
+  // The units with an item whose who pays the contractor disputes (the server's list, lane H F12).
+  const cut = sheet?.backCharge;
+  const disputedUnits = useMemo(() => new Set((sheet?.disputed ?? []).map((d) => d.unitId)), [sheet]);
   // inPlace: the sheet's tower keeps its camera; the units take their colors where they stand.
   const lens: MoneyLens | null = useMemo(() => (!mm ? null : {
     inPlace: true,
@@ -250,10 +255,11 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
     floors: retainFloors(kept),
     units: Object.fromEntries(bars.filter((b) => b.unitId).map((b): [string, MoneyPaint] => {
       const held = b.segs.filter((x) => x.reason !== 'proven').reduce((n, x) => n + x.amount, 0);
-      return [b.unitId!, { tag: m(b.total), line: `Unit ${b.flat}: ${m(b.total - held)} proven, ${m(held)} held.`, parts: b.segs.map((x) => ({ amount: x.amount, kind: REASON[x.reason].kind })) }];
+      const disputed = disputedUnits.has(b.unitId!);
+      return [b.unitId!, { tag: m(b.total), line: `Unit ${b.flat}: ${m(b.total - held)} proven, ${m(held)} held.${disputed ? ' The contractor disputes who pays.' : ''}`, parts: b.segs.map((x) => ({ amount: x.amount, kind: REASON[x.reason].kind })), ...(disputed ? { disputed: true as const } : {}) }];
     })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [mm, bars, scale, pick?.unit, s?.currency, kept]);
+  }), [mm, bars, scale, pick?.unit, s?.currency, kept, disputedUnits]);
   useEffect(() => onPaint(lens), [lens]);
   useEffect(() => () => onPaint(null), []);
 
@@ -399,12 +405,20 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
             return (
               <button key={r} type="button" className={`hl-money-seg ${REASON[r].kind}`} style={{ flexGrow: mm.byReason[r] / total }} data-testid={`money-reason-${r}`} data-reason={r} data-amount={mm.byReason[r]}
                 aria-label={segTitle(r, mm.byReason[r])} title={segTitle(r, mm.byReason[r])} onClick={() => at && open({ unit: at.unitId ?? '', reason: r })}>
-                <i aria-hidden="true" />
+                {/* An issued back-charge, cut from the proven end (lane H F10): drawn only, the sheet's numbers stay. */}
+                <i aria-hidden="true">{r === 'proven' && cut && <s className="hl-money-cut" data-testid="money-cut-mark" style={{ width: `${Math.min(100, (cut.total / mm.byReason.proven) * 100)}%` }} />}</i>
               </button>
             );
           })}
         </div>
       ) : <div className="hl-money-bar wait" aria-hidden="true" />}
+      {cut && s && (
+        <p className="hl-ra-cut" data-testid="money-cut">
+          <i className="sw" aria-hidden="true" />
+          <span className="hl-sr">Back-charges issued, {m(cut.total)}, cut from this pay app:</span>
+          {cut.items.map((c) => <span key={c.issueKey} className="hl-ra-cut-item"><HoldTag issueKey={c.issueKey} onOpen={openItem} /><b>{m(c.amount)}</b></span>)}
+        </p>
+      )}
       {certified && mm && mm.hold > 0 && s && <Owed mm={mm} company={company} currency={s.currency} />}
       {note}
       {loaded && <div className="hl-money-act" data-testid="money-foot">
