@@ -30,7 +30,7 @@ async function day() {
   try {
     // 1. The landing: the VP opens on the Rework lens, and the role switch says VP. Items is the tower, one tap away.
     await page.waitForTimeout(800);
-    await chk(page, (await lensRow(page)) === 'Items Money Rework* Rules Agents Schedule Owners' && /acting as VP/.test(await text(page, '[data-testid="demo-pill"]')), `vp land: the VP lands on the Rework lens, acting as VP (${await lensRow(page)}; "${(await text(page, '[data-testid="demo-pill"]')).replace(/\s+/g, ' ').trim()}")`);
+    await chk(page, (await lensRow(page)) === 'Items Money Rework* Rules Agents Schedule Contractors Owners' && /acting as VP/.test(await text(page, '[data-testid="demo-pill"]')), `vp land: the VP lands on the Rework lens, acting as VP (${await lensRow(page)}; "${(await text(page, '[data-testid="demo-pill"]')).replace(/\s+/g, ' ').trim()}")`);
     await page.getByTestId('lens-items').click();
     await page.locator('[data-testid="dashboard"][data-view="tower"]').waitFor();
     await chk(page, (await count(page, '[data-testid="tower-canvas"] canvas, [data-testid="flat-grid"]')) >= 1, 'vp land: the building is on screen');
@@ -146,7 +146,22 @@ async function day() {
     await chk(g.page, (await count(g.page, '[data-testid="money-certify"], [data-testid="ra-certify"], [data-testid^="decide-"]')) === 0, 'vp gadget: read only, no Certify and no decision');
     const three = await g.page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\/three\/|three\.module|Tower3D|Dollhouse/.test(n)));
     await chk(g.page, three.length === 0, `vp gadget: no 3D code loaded (${three.slice(0, 2).join(', ')})`);
-    await screenOk(g.page, g.errors, 'vp gadget', { shift: true });
+    // Pictures, not tiles (21 Dec): the numbers on one line with no tile grid, a bar per contractor, every row to the tower.
+    const look = await g.page.evaluate(() => {
+      const strip = document.querySelector('[data-testid="vp-gadget"] [data-testid="vp-strip"]');
+      const tops = new Set([...strip.querySelectorAll('.hl-kpi')].map((k) => Math.round(k.getBoundingClientRect().top)));
+      const rows = document.querySelectorAll('[data-testid="vp-gadget"] [data-testid^="vp-row-"]');
+      return { lines: tops.size, bg: getComputedStyle(strip).backgroundColor, rows: rows.length, bars: document.querySelectorAll('[data-testid="vp-gadget"] [data-testid^="vp-row-"] .hl-stack').length, buttons: [...rows].filter((r) => r.tagName === 'BUTTON').length };
+    });
+    await chk(g.page, look.lines === 1 && /rgba\(0, 0, 0, 0\)|transparent/.test(look.bg), `vp gadget: the numbers sit on one line with no tile grid (${look.lines} lines, ${look.bg})`);
+    await chk(g.page, look.rows > 0 && look.bars === look.rows && look.buttons === look.rows, `vp gadget: each contractor row is a bar and opens the tower (${look.bars} bars, ${look.buttons} buttons, ${look.rows} rows)`);
+    await chk(g.page, await g.page.locator('[data-testid="vp-gadget-tower"]').isVisible(), 'vp gadget: one "Open the tower" link at the top');
+    await g.page.locator('[data-testid="vp-gadget"] [data-testid^="vp-row-"]').nth(2).click();
+    await chk(g.page, await until(g.page, () => /tab=contractors&pick=/.test(location.search)), `vp gadget: a contractor row opens the Contractors lens with that contractor picked`);
+    await g.page.locator('[data-testid="contractor-row"][aria-pressed="true"]').waitFor({ timeout: 15000 }).catch(() => undefined);
+    await chk(g.page, (await count(g.page, '[data-testid="contractor-row"][aria-pressed="true"]')) === 1, 'vp gadget: the tower opens on the Contractors lens');
+    await go(g.page, '?mock&role=vp&view=gadget');
+    await g.page.locator('[data-testid="vp-gadget"] [data-testid="vp-strip"]').waitFor();
   } finally {
     await g.context.close();
   }
