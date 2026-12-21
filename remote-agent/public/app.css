@@ -87,6 +87,17 @@ p, h1, h2, ul { margin: 0; }
 .fixer { padding: 14px 0; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; }
 .fixer .pair { margin-top: 6px; }
 .name { font-size: 22px; line-height: 28px; font-weight: 800; }
+.name .no { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 8px; border-radius: 50%; background: var(--ink); color: var(--on-ink); font-size: 15px; vertical-align: 3px; }
+/* the distance rings, drawn as the app draws them (WhoCanFix.tsx) */
+.rings { display: block; width: min(100%, 300px); margin: 8px auto; }
+.rings .ring { fill: none; stroke: var(--border); }
+.rings .ring-label { font: 400 10px/1 var(--mono); fill: var(--subtle); }
+.rings .home { fill: var(--subtle); }
+.rings .dot { fill: var(--ink); }
+.rings .dot-n { font: 700 12px/1 var(--mono); fill: var(--on-ink); }
+/* the photo kept for the builder's form */
+.attach { margin: 12px 0; display: flex; gap: 12px; align-items: center; }
+.attach img { width: 72px; height: 72px; object-fit: cover; }
 
 /* the camera: full bleed, words on the photo stamp */
 .cam { position: fixed; inset: 0; background: #000; overflow: hidden; color: var(--on-stamp); }

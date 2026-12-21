@@ -118,15 +118,15 @@ export async function take(kv: PublicKV, key: string, cap: number): Promise<bool
   return true;
 }
 
-export type PublicFixerRow = { name: string; trades: string[]; miles?: number; licence: string; licenceState: string; licenseUrl?: string; phone?: string; email?: string; since?: string; fictional?: true };
+export type PublicFixerRow = { name: string; trades: string[]; miles?: number; /** Compass bearing from the ZIP, for the distance rings. */ bearing?: number; licence: string; licenceState: string; licenseUrl?: string; phone?: string; email?: string; since?: string; fictional?: true };
 
 /** Nearest first, with the nearestFixers code of the fixer network; up to FIXERS_SHOWN. Never ranked by anything else. */
 export function fixersNear(directory: PublishedFixer[], trade: string, zip: string): PublicFixerRow[] {
   const asFixers: Fixer[] = directory.map((f, i) => ({ id: String(i), name: f.name, trades: f.trades, baseZip: f.baseZip, radiusMiles: f.radiusMiles, licence: f.licence, licenceState: f.licenceState, contact: '', status: 'approved' }));
-  return nearestFixers(asFixers, trade, zip, FIXERS_SHOWN).map(({ fixer, miles }) => {
+  return nearestFixers(asFixers, trade, zip, FIXERS_SHOWN).map(({ fixer, miles, bearing }) => {
     const f = directory[Number(fixer.id)];
     const lic = tradeLicenceUrl(trade, f.licenceState);
-    return { name: f.name, trades: f.trades, ...(miles !== undefined ? { miles } : {}), licence: f.fictional ? '' : f.licence, licenceState: f.licenceState, ...(lic ? { licenseUrl: lic } : {}), ...(f.phone ? { phone: f.phone } : {}), ...(f.email ? { email: f.email } : {}), ...(f.since ? { since: f.since } : {}), ...(f.fictional ? { fictional: true as const } : {}) };
+    return { name: f.name, trades: f.trades, ...(miles !== undefined ? { miles } : {}), ...(bearing !== undefined ? { bearing } : {}), licence: f.fictional ? '' : f.licence, licenceState: f.licenceState, ...(lic ? { licenseUrl: lic } : {}), ...(f.phone ? { phone: f.phone } : {}), ...(f.email ? { email: f.email } : {}), ...(f.since ? { since: f.since } : {}), ...(f.fictional ? { fictional: true as const } : {}) };
   });
 }
 

@@ -3,10 +3,11 @@
 // line, the warranty question, the builder, and the fixers near the ZIP to call or email. No sign-in and no install.
 // The JSON comes from this Worker's /public/* routes on the same origin. Nothing is stored here but the ZIP.
 import { choose, MAX_MS, sharpness, TIP, type Sample } from './point';
+import { placeDots, RING_MILES } from '../../src/core/proofmap';
 import { encodeUnder, fitSize, lookPayload, mailBody, markLine, markRadius, MAX_ROUNDS, LABEL, month, subject, an, validZip, type QA } from './look';
 
 type Read = { seen: string; trade: string; tradeLabel: string; hazard: string; safety: string; question?: string; choices?: string[] };
-type FixerRow = { name: string; trades: string[]; miles?: number; licence: string; licenceState: string; licenseUrl?: string; phone?: string; email?: string; since?: string; fictional?: true };
+type FixerRow = { name: string; trades: string[]; miles?: number; bearing?: number; licence: string; licenceState: string; licenseUrl?: string; phone?: string; email?: string; since?: string; fictional?: true };
 type Mark = { at: number; short: string; words: string; cite: string; url?: string; from: 'claim' | 'offer' | 'acceptance' | 'handover' };
 type Rights = { state: string; due: { at: number; words: string }; days: Mark[]; years: Mark[]; footer: string };
 type AskStep = { stepNo: number; words: string; proof: string; icon: 'camera' | 'ruler' | 'wrench'; critical: boolean };
@@ -524,11 +525,22 @@ function showBuilder() {
   // The builder's own report form when a builder near this ZIP published one; else the phone's share sheet.
   if (!fixers && !fixersError) void loadFixers();
   const builder = fixers?.builders?.[0];
+  // The builder's form opens with the words filled in (summary and description); the photo cannot travel in a link,
+  // so it stays here as a thumbnail the person saves and attaches on the form.
+  const said = (read?.seen ?? words).trim() || 'A problem at home';
+  const prefill = builder ? `${builder.reportUrl}?${new URLSearchParams({ summary: said.slice(0, 120), description: mailBody(builder.name, words, read?.seen ?? null, answers, zip) })}` : '';
+  const pic = lookBlob ?? photo?.blob ?? null;
+  const picUrl = builder && pic ? URL.createObjectURL(pic) : '';
   page(true,
     h('h1', { class: 'display' }, 'Report it to your builder first'),
     h('p', { class: 'lead ink' }, 'The builder fixes defects under the warranty at no cost to you. Send them the photo and what you saw.'),
+    picUrl
+      ? h('figure', { class: 'attach', 'data-testid': 'builder-photo' },
+        h('img', { src: picUrl, alt: 'Your photo of the problem' }),
+        h('figcaption', {}, h('a', { href: picUrl, download: 'problem.jpg', 'data-testid': 'builder-photo-save' }, 'Save it, then attach this photo on the form')))
+      : null,
     builder
-      ? h('a', { class: 'b fill', href: builder.reportUrl, target: '_blank', rel: 'noopener', 'data-testid': 'builder-report', 'aria-label': `Report it on the ${builder.name} help center. Opens in the browser.` }, `Report it to ${builder.name}`)
+      ? h('a', { class: 'b fill', href: prefill, target: '_blank', rel: 'noopener', 'data-testid': 'builder-report', 'aria-label': `Report it on the ${builder.name} help center. Opens in the browser.` }, `Report it to ${builder.name}`)
       : btn('Send the photo to my builder', 'fill', () => void share(), { 'data-testid': 'builder-share' }),
     builder ? btn('Send the photo another way', 'line', () => void share()) : null,
     btn(`See fixers near ${zip} anyway`, 'line', () => show('fixers')),
@@ -554,7 +566,8 @@ function showFixers() {
   page(true, ...head,
     h('p', { class: 'small' }, f.note),
     f.fixers.length ? null : h('p', { class: 'title-s' }, `No fixer who joined SmartSnagFix covers ${zip} for this yet.`),
-    h('ul', { class: 'fixers', 'data-testid': 'fixers' }, ...f.fixers.map((x) => fixerRow(x, trade))),
+    f.fixers.some((x) => x.bearing !== undefined) ? rings(f.fixers) : null,
+    h('ul', { class: 'fixers', 'data-testid': 'fixers' }, ...f.fixers.map((x, i) => fixerRow(x, trade, i + 1))),
     !f.fixers.length && f.licenceUrl ? h('a', { class: 'b line', href: f.licenceUrl, target: '_blank', rel: 'noopener' }, 'Check a license with the state board') : null,
     // A fixer here who is not listed yet: the builder's join form, so the next person finds them.
     !f.fixers.length && f.builders?.find((b) => b.joinUrl) ? h('a', { class: 'b line', href: f.builders.find((b) => b.joinUrl)!.joinUrl, target: '_blank', rel: 'noopener', 'data-testid': 'join-fixer' }, 'Join as a fixer') : null,
@@ -661,7 +674,34 @@ async function loadFixers() {
   if (screen === 'fixers' || screen === 'builder') show(screen, false);
 }
 
-function fixerRow(f: FixerRow, trade: string): HTMLElement {
+/** One trade word, the way the app writes it on its rings ("Plumber"). */
+const tradeWord = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/**
+ * The distance rings the app draws (static/building/src/WhoCanFix.tsx): the home in the middle, 5, 10 and 25 miles,
+ * north up, each fixer a numbered dot at its straight line distance and bearing. The rows below carry the same numbers.
+ */
+function rings(rows: FixerRow[]): SVGSVGElement {
+  const S = 220, C = S / 2, R = 88;
+  const el = (tag: string, a: Record<string, string | number>, text?: string) => {
+    const e = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries(a)) e.setAttribute(k, String(v));
+    if (text) e.textContent = text;
+    return e;
+  };
+  const svg = el('svg', { viewBox: `0 0 ${S} ${S}`, class: 'rings', role: 'img', 'data-testid': 'fixer-rings', 'aria-label': `Distance rings: ${rows.length} ${rows.length === 1 ? 'fixer' : 'fixers'} near ${zip}, numbered as in the list` }) as SVGSVGElement;
+  RING_MILES.forEach((m, i) => {
+    const r = (R * (i + 1)) / RING_MILES.length;
+    svg.append(el('circle', { class: 'ring', cx: C, cy: C, r }), el('text', { class: 'ring-label', x: C + r * Math.SQRT1_2, y: C - r * Math.SQRT1_2, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, i === RING_MILES.length - 1 ? `${m} mi` : String(m)));
+  });
+  svg.append(el('text', { class: 'ring-label', x: C, y: C - R - 8, 'text-anchor': 'middle' }, 'N'), el('circle', { class: 'home', cx: C, cy: C, r: 6 }));
+  const on = rows.map((x, i) => ({ x, n: i + 1 })).filter(({ x }) => x.miles !== undefined && x.bearing !== undefined);
+  const dots = placeDots(on.map(({ x }) => ({ miles: x.miles!, bearing: x.bearing! })), { centre: C, radius: R, minRadius: 23, gap: 40 });
+  on.forEach(({ n }, i) => svg.append(el('circle', { class: 'dot', cx: dots[i].x, cy: dots[i].y, r: 11 }), el('text', { class: 'dot-n', x: dots[i].x, y: dots[i].y, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, String(n))));
+  return svg;
+}
+
+function fixerRow(f: FixerRow, trade: string, n: number): HTMLElement {
   const since = !f.fictional && f.since ? `On SmartSnagFix since ${month(f.since)}` : '';
   const mail = async () => {
     const subj = subject(trade, zip), body = mailBody(f.name, words, read?.seen ?? null, answers, zip);
@@ -673,8 +713,8 @@ function fixerRow(f: FixerRow, trade: string): HTMLElement {
     location.href = `mailto:${encodeURIComponent(f.email!)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
   };
   return h('li', { class: 'fixer' },
-    h('h2', { class: 'name' }, f.name),
-    h('p', { class: 'body' }, f.miles !== undefined ? `${trade}, ${f.miles} miles` : trade),
+    h('h2', { class: 'name' }, h('span', { class: 'no', 'aria-label': `Number ${n} on the rings` }, String(n)), f.name),
+    h('p', { class: 'body' }, f.miles !== undefined ? `${tradeWord(trade)}, ${f.miles} miles` : tradeWord(trade)),
     f.licence ? h('p', { class: 'mono' }, `License ${f.licenceState} ${f.licence}`) : null,
     since ? h('p', { class: 'small' }, since) : null,
     h('div', { class: 'pair' },

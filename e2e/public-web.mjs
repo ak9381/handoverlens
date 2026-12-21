@@ -158,7 +158,11 @@ for (const [w, h] of [[390, 844], [360, 573]]) {
       });
       await page.getByRole('button', { name: 'Yes', exact: true }).click();
       await page.waitForSelector('[data-testid="builder-report"]', { timeout: 15000 });
-      check((await page.getByTestId('builder-report').getAttribute('href')) === BUILDER.reportUrl && (await page.getByTestId('builder-report').textContent()) === 'Report it to DemoDev', `${tag} the builder's own report form, not a blank mail`);
+      const href = new URL(await page.getByTestId('builder-report').getAttribute('href'));
+      check(`${href.origin}${href.pathname}` === BUILDER.reportUrl && (await page.getByTestId('builder-report').textContent()) === 'Report it to DemoDev', `${tag} the builder's own report form, not a blank mail`);
+      // Lane I, A8: the form opens with the words filled in, and the photo stays here to attach.
+      check(/stain|wall|ceiling|water|light/i.test(href.searchParams.get('description') ?? '') && !!href.searchParams.get('summary'), `${tag} the builder's form opens with the words filled in (${href.searchParams.get('summary')})`);
+      check((await page.getByTestId('builder-photo-save').getAttribute('download')) === 'problem.jpg' && /attach this photo/.test(await page.getByTestId('builder-photo').textContent()), `${tag} the photo stays as a thumbnail with attach this photo`);
       await noSideways('builder');
       await shot('6-builder');
       if (process.env.SSF_AFTER && w === 390) await page.screenshot({ path: join(process.env.SSF_AFTER, 'F-E6-builder.png') });
@@ -169,6 +173,8 @@ for (const [w, h] of [[390, 844], [360, 573]]) {
     const tel = await page.locator('a[href^="tel:"]').first().getAttribute('href');
     check(rows > 0 && /^tel:\d{10}$/.test(tel ?? '') && (await page.getByText(/Fictional/).count()) === 0, `${tag} ${rows} fixers near 78701 with Call (${tel})`);
     check((await page.getByTestId('join-fixer').count()) === 0, `${tag} fixers found: no Join as a fixer`);
+    // Lane I, A7: the same ring picture as the app, numbered as the rows; one trade word.
+    check((await page.locator('[data-testid="fixer-rings"] .dot').count()) === rows && (await page.locator('[data-testid="fixers"] .no').count()) === rows, `${tag} the fixers are drawn on the distance rings, numbered as the list`);
     await noSideways('fixers');
     await shot('7-fixers');
 
