@@ -86,3 +86,4 @@ button.hl-legal-sentence:hover { background: var(--hl-hover); }
   .hl-titleblock .hl-legal-sentence .hl-ic { margin-top: 6px; }
   .hl-titleblock .hl-legal-flag { margin-top: 0; }
 }
+.hl-legal-jql { display: inline-flex; align-items: center; gap: var(--hl-s-050); justify-self: start; }

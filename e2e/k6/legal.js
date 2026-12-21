@@ -176,6 +176,11 @@ async function vp() {
       await chk(page, await until(page, () => !!document.querySelector('[data-testid="rules-lens"] canvas, [data-testid="rules-lens"] .hl-legal-grid'), null, 20000), `${w}px vp: the building is drawn in the Rules lens`);
       await timed('legal-lens', () => page.getByTestId('legal-sentence').click(), visible(page, '[data-testid="legal-flag"]'));
       await chk(page, (await count(page, '[data-testid="legal-ack"]')) === 0, `${w}px vp: the flag card has no Acknowledge`);
+      // Lane G (G7): the same items in Jira's own search, by the app's search aliases.
+      await page.getByTestId('legal-jql').click();
+      const opened = await page.evaluate(() => document.documentElement.dataset.opened ?? '');
+      await chk(page, opened === `/issues/?jql=${encodeURIComponent('ssfLegalOpen > 0 OR ssfLegalAck > 0 ORDER BY ssfLegalOpen DESC')}`, `${w}px vp: Open these in Jira searches by the legal aliases ("${opened}")`);
+      await snap(page, `G-rules-jql-${w}`);
       // Lane D (D5): two bars on one scale (terms 10%, WO-121 5%), the floors column 1 to 10, and the signed stamp.
       const pic = await page.evaluate(() => {
         const c = document.querySelector('[data-testid="legal-flag"]');

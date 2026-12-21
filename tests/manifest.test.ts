@@ -251,3 +251,16 @@ describe('WhatsApp webtrigger and fields', () => {
     expect(missing('workorder', wos)).toEqual([]);
   });
 });
+
+// Lane G (G7): "Open these in Jira" on the Rules lens searches by the app's own aliases on handoverlens.legal.
+describe('Rules lens JQL', () => {
+  it('uses only search aliases the manifest declares on the legal property', () => {
+    const doc = parse(readFileSync('manifest.yml', 'utf8'));
+    const legal = doc.modules['jira:entityProperty'].find((e: { propertyKey: string }) => e.propertyKey === 'handoverlens.legal');
+    const aliases = new Set(legal.values.map((v: { searchAlias: string }) => v.searchAlias));
+    const jql = /export const LEGAL_JQL = '([^']+)'/.exec(readFileSync('static/building/src/RulesBlock.tsx', 'utf8'))![1];
+    const used = [...jql.matchAll(/\bssf[A-Za-z]+/g)].map((m) => m[0]);
+    expect(used.length).toBeGreaterThan(0);
+    for (const a of used) expect(aliases.has(a)).toBe(true);
+  });
+});

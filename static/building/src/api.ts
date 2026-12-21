@@ -366,6 +366,14 @@ export async function openTowerAt(query: string) {
   if (path) await router.open(path);
 }
 
+/** Jira's issue search on a JQL query (the app's search aliases, manifest jira:entityProperty). Mock: noted on the page. */
+export async function openJql(jql: string) {
+  const path = `/issues/?jql=${encodeURIComponent(jql)}`;
+  if (!isForge) return void (document.documentElement.dataset.opened = path);
+  const { router } = await import('@forge/bridge');
+  await router.open(path);
+}
+
 /** A full URL from inside Jira or the portal (Forge's router opens it). */
 export async function openUrl(url: string) {
   const { router } = await import('@forge/bridge');
