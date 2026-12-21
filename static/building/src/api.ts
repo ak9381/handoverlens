@@ -284,7 +284,7 @@ export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: st
     // list rides with it: the gadget's Ask lands on the Rework lens with its rules list open. flat and snag come from
     // an agent's open-screen link (src/core/screens.ts): the app opens on that screen.
     const host = new URLSearchParams(String(ctx?.extension?.location ?? '').split('?')[1] ?? '');
-    for (const k of ['tab', 'list', 'flat', 'snag', 'floor', 'lines', 'replay', 'doors', 'settings', 'pick']) {
+    for (const k of ['tab', 'list', 'flat', 'snag', 'floor', 'lines', 'replay', 'doors', 'settings', 'pick', 'step']) {
       const v = host.get(k);
       if (v && !new URLSearchParams(location.search).has(k)) history.replaceState(history.state, '', `${location.pathname}${location.search ? `${location.search}&` : '?'}${k}=${encodeURIComponent(v)}`);
     }

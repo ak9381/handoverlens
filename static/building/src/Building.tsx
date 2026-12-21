@@ -173,6 +173,11 @@ export default function Building() {
       if (q.get('floor')) setFloor(Number(q.get('floor')));
       setUnitView(q.get('flat'));
       setUnitFocus((q.has('replay') && q.get('snag')) || undefined);
+      // The step an agent named opens on the item (Chain.tsx reads it from the address once).
+      const u = new URL(location.href);
+      if (q.get('step')) u.searchParams.set('step', q.get('step')!);
+      else u.searchParams.delete('step');
+      history.replaceState(history.state, '', u);
       setSnag(q.has('replay') ? null : q.get('snag'));
       setDoorsOpen(q.has('doors'));
       setSettingsOpen(q.has('settings'));

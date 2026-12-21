@@ -239,6 +239,50 @@ async function personas() {
   }
 }
 
+/**
+ * Lane G (linkage, 21 Dec): Vera's Needs review is a red mark on the Rework lens and on the waiting tiles, and the mark
+ * opens the procedure changes; a phone capture carries the phone mark; an agent's link to a step opens that step.
+ */
+async function linkage() {
+  for (const width of [1440, 390]) {
+    const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&tab=vp', '[data-testid="vp-review-MS-WP-03"]', { width, height: width < 500 ? 844 : 900, name: 'vp' });
+    try {
+      const chip = (await text(page, '[data-testid="vp-review-MS-WP-03"]')).replace(/\s+/g, ' ').trim();
+      await chk(page, chip === 'MS-WP-03 needs review, Vera says', `${width}px linkage: Vera's verdict on the Rework lens ("${chip}")`);
+      await chk(page, (await count(page, '[data-testid="vp-review-MS-WP-03"] svg.hl-ag')) === 1, `${width}px linkage: with Vera's own mark`);
+      const inside = await page.evaluate(() => { const r = document.querySelector('[data-testid="vp-review-MS-WP-03"]').getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth; });
+      await chk(page, inside, `${width}px linkage: the mark fits the screen`);
+      await screenOk(page, errors, `${width}px linkage vp`);
+      await snap(page, `G-vera-vp-${width}`);
+      await page.getByTestId('vp-review-MS-WP-03').click();
+      await page.locator('[data-testid="procedure-change-MS-WP-03"]').waitFor({ timeout: 10000 });
+      await chk(page, true, `${width}px linkage: the mark opens the procedure changes for MS-WP-03`);
+
+      await go(page, '?mock&role=qa');
+      await page.getByTestId('waiting-open').click();
+      await page.locator('[data-testid="waiting-strip"]').waitFor({ timeout: 10000 });
+      const d = await call(page, 'getDashboard', {});
+      const want = d.ok ? d.data.approvals.filter((a) => a.role === 'qa') : [];
+      const marks = await page.evaluate(() => ({ review: [...document.querySelectorAll('[data-testid^="wait-review-"]')].map((e) => e.dataset.testid.slice(12)), phone: [...document.querySelectorAll('[data-testid^="wait-phone-"]')].map((e) => e.dataset.testid.slice(11)) }));
+      const shown = new Set(await page.evaluate(() => [...document.querySelectorAll('[data-testid^="wait-tile-"]')].map((e) => e.dataset.testid.slice(10))));
+      const wantReview = [...new Set(want.filter((a) => a.review && shown.has(a.issueKey)).map((a) => a.issueKey))].sort();
+      const wantPhone = [...new Set(want.filter((a) => a.phone && shown.has(a.issueKey)).map((a) => a.issueKey))].sort();
+      await chk(page, wantReview.length > 0 && [...new Set(marks.review)].sort().join() === wantReview.join(), `${width}px linkage: Vera's mark on the tiles of items on MS-WP-03 (${marks.review.join(' ')} vs ${wantReview.join(' ')})`);
+      await chk(page, [...new Set(marks.phone)].sort().join() === wantPhone.join(), `${width}px linkage: the phone mark on phone captures only (${marks.phone.join(' ')} vs ${wantPhone.join(' ')})`);
+      await snap(page, `G-wait-marks-${width}`);
+
+      const h3 = await chainOf(page, 'HL-3');
+      await go(page, `?mock&role=qa&flat=${h3.snag.unitId}&snag=HL-3&step=2`);
+      await page.locator('[data-testid="step-row-2"]').waitFor({ timeout: 10000 });
+      await until(page, () => document.querySelector('[data-testid="step-row-2"]')?.classList.contains('sel'), null, 5000);
+      await chk(page, await page.evaluate(() => document.querySelector('[data-testid="step-row-2"]').classList.contains('sel')), `${width}px linkage: ?step=2 from an agent's link opens step 2 of HL-3`);
+      await screenOk(page, errors, `${width}px linkage step`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 export default async function () {
-  await runGroups({ engineer, refusal, how, phone, personas });
+  await runGroups({ engineer, refusal, how, phone, personas, linkage });
 }

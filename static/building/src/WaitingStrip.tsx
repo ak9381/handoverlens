@@ -9,9 +9,10 @@ import { Icon, type IconName } from './icons';
 import { StatusGlyph } from './ui';
 import { dayTicks, waitGroups, type Decision } from './waitingMath';
 import { unitNo } from './words';
+import { Mark } from './agentMarks';
 import './styles/waiting.css';
 
-type Item = { issueKey: string; unitId: string; what: string; since: string; proven?: boolean; rail?: RailKind[]; photo?: RowPhoto };
+type Item = { issueKey: string; unitId: string; what: string; since: string; proven?: boolean; rail?: RailKind[]; photo?: RowPhoto; phone?: boolean; review?: boolean };
 const ICON: Record<Decision, IconName> = { Triage: 'search', 'Video check': 'play', Check: 'check', Sign: 'pen', 'Approve plan': 'doc', 'Who pays': 'tag', 'Fix plan': 'wrench' };
 
 export default function WaitingStrip({ items, onHover, onOpen, onClose }: { items: Item[]; onHover: (unitId: string | null) => void; onOpen: (a: Item) => void; onClose: () => void }) {
@@ -30,12 +31,15 @@ export default function WaitingStrip({ items, onHover, onOpen, onClose }: { item
     return (
       <li key={id} className={n ? 'stack' : undefined}>
         <button type="button" className="hl-wtile" data-testid={`wait-tile-${a.issueKey}`} aria-describedby={focus === id ? 'hl-wtile-what' : undefined}
-          aria-label={`${n ? `${n} items, first ` : ''}Unit ${unitNo(a.unitId)}, ${a.issueKey}: ${a.what}. Waiting ${age.days} ${age.days === 1 ? 'day' : 'days'}.`}
+          aria-label={`${n ? `${n} items, first ` : ''}Unit ${unitNo(a.unitId)}, ${a.issueKey}: ${a.what}.${a.phone ? ' Sent from the phone.' : ''}${a.review ? ' Its procedure needs review, Vera says.' : ''} Waiting ${age.days} ${age.days === 1 ? 'day' : 'days'}.`}
           onMouseEnter={() => lit(a)} onMouseLeave={() => lit(null)} onFocus={() => lit(a)} onBlur={() => lit(null)} onClick={() => onOpen(a)}>
           <span className="ph">
             <RowThumb photo={a.photo} size={64} />
             <b className="unit" aria-hidden="true">{unitNo(a.unitId)}</b>
             {n ? <b className="n" aria-hidden="true">{n}</b> : null}
+            {/* Where it came from and Vera's verdict, as marks on the photo: the same phone and the same Vera everywhere. */}
+            {a.phone && <i className="hl-wmark phone" data-testid={`wait-phone-${a.issueKey}`} aria-hidden="true"><Icon name="phone" size={14} /></i>}
+            {a.review && <i className="hl-wmark review" data-testid={`wait-review-${a.issueKey}`} aria-hidden="true"><Mark id="vera" size={14} /></i>}
           </span>
           <span className="meta" aria-hidden="true">
             <StatusGlyph shape={a.proven ? 'verified' : a.rail ? 'fixing' : 'open'} />

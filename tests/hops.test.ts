@@ -126,6 +126,10 @@ describe('the hop writes on the service', () => {
     const r = await m.svc.explainBlock(me, { issueKey: 'HL-3' });
     const unitId = (await m.store.getSnag('HL-3'))!.unitId;
     expect(r.ok && r.data.explanationText.split('\n')).toContain(`[See HL-3 on the tower](https://site/jira/apps/a/e?flat=${unitId}&snag=HL-3)`);
+    // Tally reads the same link from the gate snapshot (remote-agent prints it last).
+    await m.svc.publishGate('HL-3');
+    const props = (m.jira as unknown as { properties: Map<string, { towerUrl?: string }> }).properties;
+    expect(props.get('HL-3/handoverlens.gate')?.towerUrl).toBe(`https://site/jira/apps/a/e?flat=${unitId}&snag=HL-3`);
   });
   it('open-screen gives a link to a unit, an item, a lens or a drawer, and refuses what it cannot find', async () => {
     const m = makeService();
@@ -141,6 +145,23 @@ describe('the hop writes on the service', () => {
     expect(await m.svc.openScreen(me, { screen: 'unit', unit: '9999' })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
     expect(await m.svc.openScreen(me, { screen: 'item' })).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
     expect(await m.svc.openScreen(me, { screen: 'approve' })).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
+  });
+  it('open-screen picks a contractor and a step, opens the procedure changes, and the owner page of an owner report', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    (m.svc as unknown as { deps: { towerUrl: (q: string) => Promise<string> } }).deps.towerUrl = async (q) => `https://site/p?${q}`;
+    const unitId = (await m.store.getSnag('HL-3'))!.unitId;
+    const name = (await m.store.listWorkOrders())[0].contractorName;
+    const pick = new URLSearchParams({ tab: 'contractors', pick: name }).toString();
+    expect(await m.svc.openScreen(me, { screen: 'contractors', contractor: name.toUpperCase() })).toMatchObject({ ok: true, data: { link: `[Show ${name} on the tower](https://site/p?${pick})` } });
+    expect(await m.svc.openScreen(me, { screen: 'contractors', contractor: 'Nobody Ltd' })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    expect(await m.svc.openScreen(me, { screen: 'item', issueKey: 'HL-3', step: '4' })).toMatchObject({ ok: true, data: { link: `[See step 4 of HL-3 on the tower](https://site/p?flat=${unitId}&snag=HL-3&step=4)` } });
+    expect(await m.svc.openScreen(me, { screen: 'item', issueKey: 'HL-3', step: 99 })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    expect(await m.svc.openScreen(me, { screen: 'procedure-changes', agent: 'vera' })).toMatchObject({ ok: true, data: { link: '[Open the procedure changes](https://site/p?tab=site)' } });
+    expect(await m.svc.openScreen(me, { screen: 'owner-next', issueKey: 'HL-3' })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    await m.store.putSnag({ ...(await m.store.getSnag('HL-3'))!, ownerRequestKey: 'HLS-7' });
+    await m.store.putSettings({ ...(await m.store.getSettings()), portal: { projectKey: 'HLS', serviceDeskId: '14', requestTypeId: '320', url: 'https://site/servicedesk/customer/portal/14' } });
+    expect(await m.svc.openScreen(me, { screen: 'owner-next', issueKey: 'HL-3' })).toMatchObject({ ok: true, data: { link: '[Open what happens next for the owner of HL-3](https://site/servicedesk/customer/portal/14/HLS-7)' } });
   });
   it('a Rovo action that names an item adds one Penn hop with its input and answer', async () => {
     const m = makeService();

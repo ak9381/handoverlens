@@ -12,6 +12,7 @@ const GLYPH: Record<string, string> = {
   bell: '<path d="M6 17v-6a6 6 0 0 1 12 0v6"/><path d="M4 17h16"/><path d="M10.5 20.5h3"/>',
   radio: '<rect x="7" y="8" width="10" height="13"/><path d="M9.5 8V3"/><path d="M10 12h4M10 15h4"/>',
   binder: '<path d="M4 3h16v18H4z"/><path d="M8.5 3v18"/><path d="M6.2 8h.01M6.2 16h.01"/><path d="M12 8h5"/>',
+  page: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 14l2 2 4-4"/>',
   person: '<path class="solid" d="M4 16a8 8 0 0 1 16 0z"/><path d="M2 16h20v3H2z"/>',
   speech: '<path d="M4 5h16v11h-9l-4 4v-4H4z"/>',
 };
@@ -23,6 +24,7 @@ export const AGENTS: Record<AgentId, Agent> = {
   janus: { glyph: 'gate', name: 'Janus', tag: 'Done gate', never: 'open without proof', is: 'Janus keeps Done shut until the proof is in.' },
   portia: { glyph: 'codebook', name: 'Portia', tag: 'legal check', never: 'waive a rule', is: 'Portia checks each step against the code.' },
   penn: { glyph: 'scribe', name: 'Penn', tag: 'Rovo agent', never: SIGN, is: 'Penn writes and explains, in Rovo.' },
+  vera: { glyph: 'page', name: 'Vera', tag: 'procedure keeper', never: 'edit a step', is: 'Vera marks a procedure page Needs review when repairs keep failing one step.' },
   tally: { glyph: 'tape', name: 'Tally', tag: 'Rovo auditor', never: SIGN, is: 'Tally counts what the chain is missing.' },
   carter: { glyph: 'dispatch', name: 'Carter', tag: 'Jira trigger', never: SIGN, is: 'Carter carries in what the phone sends.' },
   belle: { glyph: 'bell', name: 'Belle', tag: 'daily nudge', never: SIGN, is: 'Belle rings once a day for late work.' },

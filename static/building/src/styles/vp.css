@@ -207,3 +207,8 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
   .hl-vp { gap: var(--hl-s-150); }
   .hl-vp-headline, .hl-vp-headline b { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
 }
+/* Vera's Needs review on the Rework lens: her mark in the red of a held state, as on the waiting tiles. */
+.hl-vera-review { display: inline-flex; align-items: center; gap: var(--hl-s-050); justify-self: start; margin: 0; padding: 2px var(--hl-s-100) 2px 4px; border: 1.5px solid var(--hl-open); border-radius: var(--hl-r-sm); background: var(--hl-surface); color: var(--hl-open-text); font: inherit; font-size: var(--hl-fs-small, 13px); cursor: pointer; }
+.hl-vera-review:hover { background: var(--hl-open-soft); }
+.hl-vera-review:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-vera-review .hl-ag { flex: none; }

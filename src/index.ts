@@ -435,7 +435,7 @@ export const actVpBrief = async (p: ActionPayload, ctx: ActionContext) => out(Da
 export const actPhotoRead = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'photo-read', p, ctx, await actService(p).photoRead(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actItemThread = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'item-thread', p, ctx, await actService(p).getItemThread(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'explain-block', p, ctx, await actService(p).explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p), agent: p.agent }));
-export const actOpenScreen = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'open-screen', p, ctx, await actService(p).openScreen(actionCaller(ctx), { screen: p.screen, issueKey: p.issueKey ? actionIssueKey(p) : '', unit: p.unit, floor: p.floor, agent: p.agent }));
+export const actOpenScreen = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'open-screen', p, ctx, await actService(p).openScreen(actionCaller(ctx), { screen: p.screen, issueKey: p.issueKey ? actionIssueKey(p) : '', unit: p.unit, floor: p.floor, agent: p.agent, contractor: p.contractor, step: p.step }));
 // Optional key: only the model's explicit input picks one item. Blank lists every item waiting on an engineer.
 export const actListClaims = async (p: ActionPayload, ctx: ActionContext) =>
   out(Date.now(), 'list-claims', p, ctx, await actService(p).listClaims(actionCaller(ctx), { issueKey: String(p.issueKey ?? '').trim() ? actionIssueKey(p) : undefined }));
@@ -536,7 +536,7 @@ async function commentEvent(key: string, id: string, atlassianId?: string) {
   const jira = new ForgeJira('app');
   const look = lookDesk();
   const phone = new PhoneDesk({ store: kvs(), jira, confluence: new ForgeConfluence('app'), appPageUrl });
-  const route = await routeComment({ jira, look: look ? (k, c) => look.onComment(k, c) : undefined, phone: async (ev) => {
+  const route = await routeComment({ jira, look: look ? (k, c) => look.onComment(k, c) : undefined, tally: (k, text) => service('app').noteTally(k, text), phone: async (ev) => {
     const r = await phone.phoneComment(ev);
     // Only the outcome reaches the log: never the words, a photo or an account.
     if (r.done !== 'ignored') console.log(`phone ${key}: ${r.done}`);

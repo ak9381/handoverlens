@@ -6,6 +6,8 @@ import { COMMON_AT, WINDOW_DAYS } from './comebacks';
 export type KeeperStatus = 'proven' | 'review' | 'edited' | 'unused';
 
 /** Confluence content state names and colors (the lozenge at the top of the page). Names stay under 20 characters. */
+/** The procedure ids Vera last marked Needs review (written by the keeper; the tower's red Vera mark reads it). */
+export const KEEPER_REVIEW = 'keeper:review';
 export const KEEPER_STATE: Record<Exclude<KeeperStatus, 'unused'>, { name: string; color: string }> = {
   proven: { name: 'Proven in the field', color: '#2F6B45' },
   review: { name: 'Needs review', color: '#B3261E' },

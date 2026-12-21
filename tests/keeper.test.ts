@@ -86,3 +86,35 @@ describe('keeper drift', () => {
     expect(Object.keys((await m.store.getMeta<Record<string, unknown>>('procedureBaseline'))!).sort()).toEqual(['MS-EL-02', 'MS-WP-03']);
   });
 });
+
+describe("Vera's verdict on the tower", () => {
+  it('a procedure marked Needs review marks the waiting tiles of its items and reaches the Rework lens; a phone capture carries the phone mark', async () => {
+    const m = makeService();
+    const me = { accountId: 'akash' };
+    await m.svc.seedDemo(me, {});
+    await m.svc.keepProceduresNow(me);
+    expect(await m.store.getMeta('keeper:review')).toEqual(['MS-WP-03']);
+    // A phone capture waiting for triage.
+    const any = (await m.store.listSnags()).find((s) => s.procedureId !== 'MS-WP-03' && s.state === 'raised')!;
+    await m.store.putSnag({ ...any, source: 'field', triage: 'pending' });
+    const d = await m.svc.getDashboard(me);
+    const rows = d.ok ? d.data.approvals : [];
+    const wp = new Set((await m.store.listSnags()).filter((s) => s.procedureId === 'MS-WP-03').map((s) => s.issueKey));
+    expect(rows.some((a) => a.review)).toBe(true);
+    for (const a of rows) expect(!!a.review).toBe(wp.has(a.issueKey));
+    expect(rows.filter((a) => a.phone).map((a) => a.issueKey)).toEqual([any.issueKey]);
+    const vp = await m.svc.getVpSummary(me, {});
+    expect(vp.ok && vp.data.review).toEqual(['MS-WP-03']);
+  });
+  it('a procedure page edited in Confluence reaches the app on the keeper run, not only on the next setup', async () => {
+    const m = makeService();
+    const me = { accountId: 'akash' };
+    await m.svc.seedDemo(me, {});
+    const el = (await m.store.listProcedureCache()).find((p) => p.procedureId === 'MS-EL-02')!;
+    const page = (await m.confluence.getPage(el.pageId))!;
+    await m.confluence.updatePage(el.pageId, page.title, page.body + '<p>tweak</p>', 'someone');
+    const live = (await m.confluence.getPage(el.pageId))!.version;
+    await m.svc.keepProceduresNow(me);
+    expect(Number((await m.store.getProcedureCache(el.pageId))!.version)).toBeGreaterThanOrEqual(Number(live));
+  });
+});

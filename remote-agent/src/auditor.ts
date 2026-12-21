@@ -10,6 +10,8 @@ export type GateSnapshot = {
   claims?: SnapshotClaim[];
   chainVersion: number;
   updatedAt: string;
+  /** The item on the SmartSnagFix tower (written since 21 Dec); the answer ends on it. */
+  towerUrl?: string;
 };
 
 export type SnapshotClaim = {
@@ -61,6 +63,7 @@ export function plainAnswer(issueKey: string, s: GateSnapshot): string {
   const claims = s.claims ?? [];
   if (claims.length) lines.push('Crew and material claims over the allowance (an engineer decides each one):', ...claims.map((c) => `- ${claimLine(c)}`));
   lines.push(`I can't close, sign or skip anything. Based on the SmartSnagFix snapshot from ${when} (chain version ${s.chainVersion}); Jira's own Done check is the final word on ${issueKey}.`);
+  if (s.towerUrl && /^https:\/\//.test(s.towerUrl)) lines.push(`[See ${issueKey} on the tower](${s.towerUrl})`);
   return lines.join('\n');
 }
 

@@ -272,6 +272,8 @@ export async function createMock() {
     await svc.seedDemoLegal(await store.getSettings());
     // Agent activity: the demo's sample Rovo calls and the seeded photo read, as Reset the demo writes them on a site.
     await svc.seedActivity(me, (await store.getSettings()).seedKeys ?? []);
+    // Vera's verdicts on the procedure pages, as Reset the demo's last call runs the keeper on a site.
+    await svc.keepProcedures();
     // HL-10 (the leak the video films) shows the generated sample room, pinned at its damp patch.
     if (await store.getSnag('HL-10')) await rooms.seedSampleScan('HL-10', SAMPLE_ROOM_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_LAYOUT_URL);
     // ?oldseed: the demo as older seeds left a site (one-atlas-armd), for Reset the demo to bring back.

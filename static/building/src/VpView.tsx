@@ -7,7 +7,8 @@ import type { Cited, Discrepancy, ProjectOption, Rollup as RollupData, VpSummary
 import type { VpRetainage } from '@app/service/vp';
 import type { Role } from '@app/core/types';
 import type { PlanUnit } from '@app/service/service';
-import { askAgent, call } from './api';
+import { askAgent, call, openTowerAt } from './api';
+import { Mark } from './agentMarks';
 import { dayDate } from './clock';
 import { Icon } from './icons';
 import { Skeleton } from './ui';
@@ -19,7 +20,7 @@ import { causeOf, citedLabel, gateLine, isIssueKey, projectsLine } from './vpMat
 // The rework tower brings the 3D code with it: loaded only where it is drawn, so the VP gadget stays light.
 const ReworkTower = lazy(() => import('./ReworkTower'));
 
-export type Summary = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage };
+export type Summary = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; review?: string[] };
 export const REFUSED = 'The VP view is for the site team. Ask a Jira admin to add you in SmartSnagFix setup.';
 export const EMPTY = 'No punch items yet. Numbers appear when QA raises the first one.';
 
@@ -352,6 +353,12 @@ export default function VpView({ refreshKey, role, units = [], can3d = false, on
         <>
           <VpHeadline s={s} />
           <VpCause s={s} />
+          {/* Vera's verdict, the same mark as on the waiting tiles: a tap opens the procedure changes it waits on. */}
+          {s.review?.map((id) => (
+            <button key={id} type="button" className="hl-vera-review" data-testid={`vp-review-${id}`} onClick={() => void openTowerAt('tab=site')}>
+              <Mark id="vera" size={18} /><span><b>{id}</b> needs review, Vera says</span>
+            </button>
+          ))}
           {s.rework.units.length > 0 && units.length > 0 && (
             // The board's own frame holds its place while the code arrives, so nothing under it moves.
             <Suspense fallback={<div className="hl-money-board hl-vp-tower" aria-busy="true" />}>

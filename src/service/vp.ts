@@ -1,6 +1,7 @@
 // The VP desk: one project's numbers, the rule-found discrepancies, the item trail and the weekly Confluence page.
 // HandoverService delegates here (as it does to BillingDesk). Every surface (VP tab, gadget, page, Rovo) reads these
 // results; nothing in the UI counts. Read only, except the weekly page a person asks for.
+import { KEEPER_REVIEW } from '../core/keeper';
 import { fail, ok, type Procedure, type Result, type Snag, type WorkOrder } from '../core/types';
 import type { ComebackStep, ProcedureChange } from '../core/comebacks';
 import { stageStatuses, type GateInput } from '../core/gate';
@@ -45,7 +46,7 @@ const BANNED_WORDS = /\b(best|worst|recommend|keep|stop)\b/i;
 
 /** Retainage held across work orders: the total, what the billing engineer can release now, one line per work order. Read only. */
 export type VpRetainage = { n: number; text: string; releasable: number; releasableText: string; lines: string[]; sources: string[] };
-export type VpSummaryView = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage };
+export type VpSummaryView = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; /** Procedures Vera marked Needs review. */ review?: string[] };
 
 export function retainageSummary(rs: WoRetention[], currency: string): VpRetainage {
   const n = Number(rs.reduce((t, r) => t + r.held, 0).toFixed(2));
@@ -147,7 +148,8 @@ export class VpDesk {
     const g = await this.gather(snags, wos, s, lines);
     const projects = this.projectOf(s);
     // The ledger's rule price per item ('ledger:' rows, src/service/ledger.ts): a return visit not billed yet counts at it.
-    const rulePrices = Object.fromEntries((await this.h.store.listMeta<LedgerEntry>('ledger:')).filter((m) => m.value?.amount).map((m) => [m.value.issueKey, m.value.amount!]));
+    const [ledger, review] = await Promise.all([this.h.store.listMeta<LedgerEntry>('ledger:'), this.h.store.getMeta<string[]>(KEEPER_REVIEW)]);
+    const rulePrices = Object.fromEntries(ledger.filter((m) => m.value?.amount).map((m) => [m.value.issueKey, m.value.amount!]));
     return {
       asOf: g.input.now,
       ...(g.input.timeZone ? { timeZone: g.input.timeZone } : {}),
@@ -161,6 +163,7 @@ export class VpDesk {
       projectName: projects[0]?.name ?? 'DemoDev Skyline',
       projects,
       ...(retainage.length ? { retainage: retainageSummary(retainage, g.input.currency) } : {}),
+      ...(review?.length ? { review } : {}),
     };
   }
 

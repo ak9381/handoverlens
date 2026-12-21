@@ -2,7 +2,7 @@
 // last hops, and one index of the units agents touched. Display data only: the gate, the bill and the trail never read it.
 import { clip } from './activity';
 
-export type AgentId = 'iris' | 'janus' | 'portia' | 'penn' | 'tally' | 'carter' | 'belle' | 'hermes' | 'archie';
+export type AgentId = 'iris' | 'janus' | 'portia' | 'penn' | 'vera' | 'tally' | 'carter' | 'belle' | 'hermes' | 'archie';
 export type Hop = {
   agent: AgentId | 'person';
   /** ISO, when the work was logged. */
