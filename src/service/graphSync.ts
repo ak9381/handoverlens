@@ -318,7 +318,7 @@ export class GraphDesk {
       const went = group.filter((f) => sent && !rejected.has(graphIds.item(f.issueKey)));
       for (const f of group) if (!went.includes(f)) failed.push(f.issueKey);
       await Promise.all([
-        ...went.map((f) => this.h.store.putMeta(`${ITEM_PREFIX}${f.issueKey}`, { at: now, ...(f.contractor ? { contractor: f.contractor } : {}), building: f.building, ...(decisionCount(f) ? { decisions: decisionCount(f) } : {}) })),
+        ...went.map((f) => this.h.store.putMeta(`${ITEM_PREFIX}${f.issueKey}`, { at: now, ...(f.contractor ? { contractor: f.contractor } : {}), building: f.building, unit: f.unitId, ...(decisionCount(f) ? { decisions: decisionCount(f) } : {}) })),
         sent ? this.noteMoney(money, [...rejected]) : undefined,
       ]);
       pushed += went.length;
@@ -350,12 +350,12 @@ export class GraphDesk {
 
   async status(): Promise<GraphSyncStatus> {
     // One round: the connection is read beside the rest (the setup page's first paint waits on this line).
-    const [conn, items, pending, sync, s, snags] = await Promise.all([this.connection(),this.h.store.listMeta<{ contractor?: string; decisions?: number }>(ITEM_PREFIX), this.h.store.getMeta<string[]>(PENDING_KEY), this.h.store.getMeta<{ at: string; error?: string }>(SYNC_KEY), this.h.store.getSettings(), this.h.store.listSnags()]);
-    const unitOf = new Map(snags.map((x) => [x.issueKey, x.unitId]));
+    const [conn, items, pending, sync, s] = await Promise.all([this.connection(),this.h.store.listMeta<{ contractor?: string; decisions?: number; unit?: string }>(ITEM_PREFIX), this.h.store.getMeta<string[]>(PENDING_KEY), this.h.store.getMeta<{ at: string; error?: string }>(SYNC_KEY), this.h.store.getSettings()]);
     const units: Record<string, number> = {};
     const floors = new Map<string, Set<number>>();
     for (const i of items) {
-      const u = unitOf.get(i.key.slice(ITEM_PREFIX.length));
+      // Each record keeps its unit (records pushed before 21 Dec have none until the next sync), so no item list is read.
+      const u = i.value.unit;
       if (!u) continue;
       units[u] = (units[u] ?? 0) + 1;
       const f = Number(u.split('-')[1]);

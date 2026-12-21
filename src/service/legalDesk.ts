@@ -265,8 +265,10 @@ export class LegalDesk {
   /** The tower's Rules lens: flags not closed. The developer's site team only. */
   async homeLegal(v: Viewer | undefined): Promise<{ flags: FlagView[] } | undefined> {
     if (!staff(v)) return undefined;
-    const { rules, state } = await this.rules();
-    return { flags: await this.views(state.flags.filter((f) => !f.closed), v, rules) };
+    const state = await this.state();
+    // The pinned pages' own rules give the card its bars with no second read (the tower load budget, tests/kvsBudget);
+    // a flag on a pack rule shows its line instead.
+    return { flags: await this.views(state.flags.filter((f) => !f.closed), v, state.pins.flatMap((p) => p.rules)) };
   }
 
   /** Each planned step's findings (by seq), and the procedure flags on the version this plan pinned or earlier. */
