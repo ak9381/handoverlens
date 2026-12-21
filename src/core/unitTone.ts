@@ -32,7 +32,7 @@ export function unitTone(items: ToneItem[]): ToneCounts {
   return { tone: 'some', ...counts };
 }
 
-export const TONE_LABEL: Record<UnitTone, string> = { clear: 'No issues', fixed: 'All fixed', some: 'Some open', many: 'Many open' };
+export const TONE_LABEL: Record<UnitTone, string> = { clear: 'No issues', fixed: 'All fixed', some: 'In progress', many: 'Needs attention' };
 
 /** The one hover line: "Unit 1204: 2 open, 3 proven, 1 waiting on you". Zero counts are left out. */
 export function unitLine(flat: string, c: Omit<ToneCounts, 'tone'>, waitingOnYou = 0): string {

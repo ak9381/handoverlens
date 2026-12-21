@@ -33,7 +33,7 @@ async function look() {
     ok(/^HL-\d+$/.test(key), `look: the phone capture is saved (${key})`);
     await timed('look-panel-open', () => page.goto(panelUrl(key), { waitUntil: 'load' }), () => page.getByTestId('look-card').waitFor());
     const card = await text(page, '[data-testid="look-card"]');
-    ok(/Photo read \(a suggestion\)/.test(card) && card.includes(SEEN), `look: the triage box shows the photo read, labelled a suggestion (${card.slice(0, 160)})`);
+    ok(/Iris, photo read \(a suggestion\)/.test(card) && card.includes(SEEN), `look: the triage box shows the photo read, labelled a suggestion (${card.slice(0, 160)})`);
     ok(/Suggests mold and water damage/.test(await text(page, '[data-testid="look-trade"]')), `look: the trade is named in words (${await text(page, '[data-testid="look-trade"]')})`);
     ok(/Asked on the phone: Is it wet to the touch now\?/.test(await text(page, '[data-testid="look-question"]')), 'look: the open question shows');
     ok((await count(page, '[data-testid="look-thread"] [data-testid="look-question"]')) === 1 && (await count(page, '[data-testid^="look-qa-"]')) === 0, 'thread: before an answer the thread under the raise photo holds the open question only');

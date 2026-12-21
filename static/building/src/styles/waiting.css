@@ -18,9 +18,10 @@
 .hl-wtile .meta { display: flex; align-items: center; gap: var(--hl-s-050); min-width: 0; }
 .hl-wtile .meta .hl-progress.cells { flex: 1; min-width: 0; grid-auto-columns: minmax(2px, 1fr); gap: 1px; height: 6px; }
 .hl-wnorail { flex: 1; height: 6px; border: 1px dashed var(--hl-border-bold); border-radius: 2px; }
-.hl-wtile .ticks { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 8px; }
-.hl-wtile .ticks i { width: 2px; height: 8px; background: var(--hl-subtle); }
-.hl-wtile .ticks span { font-size: var(--hl-fs-caption); line-height: 8px; color: var(--hl-subtle); }
+.hl-wtile .ticks { position: relative; display: flex; align-items: center; justify-content: flex-end; min-height: 12px; padding-left: 0; }
+.hl-wtile .ticks::before { content: ''; position: absolute; left: 0; right: 26px; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; background: var(--hl-neutral-soft); }
+.hl-wtile .ticks i.age { position: absolute; left: 0; top: 50%; height: 4px; margin-top: -2px; max-width: calc(100% - 26px); border-radius: 2px; background: var(--hl-subtle); }
+.hl-wtile .ticks span { font-size: var(--hl-fs-caption); line-height: 12px; color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
 /* The words under a tile keep their room at all times and only show on hover or focus: the strip is anchored at its
    bottom, so words that appeared would push the tile up from under the pointer and swallow the click. */
 .hl-wgroup .what { height: calc(2 * var(--hl-lh-caption)); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-text); text-wrap: pretty; visibility: hidden; }

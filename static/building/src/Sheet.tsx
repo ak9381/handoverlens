@@ -110,7 +110,7 @@ export function ContractorRisers({ rows, picked, counts, onPick }: { rows: impor
                 return <i key={f} className={`${at >= 0 ? 'held' : ''}${cut ? ' cut' : ''}${n ? ` tone-${n >= 2 ? 'many' : 'some'}` : ''}`} />;
               })}
             </span>
-            <span className="hl-riser-n" aria-hidden="true"><b>{r.waiting}</b>{Array.from({ length: Math.min(r.withSite, 6) }, (_, i) => <i key={i} />)}</span>
+            <span className="hl-riser-n" aria-hidden="true"><b>{r.waiting}</b>{r.withSite ? <small>+{r.withSite}</small> : null}</span>
             <span className="hl-riser-name" aria-hidden="true">{r.name.split(' ')[0]}</span>
             <span className="hl-riser-trade" aria-hidden="true">{r.trade}</span>
           </button>
@@ -730,9 +730,10 @@ export default function Sheet(p: SheetProps) {
               )}
             </div>
           ) : moneyOn ? (
-            <Suspense fallback={null}>
+            // The approver lands on Money: the start tip leads here too, as on Items.
+            <>{p.tip}<Suspense fallback={null}>
               <MoneyBlock refreshKey={p.refreshKey} units={units} role={role} tap={moneyTap} grid={p.flat ? gridSlot : null} onPaint={setMoneyPaint} onOpenSnag={p.onOpenSnag} onReview={p.onReview} onLines={p.onLines} lists={seeAll} />
-            </Suspense>
+            </Suspense></>
           ) : lens === 'rules' && p.legal ? (
             <>
               <Suspense fallback={null}>

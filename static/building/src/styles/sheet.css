@@ -282,10 +282,8 @@
 .hl-sheet[data-lens='money'] .hl-floorrail, .hl-sheet[data-lens='rules'] .hl-floorrail { display: none; }
 
 /* The tower at rest: the tone counts as rows of squares, one per unit in that color. */
-.hl-titleblock .hl-tone-legend:has(.hl-sqrow) { flex-direction: column; align-items: flex-start; gap: 0; }
-.hl-tone-count:has(.hl-sqrow) { display: grid; grid-template-columns: 7.5em 2.5em 1fr; min-height: 32px; gap: 0; text-align: left; }
-.hl-sqrow { display: inline-flex; flex-wrap: wrap; gap: 3px; }
-.hl-sqrow .hl-sq { width: 9px; height: 9px; }
+/* The title block is a scrolling flex column: the legend keeps its own height and never shrinks over the button below. */
+.hl-titleblock > * { flex-shrink: 0; }
 
 /* Contractors lens: the riser diagram. A column per contractor, a notch per floor (1 at the foot); hue only on the
    floors where items wait on the picked one. */
@@ -304,6 +302,18 @@
 @media (prefers-reduced-motion: reduce) { .hl-riser[aria-pressed='true'] .hl-riser-bar { animation: none; } }
 .hl-riser-n { display: flex; align-items: center; gap: 2px; margin-top: var(--hl-s-050); }
 .hl-riser-n b { font-family: var(--hl-mono); font-size: var(--hl-fs-body); font-variant-numeric: tabular-nums; color: var(--hl-text); }
-.hl-riser-n i { width: 6px; height: 6px; border: 1px solid var(--hl-border-bold); }
+.hl-riser-n small { font-size: var(--hl-fs-caption); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
 .hl-riser-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--hl-fs-small); font-weight: var(--hl-fw-strong); }
 .hl-riser-trade { font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); }
+
+/* The tower at rest as one progress bar (ToneLegend on the sheet): fixed, then some open, then many open, with the share
+   fixed and the units left above it and the keys (filters) below. Each part grows with its count; a change animates. */
+.hl-titleblock .hl-tone-progress { display: grid; gap: var(--hl-s-100); width: 100%; max-width: 420px; flex-direction: column; white-space: normal; }
+.hl-tp-head { display: flex; justify-content: space-between; align-items: baseline; font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+.hl-tp-head b { font-size: var(--hl-fs-title-s, 20px); color: var(--hl-text); margin-right: 4px; }
+.hl-tp-bar { display: flex; gap: 2px; height: 12px; border-radius: 999px; overflow: hidden; background: var(--hl-neutral-soft); }
+.hl-tp-bar i { display: block; min-width: 6px; background: var(--tone); cursor: pointer; transition: flex-grow var(--hl-dur-2, 240ms) var(--hl-ease), opacity var(--hl-dur-1) var(--hl-ease); }
+.hl-tone-progress:has(.hl-tp-bar i.on) .hl-tp-bar i:not(.on) { opacity: .35; }
+.hl-tp-keys { display: flex; flex-wrap: wrap; gap: 0 var(--hl-s-200); }
+.hl-tp-keys .hl-tone-count { min-height: 32px; font-size: var(--hl-fs-small); }
+@media (prefers-reduced-motion: reduce) { .hl-tp-bar i { transition: none; } }
