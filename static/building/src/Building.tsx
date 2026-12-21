@@ -232,6 +232,14 @@ export default function Building() {
     if (u) setFloor(u.floor);
     setPlanUnit(id);
   }
+  /** A contractor's row anywhere (Overview, Settings): the tower on the Contractors lens with it picked. */
+  function pickContractor(name: string) {
+    setContractor(name);
+    setLens('contractors');
+    setUnitView(null);
+    setFloor(null);
+    setDashView('tower');
+  }
   /** A unit picked on the tower, the grid, a floor or the finder: the sheet fills around it. Raising opens its plan. */
   function openUnit(id: string, issueKey?: string) {
     if (raising || !has3D(id)) return openFlat(id);
@@ -395,7 +403,7 @@ export default function Building() {
         <Suspense fallback={<SheetLoading />}>
           <Lists tab={listTab} onTab={setListTab} lens={null} onLens={(l) => { setLens(l); setDashView('tower'); }} onTower={() => { setLens('items'); setDashView('tower'); }}
             title={projectName} units={units} can3d={isDemo && !grid} legal={legal} refreshKey={dashKey} role={role} onRaised={load} onRaiseFromTower={raiseFromTower}
-            onOpenSnag={openSnagFrom} onOpenFlat={(id) => openUnit(id)} find={<>{tools}<FindUnit units={units} onOpen={(u) => openUnit(u.unitId)} quiet /></>} />
+            onOpenSnag={openSnagFrom} onOpenFlat={(id) => openUnit(id)} onContractor={pickContractor} find={<>{tools}<FindUnit units={units} onOpen={(u) => openUnit(u.unitId)} quiet /></>} />
         </Suspense>
       ) : (
         <Sheet units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} isDemo={isDemo} legal={legal} onLegal={load} projectName={projectName} refreshKey={dashKey}
@@ -411,8 +419,8 @@ export default function Building() {
           <button type="button" className="hl-btn" onClick={retry}>Try again</button>
         </div>
       )}
-      {doorsOpen && <DoorCodes onClose={() => setDoorsOpen(false)} />}
-      {settingsOpen && <Settings units={allUnits} onClose={async () => { setSettingsOpen(false); await refresh(); }} />}
+      {doorsOpen && <DoorCodes onClose={() => setDoorsOpen(false)} onUnit={(id) => { setDoorsOpen(false); openUnit(id); }} />}
+      {settingsOpen && <Settings units={allUnits} onClose={async () => { setSettingsOpen(false); await refresh(); }} onContractor={(c) => { setSettingsOpen(false); pickContractor(c); }} />}
       {planU && (
         <div className="hl-scrim" onClick={() => { setPlanUnit(null); setSnag(null); }}>
           <FlatPlan

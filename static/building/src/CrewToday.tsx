@@ -149,7 +149,7 @@ function Row({ r, timeZone, report, notify }: { r: MusterToday['rows'][number]; 
 
 /** timeZone: the property's zone, so "Saved 7:42 AM" is site time wherever the reviewer sits. */
 /** `initial`: the dashboard fetched the list with its own data, so it is in place at first paint and nothing below it jumps. */
-export default function CrewToday({ refreshKey, onSaved, timeZone, initial }: { refreshKey: number; onSaved: () => void; timeZone?: string; initial?: MusterToday | null }) {
+export default function CrewToday({ refreshKey, onSaved, timeZone, initial, onTower }: { refreshKey: number; onSaved: () => void; timeZone?: string; initial?: MusterToday | null; /** The Crew lens on the tower. */ onTower?: () => void }) {
   const [d, setD] = useState<MusterToday | null>(initial ?? null);
   const [tick, setTick] = useState(0);
   // The dashboard's first fetch already brought `initial`: skip the duplicate musterToday call on mount only.
@@ -190,6 +190,7 @@ export default function CrewToday({ refreshKey, onSaved, timeZone, initial }: { 
       <h2>
         <Icon name="crew" size={16} /> Daily headcount, {fmtDate(`${d.day}T12:00:00Z`)}: <small className="hl-crew-state">{state}</small>
         {d.rows.length > 0 && <> <button type="button" className="hl-link" aria-expanded={open} aria-controls="crew-rows" data-testid="crew-today-open" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Count'}</button></>}
+        {onTower && <> <button type="button" className="hl-link" data-testid="crew-today-tower" onClick={onTower}>Crew on the tower</button></>}
       </h2>
       <div id="crew-rows" hidden={!open}>
       <ul className="hl-muster">

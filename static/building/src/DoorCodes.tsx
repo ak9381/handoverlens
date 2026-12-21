@@ -17,7 +17,7 @@ function DoorQr({ code, label }: { code: string; label: string }) {
 
 type Sheet = { on: boolean; codes: { unitId: string; label: string; code: string }[] };
 
-export default function DoorCodes({ onClose }: { onClose: () => void }) {
+export default function DoorCodes({ onClose, onUnit }: { onClose: () => void; /** A unit's number opens it on the tower. */ onUnit?: (unitId: string) => void }) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -62,7 +62,7 @@ export default function DoorCodes({ onClose }: { onClose: () => void }) {
             <div className="hl-door-grid">
               {sheet.codes.map((c) => (
                 <div key={c.unitId} className="hl-door-card" data-testid={`door-${c.unitId}`}>
-                  <span>{c.label}</span>
+                  {onUnit ? <button type="button" className="hl-link" data-testid={`door-open-${c.unitId}`} onClick={() => onUnit(c.unitId)}>{c.label}</button> : <span>{c.label}</span>}
                   <DoorQr code={c.code} label={c.label} />
                   <b>{c.code}</b>
                 </div>

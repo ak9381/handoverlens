@@ -249,7 +249,7 @@ const BY: { id: By; label: string }[] = [{ id: 'contractor', label: 'By contract
  * The overview's one chart: by contractor (default) or by trade, one scale for both. A contractor's row opens that
  * contractor's record under it (closed, comebacks, claims, withheld), so the contractors are listed once.
  */
-function Breakdown({ byTrade, byContractor, refreshKey, onOpenSnag }: { byTrade: Data['byDiscipline']; byContractor: Data['byContractor']; refreshKey: number; onOpenSnag: (issueKey: string, unitId: string) => void }) {
+function Breakdown({ byTrade, byContractor, refreshKey, onOpenSnag, onContractor }: { byTrade: Data['byDiscipline']; byContractor: Data['byContractor']; refreshKey: number; onOpenSnag: (issueKey: string, unitId: string) => void; onContractor?: (name: string) => void }) {
   const [by, setBy] = useState<By>('contractor');
   const [open, setOpen] = useState<string | null>(null);
   const scores = useScorecards(refreshKey);
@@ -266,6 +266,7 @@ function Breakdown({ byTrade, byContractor, refreshKey, onOpenSnag }: { byTrade:
           <span className="hl-sr" data-sr>{cards.map((c) => `${c.contractor}, ${c.trade}: ${c.line}`).join('. ')}</span>
         </button>
         {open === key && <ContractorRecord id={id} cards={cards} d={scores} onOpenSnag={onOpenSnag} />}
+        {open === key && onContractor && <button type="button" className="hl-link hl-seeall" data-testid="score-tower" onClick={() => onContractor(key)}>See {key} on the tower</button>}
       </div>
     );
   };
@@ -309,7 +310,7 @@ function Loading() {
  * activity as tabs, with the sheet's lens row over them so any lens is one tap back to the building.
  * `onRaised`: a punch item was raised here, so the tower's units reload too.
  */
-export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFromTower, tab, onTab, onLens, onTower, refreshKey, role, title, units = [], can3d = false, find }: { onOpenSnag: (issueKey: string, unitId: string, role?: Role) => void; onOpenFlat: (unitId: string) => void; onRaised?: () => void; onRaiseFromTower?: () => void; tab: DashTab; onTab: (t: DashTab) => void; lens: null; onLens: (l: SheetLens) => void; onTower: () => void; refreshKey: number; role?: Role | null; title?: string; units?: PlanUnit[]; can3d?: boolean; legal?: HomeLegal; find?: ReactNode }) {
+export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFromTower, tab, onTab, onLens, onTower, onContractor, refreshKey, role, title, units = [], can3d = false, find }: { onOpenSnag: (issueKey: string, unitId: string, role?: Role) => void; onOpenFlat: (unitId: string) => void; onRaised?: () => void; onRaiseFromTower?: () => void; tab: DashTab; onTab: (t: DashTab) => void; lens: null; onLens: (l: SheetLens) => void; onTower: () => void; /** A contractor's row to the Contractors lens with it picked. */ onContractor?: (name: string) => void; refreshKey: number; role?: Role | null; title?: string; units?: PlanUnit[]; can3d?: boolean; legal?: HomeLegal; find?: ReactNode }) {
   const [d, setD] = useState<Data | null>(null);
   const [crew, setCrew] = useState<MusterToday | null>(null);
   const [changes, setChanges] = useState<ProcedureView | null>(null);
@@ -428,7 +429,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
           <ProcedureChanges refreshKey={refreshKey} initial={changes} onOpenSnag={(k, u) => onOpenSnag(k, u)} />
 
           {/* The work first; the daily headcount is one line under it that opens to the counters. */}
-          <CrewToday refreshKey={refreshKey} initial={crew} timeZone={zoneOf(d.rules)} onSaved={() => undefined} />
+          <CrewToday refreshKey={refreshKey} initial={crew} timeZone={zoneOf(d.rules)} onSaved={() => undefined} onTower={() => onLens('crew')} />
         </>)}
 
 
@@ -440,7 +441,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
           <N n={d.stats.open} testid="kpi-open" /> open, <N n={d.stats.fixing} testid="kpi-fixing" /> being fixed and <N n={d.stats.verified} testid="kpi-verified" /> proven{d.stats.overdue ? <>, <span className="late"><N n={d.stats.overdue} testid="kpi-overdue" /> overdue</span></> : <span className="hl-sr" data-sr>, <N n={0} testid="kpi-overdue" /> overdue</span>}.
           <> <button type="button" className="hl-link" data-testid="overview-tower" onClick={onTower}>See them on the tower</button></>
         </p>
-        <Breakdown byTrade={byTrade} byContractor={d.byContractor} refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />
+        <Breakdown byTrade={byTrade} byContractor={d.byContractor} refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} onContractor={onContractor} />
 
         <section className="hl-dcard wide" data-testid="flats">
           <h2>Ready for a handover record <span>{readyUnits.length}</span></h2>

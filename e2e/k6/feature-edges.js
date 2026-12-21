@@ -795,7 +795,33 @@ async function contractors() {
   }
 }
 
-const GROUPS = { contractors, deletedInJira, vpPanelOpen, doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges, fixerNetworkEdges };
+/** Every screen leads back to the tower (21 Dec): Overview and Settings contractor rows, door codes, the headcount, Admin. */
+async function towerLinks() {
+  const picked = (page) => page.evaluate(() => document.querySelector('[data-testid="contractor-row"][aria-pressed="true"]')?.dataset.name ?? '');
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&tab=overview', '[data-testid="breakdown"]', { name: 'links-overview' });
+  try {
+    await page.locator('[data-testid="score-WO-114"]').click();
+    await page.locator('[data-testid="score-tower"]').click();
+    ok(await until(page, () => !!document.querySelector('[data-testid="contractor-row"][aria-pressed="true"]')) && /AquaSeal/.test(await picked(page)), `links: an Overview contractor opens the Contractors lens on it (${await picked(page)})`);
+    await page.goto(`${BASE}?mock&role=qa&tab=site`, { waitUntil: 'load' });
+    await page.locator('[data-testid="crew-today-tower"]').click();
+    ok(await until(page, () => document.querySelector('[data-testid="lens-crew"]')?.getAttribute('aria-pressed') === 'true'), 'links: the daily headcount opens the Crew lens');
+    await page.goto(`${BASE}?mock&role=qa&doors`, { waitUntil: 'load' });
+    await page.locator('[data-testid="door-open-A-14-1401"]').click();
+    ok(await until(page, () => !!document.querySelector('[data-testid="unit-view"]')), 'links: a unit on the door code sheet opens it on the tower');
+    await page.goto(`${BASE}?mock&role=qa&settings`, { waitUntil: 'load' });
+    await page.locator('[data-testid="con-tower-AquaSeal Contractors"]').click();
+    ok(await until(page, () => !!document.querySelector('[data-testid="contractor-row"][aria-pressed="true"]')) && /AquaSeal/.test(await picked(page)), `links: a Settings contractor's floors open the Contractors lens on it (${await picked(page)})`);
+    await page.goto(`${BASE}?mock&view=admin`, { waitUntil: 'load' });
+    await page.locator('[data-testid="admin-tower"]').click();
+    ok(await until(page, () => !/view=admin/.test(location.search) && !!document.querySelector('[data-testid="dashboard"]'), null, 15000), 'links: Admin opens the tower with one button');
+    ok((await errors()).length === 0, `links: no page errors (${(await errors()).join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+const GROUPS = { contractors, towerLinks, deletedInJira, vpPanelOpen, doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges, fixerNetworkEdges };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;
