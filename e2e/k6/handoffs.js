@@ -153,6 +153,22 @@ async function lineKeys() {
   }
 }
 
+/** F8. The approver (the costing engineer) lands on the Money lens; a link that names a lens still wins. */
+async function costingLands() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=approver', '[data-testid="dashboard"]', { name: 'costing' });
+  try {
+    ok(await until(page, () => document.querySelector('[data-testid="dashboard"]')?.dataset.lens === 'money', null, 15000), 'costingLands: the approver opens on the Money lens');
+    ok(await seen(page, '[data-testid="money-certify"]', 15000), 'costingLands: Certify is in reach');
+    await shot(page, '8-costing-money');
+    await page.goto(BASE + '?mock&role=approver&tab=rules', { waitUntil: 'load' });
+    ok(await until(page, () => document.querySelector('[data-testid="dashboard"]')?.dataset.lens === 'rules', null, 15000), 'costingLands: a link to the Rules lens wins');
+    const e = await errors();
+    ok(e.length === 0, `costingLands: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  await runGroups({ jiraKey, handBack, roles, changeCard, planBack, lineKeys });
+  await runGroups({ jiraKey, handBack, roles, changeCard, planBack, lineKeys, costingLands });
 }

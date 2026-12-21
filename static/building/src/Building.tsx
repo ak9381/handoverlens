@@ -136,9 +136,11 @@ export default function Building() {
     if (!reducedMotion() && webglAvailable()) void preload3D().then(later, later);
     else later();
   }, [load]);
-  // The VP reads: the Rework lens is their landing, unless a link names another.
+  // The VP reads: the Rework lens is their landing; the approver checks claims and bills (the costing engineer), so
+  // they land on the Money lens. A link that names a lens wins.
   useEffect(() => {
     if (role === 'vp' && !linked()) setLens('vp');
+    if (role === 'approver' && !linked()) setLens('money');
   }, [role]);
   // The list you are on is kept for a reload in this browser tab.
   useEffect(() => {
