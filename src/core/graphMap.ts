@@ -103,6 +103,48 @@ export function itemText(f: ItemFact): string {
   return lines.join('\n');
 }
 
+/** What the job card draws from an item's record: its steps and its decisions, read back from itemText's lines. */
+export type ItemMemory = { steps: { no: number; name: string; proven: boolean }[]; decisions: { kind: Decision['kind']; by: string; at: string; step?: number; comeback?: string; line: string }[] };
+const D = '(\\d{4}-\\d{2}-\\d{2})';
+// One pattern per decisionLine case, in its words; the groups are [step?, by, day] or [by, day].
+const READ: [Decision['kind'], RegExp, boolean][] = [
+  ['plan_approved', new RegExp(`^Fix plan approved by (.+) on ${D}\\.$`), false],
+  ['step_witness_rejected', new RegExp(`^Step (\\d+) rejected at the video check by (.+) on ${D}\\.$`), true],
+  ['step_recorded', new RegExp(`^Step (\\d+) recorded by (.+) on ${D}\\.$`), true],
+  ['step_witnessed', new RegExp(`^Step (\\d+) approved by (.+) on ${D}\\.$`), true],
+  ['claim_accepted', new RegExp(`^Step (\\d+) claim accepted by (.+) on ${D}\\.$`), true],
+  ['claim_sent_back', new RegExp(`^Step (\\d+) claim sent back by (.+) on ${D}\\.$`), true],
+  ['signed', new RegExp(`^QA signed off by (.+) on ${D}\\.$`), false],
+  ['close_refused', new RegExp(`^Close refused for (.+) on ${D}: `), false],
+  ['recheck_comeback', new RegExp(`^Re-check by (.+) on ${D} found it not fixed`), false],
+  ['legal_flag', new RegExp(`^Legal flag raised by (.+) on ${D}:`), false],
+  ['legal_ack', new RegExp(`^Legal flag acknowledged by (.+) on ${D}:`), false],
+  ['agent_note', new RegExp(`^Agent (.+) on ${D}:`), false],
+];
+/**
+ * The steps and decisions in an item's record (itemText, or the same text read back from Teamwork Graph). Lines it does
+ * not know are left out, so the page never guesses at a sentence.
+ */
+export function parseItemText(text: string): ItemMemory {
+  const out: ItemMemory = { steps: [], decisions: [] };
+  for (const line of text.split('\n')) {
+    const st = /^Step (\d+) (.+): (proven|not proven)\.$/.exec(line);
+    if (st) {
+      out.steps.push({ no: Number(st[1]), name: st[2], proven: st[3] === 'proven' });
+      continue;
+    }
+    for (const [kind, re, stepped] of READ) {
+      const m = re.exec(line);
+      if (!m) continue;
+      const [by, at] = stepped ? [m[2], m[3]] : [m[1], m[2]];
+      const comeback = kind === 'recheck_comeback' ? /, comeback (\S+) raised\.$/.exec(line)?.[1] : undefined;
+      out.decisions.push({ kind, by, at, line, ...(stepped ? { step: Number(m[1]) } : {}), ...(comeback ? { comeback } : {}) });
+      break;
+    }
+  }
+  return out;
+}
+
 const day = (at: string) => at.slice(0, 10);
 const stepsText = (xs: { no: number; name?: string }[]) => xs.map((m) => `step ${m.no}${m.name ? ` ${m.name}` : ''}`).join(', ');
 

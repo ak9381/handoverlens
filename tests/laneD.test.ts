@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { makeService } from './helpers';
 import { dayTicks, waitGroups, waitingUnits } from '../static/building/src/waitingMath';
+import { initials, memTicks } from '../static/building/src/memoryLine';
+
+describe('the job card memory line', () => {
+  const d = (kind: 'signed' | 'step_recorded' | 'close_refused', by: string, at: string) => ({ kind, by, at, line: `${kind} ${by}` });
+  it('places decisions by day, stacks a day, tones by state and writes initials', () => {
+    const { ticks, from, to } = memTicks([d('signed', 'Lena Ortiz', '2026-12-09'), d('step_recorded', 'Raj Patel', '2026-12-01'), d('close_refused', 'Iris', '2026-12-01')]);
+    expect([from, to]).toEqual(['2026-12-01', '2026-12-09']);
+    expect(ticks.map((t) => [t.x, t.row, t.who, t.tone])).toEqual([[0, 0, 'RP', 'ink'], [0, 1, 'Ir', 'open'], [1, 0, 'LO', 'ok']]);
+    expect(memTicks([d('signed', 'A B', '2026-12-01')]).ticks[0].x).toBe(0.5);
+    expect(memTicks([]).ticks).toEqual([]);
+    expect(initials('Owner of Unit 1204')).toBe('OO');
+  });
+});
 
 const me = { accountId: 'akash' };
 

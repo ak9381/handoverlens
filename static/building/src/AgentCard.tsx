@@ -12,6 +12,49 @@ import { clockTime } from './clock';
 import { REJECT_REASONS, rejectWhy } from './Decide';
 import { unitNo } from './AgentsLens';
 import { ErrorMsg } from './ui';
+import { parseItemText, type ItemMemory } from '@app/core/graphMap';
+import { memTicks } from './memoryLine';
+import './styles/memory.css';
+
+type Memory = { source: 'teamwork-graph' | 'smartsnagfix'; note?: string; mem: ItemMemory };
+const shortDay = (d?: string) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '');
+const SOURCE = { 'teamwork-graph': 'Teamwork Graph', smartsnagfix: 'SmartSnagFix' } as const;
+
+/**
+ * The Memory view (review 6, D6): what the team already decided on this item, read back from its Teamwork Graph record
+ * (or built here when the graph is not connected; the stamp says which). The recalled steps as a rail, the decisions as
+ * ticks on a date line with the person's initials; a tick opens its sentence, a comeback opens that item.
+ */
+function MemoryView({ m, unitId, onOpenItem }: { m: Memory; unitId: string; onOpenItem: (issueKey: string, unitId: string) => void }) {
+  const [pick, setPick] = useState<number | null>(null);
+  const { ticks, from, to } = memTicks(m.mem.decisions);
+  const rows = Math.max(1, ...ticks.map((t) => t.row + 1));
+  const t = pick === null ? undefined : ticks[pick];
+  return (
+    <div className="hl-amem" role="region" aria-label={`Memory, from ${SOURCE[m.source]}`} data-testid="agent-memory">
+      <p className="src" data-testid="agent-memory-source"><Mark id="archie" size={18} /><b>{SOURCE[m.source]}</b>{m.note && <span className="tag">{m.note}</span>}</p>
+      {m.mem.steps.length > 0 && (
+        <div className="hl-arail" data-testid="agent-memory-rail">{m.mem.steps.map((x) => <span key={x.no} className={`hl-arail-step${x.proven ? '' : ' miss'}`} title={x.name} aria-label={`Step ${x.no}, ${x.name}, ${x.proven ? 'proven' : 'not proven'}`}>{x.no}{x.proven && <i className="hl-asq ok" />}</span>)}</div>
+      )}
+      {ticks.length > 0 && (
+        <div className="line" role="group" aria-label={`${ticks.length} decisions`} style={{ ['--rows' as string]: rows }}>
+          <i className="axis" />
+          {ticks.map((k, i) => (
+            <button key={i} type="button" className={`tick ${k.tone}`} style={{ left: `${k.x * 100}%`, ['--row' as string]: k.row }} aria-pressed={pick === i} aria-label={k.line} title={k.line} data-testid="agent-memory-tick" onClick={() => setPick(pick === i ? null : i)}>{k.who}</button>
+          ))}
+          <span className="d from">{shortDay(from)}</span>
+          <span className="d to">{shortDay(to)}</span>
+        </div>
+      )}
+      {t && (
+        <p className="said" data-testid="agent-memory-line">
+          <i className={`hl-asq ${t.tone === 'ink' ? 'none' : t.tone}`} />{t.line}
+          {t.comeback && <button type="button" className="hl-link" onClick={() => onOpenItem(t.comeback!, unitId)}>Open {t.comeback}</button>}
+        </p>
+      )}
+    </div>
+  );
+}
 
 type Box = { key: string; hop?: Hop; you?: true };
 const FIXED: AgentId[] = ['janus', 'portia', 'carter', 'belle'];
@@ -117,13 +160,16 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: 
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string; retry?: () => void } | null>(null);
+  const [memory, setMemory] = useState<Memory | null>(null);
   const top = useRef<HTMLButtonElement>(null);
   const load = async () => {
-    const r = await call<Card>('getAgentCard', { issueKey });
+    // The memory is a second, optional read beside the card: no box when it is refused or fails.
+    const [r, m] = await Promise.all([call<Card>('getAgentCard', { issueKey }), call<{ source: Memory['source']; lines: string[]; note?: string }>('graphMemory', { issueKey })]);
     if (r.ok) {
       setCard(r.data);
       setErr(null);
     } else setErr(r.error.message);
+    setMemory(m.ok ? { source: m.data.source, ...(m.data.note ? { note: m.data.note } : {}), mem: parseItemText(m.data.lines.join('\n')) } : null);
   };
   useEffect(() => {
     void load();
@@ -203,7 +249,7 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: 
           <button ref={top} type="button" className="hl-link" data-testid={open ? 'agent-wire-close' : 'agent-card-back'} onClick={open ? closeWire : onBack}>{open ? 'Close' : 'Tower'}</button>
           <span className="mono">{card.issueKey}</span>
         </div>
-        {wire ? <Wiring h={wire} card={card} hops={card.hops} /> : (
+        {cur === 'memory' && memory ? <MemoryView m={memory} unitId={card.unitId} onOpenItem={onOpenItem} /> : wire ? <Wiring h={wire} card={card} hops={card.hops} /> : (
           <div className="view">
             {card.frames.length > 0 ? <BigFrame k={card.frames[sel - 1]} hint={card.evidence} n={sel} seq={seq} /> : <div className="hl-abig none" />}
             <div className="side">
@@ -213,6 +259,14 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: 
           </div>
         )}
         <div className={`hl-astamps${fresh ? ' fresh' : ''}`} role="group" aria-label="Who handled this, in order" data-testid="agent-stamps">
+          {memory && (
+            <span className="hl-acontents">
+              <button type="button" className="box mem" data-box="memory" aria-pressed={cur === 'memory'} aria-label={`Memory from ${SOURCE[memory.source]}: ${memory.mem.decisions.length} decisions`} data-testid="agent-stamp-memory" onClick={() => (open === 'memory' ? closeWire() : setOpen('memory'))}>
+                <Mark id="archie" /><b>Memory</b><span className="tag">{SOURCE[memory.source]}</span><span className="mono">{memory.mem.decisions.length} decisions</span>
+              </button>
+              <i className="seg" />
+            </span>
+          )}
           {boxes.map((b, i) => {
             const seg = i ? <i className={`seg${i <= irisAt ? ' heavy' : ''}`} /> : null;
             const style = { ['--i' as string]: i };

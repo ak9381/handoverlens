@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { HandoverService } from '../src/service/service';
 import { FakeConfluence, FakeGraph, FakeJira, FakeJiraAdmin, MemoryStore } from '../src/service/memory';
-import { approvalLines, batches, BILLING_GROUP, crossBuilding, graphIds, graphObjects, holdsByWhy, itemObject, moneyObject, type ItemFact, type MoneyFact } from '../src/core/graphMap';
+import { approvalLines, batches, BILLING_GROUP, crossBuilding, graphIds, graphObjects, holdsByWhy, itemObject, itemText, moneyObject, parseItemText, type Decision, type ItemFact, type MoneyFact } from '../src/core/graphMap';
 import { CONNECTION_KEY } from '../src/service/graphSync';
 
 const ADMIN = 'akash';
@@ -29,6 +29,32 @@ async function site(connected = true) {
   if (connected) await store.putMeta(CONNECTION_KEY, { connectionId: 'conn-1', at: NOW });
   return { svc, store, jira, graph };
 }
+
+describe('item memory read back', () => {
+  it('parseItemText gives back the steps and every kind of decision itemText wrote', () => {
+    const at = '2026-12-05T09:00:00.000Z';
+    const decisions: Decision[] = [
+      { kind: 'plan_approved', by: 'Megan Shaw', at },
+      { kind: 'step_recorded', by: 'Raj Patel', at, step: 3 },
+      { kind: 'step_witnessed', by: 'Megan Shaw', at, step: 3 },
+      { kind: 'step_witness_rejected', by: 'Megan Shaw', at, step: 5 },
+      { kind: 'claim_accepted', by: 'Lena Ortiz', at, step: 6 },
+      { kind: 'claim_sent_back', by: 'Lena Ortiz', at, step: 6 },
+      { kind: 'signed', by: 'Lena Ortiz', at },
+      { kind: 'close_refused', by: 'Raj Patel', at, missing: [{ no: 4, name: 'Flood test' }] },
+      { kind: 'recheck_comeback', by: 'Owner on (unit)', at, comeback: 'HL-19' },
+      { kind: 'legal_flag', by: 'Portia', at, line: 'Clause 7.2 asks 10%.' },
+      { kind: 'legal_ack', by: 'Megan Shaw', at, line: 'Clause 7.2: agreed.' },
+      { kind: 'agent_note', by: 'Iris', at, line: 'Step 4 has no reading.' },
+    ];
+    const f = fact({ decisions, steps: [{ no: 1, name: 'Find the source', proven: true }, { no: 8, name: 'Flood test: 24 h', proven: false }] });
+    const m = parseItemText(itemText(f));
+    expect(m.steps).toEqual([{ no: 1, name: 'Find the source', proven: true }, { no: 8, name: 'Flood test: 24 h', proven: false }]);
+    expect(m.decisions.map((d) => [d.kind, d.by, d.at, d.step])).toEqual(decisions.map((d) => [d.kind, d.by, '2026-12-05', d.step]));
+    expect(m.decisions.find((d) => d.kind === 'recheck_comeback')?.comeback).toBe('HL-19');
+    expect(parseItemText('Something new the graph says.\nStep x: maybe.')).toEqual({ steps: [], decisions: [] });
+  });
+});
 
 describe('graph mapping', () => {
   it('an item is a page document under its unit, associated with its Jira issue and, for a comeback, the original', () => {

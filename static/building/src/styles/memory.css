@@ -1,0 +1,24 @@
+/* The job card's Memory (AgentCard.tsx MemoryView): the source stamp, the recalled rail, the decisions on a date line.
+   Colour only on a tick's state: green approved or signed, red refused or sent back, ink recorded or said. */
+.hl-amem { flex: 1; min-height: 0; display: grid; align-content: center; gap: var(--hl-s-200); max-width: 720px; overflow-y: auto; }
+.hl-amem .src { display: flex; align-items: center; gap: var(--hl-s-100); margin: 0; }
+.hl-amem .src .tag { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+.hl-amem .hl-arail { grid-template-columns: repeat(8, minmax(0, 1fr)); margin: 0; }
+.hl-amem .line { --tick: 28px; position: relative; height: calc(var(--rows) * (var(--tick) + 4px) + 28px); margin: 0 calc(var(--tick) / 2); }
+.hl-amem .axis { position: absolute; left: 0; right: 0; bottom: 22px; height: 1px; background: var(--hl-border-bold); }
+.hl-amem .tick { position: absolute; bottom: calc(26px + var(--row) * (var(--tick) + 4px)); width: var(--tick); height: var(--tick); margin-left: calc(var(--tick) / -2); padding: 0; border: 1px solid var(--hl-text); border-radius: var(--hl-r-xs); background: var(--hl-surface); color: var(--hl-text); font: 600 11px/1 var(--hl-mono, ui-monospace, monospace); cursor: pointer; transition: background-color var(--hl-dur-1) var(--hl-ease); }
+.hl-amem .tick.ok { border-color: var(--hl-verified); background: var(--hl-verified-soft); color: var(--hl-verified-text); }
+.hl-amem .tick.open { border-color: var(--hl-open); background: var(--hl-open-soft); color: var(--hl-open-text); }
+.hl-amem .tick[aria-pressed='true'] { outline: 2px solid var(--hl-text); outline-offset: 2px; }
+.hl-amem .tick:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-amem .d { position: absolute; bottom: 0; font-size: var(--hl-fs-caption); line-height: 16px; color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+.hl-amem .d.from { left: calc(var(--tick) / -2); }
+.hl-amem .d.to { right: calc(var(--tick) / -2); }
+.hl-amem .said { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); margin: 0; }
+.hl-astamps .box.mem { flex: 0.8; }
+@media (max-width: 760px) {
+  .hl-amem { padding: 0 var(--hl-s-200); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hl-amem .tick { transition: none; }
+}
