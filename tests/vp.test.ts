@@ -185,13 +185,15 @@ describe('portfolio (the VP gadget)', () => {
     const [p] = s.portfolio;
     expect(s.portfolio).toHaveLength(1);
     expect(p).toMatchObject({ key: 'HL', name: 'Skyline', estimate: { total: 13277480, allowance: 663874, pct: 5, used: 1100 }, saved: { held: 4340, retainageKept: 180, backCharges: 0 } });
-    expect(p.trades.map((t) => [t.trade, t.boq, t.allowance, t.actual, t.medianDays, t.targetDays, t.comebacks, t.provenFirstTime, t.contractor])).toEqual([
-      ['Structure', 6552500, 327625, 0, 9.8, 30, 0, 0, 'Bedrock Structures'],
-      ['Finishes', 2494000, 124700, 0, 1.8, 30, 0, 0, 'Finecraft Interiors'],
-      ['Plumbing', 1571780, 78589, 1100, 5.1, 30, 4, 1, 'AquaSeal Contractors'],
-      ['Electrical', 1118000, 55900, 0, 2.8, 30, 1, 2, 'VoltLine Electric'],
-      ['HVAC', 1541200, 77060, 0, 0.8, 30, 0, 0, 'AirFlow MEP'],
+    // Plumbing first: the only trade with money at stake (rework $1,100 and $4,340 held on AquaSeal's pay apps).
+    expect(p.trades.map((t) => [t.trade, t.boq, t.allowance, t.actual, t.held, t.medianDays, t.targetDays, t.comebacks, t.provenFirstTime, t.contractor])).toEqual([
+      ['Plumbing', 1571780, 78589, 1100, 4340, 5.1, 30, 4, 1, 'AquaSeal Contractors'],
+      ['Structure', 6552500, 327625, 0, 0, 9.8, 30, 0, 0, 'Bedrock Structures'],
+      ['Finishes', 2494000, 124700, 0, 0, 1.8, 30, 0, 0, 'Finecraft Interiors'],
+      ['Electrical', 1118000, 55900, 0, 0, 2.8, 30, 1, 2, 'VoltLine Electric'],
+      ['HVAC', 1541200, 77060, 0, 0, 0.8, 30, 0, 0, 'AirFlow MEP'],
     ]);
+    expect(p.trades.reduce((n, t) => n + t.held, 0)).toBe(s.numbers.held.n);
     // The rework total is the per-trade rework, and the allowance shares add up to the whole.
     expect(p.estimate.used).toBe(s.rework.total.n);
     expect(p.trades.reduce((n, t) => n + t.allowance, 0)).toBe(663874);

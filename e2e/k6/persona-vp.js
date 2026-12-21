@@ -155,14 +155,28 @@ async function gadget() {
     const p = sum.ok ? sum.data.portfolio[0] : null;
     await chk(g.page, !!p && p.estimate.total === 13277480 && p.estimate.allowance === 663874 && p.estimate.pct === 5, `vp gadget: the estimate is the BOQ and the allowance 5% of it (${p ? `${p.estimate.total} ${p.estimate.allowance}` : sum.error?.message})`);
     const est = (await text(g.page, '[data-testid="vp-pf-estimate"]')).replace(/\s+/g, ' ').trim();
-    await chk(g.page, est === '$13.3M estimate $663.9K defect allowance at 5% $1.1K used on rework', `vp gadget: the project line ("${est}")`);
+    await chk(g.page, est === 'Skyline has used $1.1K of its $663.9K defect allowance (0.2%), set at 5% of the $13.3M estimate.', `vp gadget: one sentence with the key fact ("${est}")`);
     const plumb = p && p.trades.find((t) => t.trade === 'Plumbing');
-    await chk(g.page, !!plumb && plumb.actual === 1100 && plumb.allowance === 78589 && plumb.comebacks === 4 && plumb.contractor === 'AquaSeal Contractors', `vp gadget: Plumbing rework $1,100 against its $78,589 share, 4 came back (${JSON.stringify(plumb)})`);
+    await chk(g.page, !!plumb && plumb.actual === 1100 && plumb.held === 4340 && plumb.allowance === 78589 && plumb.comebacks === 4 && plumb.contractor === 'AquaSeal Contractors' && p.trades[0].trade === 'Plumbing', `vp gadget: Plumbing first, rework $1,100 and $4,340 held against its $78,589 share, 4 came back (${JSON.stringify(plumb)})`);
     const look = await g.page.evaluate(() => {
-      const rows = [...document.querySelectorAll('[data-testid^="vp-pf-trade-"]')];
-      return { rows: rows.length, buttons: rows.filter((r) => r.tagName === 'BUTTON').length, bars: rows.map((r) => r.querySelectorAll('.hl-pf-bar').length), marks: rows.map((r) => r.querySelectorAll('.hl-pf-bar .mark').length), tables: document.querySelectorAll('[data-testid="vp-gadget"] table, [data-testid="vp-gadget"] .hl-bignum, [data-testid="vp-gadget"] [data-testid^="vp-disc-"]').length, words: document.querySelector('[data-testid="vp-gadget"]').innerText };
+      const pie = document.querySelector('[data-testid="vp-pf-pie"] svg');
+      const rows = [...document.querySelectorAll('[data-testid^="vp-pf-days-"]')];
+      return {
+        pieRole: pie?.getAttribute('role'), pieLabel: pie?.getAttribute('aria-label'),
+        slices: [...document.querySelectorAll('[data-testid^="vp-pf-slice-"]')].map((c) => `${c.dataset.testid.replace('vp-pf-slice-', '')} ${getComputedStyle(c).stroke}`),
+        labels: [...document.querySelectorAll('.hl-pf-pie-label')].map((l) => `${l.tagName} ${l.innerText.replace(/\s+/g, ' ').trim()}`),
+        none: document.querySelector('[data-testid="vp-pf-none"]')?.innerText.trim(),
+        rows: rows.length, buttons: rows.filter((r) => r.tagName === 'BUTTON').length, order: rows.map((r) => r.dataset.testid.replace('vp-pf-days-', '')),
+        target: document.querySelector('.hl-pf-days-head .tlabel')?.innerText.trim(), tline: document.querySelectorAll('.hl-pf-days .tline').length,
+        late: document.querySelectorAll('.hl-pf-dayrow rect.late').length,
+        rec: rows[0]?.querySelector('.rec')?.innerText.replace(/\s+/g, ' ').trim(), recColors: [...(rows[0]?.querySelectorAll('.rec span') ?? [])].map((x) => getComputedStyle(x).color),
+        tables: document.querySelectorAll('[data-testid="vp-gadget"] table, [data-testid="vp-gadget"] .hl-bignum, [data-testid="vp-gadget"] [data-testid^="vp-disc-"]').length, words: document.querySelector('[data-testid="vp-gadget"]').innerText,
+      };
     });
-    await chk(g.page, look.rows === 5 && look.buttons === 5 && look.bars.every((n) => n === 2) && look.marks.every((n) => n === 2), `vp gadget: one button per trade, each with two bars and two marks (${look.rows} rows, bars ${look.bars.join(',')}, marks ${look.marks.join(',')})`);
+    await chk(g.page, look.pieRole === 'img' && /^Money at stake by trade, \$5\.4K in all\. Plumbing \$5\.4K: \$1\.1K rework, \$4\.3K held\. Nothing at stake: /.test(look.pieLabel ?? ''), `vp gadget: the donut is an image with the numbers in its label ("${look.pieLabel}")`);
+    await chk(g.page, look.slices.length === 1 && /^Plumbing rgb/.test(look.slices[0]) && look.labels.join('|') === 'BUTTON Plumbing $5.4K' && look.none === 'Nothing at stake: Structure, Finishes, Electrical, HVAC', `vp gadget: one Plumbing slice labelled beside it, the rest named under it (${look.slices.join('; ')} | ${look.labels.join('; ')} | ${look.none})`);
+    await chk(g.page, look.rows === 5 && look.buttons === 5 && look.order[0] === 'Plumbing' && look.target === 'target 30 d' && look.tline === 1 && look.late === 0, `vp gadget: one bar button per trade, money at stake first, one target line labelled (${look.order.join(',')}; "${look.target}"; ${look.tline} line; ${look.late} late)`);
+    await chk(g.page, look.rec === '4 came back 1 proven first time' && look.recColors.length === 2 && look.recColors[0] !== look.recColors[1], `vp gadget: came back and proven first time, each in its own color ("${look.rec}" ${look.recColors.join(' ')})`);
     await chk(g.page, look.tables === 0, `vp gadget: no tables, tiles or prose rows (${look.tables})`);
     await chk(g.page, !/[\u2013\u2014\u00b7!]|\b(demo|sample|fictional|real|snag|witness|India)\b/i.test(look.words), 'vp gadget: no dashes, middle dots, exclamation marks or banned words');
     await chk(g.page, /\$4\.3K held/.test(await text(g.page, '[data-testid="vp-pf-saved"]')) && /\d+ found by rules/.test(await text(g.page, '[data-testid="vp-pf-rules"]')), 'vp gadget: saved line and the rules link');
@@ -171,8 +185,11 @@ async function gadget() {
     await chk(g.page, three.length === 0, `vp gadget: no 3D code loaded (${three.slice(0, 2).join(', ')})`);
     await chk(g.page, await g.page.locator('[data-testid="vp-gadget-tower"]').isVisible(), 'vp gadget: one "Open the tower" link at the top');
     await snap(g.page, 'J-gadget');
-    await timed('vp-gadget-trade', () => g.page.getByTestId('vp-pf-trade-Plumbing').click(), visible(g.page, '[data-testid="contractor-row"][aria-pressed="true"]'));
-    await chk(g.page, /tab=contractors&pick=AquaSeal/.test(await g.page.evaluate(() => location.search)), 'vp gadget: the Plumbing row opens the Contractors lens with AquaSeal picked');
+    await timed('vp-gadget-trade', () => g.page.getByTestId('vp-pf-days-Plumbing').click(), visible(g.page, '[data-testid="contractor-row"][aria-pressed="true"]'));
+    await chk(g.page, /tab=contractors&pick=AquaSeal/.test(await g.page.evaluate(() => location.search)), 'vp gadget: the Plumbing bar opens the Contractors lens with AquaSeal picked');
+    await go(g.page, '?mock&role=vp&view=gadget');
+    await g.page.getByTestId('vp-pf-trade-Plumbing').click();
+    await chk(g.page, await until(g.page, () => /tab=contractors&pick=AquaSeal/.test(location.search)), 'vp gadget: the Plumbing slice label opens the same lens');
     await go(g.page, '?mock&role=vp&view=gadget');
     await g.page.getByTestId('vp-pf-rules').click();
     await chk(g.page, await until(g.page, () => /tab=vp/.test(location.search)), 'vp gadget: the rules link opens the Rework lens');

@@ -800,7 +800,7 @@ export async function vp() {
   const g = await openPage(browser, '?mock&role=qa&view=gadget', '[data-testid="vp-gadget"]', { name: 'gadget' });
   try {
     await timed('vp-gadget', async () => undefined, visible(g.page, '[data-testid="vp-gadget"] [data-testid="vp-pf-HL"]'));
-    ok((await count(g.page, '[data-testid="vp-gadget"] [data-testid^="vp-pf-trade-"]')) === 5 && /estimate/.test(await text(g.page, '[data-testid="vp-pf-estimate"]')), 'vp: the gadget shows the estimate and a row per trade');
+    ok((await count(g.page, '[data-testid="vp-gadget"] [data-testid^="vp-pf-days-"]')) === 5 && /estimate/.test(await text(g.page, '[data-testid="vp-pf-estimate"]')), 'vp: the gadget shows the estimate and a bar per trade');
     const three = await loaded3d(g.page);
     ok(three.length === 0, `vp: the gadget loads no 3D code (${three.slice(0, 3).join(', ')})`);
     const errs = await g.errors();

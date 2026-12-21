@@ -58,15 +58,19 @@ export function daysByTrade(snags: Snag[], wos: Pick<WorkOrder, 'woId' | 'trade'
 /** Back charges the billing engineer issued, in dollars. A drafted charge is not counted. */
 export const issuedCharges = (entries: LedgerEntry[]) => round2(entries.reduce((t, e) => t + (e.charge?.issuedAt ? e.charge.amount : 0), 0));
 
-export type TradeHealth = TradeAllowance & { actual: number; medianDays?: number; targetDays: number; comebacks: number; provenFirstTime: number; contractor?: string };
+export type TradeHealth = TradeAllowance & { actual: number; /** Held on the trade's pay apps: money still at stake. */ held: number; medianDays?: number; targetDays: number; comebacks: number; provenFirstTime: number; contractor?: string };
 
-/** One row per trade: its allowance, rework dollars, days against the target and its record, with the contractor to open. */
-export function tradeHealth(a: TradeAllowance[], byTrade: Pick<ReworkTrade, 'trade' | 'n'>[], days: Record<string, number>, targetDays: number, rollups: Pick<Rollup, 'trade' | 'contractor' | 'comebacks' | 'provenFirstTime'>[]): TradeHealth[] {
-  return a.map((t) => {
+/**
+ * One row per trade: its allowance, rework dollars, what its pay apps hold, days against the target and its record, with
+ * the contractor to open. Most money at stake (rework plus held) first; ties keep work order order.
+ */
+export function tradeHealth(a: TradeAllowance[], byTrade: Pick<ReworkTrade, 'trade' | 'n'>[], days: Record<string, number>, targetDays: number, rollups: Pick<Rollup, 'trade' | 'contractor' | 'comebacks' | 'provenFirstTime' | 'held'>[]): TradeHealth[] {
+  const rows = a.map((t) => {
     const mine = rollups.filter((r) => r.trade === t.trade);
     return {
       ...t,
       actual: byTrade.find((r) => r.trade === t.trade)?.n ?? 0,
+      held: round2(mine.reduce((n, r) => n + r.held.n, 0)),
       ...(days[t.trade] !== undefined ? { medianDays: days[t.trade] } : {}),
       targetDays,
       comebacks: mine.reduce((n, r) => n + r.comebacks.n, 0),
@@ -74,4 +78,5 @@ export function tradeHealth(a: TradeAllowance[], byTrade: Pick<ReworkTrade, 'tra
       ...(mine[0] ? { contractor: mine[0].contractor } : {}),
     };
   });
+  return rows.sort((x, y) => y.actual + y.held - (x.actual + x.held));
 }

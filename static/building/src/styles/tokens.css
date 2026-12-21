@@ -39,6 +39,14 @@
   --hl-verified: #2F6B45;
   --hl-verified-text: #24553A;
   --hl-verified-soft: #D6E6DA;
+  /* Trade identity in charts only (VP gadget pie, 22 Dec): no red, ochre or green, so a trade never reads as a state.
+     Fixed per trade, in this ring order; validated with the dataviz palette checks on the raised surface, cyclic
+     neighbours (light: worst CVD 8.7, normal 19.2; dark: worst CVD 7.3 with direct labels). Always direct-labelled. */
+  --hl-trade-1: #6A4CE2;
+  --hl-trade-2: #00B894;
+  --hl-trade-3: #257DE0;
+  --hl-trade-4: #EE7FAC;
+  --hl-trade-5: #0080A0;
   /* the 3D scene (colors.ts reads these at mount and on a theme change) */
   --scene-sky: #E9EDEF;
   --scene-ground: #DEE3E6;
@@ -104,6 +112,11 @@ html[data-color-mode='dark'] {
   --hl-verified: #7CC096;
   --hl-verified-text: #A9D8B9;
   --hl-verified-soft: #1B2D23;
+  --hl-trade-1: #9887EF;
+  --hl-trade-2: #00A888;
+  --hl-trade-3: #338CED;
+  --hl-trade-4: #E24D8B;
+  --hl-trade-5: #2AA5B8;
   --scene-sky: #111416;
   --scene-ground: #0B0D0F;
   --scene-slab: #A3ACB1;

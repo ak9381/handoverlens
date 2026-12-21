@@ -63,9 +63,7 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
 
 .hl-vp-report { display: flex; flex-wrap: wrap; gap: var(--hl-s-150); align-items: center; }
 .hl-vp-how { margin: 0; flex-basis: 100%; order: -1; } /* first, on its own line: the report link that appears after a write never pushes it */
-.hl-vp-gadget { padding: var(--hl-s-150); gap: var(--hl-s-200); background: var(--hl-bg); min-height: 100%; }
-.hl-vp-gadget-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--hl-s-100); margin: 0; }
-.hl-vp-gadget-head .hl-link { text-decoration: underline; text-underline-offset: 3px; }
+.hl-vp-gadget { padding: var(--hl-s-200); gap: var(--hl-s-200); background: var(--hl-raised); min-height: 100%; }
 
 /* ---------- Contractor roll-up ---------- */
 .hl-rollup { padding: var(--hl-s-150) var(--hl-s-200) var(--hl-s-200); border-bottom: 1px solid var(--hl-border); background: var(--hl-surface); display: grid; gap: var(--hl-s-150); }
@@ -217,36 +215,3 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .hl-fixmarks li.priced { width: auto; grid-auto-flow: column; gap: 2px; padding: 0 6px; color: var(--hl-text); font-size: var(--hl-fs-micro); font-variant-numeric: tabular-nums; }
 .hl-fixmarks li.not { background: var(--hl-open-soft); color: var(--hl-open-text); }
 .hl-bell { display: inline-flex; align-self: center; color: var(--hl-subtle); }
-/* The gadget (22 Dec): one block per project. Rework and days as bars against a tick (the allowance, the target);
-   the part past the tick in the open red. One line per trade, no tiles. */
-.hl-vp-gadget-head .sub { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
-.hl-pf { display: grid; gap: var(--hl-s-100); min-width: 0; }
-.hl-pf-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hl-s-050) var(--hl-s-200); }
-.hl-pf-head h3 { margin: 0; }
-.hl-pf-sum, .hl-pf-saved { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hl-s-050) var(--hl-s-200); font-size: var(--hl-fs-small); color: var(--hl-subtle); }
-.hl-pf-sum b, .hl-pf-saved b { color: var(--hl-text); font-size: var(--hl-fs-body); }
-.hl-pf-bar { position: relative; display: block; height: 8px; border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); }
-.hl-pf-bar i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--hl-r-xs); }
-.hl-pf-bar i.fill { background: var(--hl-text); }
-.hl-pf-bar i.past { background: var(--hl-open); }
-.hl-pf-bar .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--hl-text); }
-.hl-pf-trades { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hl-border); }
-.hl-pf-row { display: grid; grid-template-columns: minmax(6rem, 8rem) minmax(0, 1fr) minmax(0, 1fr) minmax(7rem, auto) 16px; gap: var(--hl-s-200); align-items: center; width: 100%; min-height: 44px; padding: var(--hl-s-100) 0; border: 0; border-bottom: 1px solid var(--hl-border); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.hl-pf-row:hover { background: color-mix(in srgb, transparent, var(--hl-text) 4%); }
-.hl-pf-row .trade { font-weight: 700; }
-.hl-pf-row .cell { display: grid; gap: var(--hl-s-050); min-width: 0; font-size: var(--hl-fs-caption); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
-.hl-pf-row .rec { font-size: var(--hl-fs-small); }
-.hl-pf-row .rec, .hl-pf-row .go { color: var(--hl-subtle); }
-.hl-pf-row .rec.back { color: var(--hl-open-text); font-weight: 600; }
-.hl-pf-saved .lead { font-weight: 700; color: var(--hl-text); }
-.hl-pf-saved .rules { margin-left: auto; text-decoration: underline; text-underline-offset: 3px; }
-/* A narrow gadget: the trade on its own line above its two bars. */
-@container (max-width: 560px) {
-  .hl-pf-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 16px; grid-template-areas: 'trade rec go' 'a b go'; row-gap: var(--hl-s-075, 6px); }
-  .hl-pf-row .trade { grid-area: trade; }
-  .hl-pf-row .rec { grid-area: rec; text-align: right; }
-  .hl-pf-row .go { grid-area: go; }
-  .hl-pf-row .cell:nth-of-type(2) { grid-area: a; }
-  .hl-pf-row .cell:nth-of-type(3) { grid-area: b; }
-}
-.hl-vp-gadget { container-type: inline-size; }
