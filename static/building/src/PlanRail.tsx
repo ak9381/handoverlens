@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 // Plan approval drawn as the rail at large size (review 6, D4): one cell per step with its number, a glyph for the proof
 // the step will need (a video check, a reading, a photo) and a scale where a checked rule applies; the short name under
 // the cell. For MS-WP-03 the wall in section sits beside it, every layer still hollow: what will be built.
@@ -11,7 +12,7 @@ import './styles/planrail.css';
 export const proofOf = (s: Pick<Step, 'witness' | 'limit'>): { icon: IconName; word: string } =>
   s.witness ? { icon: 'play', word: 'video check' } : s.limit ? { icon: 'ruler', word: 'reading' } : { icon: 'camera', word: 'photo' };
 
-export default function PlanRail({ steps, findings, procedureId }: { steps: { seq: number; step?: Step; name: string }[]; findings?: Record<number, Finding[]>; procedureId?: string }) {
+export default function PlanRail({ steps, findings, procedureId, after }: { steps: { seq: number; step?: Step; name: string }[]; findings?: Record<number, Finding[]>; procedureId?: string; /** Drawn under a step's name, e.g. its comeback cell. */ after?: (seq: number, step?: Step) => ReactNode }) {
   return (
     <div className="hl-planrail">
       <ol className="hl-planrail-cells" data-testid="decide-plan-steps" aria-label="Steps">
@@ -26,6 +27,7 @@ export default function PlanRail({ steps, findings, procedureId }: { steps: { se
                 {rule && <span className="rule"><Icon name="scale" size={14} /></span>}
               </span>
               <span className="name" aria-hidden="true">{name}</span>
+              {after?.(seq, step)}
             </li>
           );
         })}

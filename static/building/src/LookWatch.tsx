@@ -87,7 +87,7 @@ export default function LookWatch({ read, initial = null, answer, failText }: Pr
 export type Pin = { x: number; y: number };
 
 /** The photo to tap where the problem is: a ring marks the spot. Enter on the keyboard puts it in the middle. */
-export function PinPhoto({ src, pin, onPin, alt, testid }: { src: string; pin: Pin | null; onPin: (p: Pin) => void; alt: string; testid: string }) {
+export function PinPhoto({ src, pin, onPin, alt, testid, imgAlt = '' }: { src: string; pin: Pin | null; onPin: (p: Pin) => void; alt: string; testid: string; /** The photo's own alt, where a page already names it. */ imgAlt?: string }) {
   return (
     <button type="button" className="hl-pinphoto" data-testid={testid} aria-label={`${alt}. Tap where the problem is.`} onClick={(e) => {
       const r = e.currentTarget.getBoundingClientRect();
@@ -95,7 +95,7 @@ export function PinPhoto({ src, pin, onPin, alt, testid }: { src: string; pin: P
       onPin(e.detail === 0 || !r.width ? { x: 0.5, y: 0.5 } : { x: at((e.clientX - r.left) / r.width), y: at((e.clientY - r.top) / r.height) });
     }}>
       <span className="hl-ringed fill">
-        <img className="hl-photo" src={src} alt="" />
+        <img className="hl-photo" src={src} alt={imgAlt} />
         {pin && <span className="hl-ring" data-testid={`${testid}-ring`} style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }} />}
       </span>
     </button>

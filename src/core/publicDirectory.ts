@@ -60,6 +60,21 @@ export function checkSnapshot(b: unknown): { ok: true; fixers: PublishedFixer[] 
   return { ok: true, fixers: list as PublishedFixer[] };
 }
 
+/**
+ * The builder's own portal, pushed with the fixers: where an owner near its homes reports a problem under the warranty,
+ * and where a fixer asks to join. Links into the builder's Atlassian help center only.
+ */
+export type PublishedBuilder = { name: string; zip: string; reportUrl: string; joinUrl?: string };
+const BUILDER_FIELDS = new Set(['name', 'zip', 'reportUrl', 'joinUrl']);
+const PORTAL_URL = /^https:\/\/[a-z0-9-]+\.(atlassian\.net|jira\.com)\/servicedesk\/customer\/portal\/\d+\/create\/\d+$/;
+export function checkBuilder(b: unknown): { ok: true; builder: PublishedBuilder } | { ok: false; problem: string } {
+  const x = (b ?? {}) as Record<string, unknown>;
+  if (typeof b !== 'object' || !b || Object.keys(x).some((k) => !BUILDER_FIELDS.has(k))) return { ok: false, problem: 'The builder carries a field that is not published.' };
+  if (typeof x.name !== 'string' || !x.name.trim() || x.name.length > 80 || !validZip(String(x.zip ?? ''))) return { ok: false, problem: 'The builder needs its name and ZIP.' };
+  if (typeof x.reportUrl !== 'string' || !PORTAL_URL.test(x.reportUrl) || (x.joinUrl !== undefined && (typeof x.joinUrl !== 'string' || !PORTAL_URL.test(x.joinUrl)))) return { ok: false, problem: "The builder's links must open its own help center." };
+  return { ok: true, builder: { name: x.name.trim(), zip: String(x.zip), reportUrl: x.reportUrl, ...(x.joinUrl ? { joinUrl: x.joinUrl as string } : {}) } };
+}
+
 /** The 8 fictional DemoDev fixers for the demo, with fictional 555 numbers and example.com emails. */
 export function demoDirectory(): PublishedFixer[] {
   return DEMO_FIXERS.map((f, i) => ({ name: f.name, trades: f.trades, baseZip: f.baseZip, radiusMiles: f.radiusMiles, licence: f.licence, licenceState: f.licenceState, phone: `512-555-01${String(10 + i)}`, email: `${f.id}@example.com`, fictional: true as const }));

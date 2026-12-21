@@ -13,6 +13,7 @@ import { Icon } from './icons';
 import { ErrorMsg, Skeleton, StatusGlyph } from './ui';
 import { ownerState } from './words';
 import { MiniRail, railKinds } from './viz';
+import { PinPhoto, type Pin } from './LookWatch';
 import { pinOnImage, usePlanImage } from './PlanImage';
 import { ReplayButton } from './Replay';
 import { AiLine, CompareSlider, usePhotoUrl } from './BeforeAfter';
@@ -162,6 +163,7 @@ export default function TenantHome() {
         {/* Before closing the owner signs the punch list; after closing (the US way) they answer "Is it fixed?" on each item. */}
         {(v.ownerStep === 'punch_list' || v.ack) && <SignOff v={v} onDone={load} />}
         <Cover v={v} kind={(snags.find(isOpen) ?? snags[0])?.cover?.kind} />
+        {v.workHours && <HoursBand h={v.workHours} />}
       </div>
     </div>
   );
@@ -278,6 +280,7 @@ function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reve
   const [busy, setBusy] = useState(false);
   // The owner's own answer: dangerous right now puts the report in front of QA first (urgent), whatever the words say.
   const [danger, setDanger] = useState<boolean | null>(null);
+  const [pin, setPin] = useState<Pin | null>(null);
   const box = useRef<HTMLElement>(null);
   const fileIn = useRef<HTMLInputElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
@@ -317,6 +320,7 @@ function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reve
         try {
           setErr(null);
           setPhoto({ ...(await preparePhoto(f)), name: f.name });
+          setPin(null);
         } catch {
           setErr('That file could not be read as a photo.');
         }
@@ -325,13 +329,14 @@ function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reve
         <button type="button" className="hl-btn" aria-describedby="t-photo-l t-photo-name" onClick={() => fileIn.current?.click()}><Icon name="camera" size={16} />{photo ? 'Change photo' : 'Add a photo'}</button>
         <span id="t-photo-name" className="hl-home-file-name">{photo ? 'Photo added' : 'No photo yet'}</span>
       </div>
-      {photo && <img className="hl-photo big" src={photo.dataUrl} alt="Your photo" />}
+      {/* Tap on the photo where the problem is: the ring goes with the report, so the crew sees the spot (LookWatch). */}
+      {photo && <PinPhoto src={photo.dataUrl} pin={pin} onPin={setPin} alt="Your photo" imgAlt="Your photo" testid="tenant-photo-pin" />}
       {err && <ErrorMsg message={err} />}
       <div className="hl-home-actions">
         <button className="hl-btn primary" data-variant="primary" data-testid="tenant-report-submit" disabled={busy || !room || short} aria-describedby={why ? 't-report-why' : undefined} onClick={async () => {
           setBusy(true);
           setErr(null);
-          const r = await call<{ ref: string; next?: Next }>('tenantRaiseSnag', { room, description: text, ...(danger ? { urgent: true } : {}), ...(photo ? { dataUrl: photo.dataUrl, sha: photo.sha, capturedAt: photo.capturedAt } : {}) });
+          const r = await call<{ ref: string; next?: Next }>('tenantRaiseSnag', { room, description: text, ...(danger ? { urgent: true } : {}), ...(photo ? { dataUrl: photo.dataUrl, sha: photo.sha, capturedAt: photo.capturedAt, ...(pin ? { photoPin: pin } : {}) } : {}) });
           setBusy(false);
           if (r.ok) onDone(r.data.ref, r.data.next ? { next: r.data.next, words: text, room } : undefined);
           else setErr(r.error.message);
@@ -435,6 +440,34 @@ function SignOff({ v, onDone }: { v: TenantView; onDone: () => void }) {
           </div>
         </form>
       )}
+    </section>
+  );
+}
+
+const DAY_LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const DAY_NAME = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const hourOf = (t: string) => Number(t.slice(0, 2)) + Number(t.slice(3, 5)) / 60;
+/**
+ * When crews may work in the home (lane F19): a day of 24 hours with the allowed window lit, and the week's days lit
+ * below it. The rule's clause one tap away. From the checked rule the crews' records are held to.
+ */
+function HoursBand({ h }: { h: NonNullable<TenantView['workHours']> }) {
+  const from = hourOf(h.from), to = hourOf(h.to);
+  const on = (i: number) => h.days.includes(i + 1) || (i === 6 && h.days.includes(0));
+  const words = `Crews work ${h.from} to ${h.to}, ${DAY_NAME.filter((_, i) => on(i)).join(', ')}`;
+  return (
+    <section className="hl-hours" data-testid="tenant-hours" aria-label={words}>
+      <details className="hl-home-more">
+        <summary><span><b>Work hours</b> {h.from} to {h.to}</span></summary>
+        <p>{words}. {h.cite}.</p>
+      </details>
+      <div className="hl-hours-day" aria-hidden="true">
+        <span className="win" style={{ left: `${(from / 24) * 100}%`, width: `${((to - from) / 24) * 100}%` }} />
+        {[0, 6, 12, 18, 24].map((t) => <i key={t} style={{ left: `${(t / 24) * 100}%` }}>{t}</i>)}
+      </div>
+      <ol className="hl-hours-week" aria-hidden="true">
+        {DAY_LETTER.map((d, i) => <li key={i} className={on(i) ? 'on' : ''}>{d}</li>)}
+      </ol>
     </section>
   );
 }

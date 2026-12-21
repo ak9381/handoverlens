@@ -14,7 +14,7 @@ import { money } from '@app/core/bill';
 import { crewLine, proofFacts } from '@app/core/proof';
 import { measuresQty } from '@app/core/boq';
 import type { SnagChain } from '@app/service/service';
-import { askAgent, call, isForge, legalPart, openAgentTab } from './api';
+import { askAgent, call, isForge, legalPart, openAgentTab, openItem } from './api';
 import type { Finding, FlagView } from '@app/core/legalTypes';
 import LegalLine from './LegalLine';
 import { AckFlag } from './Rates';
@@ -727,7 +727,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   };
   const head = (
     <div className="hl-job-head">
-      <h2><HoldTag issueKey={snag.issueKey} proven={done} big refused={refused && showGate} /></h2>
+      <h2><HoldTag issueKey={snag.issueKey} proven={done} big refused={refused && showGate} onOpen={inJira ? undefined : openItem} /></h2>
       {!inJira && !recording && <StateLozenge state={snag.state} />}
       {snag.urgent && !done && <span className="hl-loz danger">Urgent</span>}
       {data.due.overdue && !done && <span className="hl-loz danger" data-testid="overdue">Overdue {-data.due.daysLeft} {-data.due.daysLeft === 1 ? 'day' : 'days'}</span>}
@@ -1108,9 +1108,7 @@ function DecisionCard({ data, role, w, act, goTo, sign, legal }: { data: SnagCha
       sentence: `Approve the fix plan${data.procedure ? ` from ${procCode(data.procedure.title)}` : ''}.`,
       who: plan.proposalSource === 'agent' ? 'Rovo drafted it' : data.names[plan.proposedBy] ? `${data.names[plan.proposedBy]} proposed it` : undefined,
       // What is signed is on screen: the step names, nothing more (limits and tags sit in the plan under More).
-      body: (
-        <PlanRail procedureId={data.procedure?.procedureId} findings={legal?.steps} steps={plan.stages.filter((st) => !st.removed).map((st) => { const step = data.procedure?.steps.find((x) => x.stepId === st.stepId); return { seq: st.seq, step, name: step?.name ?? st.stepId }; })} />
-      ),
+      body: <DecidePlanSteps data={data} findings={legal?.steps} />,
       primary: { label: 'Approve the plan', testid: 'decide-plan', disabledWhy: w.why, onClick: async () => { await act('reviewPlan', { decision: 'approve', removals: [] }, 'The plan is approved, and step 1 is open for the contractor.'); } },
       secondary: { label: 'Send back', testid: 'decide-plan-back', reasons: ['Wrong procedure', 'Other'], onSubmit: async (reason, note) => { await act('reviewPlan', { decision: 'return', reason: reasonText(reason, note) }, 'The plan went back to the person who proposed it.'); } },
       details: <button type="button" className="hl-btn subtle" onClick={() => goTo('plan')}>See the steps, remove one, or return it</button>,
@@ -1525,9 +1523,33 @@ function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean })
   );
 }
 
+/**
+ * Where the plan is approved, the procedure's comebacks by the step they failed (the byline's read, procedurePage): a red
+ * cell on that step, so the approver sees the pattern before signing. Read only while a plan waits on a decision.
+ */
+function useCameBack(pageId: string | undefined): Record<number, number> {
+  const [cameBack, setCameBack] = useState<Record<number, number>>({});
+  useEffect(() => {
+    if (!pageId) return;
+    void call<{ steps: { n: number; cameBack: number }[] }>('procedurePage', { pageId }).then((r) => r.ok && setCameBack(Object.fromEntries(r.data.steps.filter((x) => x.cameBack > 0).map((x) => [x.n, x.cameBack]))));
+  }, [pageId]);
+  return cameBack;
+}
+const backWords = (n: number) => `Came back ${n} ${n === 1 ? 'time' : 'times'} after this step`;
+const BackCell = ({ n, testid }: { n?: number; testid: string }) => (n ? <span className="hl-plan-back" data-testid={testid} title={backWords(n)} aria-label={backWords(n)}><Icon name="repeat" size={12} />x{n}</span> : null);
+
+/** The steps the approver signs, each with its comeback cell. */
+function DecidePlanSteps({ data, findings }: { data: SnagChain; findings?: Record<number, Finding[]> }) {
+  const plan = data.plan!;
+  const cameBack = useCameBack(plan.status === 'proposed' ? plan.pageId : undefined);
+  const steps = plan.stages.filter((st) => !st.removed).map((st) => { const step = data.procedure?.steps.find((x) => x.stepId === st.stepId); return { seq: st.seq, step, name: step?.name ?? st.stepId }; });
+  return <PlanRail procedureId={data.procedure?.procedureId} findings={findings} steps={steps} after={(seq, step) => <BackCell n={step ? cameBack[step.stepNo] : undefined} testid={`decide-back-${seq}`} />} />;
+}
+
 function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { proposedByMe: boolean; onAgent: () => void }) {
   const { plan, procedure } = data;
   const [removals, setRemovals] = useState<Record<number, string>>({});
+  const cameBack = useCameBack(plan?.status === 'proposed' ? plan.pageId : undefined);
   if (!plan || plan.status === 'returned') {
     return (
       <div className="hl-empty">
@@ -1576,6 +1598,7 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
                 {(s?.witness || st.critical) && <small className="hl-plan-critical" data-testid={`plan-critical-${st.seq}`}><Icon name="camera" size={12} /> {st.critical ?? 'Video check'}</small>}
               </span>
               {s?.limit && <span className="hl-plan-limit">{limitWords(s.limit)}</span>}
+              <BackCell n={s ? cameBack[s.stepNo] : undefined} testid={`plan-back-${st.seq}`} />
               {stage && <StageLozenge status={stage.status} />}
               {plan.status === 'proposed' && role === 'approver' && (
                 <input type="checkbox" aria-label={`Remove step ${st.seq}`} checked={removals[st.seq] !== undefined} onChange={(e) => setRemovals((r) => { const n = { ...r }; if (e.target.checked) n[st.seq] = 'not needed for this punch item'; else delete n[st.seq]; return n; })} />

@@ -219,6 +219,8 @@ export class LoopDesk {
       const what = d.comebackOf ? `said it is not fixed, so it came back after ${d.comebackOf}` : d.source === 'field' ? 'captured a punch item on the phone' : 'reported a problem';
       return { what, evidence: `"${c.snag.rawText.slice(0, 200)}"` };
     }
+    if (waiting === 'reroute') return { what: 'handed it back as not their work', evidence: `"${String((d as { reason?: string }).reason ?? '').slice(0, 200)}"` };
+    if (waiting === 'access') return { what: 'asked to get into the home', evidence: `they suggest ${String((d as { when?: string }).when ?? '').slice(0, 120)}` };
     if (waiting === 'check') return { what: entry.action === 'fixer_done' ? 'finished the work as the picked fixer and added a photo of it' : 'recorded a quick fix' };
     const rec = c.records.filter((r) => r.seq === seq && !r.superseded).at(-1) ?? c.records.filter((r) => r.seq === seq).at(-1);
     const step = rec && c.procedure?.steps.find((x) => x.stepId === rec.stepId);

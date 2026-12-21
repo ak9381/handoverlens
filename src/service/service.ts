@@ -32,7 +32,7 @@ import { LegalDesk } from './legalDesk';
 import { LegalSurfaces } from './legalSurfaces';
 import { findPage, OLD_SPACE_NAME } from './pageTitles';
 import type { Finding, LegalFlag, LegalRule, PinnedRules, SettingKey } from '../core/legalTypes';
-import { checkSetting, legalRules } from '../core/legal';
+import { checkSetting, citeOf, legalRules } from '../core/legal';
 import { LEGAL_LABEL_TAG, parseSiteRulesPage, renderSiteRulesPage } from '../core/legalPage';
 import { DEMO_HOA, DEMO_HOA_TITLE, DEMO_SUBCONTRACT, DEMO_SUBCONTRACT_TITLE } from '../seed/legalPages';
 import { LoopDesk } from './loop';
@@ -60,7 +60,7 @@ import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
 import { ACTIVITY_MAX, ACTIVITY_KEY, ACTIVITY_PREFIX, LOOK_ACTION, activityEntry, activityKey, activityTotals, groupRepeats, listActivity, lookActivity, type ActivityEntry, type ActivityTotals } from '../core/activity';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, DEMO_LEGAL_FLAG, PROCEDURES, SAMPLE_CLIP, SAMPLE_CLIP_URL, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
-import { seedOwnerPhotoKey, seedPhotoKey, seedRaiseSpot } from '../seed/illustrations';
+import { isSeedPhoto, seedOwnerPhotoKey, seedPhotoKey, seedRaiseSpot } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
 import { FIXER_TRADES, fixerName, fixerTradeKey, publicSearch, validZip, type PublicSearch } from '../core/fixer';
 import { ownerNext, type OwnerNext } from '../core/ownerNext';
@@ -1045,8 +1045,8 @@ export class HandoverService {
         const keys = waitAt.get(st.stepNo) ?? [];
         return { n: st.stepNo, name: st.name, atStep: keys.length, cameBack: groups.filter((g) => g.stepNo === st.stepNo).reduce((n, g) => n + g.comebacks.length, 0), ...(keys[0] ? { first: keys[0] } : {}) };
       });
-      const vpLink = await this.deps.towerUrl?.('tab=vp').catch(() => undefined);
-      return ok<ProcedurePageView>({ procedure: { title: proc.title, version: proc.version, procedureId: proc.procedureId }, items, comebacks: back.size, pending, steps, ...(vpLink ? { vpLink } : {}) });
+      const [vpLink, changeLink] = await Promise.all([this.deps.towerUrl?.('tab=vp').catch(() => undefined), pending ? this.deps.towerUrl?.(`tab=site&change=${encodeURIComponent(proc.procedureId)}`).catch(() => undefined) : undefined]);
+      return ok<ProcedurePageView>({ procedure: { title: proc.title, version: proc.version, procedureId: proc.procedureId }, items, comebacks: back.size, pending, steps, ...(vpLink ? { vpLink } : {}), ...(changeLink ? { changeLink } : {}) });
     });
   }
 
@@ -1401,7 +1401,8 @@ export class HandoverService {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role. Ask a Jira admin to add you in SmartSnagFix setup.');
       if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The owner view shows your unit only.');
-      const [units, allSnags, wos, settings] = await Promise.all([this.store.listUnits(), this.store.listSnags(), this.store.listWorkOrders(), this.store.getSettings()]);
+      const [units, allSnags, wos, settings, backs] = await Promise.all([this.store.listUnits(), this.store.listSnags(), this.store.listWorkOrders(), this.store.getSettings(), this.store.listMeta(HANDBACK)]);
+      const handedBack = new Set(backs.map((m) => m.key.slice(HANDBACK.length)));
       const mine = v?.persona === 'contractor' ? new Set(wos.filter((w) => w.contractorName === v.company).map((w) => w.woId)) : null;
       // A report the site team turned down is not a punch item: it counts nowhere on the plan, for anyone.
       const live = allSnags.filter((s) => s.triage !== 'rejected');
@@ -1466,6 +1467,7 @@ export class HandoverService {
               ...(s.urgent || isHazard(s.rawText) ? { urgent: true as const } : {}),
               ...(s.severity ? { severity: severityOf(s) } : {}),
               ...(s.comebackOf ? { comeback: true as const } : {}),
+              ...(handBackOf(s, handedBack.has(s.issueKey)) ? { handBack: handBackOf(s, handedBack.has(s.issueKey)) } : {}),
               ...(rails.get(s.issueKey)?.length ? { rail: rails.get(s.issueKey) } : {}),
               ...(s.photoKey ? { photo: rowPhoto(s).photo } : {}),
             })),
@@ -2598,6 +2600,8 @@ export class HandoverService {
     const reason = String(p.reason ?? '').trim();
     if (reason.length < 3) return fail('VALIDATION', 'Say whose work it is, or why it is not yours.');
     await this.commit([{ kind: 'snag', value: { ...sn, woId: '' } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'contractor_disputed', { from: sn.woId, reason: reason.slice(0, 300) }) }]);
+    // A meta mark, not a snag field (the entity's attributes are fixed in the manifest): the tower's Handed back filter.
+    await this.store.putMeta(HANDBACK + sn.issueKey, { at: this.now() });
     return ok({ woId: '' });
   }
 
@@ -3094,6 +3098,28 @@ export class HandoverService {
     return { v, key };
   }
 
+  /**
+   * The crew's next open job once nothing is left to record on this one: their oldest other open item that has its own
+   * portal request (the request is the crew's way in), with its unit, floor and first photo for the tile.
+   */
+  private async nextJobFor(company: string, current: string, s: Settings): Promise<PortalView['nextJob']> {
+    const wos = new Set((await this.store.listWorkOrders()).filter((w) => w.contractorName === company).map((w) => w.woId));
+    const sn = (await this.store.listSnags())
+      .filter((x) => x.issueKey !== current && wos.has(x.woId) && x.portalRequestKey && !DONE_STATES.includes(x.state) && x.state !== 'chain_complete' && x.triage !== 'pending' && x.triage !== 'rejected')
+      .sort((a, b) => a.raisedAt.localeCompare(b.raisedAt))[0];
+    if (!sn?.portalRequestKey) return undefined;
+    const [unit, units, c] = await Promise.all([this.store.getUnit(sn.unitId), this.store.listUnits(), this.loadChain(sn.issueKey)]);
+    const floors = Math.max(1, ...units.filter((u) => u.tower === unit?.tower).map((u) => u.floor));
+    // The row photo the lists use (the raise photo, else the latest step photo); a stored one is sent as is, since the
+    // crew on the portal cannot read photos by key.
+    const thumb = rowPhoto(sn, c?.plan ? stageStatuses(c) : []).photo;
+    const photo = thumb && !isSeedPhoto(thumb.key) ? await this.store.getPhoto(thumb.key) : undefined;
+    return {
+      issueKey: sn.issueKey, unitId: sn.unitId, unit: unitWords(unit, sn.unitId, s.property), room: sn.room, floor: unit?.floor ?? 1, floors, requestKey: sn.portalRequestKey,
+      ...(s.portal?.url ? { link: `${s.portal.url}/${sn.portalRequestKey}` } : {}), ...(photo ? { photo } : thumb ? { thumb } : {}),
+    };
+  }
+
   async portalView(caller: Caller, p: { requestKey: string }): Promise<Result<PortalView>> {
     return this.safe(async () => {
       const pc = await this.portalContractor(caller, p?.requestKey);
@@ -3107,11 +3133,14 @@ export class HandoverService {
           issueKey: pc.key, unitId: c.snag.unitId, room: c.snag.room, company: pc.v.company!, done: done ? 1 : 0, total: 1, waitingOnWitness: done && c.snag.state === 'chain_complete' ? [1] : [],
           next: done ? null : { seq: 1, name: 'After photo', kind: 'work', evidence: rec?.witnessDecision === 'rejected' ? `Sent back: ${rec.note ?? ''}` : 'A clear photo of the fixed area', limit: null, retry: rec?.witnessDecision === 'rejected' },
           planApproved: true, rules: rulesSummary(this.rulesOf(settings)), ...(await this.doorView(c.snag.unitId, pc.v.demoMode, pc.v.accountId)),
+          ...(done ? await this.nextJobFor(pc.v.company!, pc.key, settings).then((nextJob) => (nextJob ? { nextJob } : {})) : {}),
         });
       }
       const stages = stageStatuses(c);
       const next = stages.find((x) => x.status === 'open' || x.status === 'rejected');
+      const nextJob = next?.step ? undefined : await this.nextJobFor(pc.v.company!, pc.key, settings);
       return ok({
+        ...(nextJob ? { nextJob } : {}),
         issueKey: pc.key,
         unitId: c.snag.unitId,
         room: c.snag.room,
@@ -4744,8 +4773,8 @@ export class HandoverService {
       dueAt: due.dueAt,
       overdue: due.overdue,
       fixedAt: sn.state === 'closed' || sn.state === 'signed' ? sn.signedAt : undefined,
-      pinX: sn.pinX,
-      pinY: sn.pinY,
+      // A point on the owner's photo is drawn on the photo (its spot), never as a pin on the plan.
+      ...(sn.pinOnPlan === false ? {} : { pinX: sn.pinX, pinY: sn.pinY }),
       ...(sn.pinOnPlan ? { pinOnPlan: true } : {}),
       history: h,
       // The builder's warranty for this kind of work (a bathroom leak is plumbing: systems, 2 years by default), not
@@ -4761,6 +4790,12 @@ export class HandoverService {
       // The crew's next visit, when they asked for access (needAccess, the same words the owner got on the portal).
       ...(sn.accessRequest && !DONE_STATES.includes(sn.state) ? { nextVisit: sn.accessRequest.replace(/\s*\(asked [^)]*\)$/, '') } : {}),
     };
+  }
+
+  /** The checked work-hours rule (the HOA's, or the city's) the crews keep: the owner's clock band. None when no rule. */
+  private async workHours(): Promise<Pick<TenantView, 'workHours'>> {
+    const r = (await this.legal.rules().catch(() => undefined))?.rules.find((x) => x.checked && x.hours);
+    return r?.hours ? { workHours: { ...r.hours, cite: citeOf(r) } } : {};
   }
 
   async tenantView(caller: Caller): Promise<Result<TenantView>> {
@@ -4792,6 +4827,7 @@ export class HandoverService {
         rules: rulesSummary(this.rulesOf(s)),
         snags: out,
         ack,
+        ...(await this.workHours()),
       });
     });
   }
@@ -4830,7 +4866,7 @@ export class HandoverService {
    * next: the owner's "What happens next" (src/core/ownerNext.ts), from fixed rules only: the safety line, the rules
    * pack, the warranty for this kind of work, the work order contractor and the matched procedure's steps.
    */
-  async tenantRaiseSnag(caller: Caller, p: { room: string; description: string; dataUrl?: string; pinX?: number; pinY?: number; urgent?: boolean }): Promise<Result<{ ref: string; next?: OwnerNext }>> {
+  async tenantRaiseSnag(caller: Caller, p: { room: string; description: string; dataUrl?: string; pinX?: number; pinY?: number; urgent?: boolean; /** Where the owner pointed on their photo (0..1). */ photoPin?: { x?: unknown; y?: unknown } }): Promise<Result<{ ref: string; next?: OwnerNext }>> {
     return this.safe(async () => {
       const tv = await this.tenantViewer(caller);
       if ('ok' in tv) return tv;
@@ -4858,6 +4894,9 @@ export class HandoverService {
       const snag: Snag = { issueKey, unitId: unit.unitId, room: p.room, discipline, rawText: raw, state: 'raised', raisedBy: tv.actorId, raisedAt: now, woId: wo.woId, source: 'tenant', triage: 'pending', ...(photoKey ? { photoKey } : {}), ...(p.urgent === true ? { urgent: true } : {}) };
       if (typeof p.pinX === 'number') snag.pinX = clamp01(p.pinX);
       if (typeof p.pinY === 'number') snag.pinY = clamp01(p.pinY);
+      // A point on the owner's own photo (the report form's ring): a spot on that photo, marked as not on the plan.
+      const px = Number(p.photoPin?.x), py = Number(p.photoPin?.y);
+      if (photoKey && Number.isFinite(px) && Number.isFinite(py)) Object.assign(snag, { pinX: clamp01(px), pinY: clamp01(py), pinOnPlan: false });
       await this.commit([
         { kind: 'snag', value: snag },
         { kind: 'audit', value: await this.audit(issueKey, tv.actorId, 'raised', { source: 'tenant', unitId: unit.unitId, room: p.room }) },
@@ -5304,7 +5343,15 @@ export class HandoverService {
   }
 
   // ---------- setup and seed ----------
-  async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools: boolean; demoToolsAllowed: boolean; items: number; demoItems: number }>> {
+  /** Setup's role strip: the admin first, then everyone with a role, named. A name that does not resolve keeps its id. */
+  private async rolePeople(me: string, s: Settings): Promise<RolePerson[]> {
+    const map = s.roleMap ?? {};
+    const ids = [me, ...Object.keys(map).filter((id) => id !== me)];
+    const names = (await this.deps.people?.names(ids).catch(() => undefined)) ?? {};
+    return ids.map((id) => ({ accountId: id, name: names[id] ?? id, ...(map[id] ? { role: map[id] } : {}), ...(id === me ? { you: true as const } : {}) }));
+  }
+
+  async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools: boolean; demoToolsAllowed: boolean; items: number; demoItems: number; people: RolePerson[] }>> {
     return this.safe(async () => {
       // The admin check and the settings read together; nothing is shown before the check passes.
       const [denied, s0] = await Promise.all([this.requireAdmin(caller), this.store.getSettings()]);
@@ -5316,11 +5363,14 @@ export class HandoverService {
         await this.store.putSettings(s);
       }
       // The project, the space, the procedures and the demo checked side by side (one round trip, not four).
-      const [project, space, procs, snags] = await Promise.all([
+      const admin = this.deps.jiraAdmin;
+      const [project, space, procs, snags, gated] = await Promise.all([
         s.projectKey ? this.deps.jira.checkProject(s.projectKey).catch(() => ({ ok: false, issueTypes: [] as string[] })) : { ok: false, issueTypes: [] as string[] },
         s.spaceKey ? this.deps.confluence.spaceId(s.spaceKey).then((id) => !!id, () => false) : false,
         this.store.listProcedureCache(),
         this.store.listSnags(),
+        // The gate on Jira's own Done: the project uses the scheme setup attaches (the validator on every Done).
+        s.projectKey && admin ? admin.project(s.projectKey).then((pr) => (pr ? admin.schemeName(pr.id) : undefined)).then((n) => n === `${s.projectKey}: SmartSnagFix gated`, () => false) : false,
       ]);
       // Ready only when every demo item has its fix chain: issues alone are not a demo.
       const unfinished = await this.demoUnfinished(s, snags);
@@ -5329,6 +5379,8 @@ export class HandoverService {
       checks.push({ id: 'company', label: 'Company-managed (validator)', ok: (project as { style?: string }).style === 'classic', hint: (project as { style?: string }).style === 'classic' ? 'Validator can be attached to the Done transition.' : 'Team-managed projects cannot use the validator. The panel gate still works.' });
       checks.push({ id: 'issuetype', label: 'Issue type', ok: project.issueTypes.includes(s.issueTypeName || 'Task'), hint: `Punch items use the ${s.issueTypeName || 'Task'} work type.` });
       checks.push({ id: 'space', label: 'Confluence space', ok: space, hint: space ? `Procedures and handover records go to the ${s.spaceKey} space.` : 'Install SmartSnagFix in Confluence too and enter a space key you can write to.' });
+      checks.push({ id: 'validator', label: 'Validator attached', ok: gated, hint: gated ? "Jira's own Done runs the fix chain check." : 'Run setup again to attach the validator to every transition into Done (the panel gate works either way).' });
+      checks.push({ id: 'portal', label: 'Contractor portal', ok: !!s.portal, hint: s.portal ? `Crews and owners use the ${s.portal.projectKey} portal${s.portal.ownerRequestTypeId ? ', with owner reports' : ''}.` : 'Run setup again with Jira Service Management on the site, or crews need a licensed Jira seat.' });
       checks.push({ id: 'procedures', label: 'Procedures', ok: procs.length >= 2, hint: `${procs.length} procedure pages cached (MS-WP-03, MS-EL-02 after seeding).` });
       checks.push({ id: 'seed', label: 'Skyline', ok: !!s.seededAt && !unfinished, hint: unfinished ? `Not finished: ${UNFINISHED_HINT}` : s.seededAt ? `Loaded ${fmtDate(s.seededAt, this.rulesOf(s))}. The refused punch item is ${s.wowIssueKey}.` : 'Press Set up Skyline.' });
       // Per site (Settings.demoTools, set in Setup); the environment variable can only switch it off everywhere.
@@ -5336,7 +5388,7 @@ export class HandoverService {
       // items: the punch items here now (after deletes in Jira), the same items the tower and Teamwork Graph count.
       // demoItems: the demo's own items among them, what Reset the demo puts back.
       const here = new Set(snags.map((x) => x.issueKey));
-      return ok({ settings: s, checks, demoTools: allowed && s.demoTools === true, demoToolsAllowed: allowed, items: snags.length, demoItems: (s.seedKeys ?? []).filter((k) => here.has(k)).length });
+      return ok({ settings: s, checks, demoTools: allowed && s.demoTools === true, demoToolsAllowed: allowed, items: snags.length, demoItems: (s.seedKeys ?? []).filter((k) => here.has(k)).length, people: await this.rolePeople(caller.accountId, s) });
     });
   }
 
@@ -5359,6 +5411,8 @@ export class HandoverService {
       if (p.demoMode !== undefined) next.demoMode = !!p.demoMode;
       if (p.demoTools !== undefined) next.demoTools = p.demoTools === true;
       if (p.roleMap !== undefined && typeof p.roleMap === 'object') next.roleMap = readRoleMap(p.roleMap);
+      // With demo mode off only the role map lets anyone in: the admin who switches it off keeps a way back.
+      if (next.demoMode === false && (s.demoMode !== false || p.roleMap !== undefined) && !next.roleMap?.[caller.accountId]) return fail('VALIDATION', 'Give yourself a role under People first, or nobody can open SmartSnagFix.');
       if (p.rulesPack !== undefined) {
         if (!(String(p.rulesPack) in RULES)) return fail('VALIDATION', `Rules must be one of ${Object.keys(RULES).join(', ')}.`);
         next.rulesPack = String(p.rulesPack);
@@ -5471,6 +5525,8 @@ export class HandoverService {
             if (!portal) return 'no Jira Service Management on this site: contractors need a licensed Jira seat';
             const cur = await this.store.getSettings();
             await this.store.putSettings({ ...cur, portal });
+            // The public page's "Report to your builder" and "Join as a fixer" links follow the portal (never throws).
+            await this.fixers.pushDirectory();
             return portal.ownerRequestTypeId ? `${portal.projectKey} ready, with "Report a problem in my home" for owners` : `${portal.projectKey} ready. For owner reports, add a request type named "Report a problem in my home" in the portal settings, then run this again`;
           }, 'Create a Jira Service Management project with key DCP, or skip it: contractors then use a licensed seat.')
             // Who may read money status (Rovo and, when on, Teamwork Graph): members of this Jira group.
@@ -6399,7 +6455,7 @@ export type ClaimsList = {
   note: string;
 };
 
-export type PlanSnag = { /** Set when a person picked one (src/core/severity.ts); filters count none as Standard. */ severity?: Severity; issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; waitingOn: string; source: 'qa' | 'tenant' | 'field'; triage?: string; /** Needs someone today (or a hazard): one open turns the unit red on the dashboard tower. */ urgent?: true; /** The owner said an earlier fix did not hold: open until proven again. */ comeback?: true; /** One cell per plan step, for the row's small rail. Absent with no plan. */ rail?: RailCell[]; /** The raise photo: the plan's item tile leads with it. */ photo?: RowPhoto };
+export type PlanSnag = { /** Set when a person picked one (src/core/severity.ts); filters count none as Standard. */ severity?: Severity; issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; waitingOn: string; source: 'qa' | 'tenant' | 'field'; triage?: string; /** Needs someone today (or a hazard): one open turns the unit red on the dashboard tower. */ urgent?: true; /** The owner said an earlier fix did not hold: open until proven again. */ comeback?: true; /** One cell per plan step, for the row's small rail. Absent with no plan. */ rail?: RailCell[]; /** The raise photo: the plan's item tile leads with it. */ photo?: RowPhoto; /** The crew handed it back: not their work, or they need access. */ handBack?: 'notOurs' | 'access' };
 
 export type SetupStep = { label: string; ok: boolean; detail: string };
 /** How to finish a demo load that stopped part way: the start button runs it again and picks up where it stopped. */
@@ -6417,9 +6473,11 @@ export type ProcedureStepCell = { n: number; name: string; atStep: number; cameB
 export type ProcedurePageView = {
   procedure: { title: string; version: number; procedureId: string } | null;
   items: { issueKey: string; unitId: string; state: string; done: boolean; cameBack: boolean; link?: string }[];
-  comebacks: number; pending: number; steps: ProcedureStepCell[]; vpLink?: string;
+  comebacks: number; pending: number; steps: ProcedureStepCell[]; vpLink?: string; /** The waiting change's card on the tower (Site list), when one waits. */ changeLink?: string;
 };
 export type PortalView = {
+  /** Nothing left to record here: the crew's next open job, for the tile under the last step. */
+  nextJob?: { issueKey: string; unitId: string; unit: string; room: string; floor: number; floors: number; requestKey: string; link?: string; /** A stored photo as a data URL, else a seeded sample to draw. */ photo?: string; thumb?: RowPhoto };
   issueKey: string; unitId: string; room: string; company: string; done: number; total: number; waitingOnWitness: number[];
   /** The procedure this item follows ("MS-WP-03") and the step numbers proven so far, for the wall drawing. */
   procedureId?: string; proven?: number[];
@@ -6491,7 +6549,7 @@ export const WARRANTY_TRADES: Record<'workmanship' | 'systems' | 'structural', s
  * ownerStep: what the owner is asked last. 'punch_list': before closing, sign the punch list. 'warranty': after
  * closing (the US way), answer "Is it fixed?" on each fixed item; no punch list signature is asked for.
  */
-export type TenantView = { ownerStep: 'punch_list' | 'warranty'; unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; drawing?: { typeId: string; at: string; illustration?: boolean }; possessionDate?: string; liabilityEnds?: string; warranty: { kind: 'workmanship' | 'systems' | 'structural'; trades: string[]; years: number; ends?: string }[]; fixDays: number; rules: RulesSummary; snags: TenantSnag[]; ack?: TenantAck };
+export type TenantView = { ownerStep: 'punch_list' | 'warranty'; unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; drawing?: { typeId: string; at: string; illustration?: boolean }; possessionDate?: string; liabilityEnds?: string; warranty: { kind: 'workmanship' | 'systems' | 'structural'; trades: string[]; years: number; ends?: string }[]; fixDays: number; rules: RulesSummary; snags: TenantSnag[]; ack?: TenantAck; /** When crews may work in the home, from a checked rule (lane F19). */ workHours?: import('../core/legalTypes').Hours & { cite: string } };
 /** What the UI needs to word dates and the rules footer for the active pack. */
 export type RulesSummary = Pick<RulesPack, 'id' | 'label' | 'dueDays' | 'dueLabel' | 'coverYears' | 'coverLabel' | 'handoverWord' | 'clocks' | 'footer' | 'locale' | 'timeZone'>;
 export function rulesSummary(r: RulesPack): RulesSummary {
@@ -6542,6 +6600,14 @@ export function waitingWords(w: string): string {
   const who = m[1] === 'QA' ? 'QA' : `the ${m[1]}`;
   const what = m[2] === 'fix plan proposal' ? 'propose a fix plan' : m[2];
   return `Waiting on ${who} to ${what}`;
+}
+/** The crew's hand-back still open: "Not our work" until a contractor is picked, "Need access" until the item is done. */
+export const HANDBACK = 'handback:';
+export type RolePerson = { accountId: string; name: string; role?: Role; you?: true };
+export function handBackOf(s: Snag, handedBack: boolean): 'notOurs' | 'access' | undefined {
+  if (DONE_STATES.includes(s.state)) return undefined;
+  if (handedBack && !s.woId) return 'notOurs';
+  return s.accessRequest ? 'access' : undefined;
 }
 export function waitFor(s: Snag, hasPlan: boolean): string {
   if (s.triage === 'pending') return s.comebackOf ? 'QA: mark the step that failed' : s.source === 'field' ? 'QA: triage the phone capture' : 'QA: triage the owner report';

@@ -74,6 +74,9 @@ HL_FINDINGS=<folder> ...                       # keeps a screenshot of each FIND
 # are plain text under the photo; "AI sample" never touches a ring) and doorSheet (centred in the app frame at every
 # width, Close in sight, cards in unit order); persona-resident.js shortScreen (the step count and the target date on
 # the first screen of a short desktop window, the photo beside them).
+HL_ONLY=handBack k6 run e2e/k6/handoffs.js     # lane F people hand-offs (jiraKey, handBack, roles, changeCard, planBack,
+                                               # lineKeys, costingLands, nextJob, crewRecord, setupChecks, ownerPin,
+                                               # stockBar, ownerHours); HL_AFTER=<folder> keeps F-*.png pictures
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```

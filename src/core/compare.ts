@@ -56,7 +56,9 @@ type PhaseInput = {
  * fractions of the photo). A pin on the plan or in a room is not a spot on the photo.
  */
 export function raiseSpot(s: Pick<PhaseInput['snag'], 'source' | 'pinOnPlan' | 'pinX' | 'pinY'>): Spot | undefined {
-  if (s.source !== 'field' || s.pinOnPlan || typeof s.pinX !== 'number' || typeof s.pinY !== 'number') return undefined;
+  // A phone capture's point is on its photo; an owner's is only when they pointed on the photo (pinOnPlan false).
+  const onPhoto = (s.source === 'field' && !s.pinOnPlan) || (s.source === 'tenant' && s.pinOnPlan === false);
+  if (!onPhoto || typeof s.pinX !== 'number' || typeof s.pinY !== 'number') return undefined;
   return { x: s.pinX, y: s.pinY };
 }
 

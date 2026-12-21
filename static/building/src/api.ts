@@ -379,6 +379,9 @@ export async function openIssue(issueKey: string, siteUrl?: string) {
   } else if (siteUrl) window.open(`${siteUrl}/browse/${issueKey}`, '_blank');
 }
 
+/** In Jira the key opens the work item (Jira's own Done is the gate); in the mock it opens the punch item's panel. */
+export const openItem = (issueKey: string) => (isForge ? openIssue(issueKey) : void window.open(`${location.pathname}?mock&view=panel&issue=${issueKey}`, '_blank'));
+
 /** Reset the demo, 5 items a call (demoLoad.ts). Returns an error message, or null when finished. */
 export const resetDemoInBatches = (onProgress?: (done: number, total: number) => void, addFrom?: number, onRemoved?: (n: number) => void) => resetInBatches(call, onProgress, addFrom, onRemoved);
 /** Try the demo, one part a call, saying which part it is on (demoLoad.ts). */

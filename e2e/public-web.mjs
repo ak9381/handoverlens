@@ -150,15 +150,25 @@ for (const [w, h] of [[390, 844], [360, 573]]) {
     await noSideways('warranty');
     await shot('5-warranty');
     if (scheme === 'light') {
+      // A builder near the ZIP published its help center with the directory push: the report form, and the join form.
+      const BUILDER = { name: 'DemoDev', reportUrl: 'https://demodev.atlassian.net/servicedesk/customer/portal/14/create/321', joinUrl: 'https://demodev.atlassian.net/servicedesk/customer/portal/14/create/330' };
+      await page.route('**/public/fixers?*', async (route) => {
+        const res = await route.fetch();
+        await route.fulfill({ response: res, json: { ...(await res.json()), builders: [BUILDER] } });
+      });
       await page.getByRole('button', { name: 'Yes', exact: true }).click();
+      await page.waitForSelector('[data-testid="builder-report"]', { timeout: 15000 });
+      check((await page.getByTestId('builder-report').getAttribute('href')) === BUILDER.reportUrl && (await page.getByTestId('builder-report').textContent()) === 'Report it to DemoDev', `${tag} the builder's own report form, not a blank mail`);
       await noSideways('builder');
       await shot('6-builder');
+      if (process.env.SSF_AFTER && w === 390) await page.screenshot({ path: join(process.env.SSF_AFTER, 'F-E6-builder.png') });
       await page.getByRole('button', { name: /See fixers near 78701 anyway/ }).click();
     } else await page.getByRole('button', { name: 'No', exact: true }).click();
     await page.waitForSelector('[data-testid="fixers"] li', { timeout: 15000 });
     const rows = await page.locator('[data-testid="fixers"] li').count();
     const tel = await page.locator('a[href^="tel:"]').first().getAttribute('href');
     check(rows > 0 && /^tel:\d{10}$/.test(tel ?? '') && (await page.getByText(/Fictional/).count()) === 0, `${tag} ${rows} fixers near 78701 with Call (${tel})`);
+    check((await page.getByTestId('join-fixer').count()) === 0, `${tag} fixers found: no Join as a fixer`);
     await noSideways('fixers');
     await shot('7-fixers');
 

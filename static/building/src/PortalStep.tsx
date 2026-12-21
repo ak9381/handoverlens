@@ -23,6 +23,7 @@ import { parseSpoken, spokenNumber } from '@app/core/spoken';
 import type { PhotoLook } from '@app/core/look';
 import { ErrorMsg, HoldTag, Skeleton, Spinner, Stepper, WhyDisabled } from './ui';
 import ContractorActions from './ContractorActions';
+import NextJob from './NextJob';
 import { PortalPayer } from './Dispute';
 import { Icon } from './icons';
 import { RecordVideo } from './Inspection';
@@ -443,17 +444,26 @@ function ContractorStep() {
           {step ? (
             <button type="button" className="hl-btn primary big" data-variant="primary" data-testid="portal-next" onClick={next}>Next: step {step.seq}</button>
           ) : (
-            <p className="hl-helper">{v.waitingOnWitness.length ? 'Nothing else to record until then.' : 'All steps are recorded.'}</p>
+            <>
+              <p className="hl-helper">{v.waitingOnWitness.length ? 'Nothing else to record until then.' : 'All steps are recorded.'}</p>
+              {v.nextJob && <NextJob job={v.nextJob} />}
+            </>
           )}
         </section>
       ) : !v.planApproved ? (
-        v.cameBackFrom ? (
-          <p className="hl-portal-lead" data-testid="portal-cameback">This came back from {v.cameBackFrom.of}.{v.cameBackFrom.stepNo ? ` Step ${v.cameBackFrom.stepNo} failed.` : ''}</p>
-        ) : (
-          <p className="hl-portal-lead">The repair plan isn't approved yet. You'll get the steps here once it is.</p>
-        )
+        <>
+          {v.cameBackFrom ? (
+            <p className="hl-portal-lead" data-testid="portal-cameback">This came back from {v.cameBackFrom.of}.{v.cameBackFrom.stepNo ? ` Step ${v.cameBackFrom.stepNo} failed.` : ''}</p>
+          ) : (
+            <p className="hl-portal-lead">The repair plan isn't approved yet. You'll get the steps here once it is.</p>
+          )}
+          {v.nextJob && <NextJob job={v.nextJob} />}
+        </>
       ) : !step ? (
-        <p className="hl-portal-lead">Nothing to record right now.{v.waitingOnWitness.length ? '' : ' All steps are recorded.'}</p>
+        <>
+          <p className="hl-portal-lead">Nothing to record right now.{v.waitingOnWitness.length ? '' : ' All steps are recorded.'}</p>
+          {v.nextJob && <NextJob job={v.nextJob} />}
+        </>
       ) : (
         <section className="hl-portal-card" aria-labelledby="p-step">
           {/* The visible count sits on the rail above; the words stay here for a screen reader. A quick fix has no rail. */}

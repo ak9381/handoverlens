@@ -1,6 +1,7 @@
 // Homeowners in the JSM portal: report a problem, follow it, say whether it's fixed. No Jira licence.
 import { describe, expect, it, vi } from 'vitest';
 import { PropertySetup } from '../src/service/propertySetup';
+import { HANDBACK, handBackOf } from '../src/service/service';
 import { makeService, photo } from './helpers';
 
 const admin = { accountId: 'akash' };
@@ -111,10 +112,21 @@ describe('contractor: not ours, need access', () => {
     expect((await w.svc.disputeItem(admin, { issueKey: k, reason: 'Tiling crew laid this' })).ok).toBe(true);
     const sn = await w.store.getSnag(k);
     expect(sn?.woId).toBe('');
+    // The hand-back is kept, so the tower marks the unit until a contractor is picked again.
+    expect(await w.store.getMeta(HANDBACK + k)).toBeTruthy();
+    // The site engineer is told on the item, as for every decision that waits on them (src/core/notify.ts).
+    expect(w.jira.issueComments.filter((c) => c.issueKey === k).map((c) => c.text).join(' ')).toMatch(/handed it back as not their work.*pick of another contractor/);
+    expect(handBackOf(sn!, true)).toBe('notOurs');
+    expect(handBackOf({ ...sn!, woId: 'WO-9' }, true)).toBe('access');
+    expect(handBackOf({ ...sn!, woId: 'WO-9', accessRequest: undefined }, true)).toBeUndefined();
+    expect(handBackOf({ ...sn!, state: 'closed' }, true)).toBeUndefined();
     await w.svc.setActingRole(admin, { role: 'qa' });
     await w.svc.setPersonaView(admin, { persona: 'developer' });
     const chain = await w.svc.getSnagChain(admin, { issueKey: k });
     expect(chain.ok && chain.data.waitingOn).toBe('QA: pick a contractor');
+    const plan = await w.svc.getPlanView(admin);
+    expect(plan.ok && plan.data.units.flatMap((u) => u.snags).find((x) => x.issueKey === k)?.handBack).toBe('notOurs');
+
   });
 
   it('assign: an optional reason is kept in the audit, trimmed; none is stored when none is given', async () => {

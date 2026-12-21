@@ -9,7 +9,8 @@ import { billLabel, billNoFromFileName, cumulativeLine, guessMapping, linesFromC
 import { money, type BillRow } from '@app/core/bill';
 import { fmtDate } from '@app/core/rera';
 import type { RulesPack } from '@app/core/rules';
-import { call } from './api';
+import { call, openItem } from './api';
+import { HoldTag } from './ui';
 import { download } from './download';
 import { billWords, payApp, unitWord } from './words';
 import { Icon } from './icons';
@@ -210,6 +211,8 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides, clai
             {/* A labor line's day with crew evidence: the contractor's photos and names and QA's review, as on the labor day. */}
             {l.kind === 'labour' && l.day && trail?.(l.day)}
             <div className="hl-ra-line-foot">
+              {/* The punch item behind the line, one tap away (in Jira its work item, where the steps are). */}
+              {l.issueKey && <HoldTag issueKey={l.issueKey} onOpen={openItem} />}
               <ReasonChips reasons={lineReasons(l)} tone={l.noRate && !l.reasons.length ? 'none' : 'hold'} />
               {edit && !editing.includes(l.no) && <button type="button" className="hl-link hl-ra-ov-open" data-testid={`ra-ov-open-${l.no}`} onClick={() => setEditing([...editing, l.no])}>Override<span className="hl-sr" data-sr> line {l.no}</span></button>}
               {edit && editing.includes(l.no) && (

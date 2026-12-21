@@ -8,6 +8,8 @@ import { ErrorMsg, Notice, Skeleton, type Msg } from './ui';
 import WhatsAppConnect from './WhatsAppConnect';
 import GraphLine from './GraphLine';
 import MaterialsPolicyCard from './MaterialsPolicyCard';
+import People from './People';
+import type { RolePerson } from '@app/service/service';
 import { RULES, rulesFor } from '@app/core/rules';
 import type { Result } from '@app/core/types';
 import { OWNER_CONFIRM_UNIT, SEED_SNAGS } from '@app/seed/demodev';
@@ -62,7 +64,7 @@ export const reasonsWhy = (ask: RowsAsk, reasons: Record<string, string>) => {
   return key ? `${rowName(key)}: ${reasonWhy(reasons[key] ?? '')}` : undefined;
 };
 
-type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools?: boolean; demoToolsAllowed?: boolean; items?: number; demoItems?: number };
+type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools?: boolean; demoToolsAllowed?: boolean; items?: number; demoItems?: number; people?: RolePerson[] };
 
 export default function Admin() {
   const [s, setS] = useState<Setup | null>(null);
@@ -252,6 +254,7 @@ export default function Admin() {
         </Notice>
       </section>
 
+      {s && <People people={s.people ?? []} roleMap={st.roleMap ?? {}} onSaved={load} />}
       <MaterialsPolicyCard ownProperty={!!st.property} />
 
       {/* Plumbing a judge or a new admin does not need on day one: folded under one plain heading. */}

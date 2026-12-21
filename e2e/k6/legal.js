@@ -21,6 +21,8 @@ const flagsOn = async (page, woId) => {
 };
 /** Settings, then one contractor's rates fold opened. */
 async function openRates(page, wo) {
+  // The approver lands on the Money lens (lane F8); on a phone the tools sit on the Items lens.
+  if (!(await page.locator('[data-testid="open-settings"]').first().isVisible().catch(() => false))) await page.locator('[data-testid="lens-items"]').first().click().catch(() => undefined);
   await page.locator('[data-testid="open-settings"]').first().click();
   await page.locator(`[data-testid="rates-fold-${wo}"] > summary`).waitFor();
   await page.locator(`[data-testid="rates-fold-${wo}"] > summary`).click();
@@ -256,7 +258,7 @@ async function edges() {
       await chk(page, kept === '0' && flags.length === 1 && flags[0].to === 0, `${w}px edges: after a reload mid-reason the field shows the server's 0, one flag (${kept})`);
       await screenOk(page, errors, `${w}px edges rates`);
       // A pinned page edited in Confluence: changed since pinned, the pinned version stays in force.
-      await go(page, '?mock&reset&legalstale&role=approver');
+      await go(page, '?mock&reset&legalstale&role=approver&tab=site');
       await page.getByTestId('building').waitFor();
       await page.locator('[data-testid="open-settings"]').first().click();
       await page.getByTestId('tab-rules').click();

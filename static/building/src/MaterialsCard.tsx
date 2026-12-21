@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { MaterialLine } from '@app/core/materials';
 import type { MaterialsView, ReconLineView } from '@app/service/service';
+import type { StockItem } from '@app/service/materialsDesk';
 import { call } from './api';
 import { Icon } from './icons';
 import { ProgressBar, Why } from './viz';
@@ -68,6 +69,11 @@ export default function MaterialsCard({ issueKey, onWaiting }: { issueKey: strin
     void load();
     void call<{ ownProperty?: boolean }>('whoami').then((r) => live.current && setOwnProperty(!r.ok || !!r.data.ownProperty));
   }, [load]);
+  // The site store's level for the builder's own materials (getStock, site staff only; anyone else gets no bar).
+  const [stock, setStock] = useState<StockItem[]>([]);
+  useEffect(() => {
+    void call<{ items: StockItem[] }>('getStock').then((r) => live.current && setStock(r.ok ? r.data.items : []));
+  }, [view?.request?.issueKey]);
 
   const waiting = !!view && view.lines.length > 0 && waitsOn(view);
   useEffect(() => {
@@ -206,6 +212,13 @@ export default function MaterialsCard({ issueKey, onWaiting }: { issueKey: strin
                   {request && mine ? (sent === undefined ? 'Not requested' : `${sent} ${l.unit}`) : `Up to ${l.max} ${l.unit}`}
                 </span>
               )}
+              {mine && ((st) => st && st.onHand !== undefined && (
+                // The store's level: what is on hand of what was received; amber when it holds less than this repair needs.
+                <span className="hl-mat-bar hl-mat-stock" data-testid="material-stock">
+                  <ProgressBar fill={Math.max(0, st.onHand)} outline={st.received} scale={Math.max(st.received, 1e-9)} held={st.onHand < l.max} label={`${l.name}: ${st.onHand} ${l.unit} in the store`} />
+                  <span className={st.onHand < l.max ? 'short' : ''}><Icon name="tag" size={12} /> {st.onHand} {l.unit} in the store</span>
+                </span>
+              ))(stock.find((x) => x.name === l.name && x.unit === l.unit))}
               {sp && sp.issued > 0 && (
                 <span className="hl-mat-bar" data-testid="material-bar">
                   <ProgressBar fill={Math.min(out, sp.allowed)} outline={out} scale={Math.max(out, sp.allowed)} held={out > sp.allowed} label={`${l.name}: ${out} ${l.unit} out, ${sp.allowed} allowed`} />

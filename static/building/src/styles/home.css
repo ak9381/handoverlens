@@ -196,3 +196,16 @@
   .hl-tcard.snag > .hl-tproof { margin: 0; }
   .hl-tcard.snag > .hl-ps-hist { grid-column: 1 / -1; }
 }
+
+/* Work hours (TenantHome HoursBand): a 24 hour day with the allowed window, the week's days below. Hue is state only:
+   the window is the plain selected tint, not a status colour. */
+.hl-hours { margin-top: var(--hl-s-100); padding-bottom: var(--hl-s-150); border-top: 1px solid var(--hl-border); font-variant-numeric: tabular-nums; }
+.hl-hours .hl-home-more { margin: 0; }
+.hl-hours-day { position: relative; height: 12px; margin: var(--hl-s-050) 0 var(--hl-s-200); background: var(--hl-sunken); }
+.hl-hours-day .win { position: absolute; top: 0; bottom: 0; background: var(--hl-text); opacity: 0.7; }
+.hl-hours-day i { position: absolute; top: 14px; transform: translateX(-50%); font-style: normal; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); color: var(--hl-subtle); }
+.hl-hours-day i:first-of-type { transform: none; }
+.hl-hours-day i:last-of-type { transform: translateX(-100%); }
+.hl-hours-week { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.hl-hours-week li { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--hl-border); font-size: var(--hl-fs-micro); color: var(--hl-subtle); }
+.hl-hours-week li.on { border-color: var(--hl-text); background: var(--hl-text); color: var(--hl-bg); }

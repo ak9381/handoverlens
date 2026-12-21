@@ -16,7 +16,7 @@ import type { RecoveryLine, RecoveryTotals } from '@app/core/materialsFlow';
 import { fmtDate } from '@app/core/rera';
 import { unitWords } from '@app/core/property';
 import type { DateRules } from './RunningBill';
-import { call, isForge, openIssue } from './api';
+import { call, openItem } from './api';
 import { download } from './download';
 import { billWords, payApp, plural, wastageWords } from './words';
 import RunningBill, { HeldClaim, type BillSeed } from './RunningBill';
@@ -258,8 +258,6 @@ const RECOVERY_CHIP: Record<RecoveryLine['status'], { label: string; cls: string
   accepted: { label: 'Accepted', cls: 'none', icon: 'check' },
 };
 
-/** In Jira the key opens the work item; in the mock it opens the punch item's panel, where the Materials card decides. */
-const openItem = (issueKey: string) => (isForge ? openIssue(issueKey) : window.open(`${location.pathname}?mock&view=panel&issue=${issueKey}`, '_blank'));
 
 /**
  * Materials to recover on one work order: one row per material that went out, is over the allowance and never came

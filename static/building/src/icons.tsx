@@ -37,6 +37,8 @@ const PATHS = {
   dash: <path d="M5 10h10" />,
   caretDown: <path d="M5.5 8h9L10 13z" {...F} />,
   download: <><path d="M10 3v9.5M6 9l4 4 4-4" /><path d="M3.5 14.5V17h13v-2.5" /></>,
+  /* Opens outside the app (a Jira work item). */
+  external: <><path d="M11 3.5h5.5V9M16.5 3.5L9 11" /><path d="M14 12v4.5H3.5V6H8" /></>,
   witness: <><path d="M1.5 10l4-5h9l4 5-4 5h-9z" /><path d="M6.5 8l1.5 4.5 2-3 2 3L13.5 8" /></>,
 } as const;
 
