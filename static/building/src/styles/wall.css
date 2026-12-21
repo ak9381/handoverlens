@@ -1,0 +1,71 @@
+/* Visual pass 21 Dec (lane C): the wall in section, the held money on the rail and the chain motion. Imported by WallSection.tsx and CrewMoney.tsx, so it rides the item, queue, portal and replay chunks and never the shell. */
+.hl-wall { margin: 0; max-width: 440px; }
+.hl-wall svg { display: block; width: 100%; height: auto; overflow: visible; }
+.hl-wall polygon, .hl-wall rect { stroke-width: 1; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.hl-wall text { font-family: var(--hl-font); font-size: 12px; fill: var(--hl-subtle); }
+.hl-wall-base .face, .hl-wall-base .top { fill: var(--hl-sunken); stroke: var(--hl-border-bold); }
+.hl-wall-base .side { fill: var(--hl-neutral-soft); stroke: var(--hl-border-bold); }
+/* A proven layer sits in place in ink; the step at hand is amber; a later layer is an outline still pulled out. */
+.hl-wall [data-layer] { transition: transform 300ms var(--hl-ease); }
+.hl-wall [data-state='proven'] .face, .hl-wall [data-state='proven'] .top { fill: var(--hl-surface); stroke: var(--hl-text); }
+.hl-wall [data-state='proven'] .side { fill: var(--hl-neutral-soft); stroke: var(--hl-text); }
+.hl-wall [data-state='proven'] text.name { fill: var(--hl-text); }
+.hl-wall [data-state='current'] :is(.face, .top, .side, .joint) { fill: var(--hl-fixing-soft); stroke: var(--hl-fixing-edge); stroke-width: 1.5; }
+.hl-wall [data-state='current'] text.name { fill: var(--hl-fixing-text); font-weight: 700; }
+.hl-wall [data-state='later'] :is(.face, .top, .side, .joint) { fill: none; stroke: var(--hl-border-bold); stroke-dasharray: 3 2; }
+.hl-wall .joint { fill: var(--hl-surface); stroke: var(--hl-text); }
+.hl-wall-name.proven .name { fill: var(--hl-text); }
+.hl-wall-name.current .name { fill: var(--hl-fixing-text); font-weight: 700; }
+.hl-wall .lead, .hl-wall .dim line { stroke: var(--hl-subtle); stroke-width: 1; }
+.hl-wall .dim text { fill: var(--hl-text); font-weight: 700; }
+.hl-wall [data-state='current'] .dim text { fill: var(--hl-fixing-text); }
+@media (prefers-reduced-motion: reduce) { .hl-wall [data-layer] { transition: none; } }
+
+/* Watch the repair: the wall taken apart as an inset in the stage's top right corner, beside the room. */
+.hl-replay-wall { position: absolute; top: var(--hl-s-100); right: var(--hl-s-100); z-index: 2; width: min(44%, 360px); aspect-ratio: 4 / 3; pointer-events: none; background: var(--hl-bg); border: 1px solid var(--hl-border-bold); }
+.hl-replay-wall-3d { width: 100%; height: 100%; }
+.hl-replay-wall .hl-wall { max-width: none; padding: var(--hl-s-100); }
+@media (max-width: 520px) { .hl-replay-wall { width: 46%; } }
+
+/* ---------- Visual pass 21 Dec: money on the rail, the chain stamps and closes, the link back to the tower ---------- */
+/* Held money under the rail, cell for cell: held hatched amber with its own dollars, the total at the right end. */
+.hl-mrow { display: grid; gap: var(--hl-s-050); }
+.hl-mrow > button { display: flex; align-items: center; gap: var(--hl-s-150); width: 100%; min-height: 32px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.hl-mrow-cells { flex: 1 1 auto; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--hl-s-050); min-width: 0; }
+.hl-mrow-cells i { display: grid; place-items: center; min-height: 24px; overflow: hidden; border: 1px solid var(--hl-border); font-style: normal; font-family: var(--hl-mono); font-size: var(--hl-fs-caption); line-height: 1; font-weight: var(--hl-fw-display); color: var(--hl-text); font-variant-numeric: tabular-nums; white-space: nowrap;
+  background: linear-gradient(var(--hl-verified-soft), var(--hl-verified-soft)) left / 0% 100% no-repeat; transition: background-size 300ms var(--hl-ease); }
+/* Proven is quiet (no dollars here, they are paid on the sheet): the row's one loud cell is the held one. */
+.hl-mrow-cells i[data-state='proven'] { background-size: 100% 100%; border-color: var(--hl-verified); }
+.hl-mrow-cells i[data-state='refused'] { border: 2px solid var(--hl-open); }
+.hl-mrow-cells i[data-state='held'] { border: 2px solid var(--hl-fixing-edge); background: var(--hl-fixing-soft) repeating-linear-gradient(135deg, color-mix(in srgb, var(--hl-fixing-edge) 30%, transparent) 0 1.5px, transparent 1.5px 6px); color: var(--hl-fixing-text); }
+.hl-mrow-total { flex: none; font-family: var(--hl-mono); font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: var(--hl-fw-display); color: var(--hl-fixing-text); font-variant-numeric: tabular-nums; }
+.hl-mrow > button:hover .hl-mrow-total { text-decoration: underline; text-underline-offset: 3px; }
+.hl-mrow-why { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-text); text-wrap: pretty; }
+.hl-mrow-wait { margin: 0; min-height: 32px; visibility: hidden; }
+/* In a queue row: thin cells under the MiniRail, the same 12 px columns, the total after them. */
+.hl-mrow.still { display: inline-flex; align-items: center; gap: 8px; }
+.hl-mrow.still .hl-mrow-cells { display: inline-grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 12px; gap: 2px; }
+.hl-mrow.still .hl-mrow-cells i { min-height: 6px; height: 6px; border: 0; font-size: 0; background: none; }
+.hl-mrow.still .hl-mrow-cells i[data-state='held'] { background: repeating-linear-gradient(135deg, var(--hl-fixing-edge) 0 1.5px, transparent 1.5px 3px); outline: 1px solid var(--hl-fixing-edge); outline-offset: -1px; }
+.hl-mrow.still .hl-mrow-total { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+
+/* Refused: the empty cells stamp red one after another, 45 ms apart, the last landing under 500 ms. */
+.hl-rail--refused li[data-stamp='refused'] { animation: hl-stamp 160ms var(--hl-ease) both; animation-delay: calc(min(var(--i, 0), 7) * 45ms); }
+@keyframes hl-stamp { from { transform: scale(1.18); border-color: transparent; background: var(--hl-open-soft); } to { transform: none; } }
+/* Closed: a line through every cell, drawn left to right once when signed on screen; already closed, it is just there. */
+.hl-rail--closed .hl-gate-frames { position: relative; }
+.hl-rail--closed .hl-gate-frames::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 3px; margin-top: -1.5px; background: var(--hl-verified); transform-origin: left; pointer-events: none; }
+.hl-rail--closing .hl-gate-frames::after { animation: hl-close-line 400ms var(--hl-ease) both; }
+@keyframes hl-close-line { from { transform: scaleX(0); } to { transform: none; } }
+/* A step proven while open: its photo drops into the cell. */
+.hl-rail .hl-tile.fresh .hl-tile-pic img { animation: hl-drop 150ms var(--hl-ease) both; }
+@keyframes hl-drop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+
+/* The way back to the tower, at the end of the Mono line: small, so the next step stays the first thing read. */
+.hl-see-tower { display: inline-flex; align-items: center; gap: 4px; font-family: var(--hl-font); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: var(--hl-fw-regular); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.hl-chain-error .hl-see-tower, .hl-panel-error .hl-see-tower { margin-top: var(--hl-s-100); font-size: var(--hl-fs-small); }
+
+@media (prefers-reduced-motion: reduce) {
+  .hl-mrow-cells i { transition: none; }
+  .hl-rail--refused li[data-stamp='refused'], .hl-rail--closing .hl-gate-frames::after, .hl-rail .hl-tile.fresh .hl-tile-pic img { animation: none; }
+}
