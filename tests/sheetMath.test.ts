@@ -22,6 +22,12 @@ describe('the sheet filters: matching units solid, the rest ghosted', () => {
     expect([...filterUnits(units, 'money', ctx)!]).toEqual([]);
     expect([...filterUnits(units, 'money', { ...ctx, heldUnits: new Set(['A-12-1204']) })!]).toEqual(['A-12-1204']);
   });
+  it('Handed back keeps the units where the crew handed an item back (lane F2)', () => {
+    const back = [...units, { unitId: 'A-03-301', floor: 3, flat: '301', snags: [s('HL-20', { handBack: 'access' })] }, { unitId: 'A-03-302', floor: 3, flat: '302', snags: [s('HL-21', { handBack: 'notOurs', triage: 'rejected' })] }];
+    expect([...filterUnits(back, 'handback', ctx)!]).toEqual(['A-03-301']);
+    expect(FILTER_WORD.handback).toBe('Handed back');
+    expect(filterSentence('handback', 1)).toBe('1 unit has an item the crew handed back.');
+  });
   it('a trade narrows the filter', () => {
     expect([...filterUnits(units, 'all', { ...ctx, trade: 'electrical' })!]).toEqual(['A-14-1401']);
     expect([...filterUnits(units, 'overdue', { ...ctx, trade: 'electrical' })!]).toEqual([]);

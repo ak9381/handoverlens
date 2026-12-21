@@ -516,7 +516,7 @@ export default function Sheet(p: SheetProps) {
 
   const filterRow = noItemsNow ? null : (
     <div className="hl-filterrow" role="group" aria-label="Show units" data-testid="severity-filter" data-scroll-x>
-      {(['all', 'urgent', 'standard', 'cosmetic', 'overdue', 'legal', 'money', 'rework', 'owner'] as FilterId[]).filter((f) => (f !== 'overdue' || roles.schedule) && (f !== 'legal' || roles.rules) && (f !== 'money' || roles.crew)).map((f) => {
+      {(['all', 'urgent', 'standard', 'cosmetic', 'overdue', 'legal', 'money', 'rework', 'owner', 'handback'] as FilterId[]).filter((f) => (f !== 'overdue' || roles.schedule) && (f !== 'legal' || roles.rules) && (f !== 'money' || roles.crew) && (f !== 'handback' || !!filterCount(f))).map((f) => {
         const n = f === 'all' || f === 'legal' ? null : f === 'money' && !crew ? null : filterCount(f);
         const word = f === 'urgent' ? 'Critical' : f === 'standard' || f === 'cosmetic' ? SEVERITY_WORDS[f] : FILTER_WORD[f];
         return (

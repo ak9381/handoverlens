@@ -1400,7 +1400,8 @@ export class HandoverService {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role. Ask a Jira admin to add you in SmartSnagFix setup.');
       if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The owner view shows your unit only.');
-      const [units, allSnags, wos, settings] = await Promise.all([this.store.listUnits(), this.store.listSnags(), this.store.listWorkOrders(), this.store.getSettings()]);
+      const [units, allSnags, wos, settings, backs] = await Promise.all([this.store.listUnits(), this.store.listSnags(), this.store.listWorkOrders(), this.store.getSettings(), this.store.listMeta(HANDBACK)]);
+      const handedBack = new Set(backs.map((m) => m.key.slice(HANDBACK.length)));
       const mine = v?.persona === 'contractor' ? new Set(wos.filter((w) => w.contractorName === v.company).map((w) => w.woId)) : null;
       // A report the site team turned down is not a punch item: it counts nowhere on the plan, for anyone.
       const live = allSnags.filter((s) => s.triage !== 'rejected');
@@ -1465,6 +1466,7 @@ export class HandoverService {
               ...(s.urgent || isHazard(s.rawText) ? { urgent: true as const } : {}),
               ...(s.severity ? { severity: severityOf(s) } : {}),
               ...(s.comebackOf ? { comeback: true as const } : {}),
+              ...(handBackOf(s, handedBack.has(s.issueKey)) ? { handBack: handBackOf(s, handedBack.has(s.issueKey)) } : {}),
               ...(rails.get(s.issueKey)?.length ? { rail: rails.get(s.issueKey) } : {}),
             })),
           };
@@ -2596,6 +2598,8 @@ export class HandoverService {
     const reason = String(p.reason ?? '').trim();
     if (reason.length < 3) return fail('VALIDATION', 'Say whose work it is, or why it is not yours.');
     await this.commit([{ kind: 'snag', value: { ...sn, woId: '' } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'contractor_disputed', { from: sn.woId, reason: reason.slice(0, 300) }) }]);
+    // A meta mark, not a snag field (the entity's attributes are fixed in the manifest): the tower's Handed back filter.
+    await this.store.putMeta(HANDBACK + sn.issueKey, { at: this.now() });
     return ok({ woId: '' });
   }
 
@@ -6386,7 +6390,7 @@ export type ClaimsList = {
   note: string;
 };
 
-export type PlanSnag = { /** Set when a person picked one (src/core/severity.ts); filters count none as Standard. */ severity?: Severity; issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; waitingOn: string; source: 'qa' | 'tenant' | 'field'; triage?: string; /** Needs someone today (or a hazard): one open turns the unit red on the dashboard tower. */ urgent?: true; /** The owner said an earlier fix did not hold: open until proven again. */ comeback?: true; /** One cell per plan step, for the row's small rail. Absent with no plan. */ rail?: RailCell[] };
+export type PlanSnag = { /** Set when a person picked one (src/core/severity.ts); filters count none as Standard. */ severity?: Severity; issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; waitingOn: string; source: 'qa' | 'tenant' | 'field'; triage?: string; /** Needs someone today (or a hazard): one open turns the unit red on the dashboard tower. */ urgent?: true; /** The owner said an earlier fix did not hold: open until proven again. */ comeback?: true; /** One cell per plan step, for the row's small rail. Absent with no plan. */ rail?: RailCell[]; /** The crew handed it back: not their work, or they need access. */ handBack?: 'notOurs' | 'access' };
 
 export type SetupStep = { label: string; ok: boolean; detail: string };
 /** How to finish a demo load that stopped part way: the start button runs it again and picks up where it stopped. */
@@ -6529,6 +6533,13 @@ export function waitingWords(w: string): string {
   const who = m[1] === 'QA' ? 'QA' : `the ${m[1]}`;
   const what = m[2] === 'fix plan proposal' ? 'propose a fix plan' : m[2];
   return `Waiting on ${who} to ${what}`;
+}
+/** The crew's hand-back still open: "Not our work" until a contractor is picked, "Need access" until the item is done. */
+export const HANDBACK = 'handback:';
+export function handBackOf(s: Snag, handedBack: boolean): 'notOurs' | 'access' | undefined {
+  if (DONE_STATES.includes(s.state)) return undefined;
+  if (handedBack && !s.woId) return 'notOurs';
+  return s.accessRequest ? 'access' : undefined;
 }
 export function waitFor(s: Snag, hasPlan: boolean): string {
   if (s.triage === 'pending') return s.comebackOf ? 'QA: mark the step that failed' : s.source === 'field' ? 'QA: triage the phone capture' : 'QA: triage the owner report';

@@ -33,6 +33,34 @@ async function jiraKey() {
   }
 }
 
+/** F2. The crew's "Not our work" reaches the site engineer: the tower's Handed back filter lights the unit. */
+async function handBack() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=contractor&view=panel&issue=HL-3', '[data-testid="chain"]', { name: 'crew' });
+  try {
+    await page.getByTestId('item-problem').click();
+    await page.getByTestId('not-ours').click();
+    await page.getByTestId('caction-text').fill('The tiling crew laid this joint');
+    await page.getByTestId('caction-send').click();
+    ok(await until(page, () => /re-route/.test(document.body.innerText)), 'handBack: the crew is told it went to the site team');
+    await page.goto(BASE + '?mock&role=qa', { waitUntil: 'load' });
+    ok(await seen(page, '[data-testid="sevf-handback"]', 15000), 'handBack: the tower offers Handed back');
+    const chip = (await text(page, '[data-testid="sevf-handback"]')).replace(/\s+/g, ' ').trim();
+    ok(chip === 'Handed back 1', `handBack: it counts the one unit ("${chip}")`);
+    await page.getByTestId('sevf-handback').click();
+    ok(await until(page, () => /1 unit has an item the crew handed back/.test(document.body.innerText)), 'handBack: the sentence names the hand-back');
+    const lit = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="cell-"]:not(.ghost)')].map((c) => c.dataset.testid));
+    ok(lit.length === 0 || (lit.length === 1 && lit[0] === 'cell-A-12-1204'), `handBack: only Unit 1204 stays solid (${lit.slice(0, 5).join(', ')})`);
+    await page.waitForTimeout(1200);
+    await shot(page, '2-handed-back');
+    const r = await call(page, 'getSnagChain', { issueKey: 'HL-3' });
+    ok(r.ok && r.data.waitingOn === 'QA: pick a contractor', `handBack: the item waits on the site engineer (${r.ok && r.data.waitingOn})`);
+    const e = await errors();
+    ok(e.length === 0, `handBack: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  await runGroups({ jiraKey });
+  await runGroups({ jiraKey, handBack });
 }

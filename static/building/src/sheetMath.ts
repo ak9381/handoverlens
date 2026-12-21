@@ -7,15 +7,15 @@ import { DONE_STATES } from '../../../src/core/state';
 import type { SnagState } from '../../../src/core/types';
 import { plural } from './words';
 
-type Snag = { issueKey: string; state: SnagState; bucket: 'open' | 'fixing' | 'verified'; discipline: string; source: string; woId?: string; triage?: string; comeback?: true; severity?: 'cosmetic' | 'standard' | 'urgent'; urgent?: true; rawText?: string; waitingOn?: string; rail?: string[] };
+type Snag = { issueKey: string; state: SnagState; bucket: 'open' | 'fixing' | 'verified'; discipline: string; source: string; woId?: string; triage?: string; comeback?: true; severity?: 'cosmetic' | 'standard' | 'urgent'; urgent?: true; rawText?: string; waitingOn?: string; rail?: string[]; handBack?: 'notOurs' | 'access' };
 type Unit = { unitId: string; floor: number; flat: string; snags: Snag[] };
 export type Late = { issueKey: string; unitId: string; daysLate: number };
 export type CrewRow = { unitId: string; crewClaimed?: number; crewAllowed?: number; crewOver?: number; status: string; withheldAmount?: number };
 
-export type FilterId = 'all' | 'urgent' | 'standard' | 'cosmetic' | 'overdue' | 'legal' | 'money' | 'rework' | 'owner';
-export const FILTER_WORD: Record<FilterId, string> = { all: 'All', urgent: 'Critical', standard: 'Standard', cosmetic: 'Cosmetic', overdue: 'Late', legal: 'Legal flag', money: 'Money held', rework: 'Came back', owner: 'Owner reports' };
+export type FilterId = 'all' | 'urgent' | 'standard' | 'cosmetic' | 'overdue' | 'legal' | 'money' | 'rework' | 'owner' | 'handback';
+export const FILTER_WORD: Record<FilterId, string> = { all: 'All', urgent: 'Critical', standard: 'Standard', cosmetic: 'Cosmetic', overdue: 'Late', legal: 'Legal flag', money: 'Money held', rework: 'Came back', owner: 'Owner reports', handback: 'Handed back' };
 /** Sentence words for a filter's count ("3 units have a critical item."). */
-const FILTER_SAYS: Record<Exclude<FilterId, 'all'>, string> = { urgent: 'a critical item', standard: 'a standard item', cosmetic: 'a cosmetic item', overdue: 'a late item', legal: 'a legal flag', money: 'money held', rework: 'an item that came back', owner: 'an owner report' };
+const FILTER_SAYS: Record<Exclude<FilterId, 'all'>, string> = { urgent: 'a critical item', standard: 'a standard item', cosmetic: 'a cosmetic item', overdue: 'a late item', legal: 'a legal flag', money: 'money held', rework: 'an item that came back', owner: 'an owner report', handback: 'an item the crew handed back' };
 
 const live = (s: Snag) => s.triage !== 'rejected';
 const open = (s: Snag) => live(s) && !DONE_STATES.includes(s.state);
@@ -104,6 +104,7 @@ export function filterUnits(units: Unit[], f: FilterId, ctx: { late: Late[]; leg
       case 'money': return !!ctx.heldUnits?.has(u.unitId);
       case 'rework': return u.snags.some((s) => live(s) && s.comeback);
       case 'owner': return u.snags.some((s) => open(s) && s.source === 'tenant');
+      case 'handback': return u.snags.some((s) => live(s) && !!s.handBack);
     }
   };
   const inTrade = (u: Unit) => !ctx.trade || u.snags.some((s) => open(s) && s.discipline === ctx.trade);
