@@ -421,3 +421,6 @@ Files: TenantHome.tsx, OwnerNext.tsx (new), styles/owner.css (new), src/core/own
 (new, moved from public.ts), remote-agent/src/public.ts, remote-agent/web/app.ts, the owner report resolver in
 src/service (only the function that files the owner report, to return the hazard, trade, state and matched procedure),
 tests, k6 persona-resident.js and persona-public.js.
+
+# Rule for every gap from the linkage audit (owner, 21 Dec 21:00)
+Every gap found is fixed linked AND visualized: what the eye sees, never a new list, table or paragraph. Audit rounds repeat until a fresh round finds no new gap (design-research/viz-21dec/linkage/).
