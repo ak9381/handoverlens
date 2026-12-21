@@ -219,6 +219,22 @@ async function crewRecord() {
   }
 }
 
+/** F17. Setup's checks include the gate on Jira's Done and the contractor portal, each a mark. */
+async function setupChecks() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&view=admin', '[data-testid="admin"]', { name: 'admin' });
+  try {
+    ok(await seen(page, '.hl-adm-checks li', 15000), 'setupChecks: the checks show');
+    const names = await page.evaluate(() => [...document.querySelectorAll('.hl-adm-checks li b')].map((b) => b.textContent.trim()));
+    ok(names.includes('Validator attached') && names.includes('Contractor portal'), `setupChecks: the gate and the portal are checked (${names.join(', ')})`);
+    await page.evaluate(() => document.querySelector('.hl-adm-checks').scrollIntoView({ block: 'center' }));
+    await shot(page, '17-setup-checks');
+    const e = await errors();
+    ok(e.length === 0, `setupChecks: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  await runGroups({ jiraKey, handBack, roles, changeCard, planBack, lineKeys, costingLands, nextJob, crewRecord });
+  await runGroups({ jiraKey, handBack, roles, changeCard, planBack, lineKeys, costingLands, nextJob, crewRecord, setupChecks });
 }

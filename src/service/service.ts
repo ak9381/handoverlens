@@ -5351,11 +5351,14 @@ export class HandoverService {
         await this.store.putSettings(s);
       }
       // The project, the space, the procedures and the demo checked side by side (one round trip, not four).
-      const [project, space, procs, snags] = await Promise.all([
+      const admin = this.deps.jiraAdmin;
+      const [project, space, procs, snags, gated] = await Promise.all([
         s.projectKey ? this.deps.jira.checkProject(s.projectKey).catch(() => ({ ok: false, issueTypes: [] as string[] })) : { ok: false, issueTypes: [] as string[] },
         s.spaceKey ? this.deps.confluence.spaceId(s.spaceKey).then((id) => !!id, () => false) : false,
         this.store.listProcedureCache(),
         this.store.listSnags(),
+        // The gate on Jira's own Done: the project uses the scheme setup attaches (the validator on every Done).
+        s.projectKey && admin ? admin.project(s.projectKey).then((pr) => (pr ? admin.schemeName(pr.id) : undefined)).then((n) => n === `${s.projectKey}: SmartSnagFix gated`, () => false) : false,
       ]);
       // Ready only when every demo item has its fix chain: issues alone are not a demo.
       const unfinished = await this.demoUnfinished(s, snags);
@@ -5364,6 +5367,8 @@ export class HandoverService {
       checks.push({ id: 'company', label: 'Company-managed (validator)', ok: (project as { style?: string }).style === 'classic', hint: (project as { style?: string }).style === 'classic' ? 'Validator can be attached to the Done transition.' : 'Team-managed projects cannot use the validator. The panel gate still works.' });
       checks.push({ id: 'issuetype', label: 'Issue type', ok: project.issueTypes.includes(s.issueTypeName || 'Task'), hint: `Punch items use the ${s.issueTypeName || 'Task'} work type.` });
       checks.push({ id: 'space', label: 'Confluence space', ok: space, hint: space ? `Procedures and handover records go to the ${s.spaceKey} space.` : 'Install SmartSnagFix in Confluence too and enter a space key you can write to.' });
+      checks.push({ id: 'validator', label: 'Validator attached', ok: gated, hint: gated ? "Jira's own Done runs the fix chain check." : 'Run setup again to attach the validator to every transition into Done (the panel gate works either way).' });
+      checks.push({ id: 'portal', label: 'Contractor portal', ok: !!s.portal, hint: s.portal ? `Crews and owners use the ${s.portal.projectKey} portal${s.portal.ownerRequestTypeId ? ', with owner reports' : ''}.` : 'Run setup again with Jira Service Management on the site, or crews need a licensed Jira seat.' });
       checks.push({ id: 'procedures', label: 'Procedures', ok: procs.length >= 2, hint: `${procs.length} procedure pages cached (MS-WP-03, MS-EL-02 after seeding).` });
       checks.push({ id: 'seed', label: 'Demo data', ok: !!s.seededAt && !unfinished, hint: unfinished ? `Not finished: ${UNFINISHED_HINT}` : s.seededAt ? `Loaded ${fmtDate(s.seededAt, this.rulesOf(s))}. The refused punch item is ${s.wowIssueKey}.` : 'Press Try the demo.' });
       // Per site (Settings.demoTools, set in Setup); the environment variable can only switch it off everywhere.

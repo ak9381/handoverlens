@@ -35,4 +35,20 @@ describe('people and roles (Setup, People)', () => {
     const v = await w.svc.viewer(admin);
     expect(v?.role).toBe('qa');
   });
+
+  it('setup checks the gate on Done and the portal too (lane F17)', async () => {
+    const w = world();
+    await w.svc.saveSetup(admin, { projectKey: 'HL' });
+    const before = await w.svc.getSetup(admin);
+    const ids = before.ok ? before.data.checks.map((c) => c.id) : [];
+    expect(ids).toEqual(expect.arrayContaining(['validator', 'portal']));
+    expect(before.ok && before.data.checks.find((c) => c.id === 'validator')?.ok).toBe(false);
+    expect(before.ok && before.data.checks.find((c) => c.id === 'portal')?.ok).toBe(false);
+    w.jiraAdmin.projects.get('HL')!.scheme = 'HL: SmartSnagFix gated';
+    const portal = await w.jiraAdmin.ensurePortal('DCP');
+    await w.store.putSettings({ ...(await w.store.getSettings()), portal: portal! });
+    const after = await w.svc.getSetup(admin);
+    expect(after.ok && after.data.checks.find((c) => c.id === 'validator')?.ok).toBe(true);
+    expect(after.ok && after.data.checks.find((c) => c.id === 'portal')).toMatchObject({ ok: true, hint: expect.stringMatching(/DCP/) });
+  });
 });
