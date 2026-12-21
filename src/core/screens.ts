@@ -38,6 +38,20 @@ export function screenLink(screen: Screen, t: ScreenTarget): { query: string; wo
   return { missing: 'a screen' };
 }
 
+const LIST_TABS = ['site', 'overview', 'agent'];
+/**
+ * What a move (an agent's open-screen or a link) does to the tower page: a list tab opens that list; a change opens its
+ * card over the Rework lens; anything else (a lens, a unit, an item) is on the tower, so the page goes back to it first.
+ */
+export function screenMove(query: string): { view: 'list' | 'tower'; tab?: string; change?: string } {
+  const q = new URLSearchParams(query);
+  const change = q.get('change');
+  if (change) return { view: 'tower', tab: 'vp', change };
+  const tab = q.get('tab');
+  if (tab && LIST_TABS.includes(tab)) return { view: 'list', tab };
+  return tab ? { view: 'tower', tab } : { view: 'tower' };
+}
+
 /** The person's own channel: an agent's open-screen moves the SmartSnagFix page they have open (Forge Realtime). */
 export const screenChannel = (accountId: string) => `ssf-screen-${accountId.replace(/[^A-Za-z0-9_-]/g, '-')}`;
 

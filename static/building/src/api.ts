@@ -282,9 +282,9 @@ export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: st
     }
     // The VP tab opened from the gadget arrives as ?tab=vp on the host page; the dashboard reads the tab from this frame.
     // list rides with it: the gadget's Ask lands on the Rework lens with its rules list open. flat and snag come from
-    // an agent's open-screen link (src/core/screens.ts): the app opens on that screen.
+    // an agent's open-screen link (src/core/screens.ts): the app opens on that screen. change: a procedure change's card.
     const host = new URLSearchParams(String(ctx?.extension?.location ?? '').split('?')[1] ?? '');
-    for (const k of ['tab', 'list', 'flat', 'snag', 'floor', 'lines', 'replay', 'doors', 'settings', 'pick', 'step']) {
+    for (const k of ['tab', 'list', 'flat', 'snag', 'floor', 'lines', 'replay', 'doors', 'settings', 'pick', 'step', 'change']) {
       const v = host.get(k);
       if (v && !new URLSearchParams(location.search).has(k)) history.replaceState(history.state, '', `${location.pathname}${location.search ? `${location.search}&` : '?'}${k}=${encodeURIComponent(v)}`);
     }
@@ -356,7 +356,7 @@ async function openAppTab(tab: 'vp' | 'agent', list: boolean) {
 export async function openTowerAt(query: string) {
   if (!isForge) {
     const q = new URLSearchParams(location.search);
-    for (const k of ['view', 'rovo', 'issue', 'snag', 'list', 'tab', 'flat', 'pick']) q.delete(k);
+    for (const k of ['view', 'rovo', 'issue', 'snag', 'list', 'tab', 'flat', 'pick', 'change']) q.delete(k);
     for (const [k, v] of new URLSearchParams(query)) q.set(k, v);
     location.search = q.toString().replace(/=(&|$)/g, '$1');
     return;

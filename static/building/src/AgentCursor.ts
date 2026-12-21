@@ -19,7 +19,13 @@ const shown = (el: HTMLElement | null) => {
 function aim(q: URLSearchParams): { el: HTMLElement | null; type?: string } {
   const flat = q.get('flat');
   if (flat) return { el: shown(byTest('find-unit')), type: flat.split('-').pop() };
+  // A change opens over the Rework lens; the Site list's move aims at its procedure change card.
+  if (q.get('change')) return { el: shown(byTest(TAB_ID.vp)) };
   const tab = q.get('tab');
+  if (tab === 'site') {
+    byTest('procedure-changes')?.scrollIntoView({ block: 'center' });
+    return { el: shown(byTest('procedure-changes')) };
+  }
   if (tab) return { el: shown(byTest(TAB_ID[tab] ?? `lens-${tab}`)) };
   if (q.has('doors')) return { el: shown(byTest('open-doors')) };
   if (q.has('settings')) return { el: shown(byTest('open-settings')) };

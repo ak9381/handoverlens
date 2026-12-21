@@ -72,7 +72,8 @@ const service = (mode: 'user' | 'app' = 'user', store = kvs(), extra: { jiraAdmi
   // The AI before and after check uses the photo read's Worker route; PHOTO_LOOK=off turns both off.
   ...(process.env.PHOTO_LOOK === 'off' ? {} : { looker: new ForgePhotoLooker() }) });
 // Only "Set up DemoDev" gets the Jira configuration port (manage-configuration scope); the service checks for a Jira admin.
-const setupService = () => new HandoverService({ store: kvs(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), jiraAdmin: new ForgeJiraAdmin(), graph: new ForgeGraph() });
+// towerUrl: the pages setup writes (procedures, the space home) link to the tower from the first setup on.
+const setupService = () => new HandoverService({ store: kvs(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), jiraAdmin: new ForgeJiraAdmin(), graph: new ForgeGraph(), towerUrl });
 
 // ---------------- Custom UI resolver ----------------
 const resolver = new Resolver();

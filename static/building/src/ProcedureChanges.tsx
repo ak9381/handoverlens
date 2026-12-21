@@ -8,6 +8,8 @@ import { call } from './api';
 import { Icon } from './icons';
 import { Notice } from './ui';
 import { Why } from './viz';
+import PlanRail from './PlanRail';
+import type { Step } from '@app/core/types';
 
 export type View = Extract<Awaited<ReturnType<HandoverService['getProcedureChanges']>>, { ok: true }>['data'];
 type Group = View['procedures'][number]['groups'][number];
@@ -28,7 +30,8 @@ function Shot({ c, out, onOpen }: { c: Comeback; out?: boolean; onOpen: (key: st
 }
 
 /** initial: read with the dashboard, so the card is there on the first paint and the cards under it never move. */
-export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, initial }: { refreshKey?: number; onOpenSnag: (key: string, unitId: string) => void; ownProperty?: boolean; initial?: View | null }) {
+/** only: one procedure's card (the change link, ?change=<procedure id>, opens it over the Rework lens). */
+export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, initial, only }: { refreshKey?: number; onOpenSnag: (key: string, unitId: string) => void; ownProperty?: boolean; initial?: View | null; only?: string }) {
   const [view, setView] = useState<View | null>(initial ?? null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'success' | 'error' | 'warning'; text: string; override?: boolean } | null>(null);
@@ -51,7 +54,7 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, 
   // One change per procedure: the waiting draft, else the latest decided one.
   const latest = new Map<string, View['changes'][number]>();
   for (const c of view.changes) if (c.status !== 'rejected' && (!latest.get(c.pageId) || latest.get(c.pageId)!.status !== 'draft')) latest.set(c.pageId, c);
-  const rows = view.procedures.filter((p) => latest.has(p.pageId) || p.groups.some((g) => g.common));
+  const rows = view.procedures.filter((p) => (!only || p.procedureId === only) && (latest.has(p.pageId) || p.groups.some((g) => g.common)));
   if (!rows.length) return null;
 
   const decide = async (id: string, decision: 'approve' | 'reject', demoOverride = false) => {
@@ -85,6 +88,8 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, 
                 <span><b>{group.comebacks.length} came back</b> at <a className="hl-link" href={p.url} target="_blank" rel="noreferrer" data-testid="failed-step-cite">{p.procedureId}, step {group.stepNo}</a></span>
               </p>
             )}
+            {/* The procedure as its rail: the step the comebacks failed is the red cell, the same rail as the plan. */}
+            {group && p.steps?.length ? <div data-testid="pc-rail"><PlanRail steps={p.steps.map((s) => ({ seq: s.seq, name: s.name, step: s as unknown as Step }))} back={{ [group.stepNo]: group.comebacks.length }} /></div> : null}
             {change ? (
               <>
                 {shots}

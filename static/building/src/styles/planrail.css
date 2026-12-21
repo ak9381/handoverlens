@@ -7,3 +7,7 @@
 .hl-planrail-cells .cell .rule { position: absolute; right: 4px; bottom: 4px; display: inline-flex; color: var(--hl-subtle); }
 .hl-planrail-cells .name { font-size: var(--hl-fs-caption); line-height: 16px; color: var(--hl-subtle); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; text-wrap: pretty; }
 .hl-planrail > .hl-wall { flex: 0 1 300px; margin: 0; }
+/* A step that repairs came back failing (Procedure changes, the Rework panel): a red cell with the count. */
+.hl-planrail-cells li.back .cell { border: 1.5px solid var(--hl-open-text); background: var(--hl-open); color: var(--hl-bg); }
+.hl-planrail-cells li.back .cell .came { position: absolute; right: 6px; top: 4px; font-size: var(--hl-fs-caption); line-height: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hl-planrail-cells li.back .name { color: var(--hl-open-text); }

@@ -355,7 +355,7 @@ export default function VpView({ refreshKey, role, units = [], can3d = false, on
           <VpCause s={s} />
           {/* Vera's verdict, the same mark as on the waiting tiles: a tap opens the procedure changes it waits on. */}
           {s.review?.map((id) => (
-            <button key={id} type="button" className="hl-vera-review" data-testid={`vp-review-${id}`} onClick={() => void openTowerAt('tab=site')}>
+            <button key={id} type="button" className="hl-vera-review" data-testid={`vp-review-${id}`} onClick={() => void openTowerAt(`tab=site&change=${encodeURIComponent(id)}`)}>
               <Mark id="vera" size={18} /><span><b>{id}</b> needs review, Vera says</span>
             </button>
           ))}

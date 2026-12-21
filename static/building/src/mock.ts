@@ -248,7 +248,11 @@ export async function createMock() {
   const jiraAdmin = new FakeJiraAdmin();
   // ?novalidator: a fresh site where Jira does not list the Done check yet, so setup cannot attach it.
   if (q.has('novalidator')) jiraAdmin.validatorRuleId = async () => undefined;
-  const svc = new PhoneDesk({ store: cached, jira, confluence, jiraAdmin, people, now, graph, ...(q.has('lookoff') ? {} : { looker }) });
+  // The tower page's links point back at this preview, and an agent's open-screen moves this page (no Realtime here:
+  // Building.tsx registers window.__hlScreen), so the links and moves agents make are tested end to end.
+  const towerUrl = async (query: string) => `${location.origin}${location.pathname}?mock&${query}`;
+  const pushScreen = async (_id: string, query: string, agent: string) => void (window as unknown as { __hlScreen?: (a: string, q: string) => void }).__hlScreen?.(agent, query);
+  const svc = new PhoneDesk({ store: cached, jira, confluence, jiraAdmin, people, now, graph, towerUrl, pushScreen, ...(q.has('lookoff') ? {} : { looker }) });
   jira.validator = (k) => svc.validateClose(k);
   const rooms = new RoomScanDesk({ store: cached, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
   const looks = new PhotoLookDesk({ jira, looker, now, log: () => undefined, claim: (k, v) => store.claimMeta(k, v, 30), release: (k) => store.deleteMeta(k), done: (k, l) => store.putMeta(activityKey(l.at), lookActivity(k, l)) });

@@ -940,7 +940,8 @@ export class HandoverService {
           const step = pr.steps.find((x) => x.stepId === g.stepId);
           return { stepId: g.stepId, stepNo: step?.stepNo ?? Number(g.stepId.split('#')[1]), stepName: step?.name ?? '', citation: step ? `[${pr.title}, step ${step.stepNo}](${pr.url})` : '', limits: step ? limitsOf(step) : [], common: g.common, comebacks: g.items.map(({ procedureId: _a, stepId: _b, pageId: _c, ...c }) => c) };
         });
-        return { procedureId: pr.procedureId, title: pr.title, pageId: pr.pageId, version: pr.version, url: pr.url, verdict: mine.some((g) => g.common) ? 'Common cause found' : 'No common cause found', groups: mine };
+        // steps: the procedure's rail, so the change card draws the failed step as its red cell (ProcedureChanges.tsx).
+        return { procedureId: pr.procedureId, title: pr.title, pageId: pr.pageId, version: pr.version, url: pr.url, verdict: mine.some((g) => g.common) ? 'Common cause found' : 'No common cause found', groups: mine, steps: pr.steps.map((s) => ({ seq: s.stepNo, name: s.name, witness: s.witness, limit: s.limit })) };
       });
     return { procedures, rule: `${COMMON_AT} or more comebacks on the same failed step in ${WINDOW_DAYS} days`, fictional: !(await this.store.getSettings()).property };
   }
@@ -6551,7 +6552,7 @@ export type ProcedureStepCell = { n: number; name: string; atStep: number; cameB
 export type ProcedurePageView = {
   procedure: { title: string; version: number; procedureId: string } | null;
   items: { issueKey: string; unitId: string; state: string; done: boolean; cameBack: boolean; link?: string }[];
-  comebacks: number; pending: number; steps: ProcedureStepCell[]; vpLink?: string; /** The waiting change's card on the tower (Site list), when one waits. */ changeLink?: string;
+  comebacks: number; pending: number; steps: ProcedureStepCell[]; vpLink?: string; /** The waiting change's card over the Rework lens (tab=site&change=), when one waits. */ changeLink?: string;
 };
 export type PortalView = {
   /** Nothing left to record here: the crew's next open job, for the tile under the last step. */
