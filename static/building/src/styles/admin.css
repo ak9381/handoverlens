@@ -121,6 +121,8 @@
 /* ---------- settings: a page over the main area ---------- */
 .hl-setpage { position: absolute; inset: 0; z-index: 5; overflow: auto; background: var(--hl-surface); color: var(--hl-text); scrollbar-color: var(--hl-border-bold) transparent; }
 .hl-setpage:focus { outline: none; }
+/* The page covers the list or the tower: what it covers is out of the Tab order and the screen reader too, as if inert. */
+.hl-sheetapp:has(> .hl-setpage) > :not(.hl-setpage) { visibility: hidden; }
 .hl-setpage-in { max-width: 980px; padding: var(--hl-s-300) var(--hl-s-400) var(--hl-s-600); }
 /* The title and Close stay in reach while the page scrolls, so the page never opens with its title cut off. */
 .hl-setpage-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--hl-s-200); margin: calc(var(--hl-s-300) * -1) 0 var(--hl-s-200); padding: var(--hl-s-300) 0 var(--hl-s-100); background: var(--hl-surface); }
