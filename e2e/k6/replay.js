@@ -477,7 +477,7 @@ async function timing() {
     await page.getByTestId('replay-close').click();
     ok((await count(page, 'canvas')) === 0 && (await count(page, R)) === 0, 'close: the room and its canvas are gone after Close');
     await openReplay(page);
-    ok((await count(page, `${R} canvas`)) === 1, 'close: it opens again after closing');
+    ok((await count(page, `${R} canvas:not([data-testid="replay-wall"] canvas)`)) === 1, 'close: it opens again after closing');
   } finally {
     await context.close();
   }
@@ -516,7 +516,45 @@ async function frames() {
   }
 }
 
-const GROUPS = { frames, fromPanel, unitModel, playToEnd, comeback, noBlackFrame, afterReset, fromVpTrail, crewPortal, ownerRoles, reducedMotion, keyboard, noWebgl, phone, noShift, timing };
+/**
+ * Visual pass 21 Dec, lane C: the wall taken apart beside the room. Each step's panel slides into the wall as the replay
+ * plays it; a critical step waits for its video check. Without WebGL the same wall is the drawing in section.
+ */
+async function wallLayers() {
+  const { context, page, errors } = await openPage(browser, PANEL('HL-19'), '[data-testid="chain"]', { name: 'panel' });
+  try {
+    await openReplay(page, 'replay-open', '[data-testid="fold"] >');
+    await page.locator('[data-testid="replay-wall"]').waitFor({ timeout: 10000 });
+    const at = () => page.evaluate(() => { const w = document.querySelector('[data-testid="replay-wall"]'); return { mode: w.dataset.mode, current: w.dataset.current, proven: w.dataset.proven, canvas: !!w.querySelector('canvas') }; });
+    const d = await replayOf(page, 'HL-19');
+    const k5 = d.events.findIndex((e) => e.issueKey === 'HL-19' && e.kind === 'step_recorded' && e.stepNo === 5);
+    await goTo(page, k5);
+    const before = await at();
+    await goTo(page, k5 + 1);
+    const after = await at();
+    ok(before.mode === '3d' && before.canvas, `wall: the panels are drawn in 3D beside the room (${JSON.stringify(before)})`);
+    ok(before.current === '5' && before.proven === '1,2,3,4' && after.proven === '1,2,3,4,5' && after.current === '6', `wall: step 5 waits for its video check, then slides in (${before.proven} to ${after.proven})`);
+    const e = await errors();
+    ok(e.length === 0, `wall: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+  // No WebGL: the drawing in section stands in, with the same state.
+  const context2 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await context2.addInitScript(REST_OPEN);
+  await context2.addInitScript(`(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : g.call(this, k, ...a); }; })()`);
+  const page2 = await context2.newPage();
+  try {
+    await page2.goto(BASE + PANEL('HL-19'), { waitUntil: 'load' });
+    await page2.locator('[data-testid="chain"]').waitFor();
+    await openReplay(page2);
+    ok(await until(page2, () => !!document.querySelector('[data-testid="replay-wall"] [data-testid="wall-section"]')), 'wall: without WebGL the wall is the drawing in section');
+  } finally {
+    await context2.close();
+  }
+}
+
+const GROUPS = { wallLayers, frames, fromPanel, unitModel, playToEnd, comeback, noBlackFrame, afterReset, fromVpTrail, crewPortal, ownerRoles, reducedMotion, keyboard, noWebgl, phone, noShift, timing };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

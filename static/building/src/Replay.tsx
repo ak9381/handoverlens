@@ -15,8 +15,11 @@ import { webglAvailable } from './webgl';
 import { PhaseJourney } from './BeforeAfter';
 import type { Phase } from '@app/core/compare';
 import './styles/replay.css';
+import WallSection from './WallSection';
+import { hasWall, layerStates, replayWall, wallSteps, wallWords } from './wallLayers';
 
 const Replay3D = lazy(() => import('./Replay3D'));
+const WallLayers3D = lazy(() => import('./Replay3D').then((m) => ({ default: m.WallLayers3D })));
 const UnitModel3D = lazy(() => import('./UnitModel3D'));
 
 /** One step of the playback, about the time it takes to read the caption once. */
@@ -160,6 +163,8 @@ export default function Replay({ onClose, actions, card, onItem, onTimeline, ...
   const [playing, setPlaying] = useState(false);
   const [room, setRoom] = useState<{ sample: boolean } | null>(null);
   const [three] = useState(() => webglAvailable() && !tooNarrow());
+  // A phone keeps one WebGL context: the wall beside the room is the drawing in section there, not a second canvas.
+  const [wall3d] = useState(() => three && !(typeof matchMedia === 'function' && matchMedia('(max-width: 520px)').matches));
   const [reduced] = useState(reducedMotion);
   // The item being replayed: the one it opened on, or the marker tapped on the unit model.
   const [pick, setPick] = useState(src.issueKey);
@@ -256,6 +261,20 @@ export default function Replay({ onClose, actions, card, onItem, onTimeline, ...
     if (at >= 0) go(at);
     else if (src.requestKey === undefined) setPick(k);
   };
+  // The item's procedure, read once: a waterproofing repair plays its wall coming back together beside the room. The
+  // crew portal and an owner read no procedure, so they get no wall.
+  const [proc, setProc] = useState<string | undefined>();
+  useEffect(() => {
+    setProc(undefined);
+    if (!d?.focus || src.requestKey !== undefined) return;
+    let live = true;
+    call<{ procedure?: { procedureId: string } }>('getSnagChain', { issueKey: d.focus }).then((r) => live && setProc(r.ok ? r.data.procedure?.procedureId : undefined));
+    return () => {
+      live = false;
+    };
+  }, [d?.focus, src.requestKey]);
+  const wallKey = proc && hasWall(proc) && d?.focus ? (ev?.issueKey ?? d.focus) : undefined;
+  const wall = useMemo(() => (wallKey && d ? replayWall(d.events, i, wallKey) : null), [d, i, wallKey]);
   const flat = parseUnitId(d?.unitId ?? src.unitId ?? '')?.flat;
   const playWord = reduced ? 'Next event' : playing ? 'Pause' : i >= n - 1 && n > 1 ? 'Play again' : 'Play';
 
@@ -307,6 +326,21 @@ export default function Replay({ onClose, actions, card, onItem, onTimeline, ...
               </button>
             )}
             {big && modelPhoto && <PhotoDialog photo={modelPhoto} onClose={() => setBig(false)} />}
+            {/* The wall taken apart beside the room: each proven step slides back in as the replay plays it. */}
+            {wall && proc && (
+              <div className="hl-replay-wall" data-testid="replay-wall" data-current={wall.current} data-proven={wall.proven.join(',')} data-mode={wall3d ? '3d' : 'drawing'}>
+                {wall3d ? (
+                  <div role="img" aria-label={`The wall in section. ${wallWords(layerStates(proc, wall.current, wall.proven))}`} className="hl-replay-wall-3d">
+                    <Suspense fallback={null}>
+                      {/* shortcut: only the demo's seeded photos texture a frame; a photo taken on site shows the frame proven without it. Upgrade by reading getPhoto per step. */}
+                      <WallLayers3D steps={wallSteps(proc)} current={wall.current} proven={wall.proven} photos={Object.fromEntries(Object.entries(wall.photos).map(([n, e]) => [n, photoOf(e)?.src]))} reduced={reduced} />
+                    </Suspense>
+                  </div>
+                ) : (
+                  <WallSection procedureId={proc} current={wall.current} proven={wall.proven} />
+                )}
+              </div>
+            )}
             {/* Inside the stage, over the room's floor line: it appears with the room without moving anything below. */}
           </div>
           <p className="hl-replay-caption" aria-live="polite" data-testid="replay-caption">
