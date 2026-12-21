@@ -1,0 +1,10 @@
+/* The crew's record on their queue (CrewRecord.tsx): a cell per closed item, green first time, red came back. */
+.hl-crewrec { display: grid; gap: 4px; margin: 4px 0 12px; padding: 0; list-style: none; }
+.hl-crewrec li { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-crewrec-trade { flex: none; min-width: 88px; color: var(--hl-subtle); }
+.hl-crewrec-cells { display: flex; flex-wrap: wrap; gap: 2px; min-width: 0; }
+.hl-crewrec-cells i { display: block; width: 10px; height: 10px; }
+.hl-crewrec-cells i.ok { background: var(--hl-verified); }
+.hl-crewrec-cells i.back { background: var(--hl-open); }
+.hl-crewrec-n { flex: none; font-variant-numeric: tabular-nums; }
+.hl-crewrec-n em { font-style: normal; color: var(--hl-open-text); }

@@ -16,6 +16,7 @@ import { ContextTower } from './TowerBoard';
 import { DONE_STATES } from '@app/core/state';
 import { QueueLaborAsks, useQueueLaborAsks } from './LaborEvidence';
 import { JobMoneyLine, useCrewMoney } from './CrewMoney';
+import CrewRecord from './CrewRecord';
 
 const SECTIONS: { key: QueueItem['bucket']; title: string; empty: string }[] = [
   { key: 'redo', title: 'Needs redo', empty: 'Nothing sent back. Good.' },
@@ -101,6 +102,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
     <div className="hl-cq" data-testid="contractor-queue">
       <div className="hl-cq-list">
         <h1 className="hl-cq-title">{company || q.company || 'No company'}</h1>
+        <CrewRecord />
         {q.items.length === 0 && <p className="hl-cq-empty">No punch items for this company yet. New ones show here as soon as the site team assigns them.</p>}
         {SECTIONS.filter((s) => count(s.key) > 0).map((s) => {
           // Crews work unit by unit: group the list by unit, overdue units first.
