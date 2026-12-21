@@ -284,7 +284,7 @@ export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: st
     // list rides with it: the gadget's Ask lands on the Rework lens with its rules list open. flat and snag come from
     // an agent's open-screen link (src/core/screens.ts): the app opens on that screen.
     const host = new URLSearchParams(String(ctx?.extension?.location ?? '').split('?')[1] ?? '');
-    for (const k of ['tab', 'list', 'flat', 'snag', 'floor', 'lines', 'replay', 'doors', 'settings']) {
+    for (const k of ['tab', 'list', 'flat', 'snag', 'floor', 'lines', 'replay', 'doors', 'settings', 'pick']) {
       const v = host.get(k);
       if (v && !new URLSearchParams(location.search).has(k)) history.replaceState(history.state, '', `${location.pathname}${location.search ? `${location.search}&` : '?'}${k}=${encodeURIComponent(v)}`);
     }
@@ -317,13 +317,23 @@ export async function portalRequestKey(): Promise<string | undefined> {
 }
 
 /** Opens the SmartSnagFix Rovo agent in Jira; in mock mode the UI shows a simulated agent reply instead. */
-export async function askAgent(prompt: string): Promise<'opened' | 'mock' | 'unavailable'> {
+/** The Rovo agents by their manifest key and display name, so each Ask opens the agent whose job it is. */
+export const AGENTS = {
+  penn: { agentKey: 'hl-agent', agentName: 'SmartSnagFix Penn' },
+  janus: { agentKey: 'hl-janus', agentName: 'SmartSnagFix Janus' },
+  portia: { agentKey: 'hl-portia', agentName: 'SmartSnagFix Portia' },
+  iris: { agentKey: 'hl-iris', agentName: 'SmartSnagFix Iris' },
+  vera: { agentKey: 'hl-vera', agentName: 'SmartSnagFix Vera' },
+} as const;
+export type AgentName = keyof typeof AGENTS;
+
+export async function askAgent(prompt: string, agent: AgentName = 'penn'): Promise<'opened' | 'mock' | 'unavailable'> {
   // Mock: ?rovo=off plays a site with Rovo off.
   if (!isForge) return new URLSearchParams(location.search).get('rovo') === 'off' ? 'unavailable' : 'mock';
   try {
     const { rovo } = await import('@forge/bridge');
     if (!(await rovo.isEnabled())) return 'unavailable';
-    await rovo.open({ type: 'forge', agentName: 'SmartSnagFix', agentKey: 'hl-agent', prompt });
+    await rovo.open({ type: 'forge', ...AGENTS[agent], prompt });
     return 'opened';
   } catch {
     return 'unavailable';

@@ -152,7 +152,7 @@ function VpCause({ s }: { s: Summary }) {
   const [copied, setCopied] = useState(false);
   if (!c) return null;
   const ask = async () => {
-    const r = await askAgent(c.ask);
+    const r = await askAgent(c.ask, 'vera');
     setShown(r === 'opened' ? null : r);
   };
   const copy = async () => {
@@ -193,7 +193,7 @@ const longSrc = (sources: string[]) => sources.filter((k) => !isIssueKey(k)).len
 export function Discrepancies({ list, onKey, onNoRovo }: { list: Discrepancy[]; onKey: (k: string) => void; onNoRovo?: () => void }) {
   const [reply, setReply] = useState<Partial<Record<Discrepancy['rule'], Reply>>>({});
   const ask = async (d: Discrepancy) => {
-    const r = await askAgent(d.ask);
+    const r = await askAgent(d.ask, d.rule === 'comebacks_at_step' ? 'vera' : 'penn');
     if (r === 'unavailable' && onNoRovo) return onNoRovo();
     setReply((m) => ({ ...m, [d.rule]: r === 'opened' ? undefined : { kind: r, ask: d.ask } }));
   };
