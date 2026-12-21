@@ -78,7 +78,7 @@ async function opensOnTower() {
     ok((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && lensRow === 'Items Money Rework Rules Agents Schedule Crew Contractors Owners', `one row of lenses along the stage, Items pressed (${lensRow})`);
     // The re-walk in one sentence, from the same items the tower colors (PunchWalk's "7 signed off, 2 still open").
     const rewalk = (await text(page, '[data-testid="rewalk-line"]')).trim();
-    const nums = /^(\d+) proven, (\d+) still open, (\d+) needs? a look\.$/.exec(rewalk);
+    const nums = /^(\d+) proven, (\d+) still to fix, (\d+) needs? a look\.$/.exec(rewalk);
     const plan = await call(page, 'getPlanView', {});
     const items = plan.ok ? plan.data.units.filter((u) => u.typeId !== 'common' && u.floor >= 1).flatMap((u) => u.snags).filter((s) => s.triage !== 'rejected').length : -1;
     ok(!!nums && Number(nums[1]) + Number(nums[2]) + Number(nums[3]) === items,`one re-walk sentence in the title block adds up to every item ("${rewalk}", ${items} items)`);

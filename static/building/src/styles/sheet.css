@@ -23,6 +23,7 @@
 .hl-lens[aria-pressed='true'] { border-top-color: var(--hl-border-bold); color: var(--hl-text); font-weight: var(--hl-fw-display); }
 .hl-filter { min-height: 32px; border-top: 0; border-bottom: 2px solid transparent; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 .hl-filter[aria-pressed='true'] { border-bottom-color: var(--hl-border-bold); color: var(--hl-text); font-weight: var(--hl-fw-strong); }
+.hl-filter-label { flex: none; color: var(--hl-subtle); font-size: var(--hl-fs-small); }
 .hl-filter .n { font-family: var(--hl-mono); font-variant-numeric: tabular-nums; }
 .hl-filter-trade { display: inline-flex; align-items: center; gap: var(--hl-s-100); flex: none; font-size: var(--hl-fs-small); color: var(--hl-subtle); }
 .hl-filter-trade .hl-select { min-height: 32px; width: auto; }

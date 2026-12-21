@@ -17,13 +17,13 @@ describe('play this moment', () => {
 
 describe('re-walk line', () => {
   const snag = (state: SnagState, waitingOn = '', triage?: string) => ({ issueKey: 'HL-1', state, bucket: 'open' as const, discipline: 'plumbing', source: 'qa', waitingOn, ...(triage ? { triage } : {}) });
-  it('counts proven, still open and need a look, leaving out turned-down reports', () => {
+  it('counts proven, still to fix and need a look, leaving out turned-down reports', () => {
     const units = [
       { unitId: 'A-1-101', floor: 1, flat: '101', snags: [snag('closed'), snag('signed'), snag('raised', 'QA: triage the owner report'), snag('no_defect', '', 'rejected')] },
       { unitId: 'A-1-102', floor: 1, flat: '102', snags: [snag('in_progress', 'QA: check the video of step 5'), snag('chain_complete', 'QA: sign off'), snag('in_progress', 'contractor: record step 2'), { ...snag('in_progress', 'contractor: record step 3'), rail: ['done', 'wait', 'next'] }] },
     ];
-    expect(rewalkLine(units)).toBe('2 proven, 2 still open, 3 need a look.');
-    expect(rewalkLine([{ ...units[1], snags: [units[1].snags[0]] }])).toBe('0 proven, 0 still open, 1 needs a look.');
+    expect(rewalkLine(units)).toBe('2 proven, 2 still to fix, 3 need a look.');
+    expect(rewalkLine([{ ...units[1], snags: [units[1].snags[0]] }])).toBe('0 proven, 0 still to fix, 1 needs a look.');
     expect(rewalkLine([])).toBe('');
   });
 });

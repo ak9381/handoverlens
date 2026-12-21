@@ -47,7 +47,7 @@ const stepWords = (what: string) => what.replace(/\bstage\b/g, 'step');
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const narrowNow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 1099px)').matches;
 const SHAPE = { open: 'open', fixing: 'fixing', verified: 'verified' } as const;
-const WORD = { open: 'Open', fixing: 'Check', verified: 'Proven' } as const;
+const WORD = { open: 'Open', fixing: 'Being fixed', verified: 'Proven' } as const;
 /** The camera's ease to a picked unit, then the stage moves inside it (spec 7). */
 const EASE_MS = 500;
 
@@ -99,7 +99,7 @@ export function ContractorRisers({ rows, picked, counts, onPick }: { rows: impor
       {rows.map((r) => {
         const on = r.name === picked;
         const spanOf = (f: number) => r.spans.findIndex(([a, b]) => f >= a && f <= b);
-        const words = `${r.name}, ${r.trade}: ${plural(r.waiting, 'item waits', 'items wait')} on it${r.withSite ? `, ${r.withSite} with the site team` : ''}.`;
+        const words = `${plural(r.waiting, 'item waits', 'items wait')} on ${r.name} (${r.trade}).${r.withSite ? ` ${r.withSite} more ${r.withSite === 1 ? 'waits' : 'wait'} on the site team.` : ''}`;
         return (
           <button key={r.name} type="button" className="hl-riser" aria-pressed={on} aria-label={words} title={words} data-testid="contractor-row" data-name={r.name} data-waiting={r.waiting} onClick={() => onPick(r.name)}>
             <span key={on ? 'on' : 'off'} className="hl-riser-bar" aria-hidden="true">
@@ -359,7 +359,7 @@ export default function Sheet(p: SheetProps) {
   }, [lens, vp, p.flat, flatOf, moneyOn, moneyPaint, onlyKey]);
   const paint = lens === 'schedule' ? schedule.paint : lens === 'owners' ? owners.paint : lens === 'crew' && crew ? crew.paint : cl ? cl.paint : undefined;
   const painted = paint ? Object.keys(paint).filter((id) => paint[id] !== 'clear') : [];
-  const paintLine = (flat: string, id: string) => `Unit ${flat}: ${cl ? (cl.paint[id] && cl.paint[id] !== 'clear' ? `items wait on ${cl.picked}.` : `nothing waits on ${cl.picked ?? 'a contractor'}.`) : lens === 'schedule' ? (paint?.[id] ? `${late.filter((l) => l.unitId === id).length} late.` : 'nothing late.') : lens === 'owners' ? (paint?.[id] ? 'an owner report is open.' : 'no owner report open.') : paint?.[id] === 'many' ? 'a crew claim is over its allowance.' : paint?.[id] === 'some' ? 'crew evidence waits on review.' : 'no crew claim over.'}`;
+  const paintLine = (flat: string, id: string) => `Unit ${flat}: ${cl ? (cl.paint[id] && cl.paint[id] !== 'clear' ? `items wait on ${cl.picked}.` : `nothing waits on ${cl.picked ?? 'a contractor'}.`) : lens === 'schedule' ? (paint?.[id] ? `${late.filter((l) => l.unitId === id).length} late.` : 'nothing late.') : lens === 'owners' ? (paint?.[id] ? 'an owner report is not proven yet.' : 'no owner report waiting.') : paint?.[id] === 'many' ? 'a crew claim is over its allowance.' : paint?.[id] === 'some' ? 'crew evidence waits on review.' : 'no crew claim over.'}`;
 
   // A filter or a lens turns the tower to the corner that shows the most of its matches (a corner hides one unit a floor).
   const matchKey = !unitId && !floor ? [...(filtered ?? []), ...painted, ...(moneyOn && moneyPaint ? Object.keys(moneyPaint.units) : []), ...(lens === 'vp' && vp ? vp.rework.units : []), ...(lens === 'agents' && agents.units ? agents.units.map((u) => u.unitId) : [])].sort().join(' ') : '';
@@ -403,12 +403,12 @@ export default function Sheet(p: SheetProps) {
   } else if (lens === 'schedule') {
     sentence = d ? schedule.sentence : ' ';
     const oldest = [...late].sort((a, b) => b.daysLate - a.daysLate)[0];
-    support = d ? <>{late.length} of {left} open items {late.length === 1 ? 'is' : 'are'} past their due day.</> : null;
+    support = d ? <>{late.length} of {left} items left {late.length === 1 ? 'is' : 'are'} late.</> : null;
     if (oldest) action = { word: `Open Unit ${unitNo(oldest.unitId)}`, go: () => p.onOpenUnit(oldest.unitId, oldest.issueKey), unit: oldest.unitId };
   } else if (lens === 'owners') {
     sentence = owners.sentence;
     const ids = Object.keys(owners.paint);
-    support = <>{ids.length} of {drawn.length} units {ids.length === 1 ? 'has' : 'have'} an owner report open.</>;
+    support = <>{ids.length} of {drawn.length} units {ids.length === 1 ? 'has' : 'have'} an owner report not proven yet.</>;
     if (ids[0] && ids.length === 1) action = { word: `Open Unit ${flatOf(ids[0])}`, go: () => p.onOpenUnit(ids[0]), unit: ids[0] };
     else if (ids[0]) action = { word: `Open Unit ${flatOf(ids[0])}`, go: () => p.onOpenUnit(ids[0]) };
   } else if (lens === 'crew') {
@@ -533,7 +533,7 @@ export default function Sheet(p: SheetProps) {
   // The lists behind every lens's title block (spec 4).
   const noItemsNow = !units.some((u) => u.snags.length);
   const stripOn = strip && atRestNow && lens === 'items' && waits > 1;
-  const seeAll = <button type="button" className="hl-link hl-seeall" data-testid="view-list" aria-pressed="false" onClick={p.onList}>{lens === 'items' && mine.length > 1 ? 'Open as a list' : mine.length > 1 && !bare ? `See all ${mine.length} waiting on you` : 'See the lists'}</button>;
+  const seeAll = <button type="button" className="hl-link hl-seeall" data-testid="view-list" aria-pressed="false" onClick={p.onList}>{lens === 'items' && mine.length > 1 ? 'Open as a list' : 'See the lists'}</button>;
   const filterWord = toneOnly ? TONE_WORD[toneOnly] : filter !== 'all' ? (filter === 'urgent' ? 'Critical' : FILTER_WORD[filter]) : trade ? TRADE_NAMES[trade] ?? trade : null;
   // The unit's one filled button: in the title block on a wide sheet, in a bar pinned to the bottom edge on a phone.
   // A unit with no item: the unit plan is the one way on (raise from it).
@@ -544,7 +544,8 @@ export default function Sheet(p: SheetProps) {
     : unitSnags[0] ? <button type="button" className="hl-btn primary" data-variant="primary" data-testid="unit-show" onClick={() => choose(unitSnags[0].issueKey)}>Show {unitSnags[0].issueKey}</button> : null;
 
   const filterRow = noItemsNow ? null : (
-    <div className="hl-filterrow" role="group" aria-label="Show units" data-testid="severity-filter" data-scroll-x>
+    <div className="hl-filterrow" role="group" aria-label="Show units with" data-testid="severity-filter" data-scroll-x>
+      <span className="hl-filter-label" aria-hidden="true">Units with:</span>
       {(['all', 'urgent', 'standard', 'cosmetic', 'overdue', 'legal', 'money', 'rework', 'owner', 'handback'] as FilterId[]).filter((f) => (f !== 'overdue' || roles.schedule) && (f !== 'legal' || roles.rules) && (f !== 'money' || roles.crew) && (f !== 'handback' || !!filterCount(f))).map((f) => {
         const n = f === 'all' || f === 'legal' ? null : f === 'money' && !crew ? null : filterCount(f);
         const word = f === 'urgent' ? 'Critical' : f === 'standard' || f === 'cosmetic' ? SEVERITY_WORDS[f] : FILTER_WORD[f];
@@ -676,12 +677,12 @@ export default function Sheet(p: SheetProps) {
               {picked ? (
                 <div className="hl-unit-card" data-testid={`unit-card-${picked.issueKey}`} data-state={picked.bucket}>
                   <h1 ref={sentenceRef} className={`hl-sentence${picked.rawText.length > 48 ? ' long' : ''}`}>{picked.room}: {picked.rawText}</h1>
-                  <p className="hl-support hl-marked"><StatusGlyph shape={SHAPE[picked.bucket]} /><span><HoldTag issueKey={picked.issueKey} proven={picked.bucket === 'verified'} onOpen={(k) => p.onOpenItem(k, unitId)} jira /> is at {WORD[picked.bucket]}, {picked.stateLabel.charAt(0).toLowerCase() + picked.stateLabel.slice(1)}.</span></p>
+                  <p className="hl-support hl-marked"><StatusGlyph shape={SHAPE[picked.bucket]} /><span><HoldTag issueKey={picked.issueKey} proven={picked.bucket === 'verified'} onOpen={(k) => p.onOpenItem(k, unitId)} jira /> is {WORD[picked.bucket].toLowerCase()}.</span></p>
                   {!narrow && unitAction}
                 </div>
               ) : (
                 <>
-                  <h1 ref={sentenceRef} className="hl-sentence">Unit {flatOf(unitId)} has {unitSnags.length ? `${unitSnags.filter((s) => s.bucket !== 'verified').length} open of ${unitSnags.length} punch ${unitSnags.length === 1 ? 'item' : 'items'}` : 'no punch items'}.</h1>
+                  <h1 ref={sentenceRef} className="hl-sentence">Unit {flatOf(unitId)} has {unitSnags.length ? `${unitSnags.filter((s) => s.bucket !== 'verified').length} of ${unitSnags.length} punch ${unitSnags.length === 1 ? 'item' : 'items'} left` : 'no punch items'}.</h1>
                   {!narrow && unitAction}
                 </>
               )}

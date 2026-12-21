@@ -51,7 +51,7 @@ describe('the lenses: one sentence with a baseline each', () => {
     expect(l.paint).toEqual({ u1: 'some', u2: 'many' });
   });
   it('Owners', () => {
-    expect(ownersLens(units)).toEqual({ paint: { 'A-14-1401': 'many' }, sentence: '1 owner report is open, 1 says a fix did not hold.' });
+    expect(ownersLens(units)).toEqual({ paint: { 'A-14-1401': 'many' }, sentence: '1 owner report is not proven yet, 1 says a fix did not hold.' });
   });
   it('Crew', () => {
     const c = crewLens([{ unitId: 'A-14-1401', crewClaimed: 5, crewAllowed: 2, crewOver: 3, status: 'waiting', withheldAmount: 960 }, { unitId: 'A-12-1204', status: 'accepted', withheldAmount: 640 }], (id) => id.slice(-4));
@@ -63,8 +63,8 @@ describe('the lenses: one sentence with a baseline each', () => {
   it('a floor adds up', () => {
     const f = floorSums(units, 14, ctx.late, ctx.legalUnits);
     expect([f.open, f.fixing, f.proven, f.back, f.late, f.legal]).toEqual([2, 0, 1, 1, 0, 1]);
-    expect(floorSentence(14, f, '$960')).toBe('Floor 14 has 2 open items and $960 held.');
-    expect(floorSentence(20, floorSums(units, 20, [], new Set()))).toBe('Floor 20 has no open item.');
+    expect(floorSentence(14, f, '$960')).toBe('Floor 14 has 2 items left and $960 held.');
+    expect(floorSentence(20, floorSums(units, 20, [], new Set()))).toBe('Floor 20 has no item left.');
   });
 });
 

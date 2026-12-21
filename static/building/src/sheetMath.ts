@@ -21,8 +21,8 @@ const live = (s: Snag) => s.triage !== 'rejected';
 const open = (s: Snag) => live(s) && !DONE_STATES.includes(s.state);
 
 /**
- * The re-walk in one sentence: "7 proven, 2 still open, 3 need a look." Need a look: the repair is in and a person
- * checks it now (a step's video, claim or crew on the rail, the after photo, or sign-off). Still open: every other item not done.
+ * The re-walk in one sentence: "7 proven, 2 still to fix, 3 need a look." Need a look: the repair is in and a person
+ * checks it now (a step's video, claim or crew on the rail, the after photo, or sign-off). Still to fix: every other item not done.
  */
 // A step on the rail that waits (a video, claim or crew check) is waiting on an engineer, as is the final check.
 const needsLook = (s: Snag) => open(s) && (s.state === 'chain_complete' || !!s.rail?.includes('wait') || /^QA: check/.test(s.waitingOn ?? ''));
@@ -32,7 +32,7 @@ export function rewalkLine(units: Unit[]): string {
   if (!all.length) return '';
   const proven = all.filter((s) => DONE_STATES.includes(s.state)).length;
   const look = all.filter(needsLook).length;
-  return `${proven} proven, ${all.length - proven - look} still open, ${look} ${look === 1 ? 'needs' : 'need'} a look.`;
+  return `${proven} proven, ${all.length - proven - look} still to fix, ${look} ${look === 1 ? 'needs' : 'need'} a look.`;
 }
 
 type WoLite = { woId: string; contractorName: string; trade: string; floorFrom: number; floorTo: number };
@@ -114,7 +114,7 @@ export function filterUnits(units: Unit[], f: FilterId, ctx: { late: Late[]; leg
 /** "3 units have a critical item." The sentence a filter adds under the lens's own. */
 export function filterSentence(f: FilterId, n: number, trade?: string | null): string {
   const t = trade ? ` in ${TRADE_NAMES[trade] ?? trade}` : '';
-  if (f === 'all') return `${plural(n, 'unit has', 'units have')} an open item${t}.`;
+  if (f === 'all') return `${plural(n, 'unit has', 'units have')} an item left${t}.`;
   return `${plural(n, 'unit has', 'units have')} ${FILTER_SAYS[f]}${t}.`;
 }
 
@@ -146,8 +146,8 @@ export function ownersLens(units: Unit[]): { paint: Record<string, UnitTone>; se
     back += didNotHold;
     paint[u.unitId] = didNotHold ? 'many' : 'some';
   }
-  if (!n) return { paint, sentence: 'No owner report is open.' };
-  return { paint, sentence: `${plural(n, 'owner report is', 'owner reports are')} open${back ? `, ${back} ${back === 1 ? 'says' : 'say'} a fix did not hold` : ''}.` };
+  if (!n) return { paint, sentence: 'No owner report is waiting.' };
+  return { paint, sentence: `${plural(n, 'owner report is', 'owner reports are')} not proven yet${back ? `, ${back} ${back === 1 ? 'says' : 'say'} a fix did not hold` : ''}.` };
 }
 
 /** Crew (the bill's crew rows, one read): brick where a claim is over what the step allows and not accepted; ochre
@@ -184,9 +184,9 @@ export function floorSums<U extends Unit>(units: U[], floor: number, late: Late[
   };
 }
 
-/** "Floor 14 has 3 open items and $960 held." */
+/** "Floor 14 has 3 items left and $960 held." */
 export function floorSentence(floor: number, sums: { open: number; fixing: number }, held?: string): string {
   const left = sums.open + sums.fixing;
-  if (!left && !held) return `Floor ${floor} has no open item.`;
-  return `Floor ${floor} has ${plural(left, 'open item')}${held ? ` and ${held} held` : ''}.`;
+  if (!left && !held) return `Floor ${floor} has no item left.`;
+  return `Floor ${floor} has ${plural(left, 'item')} left${held ? ` and ${held} held` : ''}.`;
 }
