@@ -162,6 +162,8 @@ function Elevation({ units, unitId, floor, onBack, onFloor }: { units: PlanUnit[
 }
 
 export type SheetProps = {
+  /** A procedure change's card is open: only its comeback units stay red on the Rework lens. */
+  onlyUnits?: string[] | null;
   units: PlanUnit[];
   role: Role | null;
   flat: boolean;
@@ -346,7 +348,15 @@ export default function Sheet(p: SheetProps) {
   // The lens's colors and its one sentence (a baseline in every one).
   const schedule = useMemo(() => scheduleLens(late), [late]);
   const owners = useMemo(() => ownersLens(drawn), [drawn]);
-  const rework = useMemo<MoneyLens | undefined>(() => (lens === 'vp' && vp && !p.flat ? { ...reworkLens(vp, flatOf), inPlace: true } : moneyOn && !p.flat ? moneyPaint ?? undefined : undefined), [lens, vp, p.flat, flatOf, moneyOn, moneyPaint]);
+  const onlyKey = p.onlyUnits?.join(' ') ?? '';
+  const rework = useMemo<MoneyLens | undefined>(() => {
+    if (lens === 'vp' && vp && !p.flat) {
+      const r = reworkLens(vp, flatOf);
+      const only = onlyKey ? new Set(onlyKey.split(' ')) : null;
+      return { ...r, units: only ? Object.fromEntries(Object.entries(r.units).filter(([id]) => only.has(id))) : r.units, inPlace: true };
+    }
+    return moneyOn && !p.flat ? moneyPaint ?? undefined : undefined;
+  }, [lens, vp, p.flat, flatOf, moneyOn, moneyPaint, onlyKey]);
   const paint = lens === 'schedule' ? schedule.paint : lens === 'owners' ? owners.paint : lens === 'crew' && crew ? crew.paint : cl ? cl.paint : undefined;
   const painted = paint ? Object.keys(paint).filter((id) => paint[id] !== 'clear') : [];
   const paintLine = (flat: string, id: string) => `Unit ${flat}: ${cl ? (cl.paint[id] && cl.paint[id] !== 'clear' ? `items wait on ${cl.picked}.` : `nothing waits on ${cl.picked ?? 'a contractor'}.`) : lens === 'schedule' ? (paint?.[id] ? `${late.filter((l) => l.unitId === id).length} late.` : 'nothing late.') : lens === 'owners' ? (paint?.[id] ? 'an owner report is open.' : 'no owner report open.') : paint?.[id] === 'many' ? 'a crew claim is over its allowance.' : paint?.[id] === 'some' ? 'crew evidence waits on review.' : 'no crew claim over.'}`;

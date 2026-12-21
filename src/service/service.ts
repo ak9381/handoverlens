@@ -4391,6 +4391,14 @@ export class HandoverService {
         }
       }
       if (screen === 'owner-next') return fail('VALIDATION', 'This screen needs a punch item key, for example HL-30.');
+      // procedure-changes with a procedure id, or one of its items (a comeback key): that change's card (round 3, K5).
+      if (screen === 'procedure-changes' && key) {
+        const procs = await this.store.listProcedureCache();
+        const sn = procs.some((x) => x.procedureId.toUpperCase() === key) ? undefined : await this.store.getSnag(key);
+        const id = procs.find((x) => x.procedureId.toUpperCase() === key)?.procedureId ?? (sn && !(await this.guard(viewer, sn)) ? sn.procedureId : undefined);
+        if (!id) return fail('NOT_FOUND', `No procedure ${key.slice(0, 40)} here, and no punch item with a procedure.`);
+        t.change = id;
+      }
       const name = String(p?.contractor ?? '').trim().toLowerCase();
       if (name && screen === 'contractors') {
         const wos = await this.store.listWorkOrders();

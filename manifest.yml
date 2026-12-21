@@ -1389,7 +1389,7 @@ modules:
           title: Issue key
           type: string
           required: false
-          description: The punch item key, for item, replay and owner-next.
+          description: The punch item key, for item, replay and owner-next. For procedure-changes, the procedure id (for example MS-WP-03) or one of its comeback keys.
         unit:
           title: Unit
           type: string
