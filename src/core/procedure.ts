@@ -2,7 +2,7 @@
 import { parse, HTMLElement } from 'node-html-parser';
 import type { Procedure, Step } from './types';
 import { formatLimit, formatMaterial, formatQuantity, parseLimit, parseMaterial, parseQuantity } from './limit';
-import { esc } from './html';
+import { esc, expand, lozenge } from './html';
 // The limit helpers live in ./limit (no HTML parser); re-exported for the callers that read pages too.
 export { LIMIT_RE, formatLimit, formatMaterial, formatQuantity, parseLimit, parseMaterial, parseQuantity, readingPasses, readingWords } from './limit';
 
@@ -153,7 +153,7 @@ export function renderProcedurePage(p: {
   return (
     `<p>${esc(p.intro)}</p>` +
     `<h2>Properties</h2><table><tbody>${props}</tbody></table>` +
-    `<h2>Steps</h2><ac:structured-macro ac:name="expand"><ac:parameter ac:name="title">Every step in full</ac:parameter><ac:rich-text-body><table><tbody><tr>${head}</tr>${rows}</tbody></table></ac:rich-text-body></ac:structured-macro>` +
+    `<h2>Steps</h2>${expand('Every step in full', `<table><tbody><tr>${head}</tr>${rows}</tbody></table>`)}` +
     `<table><tbody><tr>${p.steps.map(stripCell).join('')}</tr></tbody></table>` +
     `<h2>References</h2><ul>${refs}</ul>` +
     `<p><em>Not engineering advice.</em></p>`
@@ -163,8 +163,7 @@ export function renderProcedurePage(p: {
 /** One step in the strip under the Steps table: its number, the name up to the first comma or colon, a lozenge on a video check step. */
 function stripCell(s: { stepNo: number; name: string; witness: boolean }): string {
   const short = s.name.split(/[,:]/)[0].trim();
-  const lozenge = s.witness ? '<p><ac:structured-macro ac:name="status"><ac:parameter ac:name="colour">Yellow</ac:parameter><ac:parameter ac:name="title">Video check</ac:parameter></ac:structured-macro></p>' : '';
-  return `<td><p><strong>${s.stepNo}</strong></p><p>${esc(short)}</p>${lozenge}</td>`;
+  return `<td><p><strong>${s.stepNo}</strong></p><p>${esc(short)}</p>${s.witness ? `<p>${lozenge('Yellow', 'Video check')}</p>` : ''}</td>`;
 }
 /** The strip row after the Steps table (tables[2]), when the page has one: kept in line when a step is added or renamed. */
 const stripRow = (root: HTMLElement) => {

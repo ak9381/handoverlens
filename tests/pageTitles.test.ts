@@ -29,6 +29,10 @@ describe('page titles: a comma now, the older " · " title still found', () => {
     const r = await m.svc.createHandoverReport(me, { issueKey: closed.issueKey });
     expect(r.ok && 'pageId' in old && r.data.pageId).toBe('pageId' in old && old.pageId);
     expect([...m.confluence.pages.values()].filter((p) => p.title.endsWith(closed.issueKey))).toHaveLength(1);
+    // Closed again (a take after Reset): the page carries today's record, not the old text.
+    const page = [...m.confluence.pages.values()].find((p) => p.title.endsWith(closed.issueKey))!;
+    expect(page.body).not.toContain('older record');
+    expect(page.body).toContain('Handover record');
   });
 
   it("this week's VP page under the older title is updated in place and takes the new title", async () => {

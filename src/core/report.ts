@@ -6,7 +6,7 @@ import { formatLimit } from './limit';
 import { rulesFor, type RulesPack } from './rules';
 import { personOf } from './sod';
 import { tradeName } from './scope';
-import { esc } from './html';
+import { esc, expand, lozenge } from './html';
 
 
 const table = (rows: [string, unknown][]) =>
@@ -48,6 +48,8 @@ export function buildHandoverReport(input: {
   beforeAfter?: { urls?: { before: string; after: string }; line?: string };
   /** A phone capture's photo read: what the model saw, and each follow-up question with the person's answer. */
   photoRead?: { seen: string; answers: { q: string; a: string }[] };
+  /** The item on the tower in Jira (the caller's deps.towerUrl with flat= and snag=): the page links back to it. */
+  towerUrl?: string;
 }): string {
   const { snag, rca, plan, procedure, payer, workorder, name } = input;
   const rules = input.rules ?? rulesFor();
@@ -76,11 +78,24 @@ export function buildHandoverReport(input: {
   const certificate = snag.signedBy
     ? `<ac:structured-macro ac:name="tip"><ac:rich-text-body><p><strong>Proven and closed${snag.signedAt ? `, ${esc(day(snag.signedAt, rules))}` : ''}.</strong> ${proven} of ${live.length} steps proven. Signed by ${esc(name(snag.signedBy))}${signerDidNone ? ', who recorded none of them' : ''}, ${esc(when(snag.signedAt, rules))}.</p></ac:rich-text-body></ac:structured-macro>`
     : `<ac:structured-macro ac:name="info"><ac:rich-text-body><p><strong>Not signed yet.</strong> ${proven} of ${live.length} steps proven.</p></ac:rich-text-body></ac:structured-macro>`;
+  // One row of steps, a lozenge each: what a reader takes in at a glance. The detail table folds below.
+  const stripCells = live
+    .slice()
+    .sort((a, b) => a.seq - b.seq)
+    .map((st) => {
+      const r = latest.get(st.seq);
+      const tag = r?.pass ? lozenge('Green', 'Proven') : r ? lozenge('Red', 'Refused') : lozenge('Grey', 'Not recorded');
+      return `<td><p><strong>${st.seq}</strong></p><p>${esc((steps.get(st.stepId)?.name ?? st.stepId).split(/[,:]/)[0].trim())}</p><p>${tag}</p></td>`;
+    })
+    .join('');
   const recon = snag.materialsRequest?.recon;
   const procLink = procedure?.url ? `<a href="${esc(procedure.url)}">${esc(procedure.title)}</a>` : esc(procedure?.title ?? plan?.procedureId ?? '');
   return [
     `<h1>Handover record ${esc(unit)}, ${esc(snag.issueKey)}</h1>`,
     certificate,
+    input.towerUrl ? `<p><a href="${esc(input.towerUrl)}">See this item on the tower</a></p>` : '',
+    ...beforeAfterSection(input.beforeAfter),
+    ...(stripCells ? [`<h2>Steps</h2>`, `<table><tbody><tr>${stripCells}</tr></tbody></table>`] : []),
     `<h2>Summary</h2>`,
     table([
       ['Punch item', snag.rawText],
@@ -96,30 +111,32 @@ export function buildHandoverReport(input: {
     ...(input.photoRead && (input.photoRead.seen || input.photoRead.answers.length)
       ? [`<h2>Questions at the photo</h2>`, input.photoRead.seen ? `<p>Photo read, a suggestion: ${esc(input.photoRead.seen)}</p>` : '', input.photoRead.answers.length ? table(input.photoRead.answers.map((x) => [x.q, x.a])) : '']
       : []),
-    `<h2>Root cause</h2>`,
-    table([
-      ['Class', rca?.causeClass ?? ''],
-      ['Method', rca?.method ?? ''],
-      ['Note', rca?.note ?? ''],
-      ['Recorded by', name(rca?.recordedBy)],
-      ['Confirmed by', name(rca?.confirmedBy)],
-    ]),
-    `<h2>Fix plan</h2>`,
-    `<table><tbody><tr><th>Procedure</th><td>${procLink}</td></tr>` +
-      `<tr><th>Page version</th><td>${esc(plan?.pageVersion)}</td></tr>` +
-      `<tr><th>Proposed by</th><td>${esc(name(plan?.proposedBy))}</td></tr>` +
-      `<tr><th>Approved by / at</th><td>${esc(plan?.approvedBy ? `${name(plan.approvedBy)}, ${when(plan.approvedAt, rules)}` : '')}</td></tr></tbody></table>`,
-    ...beforeAfterSection(input.beforeAfter),
-    `<h2>Stages</h2>`,
-    `<table><tbody><tr><th>#</th><th>Step id</th><th>Name</th><th>Kind</th><th>Flags</th><th>Recorded by / at</th><th>Photo SHA-256 (first 8)</th><th>Reading and limit</th><th>Approved by</th></tr>${stageRows}</tbody></table>`,
-    // Materials the builder issued, as reconciled at sign-off: one short line per material, quantities only.
-    ...(recon?.lines.length ? [`<h2>Materials</h2>`, `<ul>${recon.lines.map((l) => `<li>${esc(reconWords(l))}${l.policyCite ? ` (${esc(l.policyCite)})` : ''}</li>`).join('')}</ul>`] : []),
     `<h2>Who pays</h2>`,
     table([
       ['Basis', payer?.basis ?? ''],
       ['Payer', payer?.payer ?? ''],
       ['Status', payer?.status ?? 'not drafted'],
     ]),
+    // Materials the builder issued, as reconciled at sign-off: one short line per material, quantities only.
+    ...(recon?.lines.length ? [`<h2>Materials</h2>`, `<ul>${recon.lines.map((l) => `<li>${esc(reconWords(l))}${l.policyCite ? ` (${esc(l.policyCite)})` : ''}</li>`).join('')}</ul>`] : []),
+    // The audit detail (cause, plan, photo hashes, readings) folds away: there for a dispute, not for a first look.
+    expand('Root cause, fix plan and every step in full', [
+      `<h2>Root cause</h2>`,
+      table([
+        ['Class', rca?.causeClass ?? ''],
+        ['Method', rca?.method ?? ''],
+        ['Note', rca?.note ?? ''],
+        ['Recorded by', name(rca?.recordedBy)],
+        ['Confirmed by', name(rca?.confirmedBy)],
+      ]),
+      `<h2>Fix plan</h2>`,
+      `<table><tbody><tr><th>Procedure</th><td>${procLink}</td></tr>` +
+        `<tr><th>Page version</th><td>${esc(plan?.pageVersion)}</td></tr>` +
+        `<tr><th>Proposed by</th><td>${esc(name(plan?.proposedBy))}</td></tr>` +
+        `<tr><th>Approved by / at</th><td>${esc(plan?.approvedBy ? `${name(plan.approvedBy)}, ${when(plan.approvedAt, rules)}` : '')}</td></tr></tbody></table>`,
+      `<h2>Stages</h2>`,
+      `<table><tbody><tr><th>#</th><th>Step id</th><th>Name</th><th>Kind</th><th>Flags</th><th>Recorded by / at</th><th>Photo SHA-256 (first 8)</th><th>Reading and limit</th><th>Approved by</th></tr>${stageRows}</tbody></table>`,
+    ].join('')),
     input.demoOverrides ? `<p><strong>Demo mode:</strong> ${input.demoOverrides} duty ${input.demoOverrides === 1 ? 'check was' : 'checks were'} overridden by one person playing two roles. Outside demo mode each step is a different account.</p>` : '',
     `<p><em>Generated by SmartSnagFix. ${esc(rules.footer)}</em></p>`,
   ].join('');

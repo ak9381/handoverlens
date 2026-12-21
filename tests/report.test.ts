@@ -39,6 +39,39 @@ describe('handover record certificate', () => {
   });
 });
 
+describe('handover record as pictures', () => {
+  const step = (n: number, name: string, witness = false) => ({ stepId: `S${n}`, stepNo: n, name, trade: 'Plumbing', kind: 'work', required: true, beforeClosing: false, witness, evidence: 'Photo', limit: null });
+  const procedure = { pageId: 'p', title: 'MS-WP-03', procedureId: 'MS-WP-03', version: 3, url: 'u', discipline: 'plumbing', defectTypes: [], steps: [step(1, 'Photograph stain'), step(2, 'Pressure test, held 15 min', true)] };
+  const signed = { ...base, procedure, snag: { ...base.snag, signedBy: 'arun', signedAt: '2026-12-09T21:30:00Z' }, name: (a?: string) => (a === 'arun' ? 'Aaron Price (site engineer)' : 'Ray Kim (contractor)') };
+  const text = (html: string) => html.replace(/<[^>]+>/g, ' ');
+  it('names the signer by role, never "witness", even on a step the site engineer approved', () => {
+    const html = buildHandoverReport({ ...signed, records: [rec(1, 'ravi'), { ...rec(2, 'ravi'), witnessBy: 'arun', witnessAt: '2026-12-09T21:00:00Z' }] });
+    expect(text(html)).toContain('Signed by Aaron Price (site engineer)');
+    expect(text(html)).not.toMatch(/witness/i);
+  });
+  it('a lozenge per step in one row: green Proven for a proven step, grey for one not recorded, red for a refused one; no empty image table', () => {
+    const html = buildHandoverReport({ ...signed, records: [rec(1, 'ravi'), rec(2, 'ravi', false)] });
+    expect(html).toContain('<ac:parameter ac:name="colour">Green</ac:parameter><ac:parameter ac:name="title">Proven</ac:parameter>');
+    expect(html).toContain('<ac:parameter ac:name="colour">Red</ac:parameter><ac:parameter ac:name="title">Refused</ac:parameter>');
+    expect(buildHandoverReport({ ...signed, records: [rec(1, 'ravi')] })).toContain('<ac:parameter ac:name="colour">Grey</ac:parameter><ac:parameter ac:name="title">Not recorded</ac:parameter>');
+    expect(html).not.toContain('ac:image');
+    expect(html).not.toContain('Before and after');
+  });
+  it('the before and after pair leads when the photos were attached', () => {
+    const html = buildHandoverReport({ ...signed, records: [rec(1, 'ravi')], beforeAfter: { urls: { before: 'https://x/b.jpg', after: 'https://x/a.jpg' } } });
+    expect(html.indexOf('ri:value="https://x/b.jpg"')).toBeGreaterThan(-1);
+    expect(html.indexOf('ac:image')).toBeLessThan(html.indexOf('<h2>Summary</h2>'));
+  });
+  it('hashes and readings sit inside an expand, and the page links back to the item on the tower', () => {
+    const html = buildHandoverReport({ ...signed, records: [{ ...rec(1, 'ravi'), photoSha: 'abcdef0123456789' }], towerUrl: 'https://site/jira/apps/a/e?flat=A-14-1401&snag=HL-9' });
+    const expand = html.indexOf('ac:name="expand"');
+    expect(expand).toBeGreaterThan(-1);
+    expect(html.indexOf('abcdef01')).toBeGreaterThan(expand);
+    expect(html).toContain('<a href="https://site/jira/apps/a/e?flat=A-14-1401&amp;snag=HL-9">See this item on the tower</a>');
+    expect(buildHandoverReport({ ...signed, records: [] })).not.toContain('See this item on the tower');
+  });
+});
+
 describe('flat handover record in the site time zone', () => {
   const row = { issueKey: 'HL-3', room: 'Master bath', discipline: 'Plumbing', rawText: 'leak', source: 'qa' as const, status: 'Being fixed', raisedAt: '2026-12-10T03:00:00.000Z', dueAt: '2026-12-31T03:00:00.000Z', overdue: false, stepsVerified: 2, stepsTotal: 8 };
   it('a Texas evening stays that evening: 03:00 UTC on Dec 10 is Dec 9, 9:00 PM in Austin', () => {

@@ -4349,17 +4349,25 @@ export class HandoverService {
       // A phone capture's follow-up questions and answers (handoverlens.look) go on the record with the item.
       const look = await this.readLook(c.snag.issueKey);
       const photoRead = look && (look.seen || look.answers?.length) ? { photoRead: { seen: look.seen ?? '', answers: look.answers ?? [] } } : {};
-      const report = (urls?: { before: string; after: string }) => buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel, ...photoRead, ...(urls || line ? { beforeAfter: { ...(urls ? { urls } : {}), ...(line ? { line } : {}) } } : {}) });
+      const towerUrl = await this.deps.towerUrl?.(`flat=${encodeURIComponent(c.snag.unitId)}&snag=${encodeURIComponent(c.snag.issueKey)}`).catch(() => undefined);
+      const report = (urls?: { before: string; after: string }) => buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel, ...photoRead, ...(towerUrl ? { towerUrl } : {}), ...(urls || line ? { beforeAfter: { ...(urls ? { urls } : {}), ...(line ? { line } : {}) } } : {}) });
       const body = report();
       let title = reportTitle(c.snag, unitLabel);
       const existing = await this.findRecordPage(spaceKey, c.snag, unitLabel);
-      if (existing) return ok({ pageId: existing.pageId, url: existing.url, title });
-      let res = await this.deps.confluence.createPage(spaceKey, title, body, 'punchwalk-handover');
-      if ('conflict' in res) {
-        title = `${title} (2)`;
+      let res: { pageId: string; url: string; title: string } | { conflict: true };
+      if (existing) {
+        // An item closed again (a take after Reset, a comeback fixed) gets today's record on its page, not the old one.
+        await this.deps.confluence.updatePage(existing.pageId, title, body);
+        res = { ...existing, title };
+      } else {
         res = await this.deps.confluence.createPage(spaceKey, title, body, 'punchwalk-handover');
-        if ('conflict' in res) return fail('CONFLICT', 'A page with this title already exists.');
+        if ('conflict' in res) {
+          title = `${title} (2)`;
+          res = await this.deps.confluence.createPage(spaceKey, title, body, 'punchwalk-handover');
+          if ('conflict' in res) return fail('CONFLICT', 'A page with this title already exists.');
+        }
       }
+      await this.fullWidth(res.pageId);
       if (pair) await this.attachBeforeAfter(res.pageId, title, c.snag.issueKey, pair, report);
       await this.store.addAudit(await this.audit(c.snag.issueKey, v.actorId, 'handover_report_created', { url: res.url }));
       return ok(res);

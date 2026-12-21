@@ -1114,7 +1114,8 @@ export class BillingDesk {
     if (!bill.sheet) return { pageError: 'Certify the bill first.' };
     try {
       const title = certPageTitle(bill.sheet);
-      const body = certPage(bill.sheet, this.h.nameOf(bill.certifiedBy, v).replace(/^You \((\w+)\)$/, 'the $1'), this.dayOf(s)(bill.certifiedAt ?? this.h.now()), undefined);
+      const link = await this.h.deps.towerUrl?.('tab=bills').catch(() => undefined);
+      const body = certPage(bill.sheet, this.h.nameOf(bill.certifiedBy, v).replace(/^You \((\w+)\)$/, 'the $1'), this.dayOf(s)(bill.certifiedAt ?? this.h.now()), undefined, link);
       // A page written before 14 Dec 2026 has the " · " title: update it in place under the new title.
       // Both titles at once: a first certification finds neither.
       const older = this.h.deps.confluence.findPageByTitle(s.spaceKey, certPageTitle(bill.sheet, ' · ')).then((page) => ({ page }), (e: unknown) => ({ e }));
@@ -1122,15 +1123,17 @@ export class BillingDesk {
       const o = current ? undefined : await older;
       if (o && 'e' in o) throw o.e;
       const existing = current ?? o?.page;
-      let url: string;
+      let page = existing;
       if (existing) {
         await this.h.deps.confluence.updatePage(existing.pageId, title, body);
-        url = existing.url;
       } else {
         const made = await this.h.deps.confluence.createPage(s.spaceKey, title, body, 'holdpoint-certification');
         if ('conflict' in made) return { pageError: 'A page with this title already exists.' };
-        url = made.url;
+        page = made;
       }
+      const url = page!.url;
+      // Full width, so the line table never wraps a word letter by letter. Best effort.
+      for (const key of ['content-appearance-published', 'content-appearance-draft']) await this.h.deps.confluence.setPageProperty(page!.pageId, key, 'full-width').catch(() => undefined);
       await this.store.putRunningBill({ ...bill, pageUrl: url, pageTitle: title });
       return { pageUrl: url };
     } catch (e) {
