@@ -287,3 +287,87 @@ counts); Test `tests/procedurePage.test.ts`, new `tests/wallSection.test.ts`, k6
 - Cut, with reasons: Forge macro (judge: invisible on mute; build: med-high risk), new 3D meshes (load risk),
   Settings visuals E2 to E5 (low demo value), raise-by-plan E7 (M, medium, touches FlatPlan the demo films).
 - Budget: lane A 3.5 h + 1.5 h, lane B 1.5 h + 2 h, lane C 2 h + 2.5 h + 2.5 h. Wall clock about 7 h with three lanes.
+
+---
+
+# Revision 1 after the Fable plan review (reviews/5-plan-review.md). This section wins over the tasks above.
+
+Read `../design-research/viz-21dec/reviews/5-plan-review.md` in full before starting: its blockers B1 to B6, changes
+C1 to C14 and the connectedness table (#1 to #16) are part of this plan unless struck below.
+
+## Done in the main session
+- Task 1 (budget) done, 512e409. `openTowerAt(query: string)` added to `static/building/src/api.ts` (ec7e689):
+  `flat=<unitId>&snag=<key>`, `tab=<lens>` (+ `pick=<name>` for Contractors), or `''`. No lane edits `api.ts`.
+
+## Global changes
+- k6 runs in mock mode: use HL-3 (gate), HL-10 (claim over allowance), HL-19 (comeback); HL-30/HL-37 are live only.
+  Run one group with `HL_ONLY=<group> k6 run e2e/k6/<suite>.js`; one k6 run at a time per lane (8 GB Mac).
+- Each lane updates every suite its change breaks (B6 table) in the same commit as the change.
+- CSS ownership (C6): lane A `styles/sheet.css`, `styles/tower.css`, `styles/vp.css`; lane B none in the UI except
+  `styles/procedure.css`; lane C `styles/item.css`, `styles/phone.css`, and the new `styles/wall.css` imported by
+  `WallSection.tsx` only. Nobody edits `styles.css`. Run `node e2e/perf-budget.mjs static/building/dist` before each commit.
+- Honest numbers (B1, C13): no dollar figure is computed in the page; Task 9 changes labels only.
+- No manifest change.
+
+## Lane A (owns Sheet.tsx, sheetMath.ts, Building.tsx, TowerBoard.tsx, VpGadget.tsx, VpView.tsx, Rollup.tsx, Dashboard.tsx, AgentsLens.tsx, Admin.tsx, DoorCodes.tsx, Ledger.tsx, RunningBill.tsx, src/core/hops.ts openScreen list)
+1. Task 2 as written plus: `UnitGrid` takes `paint` and floor `counts` (B5), so lenses colour the 2D tower too, and
+   `FloorRail` shows `counts` even when `paint` is set; a DOM hook `data-painted="<n>"` on the sheet root (B2);
+   no-work units paint `clear`, not `fixed` (C4); counts defined as in C4 (`withSite` = the `rewalkLine` predicate,
+   owner reports with `triage: 'pending'` left out); `woId` added to the local `Snag` type; `pick=<name>` query read;
+   `contractors` added to the Rovo `openScreen` list (connectedness #15). Rest strip per C5: keep `rewalk-line` as
+   screen-reader text with its test id and keep the legend's filter; squares grouped by tone, tap a group filters.
+   Fix why the Owners lens paints nothing (check B5 first).
+2. Task 8 per C8: three numerals in one line, one `StackBar` per contractor from the summary already loaded, one
+   "Open the tower" link at the top, contractor row opens `tab=contractors&pick=<name>`, a key opens
+   `flat=..&snag=..` (connectedness #3). No grid in the gadget. Same change on the Rework numbers (shot 05).
+3. Connectedness #1 (Admin "Open the tower" button), #9 (Scorecards and Settings Contractors rows open
+   `tab=contractors&pick=`), #10 (CrewToday row to `tab=crew`), #11 (Door codes unit number opens `flat=`).
+4. Task 7 step 5 (Agents card opens on its first stamp).
+5. If time remains: Ledger (shot 45) as one `StackBar` per party with one sentence; bill lines drawer (shot 03) as a
+   `ProgressBar` per line. Both read amounts the page already has; compute nothing.
+
+## Lane B (owns src/service/*, src/core/report.ts, src/core/runningBill.ts, src/core/procedure.ts, src/forge/confluence.ts, src/seed/*, src/core/compare.ts, src/core/activity.ts, demoLoad.ts, ProcedureByline.tsx, BeforeAfter.tsx, ResidentBrief.tsx, PlanImage.tsx, Inspection.tsx, tests for these)
+1. Task 4 per B4, C3, C10, C11: the refresh is a phase of `resetDemo` (`from === keys.length + 1`, then
+   `next: keys.length + 2` runs the keeper), with the item batches' time budget and resume, writes in groups of 4;
+   no new port methods (use `setPageProperty` and `spaceId()`'s response for `homepageId`); fix
+   `service.ts:4354` so an existing record page is updated with the fresh body; starter pages get keeper baselines
+   after rewrite; materials policy rewrite re-pins; seed "Sample" strings go (C10); `pagesWords.test.ts` strips markup
+   before matching and adds `\breal\b` and "AI suggestion". Update `tests/demoLoad.test.ts`, `kvsBudget.test.ts`,
+   `olderSite.test.ts` as needed.
+2. Task 3 per B3, B4, C12: the tower link comes in from the caller via `deps.towerUrl(`flat=..&snag=..`)`; the
+   no-photo layout (a lozenge per step, no empty image table) is the tested default; pay app gets two lozenges with the
+   amounts (no width-share table); links back on every page the app writes (connectedness #5 to #8: pay app to
+   `tab=bills`, home "Open the tower in Jira", rules pages to `tab=rules`, policy and property book to the root).
+3. MS-WP-03 on camera (walls list): `renderProcedurePage` wraps the Steps table in a native `expand` and appends a
+   one-row eight-cell strip after it (step number, short name, a lozenge on video-check steps); round-trip vitest
+   `parseProcedurePage(renderProcedurePage(def))` unchanged. Nothing above the Steps table.
+4. From Task 7: `procedurePage` gains `steps` (per-step `atStep` and `cameBack`); `ProcedureByline` draws the eight-cell
+   rail, each cell a link to the first item at that step, the red comeback cell opens `tab=vp` (connectedness #4);
+   contractors and owners get nothing rendered (C14); `PortalView` gains `procedureId` and `proven: number[]` (C9) for
+   lane C's `WallSection`.
+5. From Task 7 step 6 with C7: labels out ("AI suggestion" in `BeforeAfter.tsx:147` and `src/core/compare.ts:107`
+   with `tests/compare.test.ts`; "Rule check, no AI"; "samples" `src/core/activity.ts:116`; "SAMPLE-"
+   `src/seed/fixers.ts:6`; "(illustration)" `PlanImage.tsx:56`; "AI check" becomes "Video check" in `Inspection.tsx`),
+   updating the suites in the B6 table.
+
+## Lane C (owns Chain.tsx, ProofStrip.tsx, CrewMoney.tsx, ContractorQueue.tsx, PortalStep.tsx, viz.tsx, Tower3D.tsx, Replay.tsx, Replay3D.tsx, UnitView.tsx, WallSection.tsx new, styles/item.css, styles/phone.css, styles/wall.css new)
+1. Task 5 per B1 option (a): the money row shows held pieces only, a tag on the cell where a held piece has a `seq`,
+   hatched amber, total = `job.held`; QA's panel uses `claimRelease` (`Chain.tsx:1110 MoneyLine`), the phone uses
+   `PortalStep.tsx:451`; the sentence moves behind a tap. Update `personas.js` and `persona-contractor.js`.
+2. Task 6 plus: the gate refusal (shot 21) keeps one sentence of its four (review 2); "failedCorrect" at
+   `Chain.tsx:1183` fixed; "See it on the tower" in the panel header, shown folded and in the narrow column, hidden
+   when the panel is the drawer over the tower (connectedness #2, #13), and on the error screen 49 (#12); the
+   `Tower3D` lerp calls `invalidate()` each frame for its 400 ms (C14).
+3. `WallSection` (Task 7 steps 1 to 3, using `procedureId` and `proven` from lane B's `PortalView`; until lane B lands,
+   read them as optional and render nothing) mounted in three places (C1, C9): the Jira panel step detail, the inset in
+   Watch the repair, and on the phone under "Take photo" in place of the duplicate procedure line.
+4. 3D (C1): in `Replay3D.tsx`, for MS-WP-03, the wall's layers as thin planes pulled apart, hollow (outline) until
+   their step is proven, sliding into place as Watch the repair plays each step. Lazy chunk only; no new dependency.
+   This is the hero image (review 3, 2A). Do it after 1 to 3.
+
+## Merge and finish (main session)
+Merge A, then B, then C into `feat/ux-proof-first`; after each: `npm test`, `npm run typecheck`, `node
+e2e/copy-lint.mjs`, the lane's k6 suites, `npm run build:ui`, perf budget. Then the full k6 run, `forge deploy -e
+production`, Reset the demo, live check of the tower lenses and all 22 Confluence pages, Task 9 live comparison,
+then Task 10 (a fresh Fable reviewer, given the 80 INVENTORY rows with path-in and path-back columns) before telling
+the owner.
