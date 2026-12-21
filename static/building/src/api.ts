@@ -336,16 +336,23 @@ export const openVpTab = () => openAppTab('vp', true);
 export const openAgentTab = () => openAppTab('agent', false);
 
 async function openAppTab(tab: 'vp' | 'agent', list: boolean) {
+  return openTowerAt(`tab=${tab}${list ? '&list=1' : ''}`);
+}
+
+/**
+ * The SmartSnagFix tower page at a query the tower reads: `flat=<unitId>&snag=<key>`, `tab=<lens>` (plus
+ * `pick=<name>` for Contractors), or '' for the tower at rest. Every surface that is not the tower links back with this.
+ */
+export async function openTowerAt(query: string) {
   if (!isForge) {
     const q = new URLSearchParams(location.search);
-    for (const k of ['view', 'rovo', 'issue', 'snag', 'list']) q.delete(k);
-    q.set('tab', tab);
-    if (list) q.set('list', '1');
+    for (const k of ['view', 'rovo', 'issue', 'snag', 'list', 'tab', 'flat', 'pick']) q.delete(k);
+    for (const [k, v] of new URLSearchParams(query)) q.set(k, v);
     location.search = q.toString().replace(/=(&|$)/g, '$1');
     return;
   }
   const { router, view } = await import('@forge/bridge');
-  const path = vpTabPath(((await view.getContext()) as { localId?: string })?.localId, `tab=${tab}${list ? '&list=1' : ''}`);
+  const path = vpTabPath(((await view.getContext()) as { localId?: string })?.localId, query);
   if (path) await router.open(path);
 }
 
