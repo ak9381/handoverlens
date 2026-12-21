@@ -45,26 +45,41 @@ export function CanvasWait({ units }: { units?: PlanUnit[] }) {
 }
 
 /**
- * The four colors with how many units are in each, as words with their square marks. With onPick each count is a
- * button that shows only those units on the building (the sheet's supporting line); without it, plain words.
+ * The four colors with how many units are in each. On the sheet (onPick) it is one progress bar: the units with work, fixed
+ * first, then some open, then many open, with the share fixed at one end and how many are left at the other. Each part and
+ * each key below it is a button that shows only those units on the building. Without onPick, plain words with swatches.
  */
 export function ToneLegend({ units, children, onPick, picked }: { units: PlanUnit[]; children?: ReactNode; onPick?: (t: UnitTone) => void; picked?: UnitTone | null }) {
   const n = (t: UnitTone) => units.filter((u) => toneOf(u).tone === t).length;
+  if (onPick) {
+    const order: UnitTone[] = ['fixed', 'some', 'many'];
+    const total = order.reduce((a, t) => a + n(t), 0);
+    const left = n('some') + n('many');
+    const pct = total ? Math.round((n('fixed') / total) * 100) : 0;
+    return (
+      <div className="hl-legend hl-tone-legend hl-tone-progress" role="group" aria-label="Units fixed and left" data-testid="tone-legend">
+        <div className="hl-tp-head">
+          <span><b>{pct}%</b> of units fixed</span>
+          <span><b>{left}</b> {left === 1 ? 'unit' : 'units'} left</span>
+        </div>
+        <div className="hl-tp-bar" aria-hidden="true">
+          {order.filter((t) => n(t)).map((t) => <i key={t} className={`tone-${t}${picked === t ? ' on' : ''}`} style={{ flexGrow: n(t) }} onClick={() => onPick(t)} />)}
+        </div>
+        <div className="hl-tp-keys">
+          {[...order].reverse().map((t) => n(t) ? (
+            <button key={t} type="button" className="hl-tone-count" data-testid={`tone-count-${t}`} data-n={n(t)} aria-pressed={picked === t} onClick={() => onPick(t)}>
+              <i className={`hl-swatch hl-sq tone-${t}`} aria-hidden="true" />{TONE_WORD[t]} <b>{n(t)}</b>
+            </button>
+          ) : null)}
+          <span className="hl-sr" data-sr data-testid="tone-count-clear" data-n={n('clear')}>{TONE_WORD.clear} {n('clear')}</span>
+        </div>
+        {children}
+      </div>
+    );
+  }
   return (
     <div className="hl-legend hl-tone-legend" role="group" aria-label="Unit colors" data-testid="tone-legend">
-      {TONES.map((t) => {
-        // On the sheet the count is a row of squares, one per unit in that color (the tower at rest as a strip).
-        const words = onPick
-          ? <><span>{TONE_WORD[t]}</span> <b>{n(t)}</b><span className="hl-sqrow" aria-hidden="true">{Array.from({ length: n(t) }, (_, i) => <i key={i} className={`hl-sq tone-${t}`} />)}</span></>
-          : <><i className={`hl-swatch hl-sq tone-${t}`} aria-hidden="true" />{TONE_WORD[t]} <b>{n(t)}</b></>;
-        if (onPick && !n(t)) return null;
-        return onPick
-          // The sheet's line names the three colors with work (spec 4); the units with no punch items are counted for screen readers.
-          ? t === 'clear'
-            ? <span key={t} className="hl-sr" data-sr data-testid={`tone-count-${t}`} data-n={n(t)}>{TONE_WORD[t]} {n(t)}</span>
-            : <button key={t} type="button" className="hl-tone-count" data-testid={`tone-count-${t}`} data-n={n(t)} aria-pressed={picked === t} onClick={() => onPick(t)}>{words}</button>
-          : <span key={t} data-testid={`tone-count-${t}`} data-n={n(t)}>{words}</span>;
-      })}
+      {TONES.map((t) => <span key={t} data-testid={`tone-count-${t}`} data-n={n(t)}><i className={`hl-swatch hl-sq tone-${t}`} aria-hidden="true" />{TONE_WORD[t]} <b>{n(t)}</b></span>)}
       {children}
     </div>
   );

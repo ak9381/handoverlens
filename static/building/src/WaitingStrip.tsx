@@ -47,7 +47,7 @@ export default function WaitingStrip({ items: all, onHover, onOpen, onClose }: {
           onMouseEnter={() => lit(a)} onMouseLeave={() => lit(null)} onFocus={() => lit(a)} onBlur={() => lit(null)} onClick={() => onOpen(a)}>
           <span className="ph"><span className="hl-wdesk" aria-hidden="true"><Icon name={a.desk.icon} size={28} /></span>{a.desk.n > 1 && <b className="n" aria-hidden="true">{a.desk.n}</b>}</span>
           <span className="ticks" aria-hidden="true" title={`${age.days} ${age.days === 1 ? 'day' : 'days'}`}>
-            {Array.from({ length: age.ticks }, (_, i) => <i key={i} />)}{age.more && <span>+</span>}
+            <i className="age" style={{ width: `${Math.min(100, (age.days / 14) * 100)}%` }} /><span>{age.days}d</span>
           </span>
         </button>
         <span id={focus === id ? 'hl-wtile-what' : undefined} className="what" aria-hidden={focus !== id} data-on={focus === id ? '' : undefined}>{a.what}</span>
@@ -72,7 +72,7 @@ export default function WaitingStrip({ items: all, onHover, onOpen, onClose }: {
             {a.rail ? <MiniRail kinds={a.rail} /> : <span className="hl-wnorail" />}
           </span>
           <span className="ticks" aria-hidden="true" title={`${age.days} ${age.days === 1 ? 'day' : 'days'}`}>
-            {Array.from({ length: age.ticks }, (_, i) => <i key={i} />)}{age.more && <span>+</span>}
+            <i className="age" style={{ width: `${Math.min(100, (age.days / 14) * 100)}%` }} /><span>{age.days}d</span>
           </span>
         </button>
         <span id={focus === id ? 'hl-wtile-what' : undefined} className="what" aria-hidden={focus !== id} data-on={focus === id ? '' : undefined}>{a.what}</span>

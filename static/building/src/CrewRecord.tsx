@@ -8,7 +8,6 @@ import { call } from './api';
 import './styles/crewrec.css';
 
 /** Above this many items the cells would wrap: the bar is drawn as three lengths instead. */
-const MAX_CELLS = 40;
 
 /**
  * A contractor's record: green proven the first time, red came back, grey still open; the count after it. label: the
@@ -20,10 +19,9 @@ export function RecordBar({ proven, back, open = 0, closed = proven + back, labe
   const total = parts.reduce((t, [v]) => t + v, 0);
   return (
     <span className="hl-recbar" role="img" aria-label={label} title={label} data-testid={testid}>
-      <span className={`hl-crewrec-cells${total > MAX_CELLS ? ' whole' : ''}`} aria-hidden="true">
-        {total > MAX_CELLS
-          ? parts.filter(([v]) => v).map(([v, c]) => <i key={c} className={c} style={{ flexGrow: v }} />)
-          : parts.flatMap(([v, c]) => Array.from({ length: v }, (_, i) => <i key={`${c}${i}`} className={c} />))}
+      {/* One bar with a part per kind, sized by its count (owner, 21 Dec: bars, not rows of dots). */}
+      <span className="hl-crewrec-cells whole" aria-hidden="true" data-total={total}>
+        {parts.filter(([v]) => v).map(([v, c]) => <i key={c} className={c} style={{ flexGrow: v }} />)}
       </span>
       {/* Nothing closed yet: the count says how many are open, never 0/0. */}
       <span className="hl-crewrec-n" aria-hidden="true">{n(closed) ? <><b>{n(proven)}</b>/{n(closed)}{back ? <em> {n(back)} back</em> : null}</> : `${n(open)} open`}</span>

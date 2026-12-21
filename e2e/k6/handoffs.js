@@ -201,15 +201,16 @@ async function nextJob() {
   }
 }
 
-/** F4. The crew sees their own record on their queue: a cell per closed item, green first time, red came back. */
+/** F4. The crew sees their own record on their queue: one bar, green first time, red came back. */
 async function crewRecord() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&persona=contractor&company=AquaSeal%20Contractors', '[data-testid="contractor-queue"]', { name: 'queue' });
   try {
     ok(await seen(page, '[data-testid="crew-record"]', 15000), 'crewRecord: the queue shows the crew\'s record');
     const card = await call(page, 'contractorScorecard', {});
     const c = card.ok ? card.data.cards.find((x) => x.closed > 0) : undefined;
-    const row = c ? await page.evaluate((d) => { const li = document.querySelector(`[data-testid="crew-record-${d}"]`); return li ? { ok: li.querySelectorAll('i.ok').length, back: li.querySelectorAll('i.back').length, label: li.getAttribute('aria-label') } : null; }, c.discipline) : null;
-    ok(c && row && row.ok + row.back === c.closed && row.back === Math.min(c.comebacks.length, c.closed), `crewRecord: one cell per closed item, red for each that came back (${JSON.stringify(row)})`);
+    const row = c ? await page.evaluate((d) => { const li = document.querySelector(`[data-testid="crew-record-${d}"]`); const g = (sel) => Number(li?.querySelector(sel)?.style.flexGrow || 0); return li ? { ok: g('i.ok'), back: g('i.back'), label: li.getAttribute('aria-label') } : null; }, c.discipline) : null;
+    // One bar, its parts sized by the counts (21 Dec: bars, not a row of cells).
+    ok(c && row && row.ok + row.back === c.closed && row.back === Math.min(c.comebacks.length, c.closed), `crewRecord: one bar, green part for first-time proven and red for came back, sized by their counts (${JSON.stringify(row)})`);
     await shot(page, '4-crew-record');
     await page.setViewportSize({ width: 390, height: 844 });
     const side = await sideways(page);

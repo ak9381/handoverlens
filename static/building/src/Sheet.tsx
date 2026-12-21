@@ -110,7 +110,7 @@ export function ContractorRisers({ rows, picked, counts, onPick }: { rows: impor
                 return <i key={f} className={`${at >= 0 ? 'held' : ''}${cut ? ' cut' : ''}${n ? ` tone-${n >= 2 ? 'many' : 'some'}` : ''}`} />;
               })}
             </span>
-            <span className="hl-riser-n" aria-hidden="true"><b>{r.waiting}</b>{Array.from({ length: Math.min(r.withSite, 6) }, (_, i) => <i key={i} />)}</span>
+            <span className="hl-riser-n" aria-hidden="true"><b>{r.waiting}</b>{r.withSite ? <small>+{r.withSite}</small> : null}</span>
             <span className="hl-riser-name" aria-hidden="true">{r.name.split(' ')[0]}</span>
             <span className="hl-riser-trade" aria-hidden="true">{r.trade}</span>
           </button>
