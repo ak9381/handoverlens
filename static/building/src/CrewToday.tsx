@@ -190,7 +190,8 @@ export default function CrewToday({ refreshKey, onSaved, timeZone, initial, onTo
       <h2>
         <Icon name="crew" size={16} /> Daily headcount, {fmtDate(`${d.day}T12:00:00Z`)}: <small className="hl-crew-state">{state}</small>
         {d.rows.length > 0 && <> <button type="button" className="hl-link" aria-expanded={open} aria-controls="crew-rows" data-testid="crew-today-open" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Count'}</button></>}
-        {onTower && <> <button type="button" className="hl-link" data-testid="crew-today-tower" onClick={onTower}>Crew on the tower</button></>}
+        {/* With crews to count, the way to the Crew lens sits with the counters: one control in the line, not two. */}
+        {onTower && !d.rows.length && <> <button type="button" className="hl-link" data-testid="crew-today-tower" onClick={onTower}>Crew on the tower</button></>}
       </h2>
       <div id="crew-rows" hidden={!open}>
       <ul className="hl-muster">
@@ -200,6 +201,7 @@ export default function CrewToday({ refreshKey, onSaved, timeZone, initial, onTo
         <div className="hl-muster-foot">
           <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy || pending.length === 0} onClick={saveAll} data-testid="muster-save">Save</button>
           <small className="hl-muster-left" aria-live="polite">{busy ? 'Saving…' : pending.length === 0 ? (d.rows.every((r) => r.muster) ? 'Every count is saved.' : 'Count a crew, then Save.') : pending.length === 1 ? '1 count to save.' : `${pending.length} counts to save.`}</small>
+          {onTower && <button type="button" className="hl-link" data-testid="crew-today-tower" onClick={onTower}>Crew on the tower</button>}
         </div>
       )}
       </div>

@@ -730,7 +730,9 @@ export default function Sheet(p: SheetProps) {
             </div>
           ) : moneyOn ? (
             // The approver lands on Money: the start tip leads here too, as on Items.
-            <>{p.tip}<Suspense fallback={null}>
+            // On a phone the tip sits after the money (sheet.css order): it waits for the money's paint, so the block
+            // loading above never pushes it down.
+            <>{(!narrow || moneyPaint) && p.tip}<Suspense fallback={null}>
               <MoneyBlock refreshKey={p.refreshKey} units={units} role={role} tap={moneyTap} grid={p.flat ? gridSlot : null} onPaint={setMoneyPaint} onOpenSnag={p.onOpenSnag} onReview={p.onReview} onLines={p.onLines} lists={seeAll} />
             </Suspense></>
           ) : lens === 'rules' && p.legal ? (

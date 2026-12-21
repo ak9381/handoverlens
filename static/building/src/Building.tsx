@@ -391,7 +391,8 @@ export default function Building() {
     <div className="hl-tools">
       <button type="button" className="hl-tool" data-testid="open-doors" onClick={() => setDoorsOpen(true)}><Icon name="key" size={18} /><span>Door codes</span></button>
       <button type="button" className="hl-tool" data-testid="open-settings" onClick={() => setSettingsOpen(true)}><Icon name="sliders" size={18} /><span>Settings</span></button>
-      {towerLost && <button type="button" className="hl-tool" data-testid="reload-tower" onClick={() => { setTowerLost(false); setGrid(false); }}><Icon name="cube" size={18} /><span>Reload the tower</span></button>}
+      {/* On the list, Back to the tower draws it again (onTower below): one way back, not two. */}
+      {towerLost && dashView !== 'list' && <button type="button" className="hl-tool" data-testid="reload-tower" onClick={() => { setTowerLost(false); setGrid(false); }}><Icon name="cube" size={18} /><span>Reload the tower</span></button>}
     </div>
   );
   const empty = !view.units.some((u) => u.snags.length);
@@ -426,7 +427,7 @@ export default function Building() {
     <div className={`hl-app hl-sheetapp ${view.property?.kind === 'home' ? 'home' : ''}`} data-testid="building">
       {dashView === 'list' ? (
         <Suspense fallback={<SheetLoading />}>
-          <Lists tab={listTab} onTab={setListTab} lens={null} onLens={(l) => { setLens(l); setDashView('tower'); }} onTower={() => { setLens('items'); setDashView('tower'); }}
+          <Lists tab={listTab} onTab={setListTab} lens={null} onLens={(l) => { setLens(l); setDashView('tower'); }} onTower={() => { if (towerLost) { setTowerLost(false); setGrid(false); } setLens('items'); setDashView('tower'); }}
             title={projectName} units={units} can3d={isDemo && !grid} legal={legal} refreshKey={dashKey} role={role} onRaised={load} onRaiseFromTower={raiseFromTower}
             onOpenSnag={openSnagFrom} onOpenFlat={(id) => openUnit(id)} onContractor={pickContractor} find={<>{tools}<FindUnit units={units} onOpen={(u) => openUnit(u.unitId)} quiet /></>} />
         </Suspense>

@@ -1,11 +1,15 @@
 /* The plan to approve as a large rail (PlanRail.tsx): paper cells, ink glyphs; no state colour, nothing is proven yet. */
 .hl-planrail { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--hl-s-200); }
-.hl-planrail-cells { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: var(--hl-s-100); margin: 0; padding: 0; list-style: none; }
-.hl-planrail-cells li { display: grid; gap: var(--hl-s-050); align-content: start; min-width: 0; }
+.hl-planrail-cells { position: relative; flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: var(--hl-s-100); margin: 0; padding: 0; list-style: none; }
+.hl-planrail-cells li { display: grid; gap: var(--hl-s-050); align-content: start; min-width: 0; outline-offset: 2px; }
+/* The row under the cell (its comeback count, read after the plan) is kept from the start, so nothing moves when it arrives. */
+.hl-planrail-cells.after li { grid-template-rows: auto 16px; }
 .hl-planrail-cells .cell { position: relative; display: grid; place-items: center; aspect-ratio: 1; border: 1.5px dashed var(--hl-border-bold); border-radius: var(--hl-r-xs); background: var(--hl-surface); color: var(--hl-text); }
 .hl-planrail-cells .cell b { position: absolute; left: 6px; top: 4px; font-size: var(--hl-fs-caption); line-height: 16px; font-variant-numeric: tabular-nums; }
 .hl-planrail-cells .cell .rule { position: absolute; right: 4px; bottom: 4px; display: inline-flex; color: var(--hl-subtle); }
-.hl-planrail-cells .name { font-size: var(--hl-fs-caption); line-height: 16px; color: var(--hl-subtle); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; text-wrap: pretty; }
+.hl-planrail-cells .name { display: none; position: absolute; z-index: 3; top: calc(100% + 2px); left: 0; right: 0; padding: 4px 8px; border: 1px solid var(--hl-border-bold); background: var(--hl-bg); font-size: var(--hl-fs-caption); line-height: 16px; color: var(--hl-text); text-wrap: pretty; pointer-events: none; }
+/* A step's name under the whole rail, on hover or a tap (focus), over what follows, so nothing below moves. */
+.hl-planrail-cells li:is(:hover, :focus) .name { display: block; }
 .hl-planrail > .hl-wall { flex: 0 1 300px; margin: 0; }
 /* A step that repairs came back failing (Procedure changes, the Rework panel): a red cell with the count. */
 .hl-planrail-cells li.back .cell { border: 1.5px solid var(--hl-open-text); background: var(--hl-open); color: var(--hl-bg); }

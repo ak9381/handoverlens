@@ -804,6 +804,8 @@ async function towerLinks() {
     await page.locator('[data-testid="score-tower"]').click();
     ok(await until(page, () => !!document.querySelector('[data-testid="contractor-row"][aria-pressed="true"]')) && /AquaSeal/.test(await picked(page)), `links: an Overview contractor opens the Contractors lens on it (${await picked(page)})`);
     await page.goto(`${BASE}?mock&role=qa&tab=site`, { waitUntil: 'load' });
+    // The Crew lens link sits with the counters (calm budget 21 Dec): Count opens them.
+    await page.locator('[data-testid="crew-today-open"]').click();
     await page.locator('[data-testid="crew-today-tower"]').click();
     ok(await until(page, () => document.querySelector('[data-testid="lens-crew"]')?.getAttribute('aria-pressed') === 'true'), 'links: the daily headcount opens the Crew lens');
     await page.goto(`${BASE}?mock&role=qa&doors`, { waitUntil: 'load' });
