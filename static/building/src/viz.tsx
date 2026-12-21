@@ -4,6 +4,7 @@
 import { useState, type ReactNode } from 'react';
 import { Icon, type IconName } from './icons';
 import { reasonShort } from './reasons';
+import { openTowerAt } from './api';
 
 /** The leading quantity of a reason ("2 not seen on site" gives "2"), shown on the chip. */
 const leadNumber = (text: string) => /^(\d+(?:\.\d+)?)\s/.exec(text)?.[1];
@@ -92,6 +93,43 @@ export function MiniRail({ kinds, label, testid }: { kinds: RailKind[]; label?: 
     <span className="hl-progress cells" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} data-testid={testid}>
       {kinds.map((k, i) => <i key={i} className={k} />)}
     </span>
+  );
+}
+
+/** One money cell under a rail cell: the rail's own state, or held when a held piece names this step. */
+export type MoneyCell = { kind: RailKind; tag?: string; title?: string };
+const MONEY_STATE = { done: 'proven', rejected: 'refused', wait: 'open', next: 'open', locked: 'open' } as const;
+
+/**
+ * Held money on the proof rail: one cell per step, the same count as the rail, a held cell hatched amber with its own
+ * dollars as a tag, the held total at the right end. Amounts come from the server's held pieces; nothing is added up
+ * here. The sentence opens on a tap; inside a row that is already a button (`still`) it is screen reader text only.
+ */
+export function MoneyRow({ cells, total, sentence, testid, still }: { cells: MoneyCell[]; total: string; sentence: string; testid: string; still?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const row = (
+    <>
+      <span className="hl-mrow-cells" style={{ ['--n' as string]: cells.length }} aria-hidden="true">
+        {cells.map((c, i) => <i key={i} data-state={c.tag ? 'held' : MONEY_STATE[c.kind]} title={c.title}>{c.tag}</i>)}
+      </span>
+      <b className="hl-mrow-total" aria-hidden="true">{total}</b>
+    </>
+  );
+  if (still) return <span className="hl-mrow still" data-testid="money-row">{row}<span className="hl-sr" data-sr data-testid={testid}>{sentence}</span></span>;
+  return (
+    <div className="hl-mrow" data-testid="money-row">
+      <button type="button" aria-expanded={open} aria-label={`${total} held. ${open ? 'Hide' : 'Show'} what it waits for`} onClick={() => setOpen(!open)}>{row}</button>
+      <p className={open ? 'hl-mrow-why' : 'hl-sr'} data-testid={testid}>{sentence}</p>
+    </div>
+  );
+}
+
+/** "See it on the tower": a surface that is not the tower links back to the item's unit on it. */
+export function SeeOnTower({ query }: { query: string }) {
+  return (
+    <button type="button" className="hl-link hl-see-tower" data-testid="see-on-tower" onClick={() => void openTowerAt(query)}>
+      <Icon name="cube" size={14} />See it on the tower
+    </button>
   );
 }
 

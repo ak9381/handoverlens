@@ -29,6 +29,8 @@ import { previewNow } from './previewClock';
 import { DemoPill, ROLE_LABEL, actAs, useDemoRole } from './DemoPill';
 import { DoorField, useDoorCode } from './DoorField';
 import { StepMoney, useCrewMoney } from './CrewMoney';
+import { MoneyRow, SeeOnTower } from './viz';
+import WallSection from './WallSection';
 import ContractorActions from './ContractorActions';
 import { illustrationUrl, isSeedPhoto, seedSampleUrl } from '@app/seed/illustrations';
 import { PlanThumb, pinOnImage } from './PlanImage';
@@ -240,19 +242,29 @@ function stepsWords(seqs: number[]): string {
  * Every step as a small frame: a step with its photo shows it, a step the gate still needs a photo for is an empty
  * outlined frame. One line under it names the steps and who owes the photos. Nothing when no photo is missing.
  */
-function GateRail({ data }: { data: SnagChain }) {
-  const missing = photoSeqs(data.gate);
-  if (!missing.length) return null;
+function GateRail({ data, refused, closed, closing }: { data: SnagChain; refused?: boolean; closed?: boolean; closing?: boolean }) {
+  const missing = closed ? [] : photoSeqs(data.gate);
+  if (!missing.length && !closed) return null;
   const who = data.workorder?.contractorName ?? 'the contractor';
+  // Refused: the empty cells stamp red one after another. Closed: a line runs through every cell (drawn only when
+  // signed on screen). Each is the end state at once with reduced motion (styles/wall.css).
+  const motion = refused ? ' hl-rail--refused' : closed ? ` hl-rail--closed${closing ? ' hl-rail--closing' : ''}` : '';
   return (
-    <div className="hl-gate-rail" data-testid="gate-rail">
+    <div className={`hl-gate-rail${motion}`} data-testid="gate-rail">
       <ol className="hl-gate-frames" aria-hidden="true">
         {data.stages.map((s) => {
           const key = !missing.includes(s.seq) ? s.record?.photoKey : undefined;
-          return <li key={s.seq} className={key ? 'has' : missing.includes(s.seq) ? 'missing' : ''}>{key ? <PhotoThumb photoKey={key} hint={s.step?.name} tile /> : <span>{s.seq}</span>}</li>;
+          const at = missing.indexOf(s.seq);
+          return (
+            <li key={s.seq} className={key ? 'has' : at >= 0 ? 'missing' : ''} data-stamp={refused && at >= 0 ? 'refused' : undefined} style={refused && at >= 0 ? ({ '--i': at } as React.CSSProperties) : undefined}>
+              {key ? <PhotoThumb photoKey={key} hint={s.step?.name} tile /> : <span>{s.seq}</span>}
+            </li>
+          );
         })}
       </ol>
-      <p className="hl-gate-photos" data-testid="gate-photos">{stepsWords(missing)} {missing.length === 1 ? 'needs' : 'need'} a photo from {who}.</p>
+      {/* Refused, the headline says it and the red cells show it: this line stays for screen readers only. */}
+      {!closed && <p className={refused ? 'hl-gate-photos hl-sr' : 'hl-gate-photos'} data-sr={refused || undefined} data-testid="gate-photos">{stepsWords(missing)} {missing.length === 1 ? 'needs' : 'need'} a photo from {who}.</p>}
+      {closed && <p className="hl-sr" data-sr>Every step is proven.</p>}
     </div>
   );
 }
@@ -262,7 +274,7 @@ function GateRail({ data }: { data: SnagChain }) {
  * sentence, who it waits on with the citation, the one action, and last the caps that sit on the rail. `refused` is
  * the moment after a close was tried and refused: the band lists each unmet rule and who acts on it.
  */
-function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, closed, head, children, carded, cardKind }: { carded?: boolean; cardKind?: string; data: SnagChain; role?: Role; busy: boolean; onGo: (to: GateGo['to']) => void; onAsk: () => void; onSign: () => void; onRefused: () => void; refused: boolean; closed?: string; head: React.ReactNode; children?: React.ReactNode }) {
+function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, closed, closing, head, children, carded, cardKind }: { closing?: boolean; carded?: boolean; cardKind?: string; data: SnagChain; role?: Role; busy: boolean; onGo: (to: GateGo['to']) => void; onAsk: () => void; onSign: () => void; onRefused: () => void; refused: boolean; closed?: string; head: React.ReactNode; children?: React.ReactNode }) {
   const { gate, snag } = data;
   const full = snag.lane !== 'quick' && data.plan?.status === 'approved' && data.stages.length > 0;
   // A closed item says who signed and, for a full repair, what was proven; "who did none of the work" only when true.
@@ -296,7 +308,8 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
         </p>
       )}
       {closed && data.cameBackAs && <p className="hl-cameback" data-testid="came-back"><Icon name="repeat" size={14} />Came back as {data.cameBackAs}</p>}
-      {railed && <GateRail data={data} />}
+      {railed && <GateRail data={data} refused={isRefused} />}
+      {closed && full && !data.cameBackAs && <GateRail data={data} closed closing={closing} />}
       {isRefused && (
         <ul className="hl-gate-rules" data-testid="gate-rules" aria-label="What the close needs">
           {gateRules(data, railed && photoSeqs(gate).length > 0).map((r, i) => (
@@ -411,6 +424,15 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const [rest, setRest] = useState(() => threadFirst || restWasOpen());
   const showRest = (open: boolean) => { keepRest(open); setRest(open); };
   useEffect(() => keepRefused(issueKey, refusal), [issueKey, refusal]);
+  // Signed while on screen: the rail draws its closing line once. An item that opens already signed just shows it closed.
+  const signedNow = !!data && (data.snag.state === 'closed' || data.snag.state === 'signed');
+  const wasSigned = useRef<boolean | null>(null);
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (!data) return;
+    if (wasSigned.current === false && signedNow) setClosing(true);
+    wasSigned.current = signedNow;
+  }, [signedNow, !!data]);
 
   const load = useCallback(async () => {
     // The thread is read with the chain, so the notified line arrives with the band and never pushes it down.
@@ -478,6 +500,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     return (
       <section className="hl-card-box hl-chain-error" data-testid="chain-error">
         <div className="hl-msg info" role="status"><Icon name="info" size={14} />{err}</div>
+        {inJira && <SeeOnTower query="" />}
       </section>
     );
   if (err)
@@ -485,6 +508,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       <section className="hl-card-box hl-chain-error" data-testid="chain-error">
         <ErrorMsg message={err} />
         <button className="hl-btn" onClick={load}>Try again</button>
+        {inJira && <SeeOnTower query="" />}
       </section>
     );
   if (!data) return <ChainSkeleton />;
@@ -722,6 +746,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       onRefused={tryClose}
       carded={!!card}
       cardKind={card ? waits?.decision : undefined}
+      closing={closing}
     >
       {done && proofFirst && beforeAfter}
     </GateBox>
@@ -764,7 +789,12 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="inline" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
       <NextStep done={done} noDefect={snag.state === 'no_defect'} waits={waits} waitingOn={data.waitingOn} role={role} contractor={workorder?.contractorName} carded={!!card} />
       {/* Under a card the band is not drawn, so the item's key rides here. */}
-      <p className="hl-item-meta" data-testid="item-meta">{card && showGate ? `${snag.issueKey}, ` : ''}{place}.{strip && stages.length && !done ? ` ${proven} of ${stages.length} steps proven.` : ''}</p>
+      {/* Refused, the headline says the count once: the line keeps only where. */}
+      <p className="hl-item-meta" data-testid="item-meta">
+        {card && showGate ? `${snag.issueKey}, ` : ''}{place}.{strip && stages.length && !done && !refused ? ` ${proven} of ${stages.length} steps proven.` : ''}
+        {/* In Jira the panel links back to the item's unit on the tower; the drawer over the tower needs no link to it. */}
+        {inJira && <> <SeeOnTower query={`flat=${snag.unitId}&snag=${snag.issueKey}`} /></>}
+      </p>
       {/* The decision block: the decision and its evidence, the money held, the rule line, the one action. */}
       <section className={`hl-jobcard hl-decision${neutral ? ' neutral' : ''}`} data-state={jobState} data-testid="decision" aria-label="The next decision">
         {card}
@@ -991,7 +1021,7 @@ function DecisionCard({ data, role, w, act, goTo, sign, legal }: { data: SnagCha
   const photo = p ? { ...p, stamp, ...(spot ? { spot } : {}) } : undefined;
   const cite = cur?.step && data.procedure ? { code: procCode(data.procedure.title), step: cur.step.stepNo, href: data.procedure.url, name: cur.step.name } : undefined;
   // Between the evidence and the buttons: the dollars this decision moves or keeps held, then the step's rule line.
-  const extra = cur ? <>{cur.claimRelease && <MoneyLine rel={cur.claimRelease} />}<StepRule legal={legal} stage={cur} /></> : null;
+  const extra = cur ? <>{cur.claimRelease && <MoneyLine rel={cur.claimRelease} stages={data.stages} seq={cur.seq} />}<StepRule legal={legal} stage={cur} /></> : null;
   const limit = cur?.step?.limit;
   const reading = cur?.record?.reading !== undefined && limit ? { value: cur.record.reading, unit: limit.unit, limit: limit.value, op: limit.op } : undefined;
   const raiser = data.names[snag.raisedBy] ?? '';
@@ -1106,16 +1136,17 @@ function DecisionCard({ data, role, w, act, goTo, sign, legal }: { data: SnagCha
   return <Decide issueKey={key} photo={photo} reading={reading} cite={cite} {...(w.decision === 'claim' ? {} : { extra })} {...props} />;
 }
 
-/** The dollars a claim decision moves or keeps held, with the pay app as the baseline. Nothing when no money waits. */
-function MoneyLine({ rel }: { rel: NonNullable<StageRow['claimRelease']> }) {
+/**
+ * The dollars a claim decision moves or keeps held, on the rail: the claim's step hatched with its dollars, the sentence
+ * with the pay app as the baseline behind a tap. Nothing when no money waits.
+ */
+function MoneyLine({ rel, stages, seq }: { rel: NonNullable<StageRow['claimRelease']>; stages: StageRow[]; seq: number }) {
   const held = rel.amount + (rel.held ?? 0);
   if (held <= 0) return null;
   const parts = [rel.amount > 0 && `${money(rel.amount, rel.currency)} over the allowance`, rel.held && `${money(rel.held, rel.currency)} for crew not seen`].filter(Boolean).join(', ');
-  return (
-    <p className="hl-money-line" data-testid="money-line">
-      <span><b>{money(held, rel.currency)}</b> held on {rel.label}: {parts}.</span>
-    </p>
-  );
+  const sentence = `${money(held, rel.currency)} held on ${rel.label}: ${parts}.`;
+  const cells = stages.map((s) => ({ kind: tileKind(s, false), ...(s.seq === seq ? { tag: money(held, rel.currency), title: sentence } : {}) }));
+  return <MoneyRow cells={cells} total={money(held, rel.currency)} sentence={sentence} testid="money-line" />;
 }
 
 /** A step's rule line: the server's checked finding for it, or "No checked rule here." Nothing without the legal part. */
@@ -1180,7 +1211,8 @@ function ComebackMark({ data, role, busy, act }: TabProps) {
     <div className="hl-cb-mark" data-testid="comeback-mark-box">
       <p className="hl-pc-line" data-testid="comeback-mark" title={marked.note}>
         <Icon name="repeat" size={16} />
-        <span>Came back after {back.of}: <b>step {marked.stepNo} failed</b></span>
+        {/* The sentence ends with a full stop, so the button's words never run on from it ("failedCorrect"). */}
+        <span>Came back after {back.of}: <b>step {marked.stepNo} failed</b>.</span>{' '}
         {canCorrect && !open && <button type="button" className="hl-btn subtle" data-testid="comeback-correct" disabled={busy} onClick={() => setOpen(true)}>Correct the step</button>}
       </p>
       {back.was?.length ? (
@@ -1916,6 +1948,8 @@ function StepList({ data, role, busy, act, nextStage, done, gateShown, cardSeq, 
           {open && <div className="hl-step-inline">{open}</div>}
           {/* The crew's record form keeps its save bar on the first screen: the rule line follows the form. */}
           {!cur.record && crewRecords && ruleLine}
+          {/* The wall in section, under the photo and the form so the one action stays first: the layer this step builds, and what is back in place. */}
+          {data.procedure && <WallSection procedureId={data.procedure.procedureId} current={cur.seq} proven={stages.filter((s) => s.status === 'verified').map((s) => s.seq)} />}
         </section>
       )}
     </>
@@ -1967,7 +2001,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
         </p>
       )}
       {/* Money on this step: said once loaded; a step with none says nothing. */}
-      {(!jobs || jobs[snag.issueKey]?.pieces.some((p) => p.reason === 'proof_missing' && p.seq === nextStage.seq)) && <StepMoney job={jobs ? jobs[snag.issueKey] ?? null : undefined} seq={nextStage.seq} />}
+      {(!jobs || jobs[snag.issueKey]?.pieces.some((p) => p.reason === 'proof_missing' && p.seq === nextStage.seq)) && <StepMoney job={jobs ? jobs[snag.issueKey] ?? null : undefined} seq={nextStage.seq} kinds={data.stages.map((s) => tileKind(s, s.seq === nextStage.seq))} />}
       {nextStage.record?.claimDecision === 'sent_back' && <div className="hl-msg warning">Claim sent back: {nextStage.record.claimNote}</div>}
       {rejectReason(nextStage.record) && <div className="hl-msg warning" data-testid="rejected-why">Site engineer: {rejectReason(nextStage.record)}</div>}
       {redo ? (

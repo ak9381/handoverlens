@@ -135,10 +135,15 @@ export default function ContractorQueue({ company }: { company?: string }) {
                           </span>
                         </span>
                         {(sectionOf(i) === 'waiting' || (i.bucket !== 'done' && (!go || /returned/.test(i.next)))) && <span className="hl-qwait">{stepWords(i.next)}</span>}
-                        <JobMoneyLine job={jobs?.[i.issueKey]} issueKey={i.issueKey} />
                         <span className="hl-qmeta">
-                          {i.stagesTotal > 0 && <MiniRail kinds={i.rail} label={`${i.stagesDone} of ${i.stagesTotal} steps proven${i.stagesHeld ? `, ${i.stagesHeld} photographed and waiting on a claim check` : ''}`} />}
-                          {!i.stagesTotal && <span>{statusWord(i.state)}</span>}
+                          {/* Held money sits under the rail, cell for cell: the amber cell is the step the money waits on. */}
+                          {i.stagesTotal > 0 && (
+                            <span className="hl-qrails">
+                              <MiniRail kinds={i.rail} label={`${i.stagesDone} of ${i.stagesTotal} steps proven${i.stagesHeld ? `, ${i.stagesHeld} photographed and waiting on a claim check` : ''}`} />
+                              <JobMoneyLine job={jobs?.[i.issueKey]} issueKey={i.issueKey} kinds={i.rail} />
+                            </span>
+                          )}
+                          {!i.stagesTotal && <><span>{statusWord(i.state)}</span><JobMoneyLine job={jobs?.[i.issueKey]} issueKey={i.issueKey} kinds={[]} /></>}
                         </span>
                         {go && <span className={`hl-qgo${i.issueKey === lead ? ' primary' : ''}`} data-testid={i.issueKey === lead ? 'queue-lead' : undefined}>{go}</span>}
                       </button>

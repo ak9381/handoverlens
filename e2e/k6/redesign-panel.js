@@ -288,7 +288,112 @@ async function screens() {
   }
 }
 
-const GROUPS = { witnessApproves, qaTriages, signsComplete, contractorNoApprove, selfApprove, doubleTap, rejectReasons, screens };
+/**
+ * Visual pass 21 Dec, lane C: held money sits on the proof rail as hatched cells with their dollars (held pieces only,
+ * nothing worked out in the page); the sentence opens on a tap.
+ */
+async function railMoney() {
+  // QA checks HL-10's claim: step 6 holds the claim's dollars, the sentence waits behind a tap.
+  let a = await openPage(browser, '?mock&reset&view=panel&issue=HL-10&role=qa', CARD, { name: 'panel' });
+  try {
+    const row = `${CARD} [data-testid="money-row"]`;
+    await a.page.locator(row).waitFor();
+    const cells = await a.page.evaluate((s) => [...document.querySelectorAll(`${s} [data-state]`)].map((c) => `${c.dataset.state}:${c.textContent}`), row);
+    ok(cells.length === 8 && cells[5] === 'held:$960' && cells.filter((c) => c.startsWith('held')).length === 1, `HL-10 claim: eight cells, step 6 hatched with $960 (${cells.join(' ')})`);
+    ok((await text(a.page, `${row} .hl-mrow-total`)) === '$960', 'HL-10 claim: the held total sits at the right end');
+    ok(await a.page.evaluate(() => document.querySelector('[data-testid="money-line"]')?.classList.contains('hl-sr')), 'HL-10 claim: the sentence is folded until a tap');
+    await a.page.locator(`${row} button`).click();
+    ok(/^\$960 held on Pay app #1: \$320 over the allowance, \$640 for crew not seen\.$/.test(await text(a.page, '[data-testid="money-line"]')) && !(await a.page.evaluate(() => document.querySelector('[data-testid="money-line"]').classList.contains('hl-sr'))), 'HL-10 claim: a tap opens the sentence');
+  } finally {
+    await a.context.close();
+  }
+  // The crew's queue: HL-19's held photo money is the amber cell under step 6 of its rail.
+  a = await openPage(browser, '?mock&reset&persona=contractor&company=AquaSeal%20Contractors', '[data-testid="contractor-queue"]', { width: 390, name: 'crew' });
+  try {
+    const row = '[data-testid="qcard-HL-19"] [data-testid="money-row"]';
+    await a.page.locator(row).waitFor();
+    const held = await a.page.evaluate((s) => [...document.querySelectorAll(`${s} [data-state]`)].map((c, k) => (c.dataset.state === 'held' ? k + 1 : 0)).filter(Boolean), row);
+    ok(held.length === 1 && held[0] === 6 && (await text(a.page, `${row} .hl-mrow-total`)) === '$650', `queue HL-19: one hatched cell under step 6 and $650 at the end (${held.join(',')})`);
+    await a.page.getByTestId('qcard-HL-19').click();
+    const step = '[data-testid="record-form"] [data-testid="money-row"]';
+    await a.page.locator(step).waitFor();
+    const tag = await a.page.evaluate((s) => document.querySelectorAll(`${s} [data-state]`)[5]?.textContent, step);
+    ok(tag === '$650', `HL-19 step 6: the cell carries $650 (${tag})`);
+  } finally {
+    await a.context.close();
+  }
+}
+
+/** Visual pass 21 Dec, lane C: the refusal stamps the empty cells, the close draws through the rail, and the panel links back to the tower. */
+async function chainMotion() {
+  for (const reduced of [false, true]) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+    await context.addInitScript("try { sessionStorage.setItem('hl-rest', '1'); } catch (e) {}");
+    const page = await context.newPage();
+    try {
+      const tag = reduced ? 'reduced motion' : 'motion';
+      await page.goto(BASE + '?mock&reset&view=panel&issue=HL-3&role=qa', { waitUntil: 'load' });
+      await page.locator('[data-testid="close-snag"]').waitFor();
+      // The panel in Jira links back to the tower at the item's unit.
+      ok((await count(page, '[data-testid="see-on-tower"]')) === 1, `${tag}: the Jira panel shows See it on the tower`);
+      await page.evaluate(() => document.querySelector('[data-testid="close-snag"]').click());
+      await page.locator('.hl-rail--refused').waitFor();
+      const r = await page.evaluate(() => ({
+        stamps: document.querySelectorAll('.hl-rail--refused li[data-stamp="refused"]').length,
+        missing: document.querySelectorAll('[data-testid="gate-rail"] li.missing').length,
+        anims: document.querySelector('[data-testid="gate-rail"]').getAnimations({ subtree: true }).length,
+        photosFolded: document.querySelector('[data-testid="gate-photos"]').classList.contains('hl-sr'),
+        meta: document.querySelector('[data-testid="item-meta"]').innerText,
+      }));
+      ok(r.stamps === 6 && r.missing === 6, `${tag} HL-3: every empty cell stamps red (${r.stamps} of ${r.missing})`);
+      ok(reduced ? r.anims === 0 : r.anims > 0, `${tag} HL-3: ${reduced ? 'no animation runs, the end state is there at once' : 'the stamp animates'} (${r.anims})`);
+      ok(r.photosFolded && !/steps proven/.test(r.meta), `${tag} HL-3: the refusal says it once, the headline; the photo line and the count go to screen readers (${r.meta})`);
+      if (!reduced) {
+        await page.getByTestId('see-on-tower').click();
+        ok(await until(page, () => /flat=A-12-1204/.test(location.search) && /snag=HL-3/.test(location.search) && !/view=panel/.test(location.search)), 'See it on the tower opens the tower at HL-3\'s unit');
+        await page.locator('[data-testid="chain"]').waitFor({ timeout: 20000 });
+        ok((await count(page, '[data-testid="see-on-tower"]')) === 0, 'the drawer over the tower shows no link back to it');
+      }
+    } finally {
+      await context.close();
+    }
+  }
+  // Signed: a line draws through the rail.
+  const { context, page } = await openPage(browser, '?mock&reset&tab=site', '[data-testid="dashboard"]', { name: 'site' });
+  try {
+    const state = await completeHl3(page);
+    ok(state === 'chain_complete', `close: HL-3 taken to a complete chain (${state})`);
+    await page.goto(BASE + '?mock&view=panel&issue=HL-3&role=qa', { waitUntil: 'load' });
+    await page.locator(CARD).waitFor();
+    await page.getByTestId('decide-sign').click();
+    await takeOverride(page);
+    ok(await until(page, () => !!document.querySelector('.hl-rail--closed')), 'close: the rail is drawn closed after the sign');
+  } finally {
+    await context.close();
+  }
+  // A comeback mark reads as words, not "failedCorrect".
+  const c = await openPage(browser, '?mock&reset&view=panel&issue=HL-19&role=qa', '[data-testid="comeback-mark"]', { name: 'panel' });
+  try {
+    ok(!/failedCorrect/.test(await text(c.page, '[data-testid="comeback-mark-box"]')), 'comeback: "failed" and "Correct the step" do not run together');
+  } finally {
+    await c.context.close();
+  }
+}
+
+/** Visual pass 21 Dec, lane C: the shower wall in section on MS-WP-03's step detail, proven layers in ink and the current one amber. */
+async function wallSection() {
+  const { context, page } = await openPage(browser, '?mock&reset&view=panel&issue=HL-3&role=qa', '[data-testid="chain"]', { name: 'panel' });
+  try {
+    await page.getByTestId('step-row-3').click();
+    await page.locator('[data-testid="step-detail"] [data-testid="wall-section"]').waitFor();
+    const st = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-testid="step-detail"] [data-testid="wall-section"] [data-layer]')].map((g) => [g.dataset.layer, g.dataset.state])));
+    ok(st.board === 'proven' && st.pipe === 'current' && st.coat2 === 'later' && st.tile === 'later', `HL-3 step 3: board proven, pipe current, the rest to come (${JSON.stringify(st)})`);
+  } finally {
+    await context.close();
+  }
+}
+
+const GROUPS = { witnessApproves, qaTriages, signsComplete, contractorNoApprove, selfApprove, doubleTap, rejectReasons, screens, railMoney, chainMotion, wallSection };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

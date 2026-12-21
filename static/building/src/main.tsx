@@ -18,6 +18,7 @@ import './styles/sheet.css';
 import './styles/tokens.css';
 import { moduleContext, prefetch, type ModuleKind } from './api';
 import { ErrorMsg, Spinner } from './ui';
+import { SeeOnTower } from './viz';
 // One chunk per surface: the issue panel, the setup page, the portal and the gadget each load only their own code, and
 // the app page loads the building without the panel's. Each starts loading the moment the page knows which it is.
 const load = {
@@ -75,7 +76,8 @@ function App() {
   }, []);
   if (err) return <ErrorMsg message={err} />;
   if (!ctx) return <Spinner />;
-  if (ctx.kind === 'panel' && !ctx.issueKey) return <ErrorMsg message="Open this panel from a Jira issue." />;
+  // No issue: the error says so, and the one way on is back to the tower.
+  if (ctx.kind === 'panel' && !ctx.issueKey) return <div className="hl-panel-error"><ErrorMsg message="Open this panel from a Jira issue." /><SeeOnTower query="" /></div>;
   return (
     <Suspense fallback={<Spinner />}>
       {ctx.kind === 'admin' ? <Admin /> : ctx.kind === 'portal' ? <PortalStep /> : ctx.kind === 'gadget' ? <VpGadget /> : ctx.kind === 'procedure' ? <ProcedureByline pageId={ctx.pageId} /> : ctx.kind === 'panel' ? (
