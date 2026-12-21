@@ -397,8 +397,11 @@ export class FakeConfluence implements Confluence {
   }
   /** The spaces on the site; unset, every key answers as a space (most tests need no setup). */
   spaces?: Set<string>;
-  async spaceId(spaceKey: string) {
+  /** Space key to its home page id (a fresh space in tests has none until one is set). */
+  homepages = new Map<string, string>();
+  async spaceId(spaceKey: string, part?: 'homepage') {
     if (this.down) return undefined;
+    if (part === 'homepage') return this.homepages.get(spaceKey);
     return spaceKey && (!this.spaces || this.spaces.has(spaceKey)) ? `space-${spaceKey}` : undefined;
   }
   async createPage(space: string, title: string, body: string, label: string, parentId?: string) {

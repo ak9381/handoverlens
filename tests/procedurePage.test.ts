@@ -21,4 +21,21 @@ describe('procedurePage', () => {
     await m.svc.setActingRole(me, { role: 'contractor', issueKey: using[0].issueKey });
     expect(await m.svc.procedurePage(me, { pageId: proc.pageId })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN_ROLE' } });
   });
+
+  it('MS-WP-03 gives a cell per step: open items at that step, and the comebacks on the step they failed', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    (m.svc as unknown as { deps: { towerUrl: (q: string) => Promise<string> } }).deps.towerUrl = async (q) => `https://site/p?${q}`;
+    const wp = (await m.store.listProcedureCache()).find((p) => p.procedureId === 'MS-WP-03')!;
+    const r = await m.svc.procedurePage(me, { pageId: wp.pageId });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    expect(r.data.steps.map((s) => s.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(r.data.steps[7].cameBack).toBe(3);
+    expect(r.data.vpLink).toBe('https://site/p?tab=vp');
+    // HL-3 waits on step 3 (2 of 8 done): it is counted there, and the cell opens it.
+    expect(r.data.steps[2].atStep).toBeGreaterThan(0);
+    expect(r.data.steps.reduce((n, s) => n + s.atStep, 0)).toBeLessThanOrEqual(r.data.items.filter((i) => !i.done).length);
+    const first = r.data.steps.find((s) => s.atStep > 0)!;
+    expect(r.data.items.some((i) => i.issueKey === first.first)).toBe(true);
+  });
 });

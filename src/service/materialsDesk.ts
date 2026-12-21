@@ -808,18 +808,38 @@ export class MaterialsDesk {
   /** The demo site store's sample opening stock, when the ledger is empty. */
   private async openingStock(): Promise<void> {
     if (Object.keys((await this.ledger()).items).length) return;
-    for (const [name, unit, qty] of [['Membrane', 'gal', 12], ['Thinset', 'bag', 20]] as const) await this.move({ kind: 'receive', name, unit, qty, at: this.h.now(), by: SEED_ACTORS.qa, note: 'Sample opening stock' });
+    for (const [name, unit, qty] of [['Membrane', 'gal', 12], ['Thinset', 'bag', 20]] as const) await this.move({ kind: 'receive', name, unit, qty, at: this.h.now(), by: SEED_ACTORS.qa, note: 'Opening stock' });
+  }
+
+  /**
+   * Reset's page refresh: the demo's pinned policy page back to today's text (plus link, a line back to the tower), and
+   * the pin moved to that version, so the app never reports the policy as changed. No write when it already reads so;
+   * a policy someone else pinned, or a page deleted by hand, is left alone.
+   */
+  async refreshDemoPolicy(link: string): Promise<void> {
+    const pinned = await this.store.getMaterialsPolicy();
+    if (!pinned?.seeded || pinned.pageId.startsWith('local-')) return;
+    const c = this.h.deps.confluence;
+    const page = await c.getPage(pinned.pageId);
+    const body = renderPolicyPage(DEMO_POLICY, 'Approved', '') + link;
+    if (!page || page.body === body) return;
+    await c.updatePage(page.pageId, page.title, body);
+    for (const key of ['content-appearance-published', 'content-appearance-draft']) await c.setPageProperty(page.pageId, key, 'full-width').catch(() => undefined);
+    const now = await c.getPage(page.pageId);
+    const parsed = parsePolicyPage(body);
+    await this.store.putSettings({ ...(await this.store.getSettings()), materialsPolicy: { ...pinned, version: now?.version ?? page.version + 1, ...(parsed.ok ? { policy: parsed.policy } : {}), at: this.h.now() } });
   }
 
   /**
    * The demo's policy, for the seed: the DemoDev starter page written next to the procedure pages (or kept local with
    * no space), approved by the seeded approver like the rest of the seeded chain. A policy already pinned is kept.
    */
-  async demoPolicy(s: Settings, resetStock = false): Promise<Pick<Settings, 'materialsPolicy'>> {
+  async demoPolicy(s: Settings, resetStock = false, link = ''): Promise<Pick<Settings, 'materialsPolicy'>> {
     if (resetStock) await this.store.putMeta(STOCK_KEY, { items: {}, moves: [] } satisfies Ledger);
     await this.openingStock();
     if (await this.store.getMaterialsPolicy()) return {};
-    const body = renderPolicyPage(DEMO_POLICY, 'Approved', '');
+    // link: the line back to the tower, written now so Reset's page refresh finds nothing to change.
+    const body = renderPolicyPage(DEMO_POLICY, 'Approved', '') + link;
     let page: { pageId: string; url: string; version: number; body: string } = { pageId: 'local-materials-policy', url: '', version: 1, body };
     if (s.spaceKey) {
       try {

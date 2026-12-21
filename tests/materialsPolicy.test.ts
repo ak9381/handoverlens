@@ -96,7 +96,7 @@ describe('the Materials policy page', () => {
 describe('what the approved policy says', () => {
   it('who supplies: the policy row, else the work order, else the contractor', () => {
     const p = demo();
-    expect(supplyOf(p, 'membrane', { materialsBy: 'contractor' })).toMatchObject({ by: 'builder', from: 'policy', source: 'approved vendor', vendor: { vendors: 'DemoDev Sample Supply Co' } });
+    expect(supplyOf(p, 'membrane', { materialsBy: 'contractor' })).toMatchObject({ by: 'builder', from: 'policy', source: 'approved vendor', vendor: { vendors: 'DemoDev Supply Co' } });
     expect(supplyOf(p, 'Conduit', { materialsBy: 'builder' })).toMatchObject({ by: 'contractor', from: 'policy' });
     expect(supplyOf(p, 'Copper pipe', { materialsBy: 'builder' })).toEqual({ by: 'builder', from: 'work order' });
     expect(supplyOf(undefined, 'Membrane', undefined)).toEqual({ by: 'contractor', from: 'work order' });

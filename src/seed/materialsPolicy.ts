@@ -14,7 +14,7 @@ export const DEMO_POLICY: PolicyDraft = {
     ['Patching plaster', 'contractor', "contractor's choice", 'Contractor'],
   ],
   vendors: [
-    ['Membrane', 'DemoDev Sample Supply Co', 'DemoDev Std WP-M2 liquid membrane', 'no'],
+    ['Membrane', 'DemoDev Supply Co', 'DemoDev Std WP-M2 liquid membrane', 'no'],
     ['Thinset', 'DemoDev yard', 'DemoDev Std TS-1 thinset', 'yes'],
   ],
   approvals: [

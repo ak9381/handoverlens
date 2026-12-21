@@ -1245,6 +1245,34 @@ async function doorSheet() {
     }
   }
 }
+/**
+ * The procedure byline as a rail (21 Dec): MS-WP-03's eight steps in one row, open items counted at their step, the
+ * comeback cell red with x3 and opening the Rework lens; the item keys fold behind See items. A contractor gets nothing,
+ * no error box.
+ */
+async function bylineRail() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { list: true, name: 'site' });
+  try {
+    const pat = await call(page, 'comebackPatterns', { procedure: 'MS-WP-03' });
+    const pageId = pat.ok ? pat.data.procedures[0].pageId : '';
+    ok(!!pageId, `byline: MS-WP-03 has a page (${pageId})`);
+    await page.goto(BASE + `?mock&role=qa&view=procedure&page=${pageId}`, { waitUntil: 'load' });
+    ok(await page.locator('[data-testid="procedure-rail"]').waitFor().then(() => true, () => false), 'byline: the step rail shows');
+    ok((await count(page, '[data-testid="procedure-rail"] li')) === 8, 'byline: one cell per step, eight');
+    const back = await page.evaluate(() => { const li = document.querySelector('[data-testid="rail-step-8"]'); return { cls: li?.className, text: li?.innerText.replace(/\s+/g, ' ') }; });
+    ok(back.cls === 'back' && /x3/.test(back.text ?? ''), `byline: step 8 is the red comeback cell with x3 (${back.cls}, "${back.text}")`);
+    ok(await page.evaluate(() => !document.querySelector('.hl-proc-more').open), 'byline: the item keys fold behind See items');
+    // The preview has no Jira page to link to, so the cell shows its count; procedurePage.test.ts checks the link.
+    ok(await page.evaluate(() => [...document.querySelectorAll('[data-testid="procedure-rail"] li.open .count')].some((e) => Number(e.textContent) > 0)), 'byline: a step with open items shows how many wait there');
+    ok((await errors()).length === 0, 'byline: no console errors');
+    await page.goto(BASE + `?mock&persona=contractor&company=AquaSeal%20Contractors&view=procedure&page=${pageId}`, { waitUntil: 'load' });
+    await page.waitForTimeout(1500);
+    ok((await count(page, '[data-testid="procedure-byline"], .hl-msg.error')) === 0, 'byline: a contractor gets nothing, no error box');
+  } finally {
+    await context.close();
+  }
+}
+GROUPS.bylineRail = bylineRail;
 GROUPS.photoLabels = photoLabels;
 GROUPS.doorSheet = doorSheet;
 

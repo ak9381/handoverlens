@@ -48,11 +48,11 @@ export class ForgeConfluence implements Confluence {
     return { pageId: p.id, title: p.title, version: p.version?.number ?? 1, url: await pageUrl(p), body: p.body?.storage?.value ?? '', spaceId: p.spaceId, ...(p.version?.authorId ? { versionBy: p.version.authorId } : {}) };
   }
 
-  async spaceId(spaceKey: string) {
+  async spaceId(spaceKey: string, part?: 'homepage') {
     const r = await this.call(route`/wiki/api/v2/spaces?keys=${spaceKey}`);
     if (!r.ok) return undefined;
-    const body = (await r.json()) as { results: { id: string }[] };
-    return body.results[0]?.id;
+    const body = (await r.json()) as { results: { id: string; homepageId?: string }[] };
+    return part === 'homepage' ? body.results[0]?.homepageId : body.results[0]?.id;
   }
 
   // v2 page properties need only the page scopes; the classic /rest/api/content/{id}/property would need write:confluence-props.

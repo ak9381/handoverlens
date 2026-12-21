@@ -147,10 +147,12 @@ const CEILING: Record<string, number> = {
   // the hop log and lens index read once each (src/core/hops.ts appendHops).
   // 21 Dec (review 4): +54 KB, the load ends with the procedure keeper in its own call (the comeback groups, every
   // item once) and the demo's one procedure draft (the groups again), so MS-WP-03 shows Needs review at once.
-  'demo first load (Try the demo, all parts)': 696320,
+  // 21 Dec (visual pass): +3 KB, Reset's page refresh in its own call reads the settings and its resume point.
+  'demo first load (Try the demo, all parts)': 699392,
   // 20 Dec: +1 KB, Reset records each procedure's written version as the keeper's baseline.
   // 21 Dec (review 4): +54 KB, the keeper's own last call and the demo's procedure draft, as on the first load.
-  'demo reset (UI, batches of 5)': 614400,
+  // 21 Dec (visual pass): +3 KB, the page refresh's own call, as on the first load.
+  'demo reset (UI, batches of 5)': 617472,
   // New 17 Dec: the Money lens's retainage, every work order's stored inputs once and the release rows.
   'Money lens retainage': 78848,
   'tower dashboard load': 317440,
@@ -206,13 +208,16 @@ const CEILING_W: Record<string, number> = {
   // 18 Dec (legal agent, Task 8): +3955 bytes as measured, the legal key written once with the two pinned DemoDev site
   // rules pages (6 rules) and the acknowledged WO-121 flag. The two pages themselves go to Confluence, not KVS.
   // 21 Dec (review 4): +3 KB, the demo's procedure draft, its 3 audit lines and the keeper's baseline.
-  'demo first load (Try the demo, all parts)': 323584,
+  // 21 Dec (visual pass): +4 KB, Reset's page refresh puts the tower link on the demo's policy page once and pins
+  // that version again (the settings row), where the page was written before the link existed.
+  'demo first load (Try the demo, all parts)': 327680,
   // 15 Dec wave 2: +3 KB, the back-charge ledger rows of the demo's 5 chargeable items written again (src/core/ledger.ts).
   // 16 Dec: +1 KB, the demo's three refused closes and the phone capture's triage line and sample clip (live 16 Dec fixes).
   // 17 Dec (retainage): +1 KB, the certified VoltLine Pay app #1 written again.
   // 18 Dec (legal agent, Task 8): +3938 bytes as measured, the legal key written back to the seeded pins and flag.
   // 21 Dec (review 4): +3 KB, the demo's procedure draft and its 3 audit lines again.
-  'demo reset (UI, batches of 5)': 286720,
+  // 21 Dec (visual pass): +3 KB, the same one-time policy link and pin as the first load.
+  'demo reset (UI, batches of 5)': 289792,
   'Money lens retainage': 0,
   'tower dashboard load': 0,
   'VP page load': 0,
