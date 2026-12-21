@@ -309,6 +309,9 @@ describe('running bill (service)', () => {
     expect(page?.body).toContain('<ac:parameter ac:name="colour">Yellow</ac:parameter><ac:parameter ac:name="title">Withheld $1,740</ac:parameter>');
     const lozenges = (re: RegExp) => (page?.body.match(re) ?? []).length;
     expect(lozenges(/title">Pay</g) + lozenges(/title">Hold</g)).toBe(r.data.sheet.lines.length);
+    // The strip on top: one lozenge per line, green pay or ochre hold with its amount; the line table folds below it.
+    expect(lozenges(/title">Line \d+ pay</g) + lozenges(/title">Line \d+ hold \$/g)).toBe(r.data.sheet.lines.length);
+    expect(page!.body.indexOf('<th>Line</th>')).toBeGreaterThan(page!.body.indexOf('ac:name="expand"'));
     for (const row of page!.body.match(/<tr>.*?<\/tr>/g) ?? []) expect((row.match(/<t[hd]>/g) ?? []).length).toBeLessThanOrEqual(6);
     // Shown full width, so the table never wraps a word letter by letter.
     expect(m.confluence.props.get(`${page!.pageId}/content-appearance-published`)?.value).toBe('full-width');

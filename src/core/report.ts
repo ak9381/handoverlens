@@ -101,6 +101,13 @@ export function buildHandoverReport(input: {
     ...beforeAfterSection(input.beforeAfter),
     ...(stripCells ? [`<h2>Steps</h2>`, `<table><tbody><tr>${stripCells}</tr></tbody></table>`] : []),
     `<h2>Summary</h2>`,
+    // One row of lozenges: where, what trade, who holds it and whether it is signed. The words are the owner's, frozen.
+    `<p>${[lozenge('Grey', /^\d/.test(unit) ? `Unit ${unit}` : unit), snag.room ? lozenge('Grey', snag.room) : '', lozenge('Grey', tradeName(String(snag.discipline))), snag.woId ? lozenge('Grey', snag.woId) : '', workorder?.contractorName ? lozenge('Grey', workorder.contractorName) : '', snag.signedBy ? lozenge('Green', 'Signed') : lozenge('Red', 'Not signed')].filter(Boolean).join(' ')}</p>`,
+    `<blockquote><p>${esc(snag.rawText)}</p></blockquote>`,
+    `<h2>Who pays</h2>`,
+    `<p>${payer ? `${lozenge(payer.status === 'confirmed' ? 'Green' : 'Yellow', payer.status === 'confirmed' ? 'Confirmed' : 'Draft')} ${lozenge('Grey', payer.payer)}` : lozenge('Grey', 'Not drafted')}</p>`,
+    payer?.basis ? `<p>${esc(payer.basis)}</p>` : '',
+    expand('Every detail of the item and who pays', [
     table([
       ['Punch item', snag.rawText],
       ['Unit', unit === snag.unitId ? unit : `${unit} (${snag.unitId})`],
@@ -111,16 +118,16 @@ export function buildHandoverReport(input: {
       ['Raised by / at', `${name(snag.raisedBy)}, ${when(snag.raisedAt, rules)}`],
       ['Signed by / at', snag.signedBy ? `${name(snag.signedBy)}, ${when(snag.signedAt, rules)}` : 'not signed'],
     ]),
-    // The follow-up questions asked at the photo and the person's answers, as they stand on the item.
-    ...(input.photoRead && (input.photoRead.seen || input.photoRead.answers.length)
-      ? [`<h2>Questions at the photo</h2>`, input.photoRead.seen ? `<p>Photo read, a suggestion: ${esc(input.photoRead.seen)}</p>` : '', input.photoRead.answers.length ? table(input.photoRead.answers.map((x) => [x.q, x.a])) : '']
-      : []),
-    `<h2>Who pays</h2>`,
     table([
       ['Basis', payer?.basis ?? ''],
       ['Payer', payer?.payer ?? ''],
       ['Status', payer?.status ?? 'not drafted'],
     ]),
+    ].join('')),
+    // The follow-up questions asked at the photo and the person's answers, as they stand on the item.
+    ...(input.photoRead && (input.photoRead.seen || input.photoRead.answers.length)
+      ? [`<h2>Questions at the photo</h2>`, input.photoRead.seen ? `<p>Photo read, a suggestion: ${esc(input.photoRead.seen)}</p>` : '', input.photoRead.answers.length ? table(input.photoRead.answers.map((x) => [x.q, x.a])) : '']
+      : []),
     // Materials the builder issued, as reconciled at sign-off: one short line per material, quantities only.
     ...(recon?.lines.length ? [`<h2>Materials</h2>`, `<ul>${recon.lines.map((l) => `<li>${esc(reconWords(l))}${l.policyCite ? ` (${esc(l.policyCite)})` : ''}</li>`).join('')}</ul>`] : []),
     // The audit detail (cause, plan, photo hashes, readings) folds away: there for a dispute, not for a first look.
