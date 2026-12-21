@@ -5,7 +5,7 @@
 // The site team's part (QA accepts HL-10's claim, another site engineer signs it) is service calls as those people, said so.
 // Run: k6 run e2e/k6/persona-resident.js (HL_ONLY=day|phone). HL_SHOTS=<folder> keeps screenshots.
 import { browser } from 'k6/browser';
-import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, pickPhoto, seedPhoto, chk, go, chainOf, screenOk, runGroups, snap } from './lib.js';
+import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, pickPhoto, seedPhoto, chk, go, chainOf, screenOk, runGroups, snap, callsMade, surfaceRule } from './lib.js';
 
 const ACTIONS = ['owner-ask-price', 'owner-pick', 'owner-reopen-next', 'owner-report-open', 'owner-photo', 'owner-report-send', 'owner-ba-drag', 'owner-yes', 'owner-not-fixed', 'owner-replay-open'];
 const t = thresholds(ACTIONS);
@@ -269,6 +269,26 @@ async function phone() {
   }
 }
 
+/**
+ * Round 3, K1: the owner's card in the JSM portal draws its own stored photo (the portal refuses getPhoto, so the card
+ * reads through the owner's request), and every call the portal page makes is a portal call.
+ */
+async function portal() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&view=portal&request=DCP-950&ownerreport', '[data-testid="owner-portal"]', { width: 1440, height: 900, name: 'owner-portal' });
+  try {
+    await page.locator('.hl-portal-card [data-testid^="tproof-"]').waitFor({ timeout: 15000 });
+    await chk(page, await until(page, () => [...document.querySelectorAll('.hl-portal-card [data-testid^="tproof-"] img')].some((i) => i.naturalWidth > 0)), 'owner portal: the card shows the stored report photo');
+    const made = await callsMade(page);
+    const rule = await surfaceRule(page, 'ownerView', { moduleKey: 'hl-portal-step' });
+    const off = made.filter((n) => !rule.portalCalls.includes(n));
+    await chk(page, made.includes('ownerCardPhoto') && off.length === 0, `owner portal: the card reads its photo by a portal call, and nothing else runs (${[...new Set(made)].join(', ')})`);
+    await snap(page, 'K-owner-portal-photo');
+    await screenOk(page, errors, 'owner portal');
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  await runGroups({ day, phone, shortScreen });
+  await runGroups({ day, phone, shortScreen, portal });
 }

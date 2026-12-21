@@ -4,6 +4,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { PortalView, RulesSummary, TenantSnag } from '@app/service/service';
 import type { OwnerNext as Next } from '@app/core/ownerNext';
 import { TenantSnagCard } from './TenantHome';
+import type { PhotoReader } from './BeforeAfter';
 // The owner's What happens next: its own chunk, as on the owner home.
 const OwnerNext = lazy(() => import('./OwnerNext'));
 import type { FixerPortalView } from '@app/service/fixers';
@@ -109,6 +110,9 @@ function CrewListScreen({ v }: { v: CrewList }) {
   );
 }
 
+/** The owner card's photos: getPhoto is staff only, so the portal reads them through the owner's own request. */
+const ownerRead: PhotoReader = (photoKey) => call<{ dataUrl?: string }>('ownerCardPhoto', { requestKey: requestParam(), photoKey }).then((r) => (r.ok && r.data.dataUrl ? r.data.dataUrl : null));
+
 function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) => void }) {
   const [note, setNote] = useState('');
   const [no, setNo] = useState(false);
@@ -153,7 +157,7 @@ function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) =
       {v.look && <LookWatch initial={v.look} answer={(a) => call<{ look: PhotoLook }>('ownerLookAnswer', { requestKey: requestParam(), answer: a })} failText="The photo could not be read. The site team reads your words." />}
       {err && <ErrorMsg message={err} />}
       {/* The same pictures as the owner home: the photos, the step rail, the due date, then what happens next. */}
-      {v.card && <div className="hl-tenant hl-portal-card"><TenantSnagCard s={v.card} rules={v.rules} portal={requestParam() ?? v.issueKey} /></div>}
+      {v.card && <div className="hl-tenant hl-portal-card"><TenantSnagCard s={v.card} rules={v.rules} portal={requestParam() ?? v.issueKey} read={ownerRead} /></div>}
       {/* The portal's own fixer calls, scoped to this request: the rings, Ask for a price, the replies and the pick. */}
       {v.next && <Suspense fallback={null}><OwnerNext next={v.next} rules={v.rules} portal={requestParam() ?? v.issueKey} words={v.card?.description} room={v.room} jobId={v.card?.fixer?.jobId} /></Suspense>}
     </div>

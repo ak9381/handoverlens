@@ -236,3 +236,27 @@ describe('daily overdue nudge', () => {
     expect((await w.store.getSnag(r.data.issueKey))?.state).toBe('closed');
   });
 });
+
+describe('K1: the owner card in the portal reads its own photos', () => {
+  it('ownerPhoto answers the reporter for photos of their item, nobody else, nothing else', async () => {
+    const w = await world();
+    w.report('DCP-30', { email: 'pat@example.test', summary: 'Water under the kitchen sink' });
+    const k = ((await w.svc.ingestOwnerReport('DCP-30')) as { ok: true; data: { issueKey: string } }).data.issueKey;
+    w.report('DCP-31', { email: 'pat@example.test', summary: 'Door sticks in the bath' });
+    const k2 = ((await w.svc.ingestOwnerReport('DCP-31')) as { ok: true; data: { issueKey: string } }).data.issueKey;
+    await w.svc.setActingRole(admin, { role: 'qa' });
+    const mine = await photo(w.svc, admin, k, 'k1');
+    const other = await photo(w.svc, admin, k2, 'k1b');
+    const got = await w.svc.ownerCardPhoto(owner, { requestKey: 'DCP-30', photoKey: mine });
+    expect(got.ok && got.data.dataUrl).toMatch(/^data:image/);
+    expect((await w.svc.ownerCardPhoto(stranger, { requestKey: 'DCP-30', photoKey: mine })).ok).toBe(false);
+    expect((await w.svc.ownerCardPhoto(owner, { requestKey: 'DCP-30', photoKey: other })).ok).toBe(false);
+  });
+
+  it('the portal allows ownerPhoto and still refuses getPhoto', async () => {
+    const { mayCall } = await import('../src/service/surfaces');
+    const ctx = { moduleKey: 'hl-portal-step', accountType: 'customer' };
+    expect(mayCall('ownerCardPhoto', ctx)).toBe(true);
+    expect(mayCall('getPhoto', ctx)).toBe(false);
+  });
+});

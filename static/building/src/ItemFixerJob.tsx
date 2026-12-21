@@ -4,14 +4,20 @@
 // from the fixers as stored; nothing is added up here.
 // Lazy: const ItemFixerJob = lazy(() => import('./ItemFixerJob')).
 import { useCallback, useEffect, useState } from 'react';
-import type { JobOfferRow, NoFixers, SentJob } from '@app/service/fixers';
+import type { ItemFixerJob as Job, JobOfferRow, NoFixers, SentJob } from '@app/service/fixers';
+import { CompareSlider } from './BeforeAfter';
 import { call } from './api';
 import { Icon, type IconName } from './icons';
-import { ErrorMsg } from './ui';
+import { ErrorMsg, StatusGlyph } from './ui';
 import './styles/owner.css';
 import './styles/fixerjob.css';
 
-type Job = { jobId: string; rows: JobOfferRow[]; picked?: string; pickedPrice?: number; canPick: boolean };
+/** QA's look at the fixer's done photo, as the owner's card says it: the same three states. */
+const LOOK = {
+  done: { tone: 'verified', shape: 'verified', word: 'QA says it looks done. Sign and close is next.' },
+  not: { tone: 'open', shape: 'open', word: 'QA says it is not done. The fixer is asked to finish it.' },
+  wait: { tone: 'fixing', shape: 'fixing', word: 'The fixer says it is done. QA checks the photo.' },
+} as const;
 const OFFER: Record<JobOfferRow['status'], { icon: IconName; tone: string; word: string }> = {
   sent: { icon: 'clock', tone: 'wait', word: 'Waiting' },
   quoted: { icon: 'tag', tone: 'quoted', word: 'Price in' },
@@ -69,6 +75,13 @@ export default function ItemFixerJob({ issueKey, pick, fixer }: { issueKey: stri
           {job.pickedPrice !== undefined && <span className="hl-fixer-price" aria-hidden="true">${job.pickedPrice}</span>}
           {chosen?.earliest && <span className="hl-fixer-chip" aria-hidden="true"><Icon name="clock" size={12} />{day(chosen.earliest)}</span>}
         </p>
+      )}
+      {/* The fixer's done photo against the owner's report, and QA's look as one mark under it. */}
+      {job?.done && (
+        <figure className="hl-item-fixer-done" data-testid="item-fixer-done">
+          <CompareSlider before={{ photoKey: job.report, label: 'The owner\'s report' }} after={{ photoKey: job.done.photoKey, label: 'The fixer\'s photo' }} testid={`item-fixer-ba-${issueKey}`} middle />
+          <figcaption className={`hl-tag ${LOOK[job.check ?? 'wait'].tone}`} data-testid={`item-fixer-look-${job.check ?? 'wait'}`}><StatusGlyph shape={LOOK[job.check ?? 'wait'].shape} />{LOOK[job.check ?? 'wait'].word}</figcaption>
+        </figure>
       )}
       {job && !job.picked && (
         <>

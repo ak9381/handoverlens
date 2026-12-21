@@ -2431,6 +2431,20 @@ export class HandoverService {
     });
   }
 
+  /** The owner card's photos in the portal: only photos of the owner's own reported item or its comeback. */
+  async ownerCardPhoto(caller: Caller, p: { requestKey: string; photoKey: string }): Promise<Result<{ dataUrl?: string }>> {
+    return this.safe(async () => {
+      const o = await this.ownerOf(caller, p?.requestKey);
+      if ('ok' in o) return o;
+      const key = String(p?.photoKey ?? '');
+      const of = photoIssueKey(key);
+      const sn = of ? await this.store.getSnag(of) : undefined;
+      const req = String(p?.requestKey ?? '').toUpperCase();
+      if (!sn || (sn.ownerRequestKey !== req && sn.issueKey !== o.sn.comebackOf && sn.comebackOf !== o.sn.issueKey)) return fail('NOT_FOUND', 'No such photo.');
+      return ok({ dataUrl: await this.store.getPhoto(key) });
+    });
+  }
+
   // ---------- F6 stage recording ----------
   async recordStage(caller: Caller, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; qty?: number | string; capturedAt?: string; doorCode?: string }): Promise<Result<{ status: RecordStatus; missing?: GateResult['missing']; claim?: string }>> {
     return this.safe(async () => {
@@ -5473,6 +5487,8 @@ export class HandoverService {
         // An outside fixer says they finished: QA looks at their photo beside the owner's (a look, the gate still decides).
         const job = jobs.get(sn.issueKey);
         if (job?.done && bucket !== 'verified' && !job.check) approvals.push({ ...base, role: 'qa', what: `Check the fixer's work: ${job.picked ?? 'the fixer'} says it is done`, since: job.done.at, done: { key: job.done.photoKey, hint: sn.rawText } });
+        // QA said it looks done: the normal sign step is next (the gate still decides). A chain_complete item has its own.
+        if (job?.done && bucket !== 'verified' && job.check === 'done' && sn.state !== 'chain_complete') approvals.push({ ...base, role: 'qa', what: `Sign and close: ${job.picked ?? 'the fixer'}'s work looks done`, since: job.done.at });
         if (sn.triage === 'pending') {
           stats.tenantReports++;
           approvals.push({ ...base, role: 'qa', what: sn.source === 'field' ? 'Triage the phone capture' : 'Triage the owner report' });

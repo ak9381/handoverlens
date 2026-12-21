@@ -46,6 +46,8 @@ export type FixerHost = {
 };
 
 export type FixerRow = { id: string; name: string; trades: string[]; tradeKeys: string[]; baseZip: string; radiusMiles: number; licence: string; licenceState: string; licenseUrl: string; contact: string; status: FixerStatus; publish?: true; fictional?: true; joinRequestKey?: string };
+/** The site team's view of an item's fixer job; done, report and check once the picked fixer sent a done photo. */
+export type ItemFixerJob = { jobId: string; rows: JobOfferRow[]; picked?: string; pickedPrice?: number; canPick: boolean; done?: { at: string; photoKey: string }; report?: string; check?: 'done' | 'not' };
 export type JobOfferRow = { fixer: string; status: OfferStatus; price?: number; earliest?: string; miles?: number; bearing?: number; licence: string; licenceState: string; licenseUrl: string; fictional?: true };
 /** The fixer the person picked, as the fixer tile draws it: how to reach them, their license, their price and day. */
 export type PickedFixer = { fixer: string; phone?: string; email?: string; licence: string; licenceState: string; licenseUrl: string; price?: number; earliest?: string; miles?: number; bearing?: number; done?: string };
@@ -58,7 +60,7 @@ export type SentJob = { sent: true; jobId: string; trade: string; zip: string; s
 export type NoFixers = { sent: false; message: string; publicSearch?: PublicSearch };
 export type FixerPortalView =
   | { kind: 'join'; requestKey: string; trades: string[]; fixer?: FixerRow }
-  | { kind: 'job'; requestKey: string; fixer: string; trade: string; zip: string; area: string; defect: string; answers: string; photoRead: string; status: OfferStatus; price?: number; earliest?: string; demoReply?: true; issueKey?: string; photo?: true; finishedPhoto?: true; doneAt?: string };
+  | { kind: 'job'; requestKey: string; fixer: string; trade: string; zip: string; area: string; defect: string; answers: string; photoRead: string; status: OfferStatus; price?: number; earliest?: string; demoReply?: true; issueKey?: string; photo?: true; finishedPhoto?: true; doneAt?: string; /** QA said the work is not done: Done is open again. */ check?: 'not' };
 
 /** In the demo with no help center, a join request raised in the local preview uses this type (mock only). */
 export const PREVIEW_JOIN_TYPE = 'fixer-join';
@@ -153,7 +155,7 @@ export class FixerDesk {
       const j = await this.jobFor(caller, key, s);
       if (j) {
         const { job, offer } = j;
-        return ok({ kind: 'job', requestKey: key, fixer: j.fixer.name, trade: fixerTrade(job.trade) ?? job.trade, zip: job.zip, area: job.area, defect: job.defect, answers: job.answers, photoRead: job.photoRead, status: offer.status, ...(offer.price !== undefined ? { price: offer.price } : {}), ...(offer.earliest ? { earliest: offer.earliest } : {}), ...(j.demo ? { demoReply: true as const } : {}), ...(job.issueKey ? { issueKey: job.issueKey } : {}), ...(job.photoKey ? { photo: true as const } : {}), ...(offer.finishedPhotoKey ? { finishedPhoto: true as const } : {}), ...(offer.doneAt ? { doneAt: offer.doneAt } : {}) });
+        return ok({ kind: 'job', requestKey: key, fixer: j.fixer.name, trade: fixerTrade(job.trade) ?? job.trade, zip: job.zip, area: job.area, defect: job.defect, answers: job.answers, photoRead: job.photoRead, status: offer.status, ...(offer.price !== undefined ? { price: offer.price } : {}), ...(offer.earliest ? { earliest: offer.earliest } : {}), ...(j.demo ? { demoReply: true as const } : {}), ...(job.issueKey ? { issueKey: job.issueKey } : {}), ...(job.photoKey ? { photo: true as const } : {}), ...(offer.finishedPhotoKey ? { finishedPhoto: true as const } : {}), ...(offer.doneAt ? { doneAt: offer.doneAt } : {}), ...(job.check && !job.check.ok && offer.fixerId === job.pickedFixerId ? { check: 'not' as const } : {}) });
       }
       if (await this.joinRequest(caller, key, s)) {
         const f = await this.h.store.getMeta<Fixer>(`fixer:f-${key}`);
@@ -234,7 +236,9 @@ export class FixerDesk {
       if (!(await this.h.store.claimMeta(`fixerdone:${key}`, at))) return this.fixerPortalView(caller, { requestKey: key });
       await this.h.store.putPhoto(photoKey!, dataUrl);
       const said = `${j.fixer.name} finished the work and added a photo of it.${j.job.issueKey ? ` QA checks ${j.job.issueKey} and signs.` : ''}`;
-      await this.h.store.putMeta(`fixerjob:${j.job.jobId}`, { ...j.job, offers: j.job.offers.map((o) => (o.fixerId === r.offer.fixerId ? r.offer : o)), trail: [...j.job.trail, { at, text: said }] });
+      // A Done after QA's Not done is a new look: the old one is cleared, so the Check tile comes back.
+      const { check: _looked, ...rest } = j.job;
+      await this.h.store.putMeta(`fixerjob:${j.job.jobId}`, { ...rest, offers: j.job.offers.map((o) => (o.fixerId === r.offer.fixerId ? r.offer : o)), trail: [...j.job.trail, { at, text: said }] });
       if (j.job.issueKey) await this.h.handToQa(j.job.issueKey, caller.accountId, { fixer: j.fixer.name, photoKey: photoKey! }).catch(() => undefined);
       return this.fixerPortalView(caller, { requestKey: key });
     });
@@ -374,7 +378,11 @@ export class FixerDesk {
     const job = await this.h.store.getMeta<FixerJob>(`fixerjob:${jobId}`);
     if (!job) throw new Error(`no job ${jobId}`);
     if (job.check) return { ok: job.check.ok, first: false };
-    await this.h.store.putMeta(`fixerjob:${jobId}`, { ...job, check, trail: [...job.trail, { at: check.at, text: check.ok ? 'The site team says the work looks done.' : 'The site team says the work is not done.' }] });
+    // Not done: the picked fixer's Done opens again (the old photo stays, marked, until a new one replaces it).
+    const picked = job.offers.find((o) => o.fixerId === job.pickedFixerId);
+    if (!check.ok && picked?.requestKey) await this.h.store.deleteMeta(`fixerdone:${picked.requestKey.toUpperCase()}`);
+    const offers = check.ok ? job.offers : job.offers.map((o) => (o === picked && o.status === 'done' ? { ...o, status: 'chosen' as const } : o));
+    await this.h.store.putMeta(`fixerjob:${jobId}`, { ...job, offers, check, trail: [...job.trail, { at: check.at, text: check.ok ? 'The site team says the work looks done.' : 'The site team says the work is not done.' }] });
     return { ok: check.ok, first: true };
   }
 
@@ -465,7 +473,7 @@ export class FixerDesk {
    * The newest fixer job sent for a punch item, whoever sent it (the owner or the site team), for the site team: each
    * offer with its price and earliest day, the pick and its price, and whether this person may pick (they sent it).
    */
-  itemFixerJob(caller: Caller, p: { issueKey?: unknown }): Promise<Result<{ jobId: string; rows: JobOfferRow[]; picked?: string; pickedPrice?: number; canPick: boolean } | null>> {
+  itemFixerJob(caller: Caller, p: { issueKey?: unknown }): Promise<Result<ItemFixerJob | null>> {
     return this.h.safe(async () => {
       const v = await this.siteTeam(caller);
       if ('ok' in v) return v;
@@ -481,7 +489,8 @@ export class FixerDesk {
         return { fixer: o.name, status: o.status, ...(o.price !== undefined ? { price: o.price } : {}), ...(o.earliest ? { earliest: o.earliest } : {}), ...(o.miles !== undefined ? { miles: o.miles } : {}), licence: f?.licence ?? '', licenceState: f?.licenceState ?? '', licenseUrl: f ? fixerLicenseUrl(f) : '', ...(f?.fictional ? { fictional: true as const } : {}) };
       });
       const picked = job.offers.find((o) => o.fixerId === job.pickedFixerId);
-      return ok({ jobId: job.jobId, rows, ...(picked ? { picked: picked.name, ...(picked.price !== undefined ? { pickedPrice: picked.price } : {}) } : {}), canPick: job.by === caller.accountId && !picked });
+      const done = picked?.doneAt && picked.finishedPhotoKey ? { done: { at: picked.doneAt, photoKey: picked.finishedPhotoKey }, ...(job.photoKey ? { report: job.photoKey } : {}), ...(job.check ? { check: job.check.ok ? ('done' as const) : ('not' as const) } : {}) } : {};
+      return ok({ jobId: job.jobId, rows, ...(picked ? { picked: picked.name, ...(picked.price !== undefined ? { pickedPrice: picked.price } : {}) } : {}), canPick: job.by === caller.accountId && !picked, ...done });
     });
   }
 }

@@ -116,4 +116,9 @@
 .hl-fixer-finish { display: grid; gap: var(--hl-s-150); justify-items: start; margin-top: var(--hl-s-200); }
 .hl-fixer-photo .hl-photo.big { margin: 0 0 var(--hl-s-050); }
 .hl-fixer-answers { white-space: pre-line; }
+/* QA's Not done: the report and the fixer's photo side by side, the photo ringed and marked in the open colour. */
+.hl-fixer-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--hl-s-150); }
+.hl-fixer-photo.not { position: relative; }
+.hl-fixer-photo.not .hl-photo.big { outline: 3px solid var(--hl-open); outline-offset: -3px; }
+.hl-fixer-mark { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--hl-open); color: var(--hl-bg); }
 @media (max-width: 420px) { .hl-fixer-job { grid-template-columns: minmax(0, 1fr); } .hl-fixer-job dd { margin-bottom: var(--hl-s-100); } }

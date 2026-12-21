@@ -203,11 +203,22 @@ async function clear(): Promise<void> {
 }
 
 
+// shortcut: a page call made while a test call runs also skips the portal check; fine for the e2e suites, which wait on each call.
+let testCalls = 0;
+
 /** Mock mode only: what the e2e helpers read from the page, so they run on a production preview as on the dev server. */
 function testHook() {
   if (typeof window === 'undefined') return;
   (window as unknown as { __hlTest?: unknown }).__hlTest = {
-    call: async (name: string, payload?: unknown) => (await import('./api')).call(name, payload),
+    // A test's own call is not the portal page's: it may set up state with staff calls (the portal check in createMock).
+    call: async (name: string, payload?: unknown) => {
+      testCalls++;
+      try {
+        return await (await import('./api')).call(name, payload);
+      } finally {
+        testCalls--;
+      }
+    },
     previewNow,
     mayCall,
     portalCalls: [...PORTAL_CALLS],
@@ -531,6 +542,8 @@ export async function createMock() {
     call: async (name: string, payload: any) => {
       // ?slowsetup=ms: each setup or reset call takes that long, as on a slow new site (the progress lines can be seen).
       await new Promise((r) => setTimeout(r, SETUP_CALLS.has(name) ? slowSetup : name === 'getSetup' ? slowSetupRead : 40));
+      // As src/index.ts: the portal page reaches only the portal's own calls (a staff call there is refused on a site).
+      if (q.get('view') === 'portal' && !testCalls && !mayCall(name, { moduleKey: 'hl-portal-step' })) return { ok: false, error: { code: 'FORBIDDEN_ROLE', message: 'This is not available in the portal.' } };
       perCall = memoStore(store);
       const fn = map[name] ?? (typeof S[name] === 'function' ? (p: any) => S[name](me, p) : null);
       if (!fn) return { ok: false, error: { code: 'NOT_FOUND', message: `No mock for ${name}` } };

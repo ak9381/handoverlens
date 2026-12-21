@@ -94,6 +94,54 @@ describe('the owner fixer chain (service)', () => {
     expect((await m.store.getSnag(issueKey))!.state).toBe(state);
   });
 
+  // Round 3, K2: QA's look leads somewhere. Looks done becomes the Sign tile (the gate still decides); Not done goes
+  // back to the fixer with both photos and Done open again; the staff item shows the done photo and QA's mark.
+  async function doneJob() {
+    const { m, issueKey } = await chain();
+    const sent = data(await m.svc.sendFixerRequest(OWNER, { trade: 'plumbing', zip: '78701', defect: 'Water drips under the kitchen sink', issueKey }));
+    if (!sent.sent) throw new Error('not sent');
+    const key = `${sent.jobId}-1`;
+    data(await m.svc.fixerJobReply(OWNER, { requestKey: key, price: 180, earliest: '2030-01-05' }));
+    const rep = data(await m.svc.fixerReplies(OWNER, { jobId: sent.jobId }));
+    data(await m.svc.pickFixer(OWNER, { jobId: sent.jobId, fixer: rep.rows[0].fixer }));
+    data(await m.svc.fixerJobDone(OWNER, { requestKey: key, dataUrl: jpeg('finished') }));
+    const tiles = async () => data(await m.svc.getDashboard(QA)).approvals.filter((a) => a.issueKey === issueKey);
+    return { m, issueKey, key, tiles };
+  }
+
+  it('K2: Looks done turns the Check tile into the Sign tile; the item stays where the gate keeps it', async () => {
+    const { m, issueKey, tiles } = await doneJob();
+    const state = (await m.store.getSnag(issueKey))!.state;
+    data(await m.svc.checkFixerWork(QA, { issueKey, looksDone: true }));
+    const t = await tiles();
+    expect(t.some((a) => /^Check the fixer's work/.test(a.what))).toBe(false);
+    const sign = t.find((a) => /^Sign and close/.test(a.what));
+    expect(sign).toMatchObject({ role: 'qa', unitId: 'A-13-1302' });
+    expect(sign!.done).toBeUndefined();
+    expect((await m.store.getSnag(issueKey))!.state).toBe(state);
+    const job = data(await m.svc.itemFixerJob(QA, { issueKey }))!;
+    expect(job).toMatchObject({ check: 'done', done: { photoKey: expect.stringContaining(issueKey) }, report: expect.stringContaining(issueKey) });
+  });
+
+  it('K2: Not done shows the fixer both photos with the mark and opens Done again; a new Done brings the Check back', async () => {
+    const { m, issueKey, key, tiles } = await doneJob();
+    const first = data(await m.svc.itemFixerJob(QA, { issueKey }))!.done!.photoKey;
+    data(await m.svc.checkFixerWork(QA, { issueKey, looksDone: false }));
+    expect((await tiles()).some((a) => /fixer|^Sign and close/.test(a.what))).toBe(false);
+    const v = data(await m.svc.fixerPortalView(OWNER, { requestKey: key }));
+    expect(v).toMatchObject({ kind: 'job', status: 'chosen', check: 'not', photo: true, finishedPhoto: true });
+    expect(data(await m.svc.tenantView(OWNER)).snags.find((s) => s.ref === issueKey)!.fixer?.check).toBe('not');
+    expect(data(await m.svc.itemFixerJob(QA, { issueKey }))).toMatchObject({ check: 'not' });
+    // The fixer fixes it again: a new photo and Done; QA looks again.
+    data(await m.svc.fixerJobDone(OWNER, { requestKey: key, dataUrl: jpeg('finished-again') }));
+    const again = (await tiles()).find((a) => /^Check the fixer's work/.test(a.what));
+    expect(again?.done?.key).toBeTruthy();
+    expect(again!.done!.key).not.toBe(first);
+    expect(data(await m.svc.fixerPortalView(OWNER, { requestKey: key }))).not.toHaveProperty('check');
+    expect(data(await m.svc.checkFixerWork(QA, { issueKey, looksDone: true }))).toEqual({ issueKey, ok: true });
+    expect((await m.store.listAudit(issueKey)).filter((a) => a.action === 'fixer_checked')).toHaveLength(2);
+  });
+
   it('staff see the owner\'s What happens next read only, with the Jira link; the owner cannot call it', async () => {
     const { m, issueKey } = await chain();
     const r = data(await m.svc.ownerNextForUnit(QA, { unitId: 'A-13-1302' }));

@@ -210,6 +210,7 @@ resolver.define('listFixers', async (req: Req) => service().listFixers(caller(re
 resolver.define('decideFixer', async (req: Req) => service().decideFixer(caller(req), { fixerId: String(req.payload?.fixerId ?? ''), decision: String(req.payload?.decision ?? '') }));
 resolver.define('ownerView', async (req: Req) => service('app').ownerView(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('ownerConfirm', async (req: Req) => service('app').ownerConfirm(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
+resolver.define('ownerCardPhoto', async (req: Req) => service('app').ownerCardPhoto(caller(req), { photoKey: String(req.payload?.photoKey ?? ''), requestKey: portalRequestKey(req) }));
 // The owner's fixer job on their own report: the request comes from the portal page they opened, never the payload.
 resolver.define('ownerAnswerVisit', async (req: Req) => service('app').ownerAnswerVisit(caller(req), { requestKey: portalRequestKey(req), answer: req.payload?.answer }));
 resolver.define('ownerFixersNear', async (req: Req) => service('app').ownerFixersNear(caller(req), { requestKey: portalRequestKey(req) }));

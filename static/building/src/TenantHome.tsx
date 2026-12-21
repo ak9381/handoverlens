@@ -17,7 +17,7 @@ import { MiniRail, railKinds } from './viz';
 import { PinPhoto, type Pin } from './LookWatch';
 import { pinOnImage, usePlanImage } from './PlanImage';
 import { ReplayButton } from './Replay';
-import { AiLine, CompareSlider, usePhotoUrl } from './BeforeAfter';
+import { AiLine, CompareSlider, usePhotoUrl, type PhotoReader } from './BeforeAfter';
 
 // What happens next after a report, and the rights picture, load in their own chunk (the shell is near its size budget).
 const OwnerNext = lazy(() => import('./OwnerNext'));
@@ -193,8 +193,8 @@ function UnitPins({ drawing, snags }: { drawing: NonNullable<TenantView['drawing
 }
 
 /** A problem's one photo, when there is no second one to set it against. */
-function OnePhoto({ photo }: { photo: NonNullable<TenantSnag['photo']> }) {
-  const { url } = usePhotoUrl(photo.photoKey, photo.hint);
+function OnePhoto({ photo, read }: { photo: NonNullable<TenantSnag['photo']>; read?: PhotoReader }) {
+  const { url } = usePhotoUrl(photo.photoKey, photo.hint, read);
   if (!url) return null;
   return (
     <figure className="hl-tproof-one">
@@ -205,23 +205,24 @@ function OnePhoto({ photo }: { photo: NonNullable<TenantSnag['photo']> }) {
 }
 
 /** rules: dates are the property's calendar days (its rules pack's zone), not the reader's. */
-/** portal: the owner's request key when the card is drawn in the JSM portal (its own calls answer there). */
-export function TenantSnagCard({ s, rules, ask, onAnswered, onNext, portal }: { s: TenantSnag; rules?: TenantView['rules']; ask?: boolean; onAnswered?: () => void; onNext?: (ref: string) => void; portal?: string }) {
+/** portal: the owner's request key when the card is drawn in the JSM portal (its own calls answer there); read: its photo reader there. */
+export function TenantSnagCard({ s, rules, ask, onAnswered, onNext, portal, read }: { s: TenantSnag; rules?: TenantView['rules']; ask?: boolean; onAnswered?: () => void; onNext?: (ref: string) => void; portal?: string; read?: PhotoReader }) {
   const [openHist, setOpenHist] = useState(false);
   const histId = useId();
   // The chip says the state word staff see; the service's plain sentence under it says what that means here.
   // Said not fixed: the repair is reopened, so the chip says so rather than "Proven" beside "We reopened it".
-  const chip = s.cameBack ? { word: 'Reopened', shape: 'open' as const, tone: 'open' } : ownerState(s.status);
   const proven = s.status.tone === 'verified' && !s.cameBack;
+  // The site team said the fixer's work looks done: one state on the card, the sign step next (the gate still decides).
+  const chip = s.cameBack ? { word: 'Reopened', shape: 'open' as const, tone: 'open' } : !proven && s.fixer?.check === 'done' ? { word: 'Ready to sign', shape: 'ready' as const, tone: 'fixing' } : ownerState(s.status);
   const p = partsOf(s.status.detail);
   const shown = !!s.beforeAfter || !!s.photo;
   return (
     <article id={`tsnag-${s.ref}`} className={`hl-tcard snag ${s.status.tone}`} data-testid={`tsnag-${s.ref}`}>
       {/* The proof first: what was reported against the latest repair photo. Drag across. */}
       {s.beforeAfter ? (
-        <div className="hl-tproof" data-testid={`tproof-${s.ref}`}><CompareSlider before={s.beforeAfter.before} after={s.beforeAfter.after} testid={`tfixed-slider-${s.ref}`} middle /></div>
+        <div className="hl-tproof" data-testid={`tproof-${s.ref}`}><CompareSlider before={s.beforeAfter.before} after={s.beforeAfter.after} read={read} testid={`tfixed-slider-${s.ref}`} middle /></div>
       ) : s.photo ? (
-        <div className="hl-tproof" data-testid={`tproof-${s.ref}`}><OnePhoto photo={s.photo} /></div>
+        <div className="hl-tproof" data-testid={`tproof-${s.ref}`}><OnePhoto photo={s.photo} read={read} /></div>
       ) : null}
       {/* The words in one box: on a short desktop screen they sit beside the photo, so the step count and the date stay on the first screen. */}
       <div className="hl-ps-body">
@@ -249,7 +250,7 @@ export function TenantSnagCard({ s, rules, ask, onAnswered, onNext, portal }: { 
         </>
       )}
       {ask && <IsItFixed s={s} rules={rules} onAnswered={onAnswered} />}
-      <FixerRow s={s} onNext={onNext} />
+      <FixerRow s={s} onNext={onNext} read={read} />
       <div className="hl-ps-foot">
         <button className="hl-btn subtle hl-ps-more" onClick={() => setOpenHist(!openHist)} aria-expanded={openHist} aria-controls={histId} data-testid={`tmore-${s.ref}`}>{openHist ? 'Hide history' : 'What happened'}</button>
       </div>
@@ -269,7 +270,8 @@ export function TenantSnagCard({ s, rules, ask, onAnswered, onNext, portal }: { 
                 </li>
               ))}
             </ol>
-            <ReplayButton issueKey={s.ref} />
+            {/* The replay reads staff calls; the portal has none of them. */}
+            {!portal && <ReplayButton issueKey={s.ref} />}
           </>
         )}
       </div>
@@ -289,16 +291,16 @@ function useReopenNext(set: (n: { next: Next; words: string; room: string; jobId
 }
 
 const FACE: Record<string, string> = { sent: 'wait', quoted: 'quoted', chosen: 'yes', done: 'yes', declined: 'no', not_chosen: 'no' };
-const CHECK = { done: { tone: 'verified', word: 'The site team says your fixer\'s work looks done.' }, not: { tone: 'open', word: 'The site team says your fixer\'s work is not done.' }, wait: { tone: 'fixing', word: 'The site team checks your fixer\'s photo.' } } as const;
+const CHECK = { done: { tone: 'verified', word: 'The site team says your fixer\'s work looks done. They sign it off next.' }, not: { tone: 'open', word: 'The site team says your fixer\'s work is not done. Your fixer is asked to finish it.' }, wait: { tone: 'fixing', word: 'The site team checks your fixer\'s photo.' } } as const;
 
 /**
  * The owner's fixer job on the card: one numbered face per fixer asked (the number on the rings), the price once in,
  * then the fixer's done photo and the site team's look at it. A tap reopens What happens next. An open item the owner
  * reported with no job yet gets the same way back in.
  */
-function FixerRow({ s, onNext }: { s: TenantSnag; onNext?: (ref: string) => void }) {
+function FixerRow({ s, onNext, read }: { s: TenantSnag; onNext?: (ref: string) => void; read?: PhotoReader }) {
   const f = s.fixer;
-  const done = usePhotoUrl(f?.done?.photoKey, s.description).url;
+  const done = usePhotoUrl(f?.done?.photoKey, s.description, read).url;
   if (!f && !(onNext && s.reportedBy === 'you' && isOpen(s))) return null;
   const check = f?.done ? CHECK[f.check ?? 'wait'] : null;
   const faces = f && (

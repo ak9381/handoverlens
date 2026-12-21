@@ -40,7 +40,9 @@ export const legalPart = <T>(x: unknown): T | undefined => {
 };
 
 /** Reads by name too, for the ones the mock still saves after (a save that writes nothing is harmless there). */
-const isRead = (name: string) => READS.has(name) || /^(get|list|read|find|search|explain|check|suggest)[A-Z]|(View|Status|Options|Summary)$/.test(name);
+// checkFixerWork writes QA's look (named like a read): its answer rereads the rows, so the Sign tile follows.
+const WRITES_LIKE_READS = new Set(['checkFixerWork']);
+const isRead = (name: string) => READS.has(name) || (!WRITES_LIKE_READS.has(name) && /^(get|list|read|find|search|explain|check|suggest)[A-Z]|(View|Status|Options|Summary)$/.test(name));
 
 export async function call<T = any>(name: string, payload: any = {}): Promise<Result<T>> {
   if (ONE_CALL[name]) return oneCall(name, payload) as Promise<Result<T>>;
@@ -173,7 +175,7 @@ export const WROTE_EVENT = 'hl-wrote';
 // compareRepair stores only the AI suggestion: the item itself does not change, so the page does not read again.
 const NOT_ITEM_WRITES = new Set(['setActingRole', 'setPersonaView', 'uploadPhoto', 'previewWait', 'requestClose', 'compareRepair']);
 const ANSWERS: Record<string, (p: { seq?: number }) => RegExp> = {
-  signAndClose: () => /^Sign and close$/,
+  signAndClose: () => /^Sign and close/,
   checkFixerWork: () => /^Check the fixer's work/,
   triageSnag: () => /^Triage /,
   reviewPlan: () => /^Approve the fix plan$/,

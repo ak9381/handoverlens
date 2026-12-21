@@ -15,7 +15,7 @@ delete t.browser_web_vital_lcp;
 delete t.browser_web_vital_cls;
 export const options = { scenarios: { public: browserScenario({ maxDuration: '8m' }) }, thresholds: t };
 
-const PHOTO = { problem: seedPhoto(open, 'resident-wall-stain'), finished: seedPhoto(open, 'tiles-e') };
+const PHOTO = { problem: seedPhoto(open, 'resident-wall-stain'), finished: seedPhoto(open, 'tiles-e'), again: seedPhoto(open, 'damp-b') };
 const JOIN = { name: 'Northgate Roof Care', zip: '78727', miles: '30', licence: 'RC-20931', state: 'TX', contact: '512-555-0142' };
 const PEOPLE = /Paula|Ray Kim|Megan|Aaron|Nash|Shaw|Price|resident|Unit \d{4}/;
 
@@ -105,12 +105,32 @@ async function run(width) {
     await chk(page, (await count(page, `[data-testid="fixer-check-${item}"] [data-testid="ba-before"]`)) === 1 && (await count(page, `[data-testid="fixer-check-${item}"] [data-testid="ba-after"]`)) === 1, `public ${w} check: one slider, the report before, the fixer's photo after`);
     await screenOk(page, errors, `public ${w} check`);
     await snap(page, `I-qa-check-${w}`);
+    // Round 3, K2: Not done first. It goes back to the fixer: both photos, theirs marked, and Done open again.
+    await page.getByTestId('fixer-check-no').click();
+    await until(page, (k) => !document.querySelector(`[data-testid="wait-done-${k}"]`), item);
+    await go(page, `?mock&view=portal&request=${key}`);
+    await page.locator('[data-testid="job-not-done"]').waitFor({ timeout: 10000 });
+    await chk(page, (await count(page, '[data-testid="job-not-done"] [data-testid="job-photo"]')) === 1 && (await count(page, '[data-testid="job-not-mark"]')) === 1 && (await count(page, '[data-testid="job-done"]')) === 1, `public ${w} not done: the fixer sees the report and their photo, marked, and Done again`);
+    await chk(page, /not done/.test(await text(page, '[data-testid="job-status"]')), `public ${w} not done: the line says the site team says it is not done`);
+    await snap(page, `K-fixer-not-done-${w}`);
+    await pickPhoto(page, '[data-testid="job-finished-file"]', PHOTO.again);
+    await page.getByTestId('job-done').click();
+    await chk(page, await until(page, () => !document.querySelector('[data-testid="job-not-done"]') && !!document.querySelector('[data-testid="job-finished-photo"]')), `public ${w} not done: a new photo and Done send it back to QA`);
+    await go(page, '?mock&role=qa');
+    await page.getByTestId('waiting-open').click();
+    await page.locator(`[data-testid="wait-done-${item}"]`).waitFor({ timeout: 10000 });
+    await page.locator(`button:has([data-testid="wait-done-${item}"])`).click();
+    await page.locator(`[data-testid="fixer-check-${item}"]`).waitFor({ timeout: 10000 });
     await timed('public-qa-check', () => page.getByTestId('fixer-check-yes').click(), () => until(page, (k) => !document.querySelector(`[data-testid="wait-done-${k}"]`), item));
     const after = await chainOf(page, item);
     await chk(page, after && after.snag.state === c.snag.state, `public ${w} check: QA's look closes nothing (${after && after.snag.state})`);
+    // Looks done leads to the normal sign step: the Check tile becomes a Sign tile for the item; the gate still decides.
+    await chk(page, await until(page, (k) => [...document.querySelectorAll('.hl-wgroup')].some((g) => /Sign/.test(g.getAttribute('aria-label') ?? '') && !!g.querySelector(`[data-testid="wait-tile-${k}"]`)), item), `public ${w} check: Looks done turns the tile into a Sign tile`);
+    await snap(page, `K-sign-tile-${w}`);
     await go(page, '?mock&persona=tenant&unit=A-12-1204');
     await page.locator(`[data-testid="tfixer-done-${item}"]`).waitFor({ timeout: 10000 });
     await chk(page, /looks done/.test(await text(page, `[data-testid="tfixer-done-${item}"]`)), `public ${w} check: the owner's card shows the fixer's photo and the site team's look`);
+    await chk(page, /Ready to sign/.test(await text(page, `[data-testid="tsnag-${item}"] .hl-ps-head .hl-tag`)), `public ${w} check: the owner's chip says the one state, Ready to sign`);
     await snap(page, `I-owner-card-${w}`);
   } finally {
     await snap(page, `public-${w}-end`);

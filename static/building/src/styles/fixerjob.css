@@ -5,3 +5,7 @@
 .hl-fixer-slot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); margin: 0; min-height: 44px; padding: 0 var(--hl-s-100); border: 1px solid var(--hl-verified); border-radius: var(--hl-r-sm); }
 .hl-fixer-slot .face { display: grid; place-items: center; width: 32px; height: 32px; background: var(--hl-verified-soft); color: var(--hl-verified-text); }
 .hl-fixer-price { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: var(--hl-r-xs); background: var(--hl-verified-soft); color: var(--hl-verified-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* The fixer's done photo on the staff item: the slider, QA's look as one tag under it. */
+.hl-item-fixer-done { display: grid; gap: var(--hl-s-100); margin: var(--hl-s-150) 0 0; }
+.hl-item-fixer-done figcaption { justify-self: start; white-space: normal; }
