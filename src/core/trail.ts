@@ -27,7 +27,7 @@ export type ItemFacts = {
 export type VpInput = { facts: ItemFacts[]; wos: WorkOrder[]; lines: HeldLine[]; overdue: Set<string>; now: string; weekFrom: string; weekTo: string; currency: string; timeZone?: string; /** Back-charge ledger prices by item (src/core/ledger.ts), for a return visit with no pay app line yet. */ rulePrices?: Record<string, number>; /** Approved procedure changes: the procedure and when the approver approved it. */ changes?: { procedureId: string; decidedAt: string }[] };
 
 export const VP_NOTE =
-  "Counted from punch items, causes, steps, decisions and pay app lines stored in SmartSnagFix. A comeback counts against the contractor who fixed the first visit. Under 30 closed items the rate is a count. Money held is the hold on pay app lines; on a bill not yet certified it is SmartSnagFix's recommendation.";
+  "Counted from punch items, causes, steps, decisions and pay app lines stored in SmartSnagFix. An item that came back counts against the contractor who fixed the first visit. Under 30 closed items the rate is a count. Money held is the hold on pay app lines; on a bill not yet certified it is SmartSnagFix's recommendation.";
 
 const isLive = (s: Snag) => s.triage !== 'pending' && s.triage !== 'rejected';
 const isClosed = (s: Snag) => s.state === 'closed' || s.state === 'signed';
@@ -39,11 +39,11 @@ const sum = (xs: number[]) => Number(xs.reduce((n, x) => n + x, 0).toFixed(2));
 /** Money held on these lines; "no pay app" when there are none. Recommended while any line is not certified. */
 function heldOf(lines: HeldLine[], currency: string): Cited & { recommended: boolean } {
   const n = sum(lines.map((l) => l.hold));
-  return { n, text: lines.length ? money(n, currency) : 'no pay app', sources: lines.filter((l) => l.hold > 0).map(lineRef), recommended: lines.some((l) => !l.certified) };
+  return { n, text: lines.length ? money(n, currency) : 'no pay app yet', sources: lines.filter((l) => l.hold > 0).map(lineRef), recommended: lines.some((l) => !l.certified) };
 }
 
-/** "4 (80%)" or "1 (1 of 2)": the comeback count, with the rate (a count under five closed) when anything closed. */
-const comebackText = (n: number, closed: number) => (closed ? `${n} (${comebackRate(n, closed)})` : String(n));
+/** "5 of 8": the items that came back, of the items proven, so the number says what it counts. */
+const comebackText = (n: number, closed: number) => (closed ? `${n} of ${closed}` : String(n));
 
 function opened(s: Snag): Opened {
   const base = { by: s.raisedBy, at: s.raisedAt };
@@ -59,7 +59,7 @@ function provenAndComebacks(closed: ItemFacts[], live: ItemFacts[]) {
   // A re-check that sent the work back before it was signed takes it off "proven first time" too.
   const first = closed.filter((f) => !back.has(f.snag.issueKey) && !f.snag.recheckAt).map((f) => f.snag.issueKey);
   return {
-    provenFirstTime: cited(first, closed.length ? `${first.length} of ${closed.length}` : 'none closed'),
+    provenFirstTime: cited(first, closed.length ? `${first.length} of ${closed.length}` : 'none proven yet'),
     comebacks: cited(comebacks.map((f) => f.snag.issueKey), comebackText(comebacks.length, closed.length)),
     comebackFacts: comebacks,
   };
@@ -250,10 +250,10 @@ export function rework(input: VpInput): Rework {
   const byTrade = [...rows.entries()].map(([trade, r]) => ({ trade, n: sum([r.n]), text: money(sum([r.n]), input.currency), sources: r.sources, units: [...r.units] })).sort((a, b) => b.n - a.n || a.trade.localeCompare(b.trade));
   const total = sum(byTrade.map((r) => r.n));
   return {
-    reopened: cited(reopened, closed.length ? `${reopened.length} of ${closed.length}` : 'none closed'),
+    reopened: cited(reopened, closed.length ? `${reopened.length} of ${closed.length}` : 'none proven yet'),
     closed: closed.length,
     // Under VP_SMALL_N closed items a percent overstates what is known: the VP reads "5 of 8" (said "so far").
-    rate: !closed.length ? 'none closed' : closed.length < VP_SMALL_N ? `${reopened.length} of ${closed.length}` : comebackRate(reopened.length, closed.length),
+    rate: !closed.length ? 'None proven' : closed.length < VP_SMALL_N ? `${reopened.length} of ${closed.length}` : comebackRate(reopened.length, closed.length),
     gate,
     total: { n: total, text: money(total, input.currency), sources: uniq(byTrade.flatMap((r) => r.sources)) },
     byTrade,
@@ -297,7 +297,8 @@ export function vpNumbers(input: VpInput): VpNumbers {
   return {
     // "Open" is defined once (STATUS_WORD in state.ts): reported, nothing started, not turned down. An owner report
     // still waiting on triage is open too, so this equals the Overview's Open tile and the tower's Open count.
-    open: cited(input.facts.filter((f) => f.snag.triage !== 'rejected' && statusBucket(f.snag.state) === 'open').map((f) => f.snag.issueKey)),
+    // Left: open plus being fixed, the same count the tower calls left.
+    open: cited(input.facts.filter((f) => f.snag.triage !== 'rejected' && statusBucket(f.snag.state) !== 'verified').map((f) => f.snag.issueKey)),
     overdue: cited(keys((f) => input.overdue.has(f.snag.issueKey))),
     provenThisWeek: cited(keys((f) => isClosed(f.snag) && inWeek(f.snag.signedAt))),
     provenFirstTime: pc.provenFirstTime,

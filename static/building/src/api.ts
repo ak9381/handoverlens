@@ -177,7 +177,7 @@ const NOT_ITEM_WRITES = new Set(['setActingRole', 'setPersonaView', 'uploadPhoto
 const ANSWERS: Record<string, (p: { seq?: number }) => RegExp> = {
   signAndClose: () => /^Sign and close/,
   checkFixerWork: () => /^Check the fixer's work/,
-  triageSnag: () => /^Triage /,
+  triageSnag: () => /^(Triage|Review) /,
   reviewPlan: () => /^Approve the fix plan$/,
   reviewRca: () => /^Confirm the root cause$/,
   reviewPayer: () => /^Confirm who pays$/,

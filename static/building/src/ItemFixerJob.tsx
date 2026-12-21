@@ -14,9 +14,9 @@ import './styles/fixerjob.css';
 
 /** QA's look at the fixer's done photo, as the owner's card says it: the same three states. */
 const LOOK = {
-  done: { tone: 'verified', shape: 'verified', word: 'QA says it looks done. Sign and close is next.' },
-  not: { tone: 'open', shape: 'open', word: 'QA says it is not done. The fixer is asked to finish it.' },
-  wait: { tone: 'fixing', shape: 'fixing', word: 'The fixer says it is done. QA checks the photo.' },
+  done: { tone: 'verified', shape: 'verified', word: 'The site engineer says it looks done. Sign and close is next.' },
+  not: { tone: 'open', shape: 'open', word: 'The site engineer says it is not done. The fixer is asked to finish it.' },
+  wait: { tone: 'fixing', shape: 'fixing', word: 'The fixer says it is done. The site engineer checks the photo.' },
 } as const;
 const OFFER: Record<JobOfferRow['status'], { icon: IconName; tone: string; word: string }> = {
   sent: { icon: 'clock', tone: 'wait', word: 'Waiting' },

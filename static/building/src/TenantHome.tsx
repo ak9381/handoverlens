@@ -32,7 +32,7 @@ const rank = (s: TenantSnag) => (isOpen(s) ? 0 : s.status.tone === 'verified' ? 
  * sentence. The words are the service's own; when the sentence has another shape it is shown whole.
  */
 function partsOf(detail: string): { lead: string; due?: string; done?: number; total?: number } {
-  const d = /^(.*?)\s*((?:Overdue: |Due by |We aim to fix it by ).*)$/.exec(detail);
+  const d = /^(.*?)\s*((?:Overdue: |Late: |Due by |We aim to fix it by ).*)$/.exec(detail);
   const lead = d ? d[1] : detail;
   const n = /^(\d+) of (\d+) repair steps done\.$/.exec(lead);
   return { lead, ...(d ? { due: d[2] } : {}), ...(n ? { done: Number(n[1]), total: Number(n[2]) } : {}) };
@@ -150,7 +150,7 @@ export default function TenantHome() {
         )}
 
         <div className="hl-home-sect">
-          <h2 className="hl-tenant-h">Your problems</h2>
+          <h2 className="hl-tenant-h">Your reports</h2>
           {/* Up to three cards are counted at a glance; the count earns its place from four. */}
           {v.snags.length >= 4 && <span className="hl-home-count">{[open ? `${open} open` : '', fixed ? `${fixed} proven` : ''].filter(Boolean).join(', ')}</span>}
         </div>
@@ -213,7 +213,7 @@ export function TenantSnagCard({ s, rules, ask, onAnswered, onNext, portal, read
   // Said not fixed: the repair is reopened, so the chip says so rather than "Proven" beside "We reopened it".
   const proven = s.status.tone === 'verified' && !s.cameBack;
   // The site team said the fixer's work looks done: one state on the card, the sign step next (the gate still decides).
-  const chip = s.cameBack ? { word: 'Reopened', shape: 'open' as const, tone: 'open' } : !proven && s.fixer?.check === 'done' ? { word: 'Ready to sign', shape: 'ready' as const, tone: 'fixing' } : ownerState(s.status);
+  const chip = s.cameBack ? { word: 'Came back', shape: 'open' as const, tone: 'open' } : !proven && s.fixer?.check === 'done' ? { word: 'Ready to sign', shape: 'ready' as const, tone: 'fixing' } : ownerState(s.status);
   const p = partsOf(s.status.detail);
   const shown = !!s.beforeAfter || !!s.photo;
   return (
@@ -416,7 +416,7 @@ function IsItFixed({ s, rules, onAnswered }: { s: TenantSnag; rules?: TenantView
   const [note, setNote] = useState('');
   const noteId = useId();
   if (s.confirmedAt) return null; // said in the card's sign-off line;
-  if (s.cameBack) return <p className="detail" data-testid={`tfixed-back-${s.ref}`}>You told us it is not fixed. We reopened it, and every repair step is checked again.</p>;
+  if (s.cameBack) return <p className="detail" data-testid={`tfixed-back-${s.ref}`}>You told us it is not fixed. It is back on the list, and every repair step is checked again.</p>;
   if (!s.canConfirm) return null;
   const answer = async (fixed: boolean) => {
     setBusy(true);
@@ -440,13 +440,13 @@ function IsItFixed({ s, rules, onAnswered }: { s: TenantSnag; rules?: TenantView
           <label className="hl-label" htmlFor={noteId}>What do you still see?</label>
           <textarea id={noteId} className="hl-input" rows={2} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
           <div className="hl-home-actions">
-            <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => answer(false)} data-testid={`tfixed-no-send-${s.ref}`}>Reopen it</button>
+            <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => answer(false)} data-testid={`tfixed-no-send-${s.ref}`}>Send it back</button>
             <button className="hl-btn subtle" disabled={busy} onClick={() => setNo(false)}>Cancel</button>
           </div>
         </>
       ) : (
         <div className="hl-home-actions">
-          <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => answer(true)} data-testid={`tfixed-yes-${s.ref}`}>Yes, it's fixed</button>
+          <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => answer(true)} data-testid={`tfixed-yes-${s.ref}`}>Yes, it is fixed</button>
           <button className="hl-btn" disabled={busy} onClick={() => setNo(true)} data-testid={`tfixed-no-${s.ref}`}>No, it's not</button>
         </div>
       )}
@@ -483,7 +483,7 @@ function SignOff({ v, onDone }: { v: TenantView; onDone: () => void }) {
           }}
         >
           {/* The keys changed hands at closing (the earlier date); this signs off the punch list, so the dates read in order. */}
-          <p>{v.possessionDate ? `Handed over at ${v.rules.handoverWord} on ${fmtDate(v.possessionDate, v.rules)}. ` : ''}{open ? `Sign off the punch list. ${open === 1 ? 'The open item stays' : `${open} open items stay`} on the builder's list.` : 'Sign off the punch list. Every item is fixed.'}</p>
+          <p>{v.possessionDate ? `Handed over at ${v.rules.handoverWord} on ${fmtDate(v.possessionDate, v.rules)}. ` : ''}{open ? `Sign off the punch list. ${open === 1 ? 'The item not yet fixed stays' : `${open} items not yet fixed stay`} on the builder's list.` : 'Sign off the punch list. Every item is fixed.'}</p>
           <label className="hl-label" htmlFor="t-sign-name">Your full name</label>
           <input id="t-sign-name" className="hl-input" value={name} onChange={(e) => setName(e.target.value)} aria-label="Your full name" autoComplete="name" />
           <div className="hl-home-check">

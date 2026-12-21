@@ -229,7 +229,7 @@ describe('upload a 3D file', () => {
 });
 
 describe('pin and permissions', () => {
-  it('QA pins the punch item; the pin never changes the gate', async () => {
+  it('The site engineer pins the punch item; the pin never changes the gate', async () => {
     const { desk, store, key } = await setup();
     const up = await send(desk, key, bytesToBase64(glb()));
     await desk.saveRoomScanFile(me, { issueKey: key, ...up });

@@ -104,7 +104,7 @@ const TENANT_ACTOR = (unitId: string) => `tenant:${unitId}`;
 const portalIntro = (snag: Pick<Snag, 'issueKey' | 'lane'>) =>
   snag.lane === 'quick'
     ? `Fix it, then take an after photo here. Someone from the builder's team checks it.`
-    : `Record each repair step for ${snag.issueKey} here: a photo, and the reading where a step is a test. The approving engineer approved the plan. Critical steps need a 30 second video.`;
+    : `Record each repair step for ${snag.issueKey} here: a photo, and the reading where a step is a test. The approver approved the plan. Critical steps need a 30 second video.`;
 /** The panel's button that brings an issue made straight in Jira into SmartSnagFix (static/building/src/Chain.tsx). */
 export const BRING_IN_BUTTON = 'Bring into SmartSnagFix';
 
@@ -136,7 +136,7 @@ const importHeldWords = (h: ImportHold | undefined, now: string) =>
 /** Jira issue property with a read-only gate snapshot for outside agents (the assignable agent). Never read by the gate. */
 export const GATE_PROPERTY = 'handoverlens.gate';
 
-export type TriageQueue = { items: { issueKey: string; unitLabel: string; room: string; trade: string; urgent: boolean; waitingSince: string; link: string; /** field: a phone capture. */ source: 'tenant' | 'field' }[]; total: number; message?: 'No owner reports are waiting for QA triage.' };
+export type TriageQueue = { items: { issueKey: string; unitLabel: string; room: string; trade: string; urgent: boolean; waitingSince: string; link: string; /** field: a phone capture. */ source: 'tenant' | 'field' }[]; total: number; message?: 'No owner reports are waiting for the site engineer\'s review.' };
 
 /** One punch item's stored chain, as loadChain reads it. */
 type Chain = NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>;
@@ -551,7 +551,7 @@ export class HandoverService {
   async graphPatterns(caller: Caller, p: { trade?: string; contractor?: string; topic?: string }) {
     return this.safe<{ topic: string; answer: string[]; refused?: boolean } & Partial<Awaited<ReturnType<GraphDesk['patterns']>>>>(async () => {
       const v = await this.viewer(caller);
-      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'The site engineer or the approving engineer reads patterns across buildings.');
+      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'The site engineer or the approver reads patterns across buildings.');
       const t = String(p?.topic ?? '').trim().toLowerCase();
       const topic = t === 'approvals' || t === 'money' ? t : 'comebacks';
       if (topic === 'money' && !(await this.deps.jira.inGroup(caller.accountId, BILLING_GROUP))) {
@@ -860,9 +860,9 @@ export class HandoverService {
       if (!snag) return fail('NOT_FOUND', 'Unknown punch item');
       const blocked = await this.guard(v, snag);
       if (blocked) return blocked;
-      if (v.persona === 'tenant' || v.persona === 'contractor' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA corrects the failed step on a comeback. Switch to QA.');
+      if (v.persona === 'tenant' || v.persona === 'contractor' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer corrects the failed step on a comeback. Switch to Site engineer.');
       if (!snag.comebackOf) return fail('VALIDATION', `${snag.issueKey} is not a comeback.`);
-      if (snag.triage === 'pending') return fail('INVALID_STATE', 'Mark the failed step when you triage it.');
+      if (snag.triage === 'pending') return fail('INVALID_STATE', 'Mark the failed step when you review it.');
       const marks = (await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps')) ?? {};
       const cur = marks[snag.issueKey];
       if (!cur) return fail('INVALID_STATE', `${snag.issueKey} has no failed step marked to correct.`);
@@ -929,7 +929,7 @@ export class HandoverService {
   async comebackPatterns(caller: Caller, p: { procedure?: string }) {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'The site engineer or the approving engineer reads comeback patterns.');
+      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'The site engineer or the approver reads comeback patterns.');
       return ok(await this.patterns(String(p?.procedure ?? '').trim()));
     });
   }
@@ -966,7 +966,7 @@ export class HandoverService {
   async proposeProcedureChange(caller: Caller, p: ProposeInput, source: 'agent' | 'user' = 'agent') {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA or the approving engineer proposes a procedure change. Nothing was saved.');
+      if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'The site engineer or the approver proposes a procedure change. Nothing was saved.');
       return this.proposeAs(v.actorId, p, source);
     });
   }
@@ -994,7 +994,7 @@ export class HandoverService {
       const missing = [...inGroup].filter((k) => !keys.includes(k));
       if (missing.length) return fail('VALIDATION', `Cite every comeback in the group: ${missing.join(', ')} is missing. Nothing was saved.`);
       const all = await this.procedureChanges();
-      if (all.some((c) => c.pageId === pat.pageId && c.status === 'draft')) return fail('INVALID_STATE', `A change to ${pat.procedureId} is already waiting for the approving engineer. Nothing was saved.`);
+      if (all.some((c) => c.pageId === pat.pageId && c.status === 'draft')) return fail('INVALID_STATE', `A change to ${pat.procedureId} is already waiting for the approver. Nothing was saved.`);
       const proc = (await this.loadProcedure(pat.pageId, true)).procedure;
       if (!proc) return fail('NOT_FOUND', 'The procedure page could not be read. Nothing was saved.');
       const failed = proc.steps.find((x) => x.stepId === group.stepId);
@@ -1163,14 +1163,14 @@ export class HandoverService {
   async decideProcedureChange(caller: Caller, p: { id?: unknown; decision?: unknown; demoOverride?: boolean }): Promise<Result<{ status: 'approved' | 'rejected'; version?: number; url?: string; stepNo?: number }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v || v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approving engineer approves procedure changes. Switch to Approver.');
+      if (!v || v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approver approves procedure changes. Switch to Approver.');
       if (p?.decision !== 'approve' && p?.decision !== 'reject') return fail('VALIDATION', 'Decision must be approve or reject.');
       const all = await this.procedureChanges();
       const change = all.find((c) => c.id === p.id && c.status === 'draft');
       if (!change) return fail('NOT_FOUND', 'No procedure change waiting with that id.');
       if (p.decision === 'approve' && personOf(change.proposedBy) === personOf(v.actorId)) {
         // Real site: never. Demo mode (one person plays every role): the refusal first, then a logged override.
-        if (!v.demoMode || p.demoOverride !== true) return fail('SOD_VIOLATION', 'You proposed this change (Rovo saved it for you), so a different approving engineer has to approve it.', v.demoMode ? { demoOverride: true, what: 'approve a change you proposed' } : undefined);
+        if (!v.demoMode || p.demoOverride !== true) return fail('SOD_VIOLATION', 'You proposed this change (Rovo saved it for you), so a different approver has to approve it.', v.demoMode ? { demoOverride: true, what: 'approve a change you proposed' } : undefined);
         await this.store.addAudit(await this.audit(change.comebacks[0], v.actorId, 'demo_override', { what: 'approve a change you proposed' }));
       }
       // Read again just before the write: a draft saved while the approval talked to Confluence is kept.
@@ -1186,7 +1186,7 @@ export class HandoverService {
       // The draft cites a group the rules made; a failed step QA corrected since takes that comeback out of it.
       const marks = (await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps')) ?? {};
       const moved = change.comebacks.filter((k) => marks[k]?.stepId !== change.failedStepId);
-      if (moved.length) return fail('CONFLICT', `QA corrected the failed step on ${moved.join(', ')} since this draft, so it no longer cites one group. Reject this one and ask again; nothing changed.`);
+      if (moved.length) return fail('CONFLICT', `The site engineer corrected the failed step on ${moved.join(', ')} since this draft, so it no longer cites one group. Reject this one and ask again; nothing changed.`);
       const page = await this.deps.confluence.getPage(change.pageId);
       if (!page) return fail('NOT_FOUND', 'The procedure page is gone, so nothing changed.');
       // The keeper's status lozenge saves a new version with the same body: only a changed body is someone's edit.
@@ -1270,7 +1270,7 @@ export class HandoverService {
         ...(near.fictional ? { fictional: near.fictional } : {}),
         raiseLink,
         ...extra,
-        suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis. QA confirms the trade when raising it.",
+        suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis. The site engineer confirms the trade when raising it.",
       });
     });
   }
@@ -1548,7 +1548,7 @@ export class HandoverService {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'Owners report problems from the owner view.');
-      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'Only QA raises punch items. Switch to QA.');
+      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'Only the site engineer raises punch items. Switch to Site engineer.');
       const unit = await this.store.getUnit(String(p?.unitId));
       if (!unit) return fail('VALIDATION', 'Pick a unit.');
       if (!unit.rooms.includes(p.room)) return fail('VALIDATION', `Pick a room in ${unitWords(unit, unit.unitId)}.`);
@@ -1697,7 +1697,7 @@ export class HandoverService {
     const on = s.crewMusters !== false;
     const dayOf = this.billing.dayOf(s);
     const musters = on && c.snag.woId ? new Map((await this.store.listMusters(c.snag.woId)).map((m) => [m.day, m.headcount])) : new Map<string, number>();
-    const ROLE: Record<string, string> = { qa: 'QA', witness: 'QA', approver: 'the approver' };
+    const ROLE: Record<string, string> = { qa: 'the site engineer', witness: 'the site engineer', approver: 'the approver' };
     return (r) => {
       if (r.crew === undefined) return undefined;
       const by = r.headcountBy ?? r.witnessBy;
@@ -2082,7 +2082,7 @@ export class HandoverService {
     return this.safe(async () => {
       const o = await this.ownerOf(caller, p?.requestKey);
       if ('ok' in o) return o;
-      if (DONE_STATES.includes(o.sn.state)) return fail('INVALID_STATE', 'This repair is already closed.');
+      if (DONE_STATES.includes(o.sn.state)) return fail('INVALID_STATE', 'This repair is already signed off.');
       const x = Number(p?.pointX);
       const y = Number(p?.pointY);
       if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return fail('VALIDATION', 'Tap the photo where the problem is.');
@@ -2101,7 +2101,7 @@ export class HandoverService {
     return this.safe(async () => {
       const o = await this.ownerOf(caller, p?.requestKey);
       if ('ok' in o) return o;
-      if (DONE_STATES.includes(o.sn.state)) return fail('INVALID_STATE', 'This repair is already closed.');
+      if (DONE_STATES.includes(o.sn.state)) return fail('INVALID_STATE', 'This repair is already signed off.');
       return this.lookAnswer(o.sn.issueKey, p?.answer, o.sn.raisedBy, started);
     });
   }
@@ -2116,7 +2116,7 @@ export class HandoverService {
       const blockedR = await this.guard(v, c.snag);
       if (blockedR) return blockedR;
       if (v.role !== 'contractor') return fail('FORBIDDEN_ROLE', "The contractor's engineer records the root cause. Switch to Contractor.");
-      if (c.snag.triage === 'pending') return fail('INVALID_STATE', 'QA has to triage this owner report first.');
+      if (c.snag.triage === 'pending') return fail('INVALID_STATE', 'The site engineer has to review this owner report first.');
       if (!canDo(c.snag.state, 'recordRca')) return fail('INVALID_STATE', `Can't record a cause while the punch item is ${STATE_LABEL[c.snag.state]}.`);
       if (!CAUSE_CLASSES.includes(p.causeClass as CauseClass)) return fail('VALIDATION', 'Pick a cause class.');
       if (!p.method?.trim()) return fail('VALIDATION', 'Say how you found the cause (for example "moisture reading").');
@@ -2158,7 +2158,7 @@ export class HandoverService {
         const sod = canConfirmRca(v.actorId, c.rca.recordedBy);
         if (!sod.ok) return fail('SOD_VIOLATION', sod.message);
       }
-      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA confirms or returns the root cause. Switch to QA.');
+      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer confirms or returns the root cause. Switch to Site engineer.');
       if (c.rca) {
         const demo = await this.demoDutyCheck(v, [c.rca.recordedBy], 'confirm a cause you recorded', c.snag.issueKey, p.demoOverride);
         if (demo) return demo;
@@ -2189,7 +2189,7 @@ export class HandoverService {
       if (!c) return fail('NOT_FOUND', `${key} is not a SmartSnagFix punch item.`);
       const blockedP = await this.guard(v, c.snag);
       if (blockedP) return blockedP;
-      if (c.snag.triage === 'pending') return fail('INVALID_STATE', 'QA has to triage this owner report before a plan is proposed.');
+      if (c.snag.triage === 'pending') return fail('INVALID_STATE', 'The site engineer has to review this owner report before a plan is proposed.');
       if (c.plan?.status === 'approved') return fail('INVALID_STATE', 'The plan is already approved; it cannot be replaced.');
       if (!canDo(c.snag.state, 'proposePlan')) return fail('INVALID_STATE', `Can't propose a plan while the punch item is ${STATE_LABEL[c.snag.state]}.`);
       if (!CAUSE_CLASSES.includes(String(p.causeClass).replace('-', '_') as CauseClass)) return fail('VALIDATION', `causeClass must be one of ${CAUSE_CLASSES.join(', ')}.`);
@@ -2264,7 +2264,7 @@ export class HandoverService {
       const found = await this.findProcedure({ query: `${c.snag.rawText} ${c.snag.room}`, discipline: String(c.snag.discipline) });
       if (!found.ok) return found as Result<never>;
       const best = found.data.candidates[0];
-      if (!best) return fail('NOT_FOUND', "I couldn't find a repair procedure for this defect. Ask the approving engineer to add a procedure page labelled punchwalk-procedure.");
+      if (!best) return fail('NOT_FOUND', "I couldn't find a repair procedure for this defect. Ask the approver to add a procedure page labelled punchwalk-procedure.");
       const proc = (await this.loadProcedure(best.pageId)).procedure!;
       const r = await this.saveProposal(
         caller,
@@ -2287,7 +2287,7 @@ export class HandoverService {
         const sod = canApprovePlan(v.actorId, c.plan.proposedBy);
         if (!sod.ok) return fail('SOD_VIOLATION', sod.message);
       }
-      if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approving engineer approves plans. Switch to Approver.');
+      if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approver approves plans. Switch to Approver.');
       if (c.plan) {
         const demo = await this.demoDutyCheck(v, [c.plan.proposedBy], 'approve a plan you proposed', c.snag.issueKey, p.demoOverride);
         if (demo) return demo;
@@ -2299,9 +2299,9 @@ export class HandoverService {
       for (const r of removals) {
         const st = c.plan.stages.find((s) => s.seq === Number(r.seq));
         const step = st && steps.get(st.stepId);
-        if (!st) return fail('VALIDATION', `Plan has no stage ${r.seq}.`);
-        if (step?.beforeClosing || step?.required) return fail('VALIDATION', `Stage ${r.seq} (${step.name}) is ${step.beforeClosing ? 'a before-closing' : 'a required'} step in ${c.plan.procedureId} and cannot be removed.`);
-        if (!r.reason?.trim()) return fail('VALIDATION', `Give a reason for removing stage ${r.seq}.`);
+        if (!st) return fail('VALIDATION', `Plan has no step ${r.seq}.`);
+        if (step?.beforeClosing || step?.required) return fail('VALIDATION', `Step ${r.seq} (${step.name}) is ${step.beforeClosing ? 'a before-closing' : 'a required'} step in ${c.plan.procedureId} and cannot be removed.`);
+        if (!r.reason?.trim()) return fail('VALIDATION', `Give a reason for removing step ${r.seq}.`);
       }
       const now = this.now();
       if (p.decision === 'return') {
@@ -2472,9 +2472,9 @@ export class HandoverService {
       const seq = Number(p.seq);
       const statuses = stageStatuses(c);
       const st = statuses.find((s) => s.seq === seq);
-      if (!st) return fail('VALIDATION', `Plan has no stage ${p.seq}.`);
-      if (st.status === 'locked') return fail('VALIDATION', `Stage ${seq} is locked. Record stage ${statuses.find((s) => s.status === 'open' || s.status === 'rejected')?.seq ?? seq - 1} first.`);
-      if (st.status === 'verified' || st.status === 'witness_pending' || st.status === 'headcount_pending' || st.status === 'claim_pending') return fail('INVALID_STATE', `Stage ${seq} is already recorded.`);
+      if (!st) return fail('VALIDATION', `Plan has no step ${p.seq}.`);
+      if (st.status === 'locked') return fail('VALIDATION', `Step ${seq} is locked. Record step ${statuses.find((s) => s.status === 'open' || s.status === 'rejected')?.seq ?? seq - 1} first.`);
+      if (st.status === 'verified' || st.status === 'witness_pending' || st.status === 'headcount_pending' || st.status === 'claim_pending') return fail('INVALID_STATE', `Step ${seq} is already recorded.`);
       // A hold or cure time on the step before (a held pressure test, a 24 h ponding test) runs in full first.
       const hold = holdBefore(c, seq, this.now());
       if (hold) return fail('VALIDATION', `Step ${seq} opens when step ${hold.seq}'s ${hold.period} hold has run: ${hold.left} left.`);
@@ -2490,7 +2490,7 @@ export class HandoverService {
         evidence = Object.fromEntries(Object.entries({ photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, capturedSource, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt, channel, picked }).filter(([, x]) => x !== undefined)) as typeof evidence;
       } else {
         const photo = await this.storedPhoto(c.snag.issueKey, String(p.photoKey ?? ''));
-        if (!photo) return fail('VALIDATION', 'Each stage needs a photo uploaded for this punch item.');
+        if (!photo) return fail('VALIDATION', 'Each step needs a photo uploaded for this punch item.');
         const reused = await this.store.findRecordByPhotoSha(photo.sha);
         if (reused) return fail('VALIDATION', `This photo was already used on ${reused.issueKey} step ${reused.seq}. Take a new one.`);
         const time = this.captureOf(photo, p.capturedAt, opts.channel);
@@ -2499,7 +2499,7 @@ export class HandoverService {
         const door = await this.doorProblem(c.snag.unitId, p.doorCode, v.accountId);
         if (door) return fail('VALIDATION', door);
         const reading = p.reading === undefined || p.reading === null || (p.reading as unknown) === '' ? undefined : Number(p.reading);
-        if (step?.kind === 'test' && (reading === undefined || Number.isNaN(reading))) return fail('VALIDATION', `Stage ${seq} is a test: enter the reading${step.limit ? ` (${step.limit.unit})` : ''}.`);
+        if (step?.kind === 'test' && (reading === undefined || Number.isNaN(reading))) return fail('VALIDATION', `Step ${seq} is a test: enter the reading${step.limit ? ` (${step.limit.unit})` : ''}.`);
         evidence = { photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: p.pinRoom || c.snag.room, ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}), ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(time.capturedAt)).toISOString(), capturedSource: time.capturedSource, receivedAt: this.now(), ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}), ...(p.picked ? { picked: true } : {}) };
       }
       const { pinRoom, reading } = evidence;
@@ -2620,7 +2620,7 @@ export class HandoverService {
       const ranked = [...can.filter(([id]) => team.has(id)), ...can.filter(([id]) => !team.has(id))].slice(0, 5);
       const names = await people.names(ranked.map(([id]) => id));
       const out = ranked.filter(([id]) => names[id]).map(([id, role]) => {
-        const what = role === 'qa' ? 'QA' : 'approving engineer';
+        const what = role === 'qa' ? 'Site engineer' : 'Approver';
         return { accountId: id, name: names[id], why: team.has(id) ? `${what}, on your team` : what };
       });
       return ok({ people: out });
@@ -2746,7 +2746,7 @@ export class HandoverService {
   async setNotice(caller: Caller, p: { issueKey: string; date: string | null; field?: 'notice' | 'offer' | 'accepted' }): Promise<Result<{ noticeAt?: string; offerAt?: string; acceptedAt?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA records these dates.');
+      if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'The site engineer records these dates.');
       const sn = await this.store.getSnag(String(p?.issueKey));
       if (!sn) return fail('NOT_FOUND', 'Unknown punch item');
       const field = p.field ?? 'notice';
@@ -2774,11 +2774,11 @@ export class HandoverService {
   async setLane(caller: Caller, p: { issueKey: string; lane: 'quick' | 'proven'; reason: string }): Promise<Result<{ lane: 'quick' | 'proven' }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA sets the lane.');
+      if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'The site engineer picks quick fix or full procedure.');
       const sn = await this.store.getSnag(String(p?.issueKey));
       if (!sn) return fail('NOT_FOUND', 'Unknown punch item');
       if (p.lane !== 'quick' && p.lane !== 'proven') return fail('VALIDATION', 'Pick quick fix or full procedure.');
-      if (sn.state !== 'raised' || (await this.store.listRecords(sn.issueKey)).length) return fail('INVALID_STATE', 'Work has started; the lane is fixed now.');
+      if (sn.state !== 'raised' || (await this.store.listRecords(sn.issueKey)).length) return fail('INVALID_STATE', 'Work has started, so quick fix or full procedure is set now.');
       const reason = String(p.reason ?? '').trim();
       if (reason.length < 3) return fail('VALIDATION', 'Say why in a few words.');
       await this.commit([{ kind: 'snag', value: { ...sn, lane: p.lane } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'lane_set', { lane: p.lane, reason: reason.slice(0, 200) }) }]);
@@ -2791,10 +2791,10 @@ export class HandoverService {
   async assignContractor(caller: Caller, p: { issueKey: string; woId: string; /** Optional: why this contractor and not the floor's. Kept in the audit. */ reason?: string }): Promise<Result<{ woId: string; contractor: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA assigns contractors.');
+      if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'The site engineer assigns contractors.');
       const sn = await this.store.getSnag(String(p?.issueKey));
       if (!sn) return fail('NOT_FOUND', 'Unknown punch item');
-      if (DONE_STATES.includes(sn.state)) return fail('INVALID_STATE', `${sn.issueKey} is already closed.`);
+      if (DONE_STATES.includes(sn.state)) return fail('INVALID_STATE', `${sn.issueKey} is already signed off.`);
       const wo = (await this.store.listWorkOrders()).find((w) => w.woId === p.woId);
       if (!wo) return fail('VALIDATION', 'Pick a contractor.');
       // Plumbing, electrical and HVAC work needs that trade's license (Texas licenses all three): a work order for another
@@ -2851,7 +2851,7 @@ export class HandoverService {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-      if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approving engineer approves local rules. Switch to Approver ("Acting as" on the SmartSnagFix page).');
+      if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approver approves local rules. Switch to Approver ("Acting as" on the SmartSnagFix page).');
       const s = await this.store.getSettings();
       const d = s.rulesDraft;
       if (!d) return fail('INVALID_STATE', 'There is no drafted Local rules page.');
@@ -3003,12 +3003,12 @@ export class HandoverService {
   async setSeverity(caller: Caller, p: { issueKey: string; severity: unknown }): Promise<Result<{ severity: Severity; urgent: boolean; suggestQuickFix: boolean }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v || v.persona !== 'developer' || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA sets the severity. Switch to QA.');
+      if (!v || v.persona !== 'developer' || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'The site engineer sets the severity. Switch to Site engineer.');
       const severity = parseSeverity(p?.severity);
       if (!severity) return fail('VALIDATION', 'Pick Cosmetic, Standard or Urgent.');
       const sn = await this.store.getSnag(String(p?.issueKey ?? '').trim().toUpperCase());
       if (!sn) return fail('NOT_FOUND', 'Unknown punch item');
-      if (DONE_STATES.includes(sn.state)) return fail('INVALID_STATE', `${sn.issueKey} is already closed.`);
+      if (DONE_STATES.includes(sn.state)) return fail('INVALID_STATE', `${sn.issueKey} is already signed off.`);
       if (severity !== 'urgent' && severityOf(sn) === 'urgent') return fail('VALIDATION', 'Make it safe first. An urgent item or a hazard stays Urgent.');
       const next: Snag = { ...sn, severity, severityFrom: 'qa', ...(severity === 'urgent' ? { urgent: true } : {}) };
       if (sn.severity !== severity || sn.severityFrom !== 'qa') await this.commit([{ kind: 'snag', value: next }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'severity_set', { severity }) }]);
@@ -3049,7 +3049,7 @@ export class HandoverService {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role. Ask a Jira admin to add you in SmartSnagFix setup.');
-      if (v.persona === 'tenant' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA brings issues into SmartSnagFix. Switch to QA.');
+      if (v.persona === 'tenant' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer brings issues into SmartSnagFix. Switch to Site engineer.');
       const key = String(p?.issueKey ?? '').trim().toUpperCase();
       const s = await this.store.getSettings();
       if (!s.projectKey || !key.startsWith(`${s.projectKey}-`)) return fail('NOT_FOUND', `SmartSnagFix only covers issues in project ${s.projectKey ?? '(not set up)'}.`);
@@ -3117,7 +3117,7 @@ export class HandoverService {
       const due = dueFor(externalView(sn), this.now(), units.get(sn.unitId)?.handoverDate ?? s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
       if (!due.overdue) continue;
       const late = -due.daysLeft;
-      if (sn.portalRequestKey) await this.deps.jira.commentOnRequest(sn.portalRequestKey, `Overdue by ${late} day${late === 1 ? '' : 's'}. ${sn.issueKey} is waiting on your next step.`).catch(() => undefined);
+      if (sn.portalRequestKey) await this.deps.jira.commentOnRequest(sn.portalRequestKey, `Late by ${late} day${late === 1 ? '' : 's'}. ${sn.issueKey} is waiting on your next step.`).catch(() => undefined);
       if (sn.ownerRequestKey) await this.deps.jira.commentOnRequest(sn.ownerRequestKey, `This is taking longer than we aimed for. We've reminded the repair team.`).catch(() => undefined);
       // Read again: the comments take a second or so, and QA may have signed the item meanwhile (never write the old copy).
       const cur = await this.store.getSnag(sn.issueKey);
@@ -3372,9 +3372,9 @@ export class HandoverService {
       }
       if (!canDo(c.snag.state, 'witnessStage')) return fail('INVALID_STATE', 'Nothing to inspect yet.');
       const st = stageStatuses(c).find((s) => s.seq === Number(p.seq));
-      if (!st || !rec) return fail('VALIDATION', `Stage ${p.seq} has not been recorded.`);
+      if (!st || !rec) return fail('VALIDATION', `Step ${p.seq} has not been recorded.`);
       if (!st.step?.witness) return fail('VALIDATION', `Step ${p.seq} has no video check.`);
-      if (st.status !== 'witness_pending') return fail('INVALID_STATE', `Stage ${p.seq} is ${st.status.replace('_', ' ')}.`);
+      if (st.status !== 'witness_pending') return fail('INVALID_STATE', `Step ${p.seq} is not waiting on its video check.`);
       if (p.decision !== 'witnessed' && p.decision !== 'rejected') return fail('VALIDATION', 'Decision must be approve or reject.');
       if (p.decision === 'rejected' && !p.reason?.trim()) return fail('VALIDATION', 'Say why you are rejecting it.');
       // He approves on the video (and after a visit, on what he saw there). The AI check never decides.
@@ -3798,7 +3798,7 @@ export class HandoverService {
       const seq = Number(p?.seq);
       const rec = latestRecords(c.records).get(seq);
       if (rec && sameActor(v.actorId, rec.recordedBy)) return fail('SOD_VIOLATION', 'You recorded this step, so an engineer who did not has to check the claim.');
-      if (v.role !== 'qa' && v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'An engineer (QA or approver) checks claims. Switch to QA.');
+      if (v.role !== 'qa' && v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'An engineer (the site engineer or approver) checks claims. Switch to Site engineer.');
       if (rec) {
         const demo = await this.demoDutyCheck(v, [rec.recordedBy], 'check a claim you made', c.snag.issueKey, p.demoOverride);
         if (demo) return demo;
@@ -3852,7 +3852,7 @@ export class HandoverService {
       const view = (l: ClaimLine): ClaimView => {
         const { seq, recordedAt: _r, reviewedBy, ...rest } = l;
         const by = this.nameOf(reviewedBy, v);
-        const statusText = l.status === 'waiting' ? 'waiting on an engineer (QA or approver)' : `${l.status === 'accepted' ? 'accepted' : 'sent back'} by ${by}: ${l.reason ?? ''}`;
+        const statusText = l.status === 'waiting' ? 'waiting on an engineer (the site engineer or approver)' : `${l.status === 'accepted' ? 'accepted' : 'sent back'} by ${by}: ${l.reason ?? ''}`;
         return { step: seq, ...rest, ...(by ? { reviewedBy: by } : {}), statusText };
       };
       const key = String(p?.issueKey ?? '').trim().toUpperCase();
@@ -4248,7 +4248,7 @@ export class HandoverService {
   async checkFixerWork(caller: Caller, p: { issueKey?: unknown; looksDone?: unknown }): Promise<Result<{ issueKey: string; ok: boolean }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v || v.persona !== 'developer' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA checks a fixer\'s work.');
+      if (!v || v.persona !== 'developer' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer checks a fixer\'s work.');
       const key = String(p?.issueKey ?? '').trim().toUpperCase();
       const sn = await this.store.getSnag(key);
       if (!sn) return fail('NOT_FOUND', await this.notAnItemWords(key));
@@ -4448,7 +4448,7 @@ export class HandoverService {
       const g = evaluateGate(c, { now: this.now() });
       // Severity, when a person set one, closes the explanation (Rovo relays the lines as given).
       const sev = c.snag.severity ? severityOf(c.snag) : undefined;
-      const sevLine = sev ? `\nSeverity: ${SEVERITY_WORDS[sev]}.${suggestsQuickFix(c.snag) && !c.records.length ? ' A quick fix may do instead of the full procedure; QA decides.' : ''}` : '';
+      const sevLine = sev ? `\nSeverity: ${SEVERITY_WORDS[sev]}.${suggestsQuickFix(c.snag) && !c.records.length ? ' A quick fix may do instead of the full procedure; the site engineer decides.' : ''}` : '';
       const towerLine = tower ? `\n[See ${key} on the tower](${tower})` : '';
       return ok({ ...g, explanationText: g.explanationText + towerLine + sevLine, nextStep: nextStepWords(wait, contractor), ...(sev ? { severity: sev } : {}) });
     });
@@ -4466,7 +4466,7 @@ export class HandoverService {
     if (!s.projectKey || !key.startsWith(`${s.projectKey}-`)) return `${key || 'That'} is not a SmartSnagFix punch item. SmartSnagFix covers issues in project ${s.projectKey ?? '(not set up)'}.`;
     const issue = await this.deps.jira.readCapture(key).catch(() => undefined);
     if (!issue) return `${key} is not a SmartSnagFix punch item, and SmartSnagFix can't find it in Jira.`;
-    return `${key} is not a SmartSnagFix punch item yet, so Jira refuses Done. To bring it in, open the SmartSnagFix panel on the work item and press ${BRING_IN_BUTTON}. QA does this; SmartSnagFix then reads the unit and room from its words and QA checks the trade and room.`;
+    return `${key} is not a SmartSnagFix punch item yet, so Jira refuses Done. To bring it in, open the SmartSnagFix panel on the work item and press ${BRING_IN_BUTTON}. The site engineer does this; SmartSnagFix then reads the unit and room from its words and the site engineer checks the trade and room.`;
   }
 
   async signAndClose(caller: Caller, p: { issueKey: string; spaceKey?: string; demoOverride?: boolean }): Promise<Result<{ state: SnagState; reportUrl?: string; gate?: GateResult; jiraMoved: boolean }>> {
@@ -4556,10 +4556,10 @@ export class HandoverService {
       if (signedOrClosed && g.allowed) return { result: true };
       // Janus's hop for the Agents lens: Jira's Done transition was refused (display only; never changes the answer).
       await this.noteHops(c, [this.janusHop(c, g, { kind: 'transition' }, Date.now() - t0)]);
-      if (g.allowed) return { result: false, errorMessage: `${issueKey}: the chain is complete but no site engineer has signed. Sign it in the SmartSnagFix panel.` };
+      if (g.allowed) return { result: false, errorMessage: `${issueKey}: every repair step is in but no site engineer has signed. Sign it in the SmartSnagFix panel.` };
       return { result: false, errorMessage: shortGateMessage(issueKey, g) };
     } catch {
-      return { result: false, errorMessage: 'SmartSnagFix could not check the fix chain, so try again.' };
+      return { result: false, errorMessage: 'SmartSnagFix could not check the repair steps, so try again.' };
     }
   }
 
@@ -4596,7 +4596,7 @@ export class HandoverService {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-      if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approving engineer confirms who pays. Switch to Approver.');
+      if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approver confirms who pays. Switch to Approver.');
       const payer = await this.store.getPayer(String(p?.issueKey));
       if (!payer) return fail('INVALID_STATE', 'No who-pays draft yet.');
       if (payer.status === 'confirmed') return ok({ payer });
@@ -4619,7 +4619,7 @@ export class HandoverService {
       const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The owner view shows your unit only.');
-      if (c.snag.state !== 'closed') return fail('INVALID_STATE', 'The handover record is written once the punch item is closed.');
+      if (c.snag.state !== 'closed') return fail('INVALID_STATE', 'The handover record is written once the punch item is signed off.');
       const [settings, wos, audit, unit] = await Promise.all([this.store.getSettings(), this.store.listWorkOrders(), this.store.listAudit(c.snag.issueKey), this.store.getUnit(c.snag.unitId)]);
       const spaceKey = p.spaceKey || settings.spaceKey;
       if (!spaceKey) return fail('VALIDATION', 'Set a Confluence space key on the setup page.');
@@ -4735,8 +4735,8 @@ export class HandoverService {
       if (!snag) return fail('NOT_FOUND', 'Unknown punch item');
       const blocked = await this.guard(v, snag);
       if (blocked) return blocked;
-      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA triages owner reports. Switch to QA.');
-      if (snag.triage !== 'pending') return fail('INVALID_STATE', 'This report has already been triaged.');
+      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer reviews owner reports. Switch to Site engineer.');
+      if (snag.triage !== 'pending') return fail('INVALID_STATE', 'This report has already been reviewed.');
       if (p.decision !== 'accept' && p.decision !== 'reject') return fail('VALIDATION', 'Decision must be accept or reject.');
       const unit = await this.store.getUnit(snag.unitId);
       if (!unit) return fail('NOT_FOUND', 'Unknown unit');
@@ -4837,7 +4837,7 @@ export class HandoverService {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-      if (v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'Resident requests are for QA and the site team only.');
+      if (v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'Resident requests are for the site engineer and the site team only.');
       const { projectKey, property } = await this.store.getSettings();
       const site = await this.deps.jira.siteUrl();
       const waiting = (await this.store.listSnags())
@@ -4848,7 +4848,7 @@ export class HandoverService {
       const items = await Promise.all(
         waiting.slice(0, 20).map(async (sn) => ({ issueKey: sn.issueKey, unitLabel: unitWords(await this.store.getUnit(sn.unitId), sn.unitId, property), room: sn.room, trade: String(sn.discipline), urgent: !!sn.urgent, waitingSince: sn.raisedAt, link: `${site}/browse/${sn.issueKey}`, source: sn.source === 'field' ? ('field' as const) : ('tenant' as const) })),
       );
-      return ok({ items, total: waiting.length, ...(waiting.length ? {} : { message: 'No owner reports are waiting for QA triage.' as const }) });
+      return ok({ items, total: waiting.length, ...(waiting.length ? {} : { message: 'No owner reports are waiting for the site engineer\'s review.' as const }) });
     });
   }
 
@@ -4861,7 +4861,7 @@ export class HandoverService {
       const r = await this.residentRequest(caller, p?.issueKey);
       if ('ok' in r) return r;
       const { v, snag, unit } = r;
-      if (snag.triage !== 'pending') return fail('INVALID_STATE', 'QA already triaged this request. Nothing was saved.');
+      if (snag.triage !== 'pending') return fail('INVALID_STATE', 'The site engineer already reviewed this request. Nothing was saved.');
       const c = checkTriageChange(p, unit, snag);
       if ('error' in c) return fail('VALIDATION', c.error);
       const draft = (await this.triageDraft(snag.issueKey)).filter((d) => !(d.field === c.field && d.status === 'open'));
@@ -4878,8 +4878,8 @@ export class HandoverService {
       const r = await this.residentRequest(caller, p?.issueKey);
       if ('ok' in r) return r;
       const { v, snag, unit } = r;
-      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA accepts or rejects proposed changes. Switch to QA.');
-      if (snag.triage !== 'pending') return fail('INVALID_STATE', 'QA already triaged this request.');
+      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer accepts or rejects proposed changes. Switch to Site engineer.');
+      if (snag.triage !== 'pending') return fail('INVALID_STATE', 'The site engineer already reviewed this request.');
       if (p?.decision !== 'accept' && p?.decision !== 'reject') return fail('VALIDATION', 'Decision must be accept or reject.');
       const draft = await this.triageDraft(snag.issueKey);
       const change = draft.find((d) => d.field === p.field && d.status === 'open');
@@ -4888,7 +4888,7 @@ export class HandoverService {
       if (p.decision === 'accept') {
         if (personOf(change.proposedBy) === personOf(v.actorId)) {
           // Real site: never. Demo mode (one person plays every role): the refusal first, then a logged override.
-          if (!v.demoMode || p.demoOverride !== true) return fail('SOD_VIOLATION', 'You saved this proposal (Rovo saved it for you), so a different QA has to accept it.', v.demoMode ? { demoOverride: true, what: 'accept a change you proposed' } : undefined);
+          if (!v.demoMode || p.demoOverride !== true) return fail('SOD_VIOLATION', 'You saved this proposal (Rovo saved it for you), so a different site engineer has to accept it.', v.demoMode ? { demoOverride: true, what: 'accept a change you proposed' } : undefined);
           await this.store.addAudit(await this.audit(snag.issueKey, v.actorId, 'demo_override', { what: 'accept a change you proposed' }));
         }
         // Checked again: the unit's rooms may have changed since it was proposed.
@@ -4916,7 +4916,7 @@ export class HandoverService {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-      if (v.persona === 'tenant' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'Only QA raises and triages punch items. Switch to QA.');
+      if (v.persona === 'tenant' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'Only the site engineer raises and reviews punch items. Switch to Site engineer.');
       const key = String(p?.issueKey ?? '').trim().toUpperCase();
       const snag = await this.store.getSnag(key);
       if (!snag) return fail('NOT_FOUND', `${key || 'That'} is not a SmartSnagFix punch item.`);
@@ -4928,8 +4928,8 @@ export class HandoverService {
       const reply = (w: Walk, status: 'saved' | 'already-saved') => {
         const suggestion = { ...(w.trade ? { trade: w.trade } : {}), urgent: w.urgent, ...(w.sameAs ? { sameAs: w.sameAs } : {}) };
         const said = status === 'already-saved' ? `Your answers on ${key} were already saved; nothing more was saved.`
-          : pending ? `Saved your answers on ${key} as suggestions. QA accepts them at triage in SmartSnagFix.`
-          : `Saved to ${key}'s trail. QA already accepted it, so the trade and urgency stay as QA set them.`;
+          : pending ? `Saved your answers on ${key} as suggestions. The site engineer accepts them at review in SmartSnagFix.`
+          : `Saved to ${key}'s trail. The site engineer already accepted it, so the trade and urgency stay as the site engineer set them.`;
         return ok({ status, issueKey: key, suggestion, message: `${w.urgent ? 'Make it safe first. ' : ''}${said}`, link });
       };
       const saved = await this.store.getMeta<WalkSaved>(`walk:${key}`);
@@ -5107,7 +5107,7 @@ export class HandoverService {
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
       if (!wo) return fail('VALIDATION', 'No contractor covers this unit yet. The site team has been told.');
       const [issueKey] = await this.deps.jira.createIssues(s.projectKey, s.issueTypeName || 'Task', [
-        { summary: `[Owner report] ${snagSummary(unitWords(unit, unit.unitId, s.property), p.room, raw)}`, description: `Reported by the homeowner through SmartSnagFix. Needs QA triage.\n\n${snagDescription(unitWords(unit, unit.unitId, s.property), p.room, discipline, wo, raw)}` },
+        { summary: `[Owner report] ${snagSummary(unitWords(unit, unit.unitId, s.property), p.room, raw)}`, description: `Reported by the homeowner through SmartSnagFix. Needs the site engineer's review.\n\n${snagDescription(unitWords(unit, unit.unitId, s.property), p.room, discipline, wo, raw)}` },
       ]);
       if (p.dataUrl) {
         photoKey = `${issueKey}/${tenantSha!.slice(0, 16)}`;
@@ -5174,16 +5174,16 @@ export class HandoverService {
           next = sn.state === 'no_defect' ? 'No defect' : `Signed ${fmtDate(sn.signedAt, this.rulesOf(s))}`;
         } else if (rejected) {
           bucket = 'redo';
-          next = `Redo stage ${rejected.seq}: ${rejected.step?.name ?? ''}`;
+          next = `Redo step ${rejected.seq}: ${rejected.step?.name ?? ''}`;
         } else if (c.rca?.status === 'returned' && sn.state === 'raised') {
           bucket = 'redo';
-          next = `QA returned the cause: ${c.rca.returnReason ?? ''}`;
+          next = `The site engineer returned the cause: ${c.rca.returnReason ?? ''}`;
         } else if (sn.state === 'raised' && c.plan) {
           bucket = 'todo';
           next = 'Investigate and record the cause';
         } else if ((sn.state === 'plan_approved' || sn.state === 'in_progress') && open) {
           bucket = 'todo';
-          next = `Record stage ${open.seq}: ${open.step?.name ?? ''}`;
+          next = `Record step ${open.seq}: ${open.step?.name ?? ''}`;
         } else if (working && wp && !wp.record?.inspection?.frames?.length) {
           // A critical step recorded without its video: the video is the crew's to do.
           bucket = 'todo';
@@ -5245,7 +5245,7 @@ export class HandoverService {
     const next = evaluateGate(c, { now: this.now() }).missing.find((m) => m.seq !== undefined)?.seq;
     if (pending || next === undefined) return { who: await this.engineerWho(), ...(pending ? { step: pending.seq } : {}) };
     const company = (await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId)?.contractorName;
-    return { who: { name: company ? `${company} crew` : 'The crew', role: `owes step ${next}` }, step: next };
+    return { who: { name: company ? `${company} crew` : 'The crew', role: `next is step ${next}` }, step: next };
   }
 
   /** Adds hops to the item's log and its unit to the lens. Display only: a failure here never fails the work. */
@@ -5310,7 +5310,7 @@ export class HandoverService {
   async getAgentsLens(caller: Caller): Promise<Result<{ units: HopUnit[] }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The Agents lens is for the site team.');
+      if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'Agents is for the site team.');
       const day = Date.parse(this.now()) - 86_400_000;
       const rows = ((await this.store.getMeta<HopUnit[]>(HOPS_INDEX)) ?? []).filter((r) => Date.parse(r.at) >= day);
       return ok({ units: rows });
@@ -5324,7 +5324,7 @@ export class HandoverService {
   async getAgentCard(caller: Caller, p: { issueKey: string }): Promise<Result<AgentCard>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The Agents lens is for the site team.');
+      if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'Agents is for the site team.');
       const key = String(p?.issueKey ?? '').trim().toUpperCase();
       const [c, hops] = await Promise.all([this.loadChain(key), this.store.getMeta<Hop[]>(hopsKey(key))]);
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
@@ -5509,7 +5509,7 @@ export class HandoverService {
         if (job?.done && bucket !== 'verified' && job.check === 'done' && sn.state !== 'chain_complete') approvals.push({ ...base, role: 'qa', what: `Sign and close: ${job.picked ?? 'the fixer'}'s work looks done`, since: job.done.at });
         if (sn.triage === 'pending') {
           stats.tenantReports++;
-          approvals.push({ ...base, role: 'qa', what: sn.source === 'field' ? 'Triage the phone capture' : 'Triage the owner report' });
+          approvals.push({ ...base, role: 'qa', what: sn.source === 'field' ? 'Review the phone capture' : 'Review the owner report' });
           continue;
         }
         if (bucket === 'verified') {
@@ -5651,10 +5651,10 @@ export class HandoverService {
       const unfinished = await this.demoUnfinished(s, snags);
       const checks: { id: string; label: string; ok: boolean; hint: string }[] = [];
       checks.push({ id: 'project', label: 'Jira project', ok: project.ok, hint: project.ok ? `${s.projectKey} found` : 'Create a company-managed Jira project (key HL) and enter its key.' });
-      checks.push({ id: 'company', label: 'Company-managed (validator)', ok: (project as { style?: string }).style === 'classic', hint: (project as { style?: string }).style === 'classic' ? 'Validator can be attached to the Done transition.' : 'Team-managed projects cannot use the validator. The panel gate still works.' });
+      checks.push({ id: 'company', label: 'Company-managed (validator)', ok: (project as { style?: string }).style === 'classic', hint: (project as { style?: string }).style === 'classic' ? 'Validator can be attached to the Done transition.' : 'Team-managed projects cannot use the validator. The panel still blocks Done.' });
       checks.push({ id: 'issuetype', label: 'Issue type', ok: project.issueTypes.includes(s.issueTypeName || 'Task'), hint: `Punch items use the ${s.issueTypeName || 'Task'} work type.` });
       checks.push({ id: 'space', label: 'Confluence space', ok: space, hint: space ? `Procedures and handover records go to the ${s.spaceKey} space.` : 'Install SmartSnagFix in Confluence too and enter a space key you can write to.' });
-      checks.push({ id: 'validator', label: 'Validator attached', ok: gated, hint: gated ? "Jira's own Done runs the fix chain check." : 'Run setup again to attach the validator to every transition into Done (the panel gate works either way).' });
+      checks.push({ id: 'validator', label: 'Validator attached', ok: gated, hint: gated ? "Jira's own Done runs the repair steps check." : 'Run setup again to attach the validator to every transition into Done (the panel blocks Done either way).' });
       checks.push({ id: 'portal', label: 'Contractor portal', ok: !!s.portal, hint: s.portal ? `Crews and owners use the ${s.portal.projectKey} portal${s.portal.ownerRequestTypeId ? ', with owner reports' : ''}.` : 'Run setup again with Jira Service Management on the site, or crews need a licensed Jira seat.' });
       checks.push({ id: 'procedures', label: 'Procedures', ok: procs.length >= 2, hint: `${procs.length} procedure pages cached (MS-WP-03, MS-EL-02 after seeding).` });
       checks.push({ id: 'seed', label: 'Skyline', ok: !!s.seededAt && !unfinished, hint: unfinished ? `Not finished: ${UNFINISHED_HINT}` : s.seededAt ? `Loaded ${fmtDate(s.seededAt, this.rulesOf(s))}. The refused punch item is ${s.wowIssueKey}.` : 'Press Set up Skyline.' });
@@ -5793,7 +5793,7 @@ export class HandoverService {
             const id = await admin.ensureGatedScheme(scheme, `SmartSnagFix punch item workflow (${key})`, statuses, rule);
             await admin.switchScheme(project.id, id);
             return 'attached to every transition into Done';
-          }, 'Add the validator "Fix chain complete and signed" to the Done transition of the project workflow (the panel gate works either way).'),
+          }, 'Add the validator "Fix chain complete and signed" to the Done transition of the project workflow (the panel blocks Done either way).'),
         portal: () =>
           step('Contractor portal', async () => {
             const portal = await admin.ensurePortal('DCP', withDemo ? 'Skyline Contractor Portal' : `${name} portal`.slice(0, 80), caller.accountId);
@@ -6707,7 +6707,7 @@ export type VideoStory = 'raised' | 'two_steps' | 'claim' | 'normal';
 const VIDEO_STORIES: Record<VideoStory, { seed: Partial<SeedSnag>; photo: boolean; filmNext: (key: string) => string }> = {
   raised: { seed: { target: 'raised' }, photo: true, filmNext: (k) => `${k} is raised and sent to AquaSeal WO-113. Film next: Rovo proposes the cause and plan, then the engineer approves.` },
   two_steps: { seed: { target: 'in_progress', recorded: 2 }, photo: true, filmNext: (k) => `${k} has an approved plan and 2 of 8 steps in. Film next: press Done in Jira and read the refusal.` },
-  claim: { seed: {}, photo: true, filmNext: (k) => `${k} has all 8 steps in and the claim on step 6 waiting. Film next: decide the claim, sign, then the bill and Pay app #2.` },
+  claim: { seed: {}, photo: true, filmNext: (k) => `${k} has all 8 steps in and the claim on step 6 waiting. Film next: decide the claim, sign, then Pay app #1 and Pay app #2.` },
   normal: { seed: {}, photo: false, filmNext: (k) => `${k} is back to its starting state.` },
 };
 
@@ -6739,7 +6739,7 @@ function ra1Csv(keys: string[], day: string): string {
   const comeback = SEED_SNAGS.find((sn) => sn.comebackOf !== undefined)!;
   return DEMO_RA1_CSV.replace(/\{DAY\}/g, day).replace(/\{HL10\}/g, variance).replace(/\{HL14\}/g, keys[comeback.comebackOf!]).replace(/\{HL19\}/g, keys[SEED_SNAGS.indexOf(comeback)]);
 }
-const CLAIMS_NOTE = 'An engineer (QA or approver) who did not record the step accepts each claim with a reason or sends it back. SmartSnagFix only shows them.';
+const CLAIMS_NOTE = 'An engineer (the site engineer or approver) who did not record the step accepts each claim with a reason or sends it back. SmartSnagFix only shows them.';
 export type { RetainageView } from './billing';
 export type { BillStatements, RatesView, Scorecards, MusterToday, MusterRow, RunningBillList, RunningBillSheet, BoqView, BoqStatus } from './billing';
 export { parseRates } from './billing';
@@ -6901,7 +6901,7 @@ export type Dashboard = {
 export function waitingWords(w: string): string {
   const m = /^(\w+): (.+)$/.exec(w);
   if (!m) return w === 'nobody' ? 'Nothing to wait for' : `Waiting: ${w}`;
-  const who = m[1] === 'QA' ? 'QA' : `the ${m[1]}`;
+  const who = m[1] === 'QA' ? 'the site engineer' : `the ${m[1]}`;
   const what = m[2] === 'fix plan proposal' ? 'propose a fix plan' : m[2];
   return `Waiting on ${who} to ${what}`;
 }
@@ -6920,7 +6920,7 @@ export function handBackOf(s: Snag, handedBack: boolean): 'notOurs' | 'access' |
   return s.accessRequest ? 'access' : undefined;
 }
 export function waitFor(s: Snag, hasPlan: boolean): string {
-  if (s.triage === 'pending') return s.comebackOf ? 'QA: mark the step that failed' : s.source === 'field' ? 'QA: triage the phone capture' : 'QA: triage the owner report';
+  if (s.triage === 'pending') return s.comebackOf ? 'QA: mark the step that failed' : s.source === 'field' ? 'QA: review the phone capture' : 'QA: review the owner report';
   if (!s.woId && !DONE_STATES.includes(s.state)) return 'QA: pick a contractor';
   if (s.lane === 'quick') return s.state === 'chain_complete' ? 'QA: check the after photo' : DONE_STATES.includes(s.state) || s.state === 'signed' ? 'nobody' : 'contractor: after photo';
   return waitingOn(s.state, hasPlan);
@@ -6966,7 +6966,7 @@ export type ComebackView = { of: string; procedureId: string; version?: number; 
 /** "contractor: record step 3" reads "Waiting on AquaSeal Contractors: record step 3." Roles in plain words. */
 export function nextStepWords(wait: string, contractor?: string): string {
   if (!wait || wait === 'nobody') return 'Nothing is waiting.';
-  const who: Record<string, string> = { contractor: contractor ?? 'the contractor', QA: 'QA', approver: 'the approving engineer' };
+  const who: Record<string, string> = { contractor: contractor ?? 'the contractor', QA: 'the site engineer', approver: 'the approver' };
   if (!wait.includes(':')) return `${wait.charAt(0).toUpperCase()}${wait.slice(1)}.`;
   const parts = wait.split(';').map((x) => x.trim()).filter((x) => x.includes(':')).map((x) => {
     const i = x.indexOf(':');
@@ -7071,7 +7071,7 @@ export function snagSummary(unit: string, room: string, raw: string): string {
 }
 
 export function snagDescription(unit: string, room: string, discipline: string, wo: WorkOrder | undefined, raw: string): string {
-  return `${raw}\n\nWhere: ${unit}, ${room}\nTrade: ${tradeName(discipline)}\nWork order: ${wo ? `${wo.woId} (${wo.contractorName}, ${tradeName(wo.discipline)})` : 'none'}\n\nRaised with SmartSnagFix. This issue closes only when its fix chain is complete and signed (see the SmartSnagFix panel).`;
+  return `${raw}\n\nWhere: ${unit}, ${room}\nTrade: ${tradeName(discipline)}\nWork order: ${wo ? `${wo.woId} (${wo.contractorName}, ${tradeName(wo.discipline)})` : 'none'}\n\nRaised with SmartSnagFix. This issue closes only when every repair step is proven and signed (see the SmartSnagFix panel).`;
 }
 
 /**
@@ -7083,7 +7083,7 @@ function seedIssueText(sn: SeedSnag, wo: WorkOrder): { summary: string; descript
   const summary = snagSummary(unit, sn.room, sn.rawText);
   const description = snagDescription(unit, sn.room, sn.discipline, wo, sn.rawText);
   if (!sn.ownerReport) return { summary, description };
-  return { summary: `[Owner report] ${summary}`, description: `Reported by the homeowner through SmartSnagFix. Needs QA triage.\n\n${description}` };
+  return { summary: `[Owner report] ${summary}`, description: `Reported by the homeowner through SmartSnagFix. Needs the site engineer's review.\n\n${description}` };
 }
 
 /** The "raised" audit row of a seeded item: by the seed's QA, or by the owner for a seeded owner report. */
@@ -7346,7 +7346,7 @@ function planCheckpoint(plan: FixPlan | undefined, name: (a: string | undefined)
 }
 function payerCheckpoint(payer: PayerDraft | undefined, name: (a: string | undefined) => string): ActivityCheckpoint | undefined {
   if (!payer) return undefined;
-  return payer.status === 'confirmed' ? { state: 'approved', text: `Confirmed by ${name(payer.confirmedBy) || 'the approving engineer'}` } : { state: 'waiting', text: 'Waiting for the approving engineer' };
+  return payer.status === 'confirmed' ? { state: 'approved', text: `Confirmed by ${name(payer.confirmedBy) || 'the approver'}` } : { state: 'waiting', text: 'Waiting for the approver' };
 }
 
 /** A demo item whose demo was put away by an own property: never closes, and says how to get the demo back. */

@@ -197,13 +197,13 @@ export class GraphDesk {
     const musters = await Promise.all(wos.map((w) => this.h.store.listMusters(w.woId)));
     const evs = musters.map((ms) => ms.flatMap((m) => (m.evidence ?? []).map((e) => ({ day: m.day, e }))));
     const names = await this.h.names([...new Set(evs.flat().flatMap(({ e }) => (e.review?.by ? [e.review.by] : [])))], x.s);
-    const crew = new Map(wos.map((w, i) => [w.woId, evs[i].map(({ day, e }): CrewDecision => ({ day, status: e.status, by: e.review?.by ? names[e.review.by] ?? 'QA' : '', at: e.review?.at ?? e.at }))]));
+    const crew = new Map(wos.map((w, i) => [w.woId, evs[i].map(({ day, e }): CrewDecision => ({ day, status: e.status, by: e.review?.by ? names[e.review.by] ?? 'the site engineer' : '', at: e.review?.at ?? e.at }))]));
     if (!x.s.graphMoney || !this.h.heldLines) return { crew, money: [], retainage: [] };
     const [{ lines, retainage }, bills] = await Promise.all([this.h.moneyAll ? this.h.moneyAll(wos, x.s) : this.h.heldLines(wos, x.s).then((l) => ({ lines: l, retainage: [] as WoRetention[] })), Promise.all(wos.map((w) => this.h.store.listRunningBills(w.woId)))]);
     const certifiers = await this.h.names([...new Set(bills.flat().flatMap((b) => (b.certifiedBy ? [b.certifiedBy] : [])))], x.s);
     const money = wos.flatMap((w, i) => bills[i].map((b): MoneyFact => ({
       woId: w.woId, contractor: w.contractorName, trade: w.trade, tower: w.tower, billNo: b.billNo, label: billLabel(b.billNo), certified: b.status === 'certified',
-      ...(b.certifiedBy ? { certifiedBy: certifiers[b.certifiedBy] ?? 'the billing engineer', certifiedAt: b.certifiedAt } : {}),
+      ...(b.certifiedBy ? { certifiedBy: certifiers[b.certifiedBy] ?? 'the approver', certifiedAt: b.certifiedAt } : {}),
       currency: b.currency || x.s.currency || 'USD',
       lines: lines.filter((l) => l.woId === w.woId && l.billNo === b.billNo).map((l) => ({ amount: l.amount, hold: l.hold, reasons: l.reasons })),
       // Days in the pay app's period whose crew evidence waits for QA.
@@ -427,7 +427,7 @@ export class GraphDesk {
       const { money, retainage } = await this.woExtras(wos, { ...ctx, s: { ...ctx.s, graphMoney: true } });
       const t = filter.trade?.trim().toLowerCase();
       const retained = retainage.filter((r) => !t || r.trade.toLowerCase().includes(t)).map(retainageLine);
-      return { topic, answer: [...moneyLines(money, filter), ...retained, inTeamworkGraph], inTeamworkGraph, rule: 'Withheld money per pay app as the bill check found it, and retainage per floor from certified pay apps, no rates or unit prices. The billing engineer certifies and releases.' };
+      return { topic, answer: [...moneyLines(money, filter), ...retained, inTeamworkGraph], inTeamworkGraph, rule: 'Held money per pay app as the pay app check found it, and retainage per floor from certified pay apps, no rates or unit prices. The approver certifies and releases.' };
     }
     const { facts } = await this.facts();
     const buildings = [...new Set(facts.map((f) => f.building))].length;

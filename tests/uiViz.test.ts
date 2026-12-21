@@ -8,7 +8,7 @@ describe('reason chips', () => {
   });
 
   it('a step with no crew count reads "no crew count", in either word', () => {
-    expect(reasonShort('1 no headcount that day').label).toBe('no crew count');
+    expect(reasonShort('1 no crew count that day').label).toBe('no crew count');
     expect(reasonShort('1 no muster that day').label).toBe('no crew count');
   });
 

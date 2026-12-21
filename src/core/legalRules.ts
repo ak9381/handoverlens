@@ -140,7 +140,7 @@ const CHECKED: LegalRule[] = [
   },
   {
     id: 'ca-8812-release', jurisdiction: 'US-CA', layer: 'state', source: 'Cal. Civ. Code', section: '§8812', url: 'https://california.public.law/codes/civil_code_section_8812',
-    summary: 'The owner pays retention within 45 days of completion. It may withhold up to 150% of a disputed amount.',
+    summary: 'The owner pays retention within 45 days of completion. It may hold up to 150% of a disputed amount.',
     target: { kind: 'setting', key: 'retainageReleaseDays' }, bound: { op: '<=', value: 45, unit: 'days' },
     force: 'must', binds: 'owner', checked: true, checkedOn: '2026-12-17',
   },

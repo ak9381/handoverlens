@@ -40,7 +40,7 @@ export function pickReviewers(role: Role, roleMap: Record<string, Role>, exclude
 }
 
 export const ROLE_WORDS: Record<Role, string> = { qa: 'site engineer', approver: 'approver', contractor: 'contractor', vp: 'VP' };
-const WAIT_WORDS: Record<WaitingOn, string> = { witness: 'check of the video', headcount: 'headcount check', claim: 'check of the claim', sign: 'sign off', triage: 'triage', check: 'check of the fix', reroute: 'pick of another contractor', access: 'choice of a visit time' };
+const WAIT_WORDS: Record<WaitingOn, string> = { witness: 'check of the video', headcount: 'crew count check', claim: 'check of the claim', sign: 'sign off', triage: 'triage', check: 'check of the fix', reroute: 'pick of another contractor', access: 'choice of a visit time' };
 
 /** The comment's one paragraph after the mentions. mentioned: how many people the comment mentions. */
 export function notifyText(p: { actorName: string; company?: string; issueKey: string; place: string; what: string; evidence?: string; waitingOn: WaitingOn; role: Role; mentioned: number; more: number; demo?: boolean }): string {

@@ -180,7 +180,7 @@ async function day() {
     const ask = `[data-testid="labor-ask-${d0 && d0.day}"]`;
     await page.locator(ask).waitFor();
     const said = (await text(page, ask)).replace(/\s+/g, ' ');
-    await chk(page, /2 workers not seen on site on \w+ \d+\. Show who worked\./.test(said) && /\$640/.test(said), `contractor evidence: the ask names the gap and the $640 held ("${said}")`);
+    await chk(page, /2 crew not seen on site on \w+ \d+\. Show who worked\./.test(said) && /\$640/.test(said), `contractor evidence: the ask names the gap and the $640 held ("${said}")`);
     await chk(page, /with the site engineer for review/.test(await text(page, 'body')), 'contractor evidence: the first evidence is with the site engineer');
     const rej = await asRole(page, 'HL-10', 'qa', 'reviewLaborEvidence', { woId: 'WO-113', day: d0.day, evidenceId: d0.evidence[0].id, decision: 'reject', reason: 'The second photo has no date and only 3 people show' });
     await chk(page, rej.ok, `contractor evidence: QA rejects the first evidence with a reason (${rej.ok ? 'ok' : rej.error.message})`);

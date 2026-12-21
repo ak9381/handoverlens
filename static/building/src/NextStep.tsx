@@ -1,4 +1,4 @@
-// The item panel's first line: the next step and who owes it, in one sentence, whoever is reading. The decision block
+// The item panel's first line: the next step and whose move it is, in one sentence, whoever is reading. The decision block
 // (the decision, its evidence, the money held, the rule line and the one action) sits right under it; the rest of the
 // panel folds behind one tap ("Steps and history"), so the panel fits one screen. The fold stays open for the browser
 // tab once a person opens it.
@@ -6,7 +6,7 @@ import type { WaitingFor } from './ui';
 
 type Decision = NonNullable<WaitingFor>['decision'];
 const WHAT: Record<Decision, (step?: number) => string> = {
-  triage: () => 'triage it',
+  triage: () => 'review the report',
   witness: (n) => `check the video of step ${n ?? ''}`.trim(),
   video: (n) => `record the video of step ${n ?? ''}`.trim(),
   claim: (n) => `check the claim on step ${n ?? ''}`.trim(),
@@ -17,9 +17,11 @@ const WHAT: Record<Decision, (step?: number) => string> = {
   confirm: () => 'confirm the cause',
   dispute: () => 'settle who pays',
 };
-const WHO: Record<Decision, string> = { triage: 'QA', witness: 'The site engineer', video: 'The contractor', claim: 'The site engineer', headcount: 'Someone on site', sign: 'The site engineer', plan: 'The approving engineer', record: 'The contractor', confirm: 'QA', dispute: 'The approving engineer' };
-const ROLE_WHO: Record<string, string> = { QA: 'The site engineer', contractor: 'The contractor', approver: 'The approving engineer' };
+const WHO: Record<Decision, string> = { triage: 'The site engineer', witness: 'The site engineer', video: 'The contractor', claim: 'The site engineer', headcount: 'Someone on site', sign: 'The site engineer', plan: 'The approver', record: 'The contractor', confirm: 'The site engineer', dispute: 'The approver' };
+const ROLE_WHO: Record<string, string> = { QA: 'The site engineer', contractor: 'The contractor', approver: 'The approver' };
 const MY_ROLE: Record<string, string> = { qa: 'QA', contractor: 'contractor', approver: 'approver' };
+/** "AquaSeal Contractors' move", "The site engineer's move". */
+const move = (who: string) => `${who}${who.endsWith('s') ? "'" : "'s"} move`;
 
 /**
  * The sentence. waits: the server's next decision (who may take it); waitingOn: the server's waiting line
@@ -27,18 +29,18 @@ const MY_ROLE: Record<string, string> = { qa: 'QA', contractor: 'contractor', ap
  * carded: the decision card's own sentence is the first line, so this one says nothing ('').
  */
 export function nextLine(a: { done: boolean; noDefect?: boolean; waits?: WaitingFor; waitingOn: string; role?: string; contractor?: string; carded?: boolean }): string {
-  if (a.done) return a.noDefect ? 'Not a defect, so nothing is owed.' : 'Proven and signed, so nothing is owed.';
+  if (a.done) return a.noDefect ? 'Not a defect, so nothing is left to do.' : 'Proven and signed, so nothing is left to do.';
   const w = a.waits;
   if (w) {
     if (w.mine && a.carded) return '';
-    const who = w.mine ? 'You owe' : `${w.decision === 'record' && a.contractor ? a.contractor : WHO[w.decision]} owes`;
-    return `${who} the next step: ${WHAT[w.decision](w.step)}.`;
+    const who = w.mine ? 'Your move' : move(w.decision === 'record' && a.contractor ? a.contractor : WHO[w.decision]);
+    return `${who}: ${WHAT[w.decision](w.step)}.`;
   }
   const m = /^(\w+): ([^;]+)/.exec(a.waitingOn);
-  if (!m) return 'Nothing is owed right now.';
+  if (!m) return 'Nothing to do right now.';
   const mine = !!a.role && MY_ROLE[a.role] === m[1];
-  const who = mine ? 'You owe' : `${m[1] === 'contractor' && a.contractor ? a.contractor : ROLE_WHO[m[1]] ?? m[1]} owes`;
-  return `${who} the next step: ${m[2] === 'fix plan proposal' ? 'propose a fix plan' : m[2]}.`;
+  const who = mine ? 'Your move' : move(m[1] === 'contractor' && a.contractor ? a.contractor : ROLE_WHO[m[1]] ?? m[1]);
+  return `${who}: ${m[2] === 'fix plan proposal' ? 'propose a fix plan' : m[2]}.`;
 }
 
 export function NextStep(p: Parameters<typeof nextLine>[0]) {

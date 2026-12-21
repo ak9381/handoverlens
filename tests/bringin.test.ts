@@ -43,7 +43,7 @@ describe('validateClose on an issue with no SmartSnagFix chain', () => {
 });
 
 describe('bring into SmartSnagFix', () => {
-  it('QA brings it in: the unit is read from the words, it waits for triage, then the gate applies', async () => {
+  it('The site engineer brings it in: the unit is read from the words, it waits for triage, then the gate applies', async () => {
     const m = await withJiraIssue();
     await m.svc.setActingRole(me, { role: 'qa' });
     const chain = await m.svc.getSnagChain(me, { issueKey: m.key });

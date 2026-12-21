@@ -25,7 +25,7 @@ export function SeverityPick({ snag, busy, act, recorded }: { snag: Snag; busy: 
       {suggest && (
         <p className="hl-sev-hint" data-testid="quickfix-suggest">
           <span>Cosmetic: a quick fix may do.</span>
-          <button type="button" className="hl-btn" disabled={busy} data-testid="quickfix-use" onClick={() => act('setLane', { lane: 'quick', reason: 'Cosmetic: QA chose the quick fix' }, 'Moved to a quick fix.')}>Use the quick fix</button>
+          <button type="button" className="hl-btn" disabled={busy} data-testid="quickfix-use" onClick={() => act('setLane', { lane: 'quick', reason: 'Cosmetic: the site engineer chose the quick fix' }, 'Moved to a quick fix.')}>Use the quick fix</button>
         </p>
       )}
     </div>

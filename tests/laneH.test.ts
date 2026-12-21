@@ -112,7 +112,7 @@ describe('F10: an issued back charge is a read-only cut on the pay app bar', () 
     expect(billCut([entry('HL-2', 'WO-1', { amount: 300, issuedAt: 'T2' }), entry('HL-1', 'WO-1', { amount: 200.5, issuedAt: 'T2' }), entry('HL-3', 'WO-2', { amount: 99, issuedAt: 'T2' })], 'WO-1', 1000)).toEqual({ items: [{ issueKey: 'HL-1', amount: 200.5 }, { issueKey: 'HL-2', amount: 300 }], total: 500.5, net: 499.5 });
     expect(billCut([entry('HL-2', 'WO-1', { amount: 300, issuedAt: 'T2' })], 'WO-1', 100)?.net).toBe(0);
   });
-  it("the billing engineer issues HL-21's charge: WO-111's open pay app carries it; the sheet's own totals stay", async () => {
+  it("the approver issues HL-21's charge: WO-111's open pay app carries it; the sheet's own totals stay", async () => {
     const m = makeService();
     await m.svc.seedDemo(admin, {});
     await m.svc.setActingRole(admin, { role: 'approver' });

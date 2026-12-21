@@ -164,7 +164,7 @@ describe('one send id never makes a second Jira issue', () => {
     const OTHER = { accountId: 'sam' };
     await w.svc.setActingRole(OTHER, { role: 'qa' });
     // QA's issue from a run that died before its item, with QA's label; the other person sends the same id.
-    const [key] = await w.jira.createIssues('HL', 'Task', [{ summary: 'QA made this', description: '', labels: ['handoverlens-capture', await sendLabel(QA.accountId, 'walk0100')] }]);
+    const [key] = await w.jira.createIssues('HL', 'Task', [{ summary: 'The site engineer made this', description: '', labels: ['handoverlens-capture', await sendLabel(QA.accountId, 'walk0100')] }]);
     await w.store.putMeta('send:raiseCapture:sam:walk0100', { at: OLD });
     const r = await w.svc.raiseCapture(OTHER, { ...raise, clientId: 'walk0100' });
     expect(r.ok && r.data.issueKey).not.toBe(key);
@@ -318,7 +318,7 @@ describe('the resident taps their own photo in the portal', () => {
   }
   const owner = { accountId: 'owner-1' };
 
-  it('their photo to tap, then the read on the punch item, then their answer; QA sees it in the panel', async () => {
+  it('their photo to tap, then the read on the punch item, then their answer; the site engineer sees it in the panel', async () => {
     const w = await ownerSite();
     const v = await w.svc.ownerView(owner, { requestKey: 'DCP-9' });
     expect(v.ok && v.data.pinPhoto).toBe(jpeg('owner'));
@@ -346,9 +346,9 @@ describe('the resident taps their own photo in the portal', () => {
     await w.svc.ownerPinLook(owner, { requestKey: 'DCP-9', pointX: 0.4, pointY: 0.5 });
     await w.store.putSnag({ ...(await w.store.getSnag(w.key))!, state: 'closed' });
     const pin = await w.svc.ownerPinLook(owner, { requestKey: 'DCP-9', pointX: 0.4, pointY: 0.5 });
-    expect(!pin.ok && pin.error.message).toBe('This repair is already closed.');
+    expect(!pin.ok && pin.error.message).toBe('This repair is already signed off.');
     const a = await w.svc.ownerLookAnswer(owner, { requestKey: 'DCP-9', answer: 'Yes' });
-    expect(!a.ok && a.error.message).toBe('This repair is already closed.');
+    expect(!a.ok && a.error.message).toBe('This repair is already signed off.');
   });
 
   it('only the person who reported it; a tap must be on the photo', async () => {

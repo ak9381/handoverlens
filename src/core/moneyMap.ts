@@ -61,7 +61,7 @@ export function reasonOf(text: string): { reason: MoneyReason; qty: number; open
   if (back) return { reason: 'came_back', qty, opens: back[1] };
   if (/not seen on site/.test(text)) return { reason: 'not_seen', qty };
   if (/over allowance|over contract quantity|more than .* needs/.test(text)) return { reason: 'over_allowance', qty };
-  if (/not verified|no matching proof|no headcount|not inspected/.test(text)) return { reason: 'proof_missing', qty };
+  if (/not verified|no matching proof|no (headcount|crew count)|not inspected/.test(text)) return { reason: 'proof_missing', qty };
   return { reason: 'other', qty };
 }
 
@@ -108,7 +108,7 @@ export function moneyMap(sheet: CertSheet, ctx: MoneyContext): MoneyMap {
         ...(p.opens ? { opens: p.opens } : {}),
         ...(labor ? { evidence: askState(day?.evidence).state } : {}),
         ...(p.reason === 'proof_missing' && nextStep ? { seq: nextStep, stepsDone: item!.verified.length } : {}),
-        ...(labor && day?.musterPhoto ? { photoKey: day.musterPhoto, photoHint: 'Daily headcount' } : p.reason === 'over_allowance' ? stepPhoto : {}),
+        ...(labor && day?.musterPhoto ? { photoKey: day.musterPhoto, photoHint: 'Daily crew count' } : p.reason === 'over_allowance' ? stepPhoto : {}),
       });
     }
     const u = units.get(base.unitId ?? '') ?? { ...(base.unitId ? { unitId: base.unitId } : {}), proven: 0, held: 0, pieces: [] };

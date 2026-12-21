@@ -61,5 +61,5 @@ export function walkCounts(rooms: WalkRoom[]): { pass: number; fail: number; non
 /** The punch item's words for a failed point: the place and point first, then what QA typed. */
 export function failWords(room: string, point: CheckPoint, words: string): string {
   const said = words.replace(/\s+/g, ' ').trim();
-  return `${point.name} in ${room} failed the QA walk${said ? `: ${said}` : '.'}`;
+  return `${point.name} in ${room} failed the site walk${said ? `: ${said}` : '.'}`;
 }

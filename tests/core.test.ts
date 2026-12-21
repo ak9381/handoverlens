@@ -102,7 +102,7 @@ import { RULES } from '../src/core/rules';
 describe('due dates by stage', () => {
   const tx = RULES['US-TX'];
   const closing = '2026-10-01T00:00:00.000Z';
-  it('a QA item before closing is due by the closing date, not a claim clock', () => {
+  it('a the site engineer item before closing is due by the closing date, not a claim clock', () => {
     const d = dueFor({ raisedAt: '2026-09-20T00:00:00.000Z', state: 'raised' }, '2026-09-21T00:00:00.000Z', closing, tx);
     expect(d.stage).toBe('before_handover');
     expect(d.dueAt).toBe(closing);
@@ -135,7 +135,7 @@ describe('due dates by stage', () => {
     const later = dueFor({ raisedAt: '2026-10-20T00:00:00.000Z', noticeAt: raised, state: 'raised' }, '2026-12-10T00:00:00.000Z', closing, tx);
     expect(later.next?.source).toBe('Tex. Prop. Code §27.004(b)');
   });
-  it('an owner report is a claim even without a closing date; with no date a QA item gets 30 days', () => {
+  it('an owner report is a claim even without a closing date; with no date a the site engineer item gets 30 days', () => {
     expect(stageOf({ raisedAt: '2026-11-01T00:00:00.000Z', source: 'tenant' })).toBe('warranty');
     const d = dueFor({ raisedAt: '2026-11-01T00:00:00.000Z', state: 'raised' }, '2026-11-02T00:00:00.000Z', undefined, tx);
     expect(d.dueAt.slice(0, 10)).toBe('2026-12-01');

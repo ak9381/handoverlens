@@ -90,7 +90,7 @@ describe('release gating per floor', () => {
   });
 });
 
-describe('the service: the demo, release by the billing engineer only, once', () => {
+describe('the service: the demo, release by the approver only, once', () => {
   const me = { accountId: 'akash' };
   async function demo() {
     const m = makeService();
@@ -113,7 +113,7 @@ describe('the service: the demo, release by the billing engineer only, once', ()
     // Nothing else retained yet: WO-113's pay apps are not certified.
     expect(r.data.workorders.map((w) => w.woId)).toEqual(['WO-122']);
   });
-  it('QA, the VP and a contractor are refused; the approver releases once; a held floor is refused with its blockers', async () => {
+  it('The site engineer, the VP and a contractor are refused; the approver releases once; a held floor is refused with its blockers', async () => {
     const m = await demo();
     // Not a Jira admin: the acting role alone decides.
     m.jira.admins = new Set();
@@ -172,7 +172,7 @@ describe('after Certify: who owes each held dollar', () => {
     expect(owedLine({ lineNo: 4, reason: 'proof_missing', amount: 650, issueKey: 'HL-19', seq: 6, askDue: '2026-12-10', askLate: true }, 'AquaSeal')).toBe('$650: HL-19 step 6 photo, AquaSeal, late, was due Dec 10.');
     expect(owedLine({ lineNo: 4, reason: 'proof_missing', amount: 650, issueKey: 'HL-19', seq: 6 }, 'AquaSeal')).toBe('$650: HL-19 step 6 photo, AquaSeal, not asked yet.');
     expect(owedLine({ lineNo: 3, reason: 'came_back', amount: 450, issueKey: 'HL-14', opens: 'HL-19' }, 'AquaSeal')).toBe('$450: HL-19 proven, AquaSeal.');
-    expect(owedLine({ lineNo: 1, reason: 'not_seen', amount: 640, day: '2026-12-05', evidence: 'waiting' }, 'AquaSeal')).toBe('$640: crew evidence for Dec 5, QA reviews it.');
+    expect(owedLine({ lineNo: 1, reason: 'not_seen', amount: 640, day: '2026-12-05', evidence: 'waiting' }, 'AquaSeal')).toBe('$640: crew evidence for Dec 5, the site engineer reviews it.');
     expect(owedLine({ lineNo: 1, reason: 'not_seen', amount: 640, day: '2026-12-05' }, 'AquaSeal')).toBe('$640: crew evidence for Dec 5, AquaSeal.');
     expect(owedLine({ lineNo: 1, reason: 'over_allowance', amount: 320, issueKey: 'HL-10', seq: 6 }, 'AquaSeal')).toBe('$320: HL-10 step 6 over the allowance, an engineer accepts it or sends it back.');
   });

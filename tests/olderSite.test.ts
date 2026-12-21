@@ -51,7 +51,7 @@ async function story(m: Awaited<ReturnType<typeof site>>) {
 }
 
 describe('Reset the demo on a site an older seed loaded', () => {
-  it('gives what a fresh site gives: headcount on, the evidence waiting on QA, the bill trail, the graph count', async () => {
+  it('gives what a fresh site gives: crew count on, the evidence waiting on the site engineer, the bill trail, the graph count', async () => {
     const fresh = await site(false);
     expect(await resetInBatches(fresh.run)).toBeNull();
     const want = await story(fresh);
@@ -204,7 +204,7 @@ describe('Reset the demo on a site an older seed loaded', () => {
     expect(((await m.svc.getScanDraft(admin)) as { data: { source?: string } }).data).toMatchObject({ defect: 'crack by the window' });
   });
 
-  it('a site with headcounts and door codes as the seed left them writes no settings for them', async () => {
+  it('a site with crew counts and door codes as the seed left them writes no settings for them', async () => {
     const m = await site(false);
     const before = await m.store.getSettings();
     await m.svc.resetDemo(admin, { from: 0, count: 5 });

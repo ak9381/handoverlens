@@ -114,7 +114,7 @@ export default function QaWalk({ unitId, onClose, onRaised }: Props) {
           )}
           <button type="button" className="hl-link" onClick={onClose} data-testid="walk-close">Close the walk</button>
         </div>
-        {!view.canWalk && <p className="hl-walk-sub">Only QA walks a unit.</p>}
+        {!view.canWalk && <p className="hl-walk-sub">Only the site engineer walks a unit.</p>}
       </section>
     );
   }

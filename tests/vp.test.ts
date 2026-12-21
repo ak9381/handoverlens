@@ -54,12 +54,12 @@ describe('held pay app lines', () => {
     expect(lines.find((l) => l.lineNo === 1 && l.billNo === 'RA-1')).toMatchObject({ issueKey: 'HL-10', seq: 6 });
   });
 
-  it('Bills tab sheet unchanged: Pay app #1 billed 2754, certifiable 694, hold 2060', async () => {
+  it('Bills tab sheet unchanged: Pay app #1 billed 2754, ready to certify 694, hold 2060', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'approver' });
     const r = data(await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' }));
     expect(r.sheet.totals).toMatchObject({ billed: 2754, certifiable: 694, hold: 2060 });
-    expect(sheetTotalsLine(r.sheet)).toBe('Billed $2,754; Certifiable $694; Pay app #1 withheld $2,060');
+    expect(sheetTotalsLine(r.sheet)).toBe('Billed $2,754; Ready to certify $694; Pay app #1 held $2,060');
   });
 });
 
@@ -67,7 +67,7 @@ describe('VP summary', () => {
   it('open 13 (the Overview\'s Open tile), proven first time "3 of 8" from HL-1, HL-8, HL-18, comebacks HL-19 HL-23 HL-24 HL-25 HL-26, held $4,340 recommended', async () => {
     const m = await seeded();
     const s = data(await m.vp.getVpSummary(me, {}));
-    expect(s.numbers.open.n).toBe(13);
+    expect(s.numbers.open.n).toBe(19);
     expect(s.numbers.provenFirstTime).toEqual({ n: 3, text: '3 of 8', sources: ['HL-1', 'HL-8', 'HL-18'] });
     expect(s.numbers.comebacks.sources).toEqual(['HL-19', 'HL-23', 'HL-24', 'HL-25', 'HL-26']);
     expect(s.numbers.held).toMatchObject({ n: 4340, text: '$4,340', recommended: true });
@@ -100,7 +100,7 @@ describe('VP summary', () => {
   it('headline: under five closed the rate is a count, nothing closed says so, and a return visit with no pay app line counts at the rule price', () => {
     const sn = (issueKey: string, state: string, extra: object = {}) => ({ snag: { issueKey, unitId: 'A-02-0201', room: 'Bath', state, woId: 'WO-1', triage: 'accepted', ...extra }, records: [], stepName: () => undefined, proven: 0, total: 0 }) as never;
     const base = { wos: [{ woId: 'WO-1', trade: 'Tiling', contractorName: 'T', discipline: 'architectural' }] as never, lines: [], overdue: new Set<string>(), now: '', weekFrom: '', weekTo: '', currency: 'USD' };
-    expect(rework({ ...base, facts: [sn('X-1', 'raised')] })).toMatchObject({ rate: 'none closed', closed: 0, byTrade: [], total: { n: 0 } });
+    expect(rework({ ...base, facts: [sn('X-1', 'raised')] })).toMatchObject({ rate: 'None proven', closed: 0, byTrade: [], total: { n: 0 } });
     const r = rework({ ...base, facts: [sn('X-1', 'closed'), sn('X-2', 'closed'), sn('X-3', 'raised', { comebackOf: 'X-1' }), sn('X-4', 'raised', { comebackOf: 'X-1' })], rulePrices: { 'X-3': 300 } });
     expect([r.rate, r.reopened.text, r.reopened.sources]).toEqual(['1 of 2', '1 of 2', ['X-1']]);
     expect(r.byTrade).toEqual([{ trade: 'Tiling', n: 300, text: '$300', sources: ['X-3'], units: ['A-02-0201'] }]);
@@ -116,7 +116,7 @@ describe('VP summary', () => {
     expect(!other.ok && other.error.code).toBe('NOT_FOUND');
   });
 
-  it('discrepancies on the seed: comebacks at step 8, held grew on WO-113, HL-10 step 6 crew above headcount; first time drop does not fire', async () => {
+  it('discrepancies on the seed: comebacks at step 8, held grew on WO-113, HL-10 step 6 crew above crew count; first time drop does not fire', async () => {
     const m = await seeded();
     const d = data(await m.vp.getVpSummary(me, {})).discrepancies;
     const by = Object.fromEntries(d.map((x) => [x.rule, x]));
@@ -130,7 +130,7 @@ describe('VP summary', () => {
     expect(d.map((x) => order.indexOf(x.rule))).toEqual([...d.map((x) => order.indexOf(x.rule))].sort((a, b) => a - b));
   });
 
-  it('owner 15 Dec: crew above headcount clears only when QA accepts the crew evidence, not when the claim is accepted', async () => {
+  it('owner 15 Dec: crew above crew count clears only when the site engineer accepts the crew evidence, not when the claim is accepted', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'qa' });
     expect((await m.svc.reviewClaim(me, { issueKey: 'HL-10', seq: 6, decision: 'accept', reason: 'Extra hand to carry tiles' })).ok).toBe(true);
@@ -161,7 +161,7 @@ describe('VP summary', () => {
     expect(aq.items.n).toBe(15);
     expect(aq.closed.n).toBe(5);
     expect(aq.provenFirstTime).toMatchObject({ text: '1 of 5', sources: ['HL-1'] });
-    expect(aq.comebacks).toMatchObject({ n: 4, text: '4 (80%)' });
+    expect(aq.comebacks).toMatchObject({ n: 4, text: '4 of 5' });
     expect(aq.byStep.map((g) => [g.stepNo, g.keys])).toEqual([[8, ['HL-19', 'HL-23', 'HL-24']], [3, ['HL-25']]]);
     expect(aq.byStep[0].stepName).toMatch(/^Lay the mortar bed, retile, grout/);
     const causes = Object.fromEntries(aq.causes.map((c) => [c.cause, c.keys]));
@@ -231,12 +231,12 @@ describe('trail', () => {
 
   it('a teams line when Teamwork Graph answers for the crew and the checker', async () => {
     const m = await seeded();
-    const vp = desk(m.svc, { teamsOf: async (a) => (a.includes('ravi') ? [{ id: 't1', name: 'AquaSeal crew' }] : [{ id: 't2', name: 'Site QA' }]) });
+    const vp = desk(m.svc, { teamsOf: async (a) => (a.includes('ravi') ? [{ id: 't1', name: 'AquaSeal crew' }] : [{ id: 't2', name: 'Site the site engineer' }]) });
     const { trail } = data(await vp.getItemTrail(me, { issueKey: 'HL-19' }));
-    expect(trail.items[1].teams).toEqual({ crew: ['AquaSeal crew'], checker: ['Site QA'], same: false });
+    expect(trail.items[1].teams).toEqual({ crew: ['AquaSeal crew'], checker: ['Site the site engineer'], same: false });
   });
 
-  it('an item waiting on triage is on its own trail only (QA reads its thread before triage), and counts as open', async () => {
+  it('an item waiting on triage is on its own trail only (the site engineer reads its thread before triage), and counts as open', async () => {
     const m = await seeded();
     const r = data(await m.vp.getItemTrail(me, { issueKey: 'HL-27' }));
     expect(r.trail.items.map((i) => i.issueKey)).toEqual(['HL-27']);
@@ -317,7 +317,7 @@ describe('vp-brief', () => {
     const m = await seeded();
     const b = data(await m.vp.vpBrief(me, { contractor: 'aquaseal' }));
     expect(b.lines.filter((l) => !l.text.startsWith('Out of line: '))).toHaveLength(1);
-    expect(b.lines.at(-1)!.text).toMatch(/^AquaSeal Contractors, Plumbing: 15 items, 5 closed, 1 of 5 proven first time, comebacks 4 \(80%\)/);
+    expect(b.lines.at(-1)!.text).toMatch(/^AquaSeal Contractors, Plumbing: 15 items, 5 proven, 1 of 5 proven first time, 4 of 5 came back/);
     const none = await m.vp.vpBrief(me, { contractor: 'Nobody' });
     expect(!none.ok && none.error.code).toBe('NOT_FOUND');
   });

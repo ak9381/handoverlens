@@ -117,7 +117,7 @@ const entities: Record<string, Set<string>> = Object.fromEntries(
   parse(readFileSync('manifest.yml', 'utf8')).app.storage.entities.map((e: { name: string; attributes: Record<string, unknown> }) => [e.name, new Set(Object.keys(e.attributes))]),
 );
 describe('storage entities declare every field we write', () => {
-  it('snag, unit, workorder and stage record after a property, a contractor with rates, a pin on a plan image, a quick fix, a formal notice, a reviewed claim, a witness headcount, a crew confirmed on site, a door code, a crew muster, a certified running bill and the demo', async () => {
+  it('snag, unit, workorder and stage record after a property, a contractor with rates, a pin on a plan image, a quick fix, a formal notice, a reviewed claim, a witness crew count, a crew confirmed on site, a door code, a crew muster, a certified running bill and the demo', async () => {
     const m = makeService();
     const admin = { accountId: 'akash' };
     const ps = new PropertySetup({ store: m.store, jira: m.jira, confluence: m.confluence });

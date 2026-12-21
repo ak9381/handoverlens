@@ -66,7 +66,7 @@ export function residentBrief(i: BriefInput): ResidentBrief {
   const accepted = (f: TriageField) => i.draft.find((d) => d.field === f && d.status === 'accepted');
   const fromQa = (f: TriageField) => {
     const a = accepted(f);
-    return a ? `QA accepted a proposed change: ${a.reason}` : undefined;
+    return a ? `The site engineer accepted a proposed change: ${a.reason}` : undefined;
   };
   const book = i.book ? { cite: i.book } : {};
 
@@ -92,7 +92,7 @@ export function residentBrief(i: BriefInput): ResidentBrief {
 
   if (/[À-ɏ]/.test(words)) uncertain.push('Some words are not in English. The rules read English words only.');
   const thin = (words.match(/[a-z]+/gi) ?? []).length < 4;
-  if (snag.photoKey && thin) uncertain.push("The owner sent a photo with few words. Rovo can't see it; QA looks at it here.");
+  if (snag.photoKey && thin) uncertain.push("The owner sent a photo with few words. Rovo can't see it; the site engineer looks at it here.");
 
   // Possible duplicates: open items in the same home and room (any room when none is named).
   const duplicates = i.snags

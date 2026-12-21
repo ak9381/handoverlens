@@ -160,12 +160,12 @@ describe('photo-read', () => {
     await freshSite();
     await site.jira.setIssueProperty('HL-3', COMPARE_PROPERTY, { status: 'ready', verdict: 'still_there', sentence: 'The stain still shows at the spot.', confidence: 0.8, model: '@cf/google/gemma-4-26b-a4b-it', at: '2026-12-15T10:00:00.000Z', before: 'HL-3/a', after: 'HL-3/b', trigger: 'recheck' });
     const r = await call('photo-read', { issueKey: 'HL-3' });
-    expect(r.data).toMatchObject({ status: 'none', compareLine: 'Photo check on HL-3, raise photo against the latest repair photo: Still there. The stain still shows at the spot. A person decides; the gate and sign-off do not change.' });
+    expect(r.data).toMatchObject({ status: 'none', compareLine: 'Photo check on HL-3, raise photo against the latest repair photo: Still there. The stain still shows at the spot. A person decides; the Done check and sign-off do not change.' });
     await site.jira.setIssueProperty('HL-3', COMPARE_PROPERTY, { status: 'ready', verdict: 'cannot_tell', sentence: 'The after photo is too far away.', confidence: 0.2, model: 'x', at: 'x', before: 'a', after: 'b', trigger: 'qa' });
     expect((await call('photo-read', { issueKey: 'HL-3' })).data.compareLine).toMatch(/: The AI cannot tell from these photos\. The after photo is too far away\./);
     expect(JSON.stringify((await call('photo-read', { issueKey: 'HL-3' })).data)).not.toMatch(/[\u2013\u2014\u00b7]/);
   });
-  it('a stranger with an accountId of a QA person in the inputs still gets nothing (the caller comes from the context)', async () => {
+  it('a stranger with an accountId of a the site engineer person in the inputs still gets nothing (the caller comes from the context)', async () => {
     await freshSite();
     await rolesOn();
     await site.jira.setIssueProperty('HL-3', LOOK_PROPERTY, LOOK);
@@ -313,7 +313,7 @@ describe('explain-block', () => {
     const r = await call('explain-block', { issueKey: key });
     const button = /data-testid="bring-in-go">([^<]+)</.exec(readFileSync('static/building/src/Chain.tsx', 'utf8'))![1];
     expect(button).toBe('Bring into SmartSnagFix');
-    expect(r.error).toMatchObject({ code: 'NOT_FOUND', message: `${key} is not a SmartSnagFix punch item yet, so Jira refuses Done. To bring it in, open the SmartSnagFix panel on the work item and press ${button}. QA does this; SmartSnagFix then reads the unit and room from its words and QA checks the trade and room.` });
+    expect(r.error).toMatchObject({ code: 'NOT_FOUND', message: `${key} is not a SmartSnagFix punch item yet, so Jira refuses Done. To bring it in, open the SmartSnagFix panel on the work item and press ${button}. The site engineer does this; SmartSnagFix then reads the unit and room from its words and the site engineer checks the trade and room.` });
     expect((await site.jira.transition(key, 'done'))).toBe(false);
     // Explaining changes nothing: still not a punch item.
     expect(await site.store.getSnag(key)).toBeUndefined();
@@ -344,7 +344,7 @@ describe('explain-block', () => {
     }
   });
   // Live run (judge 14c): "Why can't HL-37 close?" said "record the missing steps" with none missing, and gave the step 6 line twice.
-  it('HL-10 (only a claim waits): one claim line, no missing step, and QA checks it next', async () => {
+  it('HL-10 (only a claim waits): one claim line, no missing step, and the site engineer checks it next', async () => {
     await freshSite();
     const r = await call('explain-block', { issueKey: 'HL-10' });
     expect(r.data.missing.map((m: { code: string; seq: number }) => [m.code, m.seq])).toEqual([['CLAIM_NOT_REVIEWED', 6]]);
@@ -353,9 +353,9 @@ describe('explain-block', () => {
     expect(lines.filter((l) => l.includes('[MS-WP-03, step 6]('))).toHaveLength(1);
     expect(lines.filter((l) => l.includes('claimed 5 crew, allowance 2'))).toHaveLength(1);
     expect(r.data.explanationText).not.toMatch(/missing|record the missing|record steps|not recorded/i);
-    expect(lines.at(-2)).toBe('An engineer (QA or an approver) who did not record the step accepts it with a reason or sends it back.');
+    expect(lines.at(-2)).toBe('An engineer (the site engineer or an approver) who did not record the step accepts it with a reason or sends it back.');
     expect(lines.at(-1)).toMatch(/^\[See HL-10 on the tower\]\(.+flat=.+&snag=HL-10\)$/);
-    expect(r.data.nextStep).toBe('Waiting on QA: check the claim on step 6.');
+    expect(r.data.nextStep).toBe('Waiting on the site engineer: check the claim on step 6.');
   });
   it('the agent prompt keeps each step named outside its link and quotes the explanation line by line', () => {
     const prompt = readFileSync('resource/agent/prompts/agent.txt', 'utf8');
@@ -393,10 +393,10 @@ describe('list-claims', () => {
 });
 
 describe('bill-statement', () => {
-  it('Pay app #1 for WO-113: Billed $2,754, Certifiable $694 (demo rates)', async () => {
+  it('Pay app #1 for WO-113: Billed $2,754, Ready to certify $694 (demo rates)', async () => {
     await freshSite();
     const r = await call('bill-statement', { woId: 'WO-113', billNo: '1' });
-    expect(r.data.summary).toContain('Billed $2,754; Certifiable $694');
+    expect(r.data.summary).toContain('Billed $2,754; Ready to certify $694');
   });
   it('money in the inputs is ignored: amounts come from the rates and the proof only', async () => {
     await freshSite();
@@ -404,12 +404,12 @@ describe('bill-statement', () => {
     await freshSite();
     expect(stable(await call('bill-statement', { woId: 'WO-113', billNo: '1', certified: 99999, amount: 0, rate: 1 }))).toBe(plain);
   });
-  it('owner 15 Dec: says why labor is withheld for workers not seen and what evidence is waiting; nothing in it accepts or releases', async () => {
+  it('owner 15 Dec: says why labor is held for crew not seen and what evidence is waiting; nothing in it accepts or releases', async () => {
     await freshSite();
     const r = await call('bill-statement', { woId: 'WO-113' });
     const day = r.data.statements[0].labour.days.find((d: { notSeen: number }) => d.notSeen > 0);
     expect(day).toMatchObject({ notSeen: 2, notSeenAmount: 640 });
-    expect(day.evidenceLine).toMatch(/^2 workers not seen on site on \w+ \d+; the contractor's evidence is waiting on QA's review\.$/);
+    expect(day.evidenceLine).toMatch(/^2 crew not seen on site on \w+ \d+; the contractor's evidence is waiting on the site engineer's review\.$/);
     // The agent has read-only actions here: none of its actions reviews crew evidence.
     const manifest = parse(readFileSync('manifest.yml', 'utf8'));
     const actions = manifest.modules.action.map((a: { key: string; function: string }) => a.function);
@@ -453,13 +453,13 @@ describe('contractor-scorecard', () => {
 });
 
 describe('explain-block with a severity', () => {
-  it('a severity QA set closes the explanation; Cosmetic on the full procedure adds the quick-fix suggestion', async () => {
+  it('a severity the site engineer set closes the explanation; Cosmetic on the full procedure adds the quick-fix suggestion', async () => {
     const { svc } = await freshSite();
     await svc.setActingRole({ accountId: ADMIN }, { role: 'qa' });
     expect((await svc.setSeverity({ accountId: ADMIN }, { issueKey: 'HL-13', severity: 'cosmetic' })).ok).toBe(true);
     const r = await call('explain-block', { issueKey: 'HL-13' });
     expect(r.data.severity).toBe('cosmetic');
-    expect(r.data.explanationText.split(NL).pop()).toBe('Severity: Cosmetic. A quick fix may do instead of the full procedure; QA decides.');
+    expect(r.data.explanationText.split(NL).pop()).toBe('Severity: Cosmetic. A quick fix may do instead of the full procedure; the site engineer decides.');
     // None set: no severity line at all (HL-3 reads exactly as before).
     expect((await call('explain-block', { issueKey: 'HL-3' })).data.explanationText).not.toContain('Severity');
   });
@@ -832,23 +832,23 @@ describe('read-property-book', () => {
 });
 
 describe('resident-brief', () => {
-  it("the demo's owner report HL-27 waiting for QA triage: the owner words exactly, the unit and room from the owner, MS-WP-03 step 1", async () => {
+  it("the demo's owner report HL-27 waiting for the site engineer's review: the owner words exactly, the unit and room from the owner, MS-WP-03 step 1", async () => {
     await freshSite();
     const r = await call('resident-brief', { issueKey: 'HL-27' });
     expect(r.data).toMatchObject({ issueKey: 'HL-27', unitLabel: 'Unit 0704', triage: 'pending', photo: true, words: (await site.store.getSnag('HL-27'))!.rawText, procedure: { found: true, procedureId: 'MS-WP-03', step: 1 } });
     expect(r.data.suggestion.room).toMatchObject({ value: 'Hall bath' });
   });
-  it('no issue key: the queue waiting for QA triage, HL-27 with its unit, room, trade, urgent flag, waiting since and link', async () => {
+  it('no issue key: the queue waiting for the site engineer\'s review, HL-27 with its unit, room, trade, urgent flag, waiting since and link', async () => {
     await freshSite();
     const r = await call('resident-brief', {});
     expect(r.data.items).toEqual([{ issueKey: 'HL-27', unitLabel: 'Unit 0704', room: 'Hall bath', trade: 'plumbing', urgent: false, waitingSince: (await site.store.getSnag('HL-27'))!.raisedAt, link: expect.stringMatching(/^https:\/\/.*\/browse\/HL-27$/), source: 'tenant' }]);
     expect(r.data.total).toBe(1);
   });
-  it('no owner report waiting: says "No owner reports are waiting for QA triage."', async () => {
+  it('no owner report waiting: says "No owner reports are waiting for the site engineer\'s review."', async () => {
     await freshSite();
     await site.store.putSnag({ ...(await site.store.getSnag('HL-27'))!, triage: 'accepted' });
     const r = await call('resident-brief', {});
-    expect(r.data).toMatchObject({ items: [], total: 0, message: 'No owner reports are waiting for QA triage.' });
+    expect(r.data).toMatchObject({ items: [], total: 0, message: 'No owner reports are waiting for the site engineer\'s review.' });
   });
   it('a contractor asking for the queue gets nothing', async () => {
     const { svc } = await freshSite();
@@ -1079,14 +1079,14 @@ describe('walk-answers', () => {
     expect(again.data.status).toBe('already-saved');
     expect((await site.store.listAudit('HL-27')).length).toBe(n);
   });
-  it('triage already done (a QA-raised capture): saves the walk and its trail, leaves trade and urgency as QA set them', async () => {
+  it('triage already done (a the site engineer-raised capture): saves the walk and its trail, leaves trade and urgency as the site engineer set them', async () => {
     await freshSite();
     const before = { ...(await site.store.getSnag('HL-27'))!, triage: 'accepted' as const, discipline: 'electrical' as const, urgent: false };
     await site.store.putSnag(before);
     const r = await call('walk-answers', { ...WALK });
     expect(r.ok).toBe(true);
     expect(r.data.status).toBe('saved');
-    expect(r.data.message).toBe("Make it safe first. Saved to HL-27's trail. QA already accepted it, so the trade and urgency stay as QA set them.");
+    expect(r.data.message).toBe("Make it safe first. Saved to HL-27's trail. The site engineer already accepted it, so the trade and urgency stay as the site engineer set them.");
     expect(await site.store.getMeta('walk:HL-27')).toMatchObject({ photoRead: WALK.photoRead, urgent: true });
     expect(await site.store.getSnag('HL-27')).toMatchObject({ triage: 'accepted', discipline: 'electrical', urgent: false });
     const acts = (await site.store.listAudit('HL-27')).map((x) => x.action).filter((x) => x.startsWith('walk_'));
@@ -1100,7 +1100,7 @@ describe('walk-answers', () => {
     await freshSite();
     await site.store.putSnag({ ...(await site.store.getSnag('HL-27'))!, triage: 'accepted' });
     const r = await call('walk-answers', { ...WALK, wetOrHazard: 'no' });
-    expect(r.data.message).toBe("Saved to HL-27's trail. QA already accepted it, so the trade and urgency stay as QA set them.");
+    expect(r.data.message).toBe("Saved to HL-27's trail. The site engineer already accepted it, so the trade and urgency stay as the site engineer set them.");
   });
   it('a done item is refused and nothing is saved', async () => {
     await freshSite();
@@ -1135,7 +1135,7 @@ describe('walk-answers', () => {
     expect(await bad({ spot: 'x'.repeat(201) })).toBe('VALIDATION');
     expect(await site.store.getMeta('walk:HL-27')).toBeUndefined();
   });
-  it('QA sees the walk on the item and accepts it in one call with the suggested trade and urgent flag; a contractor never sees it', async () => {
+  it('The site engineer sees the walk on the item and accepts it in one call with the suggested trade and urgent flag; a contractor never sees it', async () => {
     const { svc } = await freshSite();
     await call('walk-answers', { ...WALK, trade: 'architectural' });
     const chain = await call('get-snag', { issueKey: 'HL-27' });
@@ -1253,7 +1253,7 @@ describe('graph-patterns', () => {
     // Live 15 Dec: the agent dropped the failed steps and printed "unprovenDone: []". The answer is ready-made lines.
     const a: string[] = r.data.answer;
     expect(a[0]).toBe(top.line);
-    expect(a.find((l) => l.startsWith('Step 8, '))).toMatch(/^Step 8, [^()]+ \(MS-WP-03, step 8\): 3 comebacks \((HL-\d+ from HL-\d+, ){2}HL-\d+ from HL-\d+\)\.$/);
+    expect(a.find((l) => l.startsWith('Step 8, '))).toMatch(/^Step 8, [^()]+ \(MS-WP-03, step 8\): 3 items came back \((HL-\d+ from HL-\d+, ){2}HL-\d+ from HL-\d+\)\.$/);
     expect(a.at(-1)).toBe(r.data.inTeamworkGraph);
     expect(a.join('\n')).not.toMatch(/unprovenDone|[{}[\]]|\w+: \[|[·–—]/);
     expect(r.data).not.toHaveProperty('groups.0.unprovenDone');
@@ -1270,7 +1270,7 @@ describe('graph-patterns', () => {
     await site.store.putUnits([{ ...u, tower: 'B' }]);
     const r = await call('graph-patterns', { trade: 'waterproofing', contractor: 'aquaseal' });
     expect(r.data.groups[0].buildings).toEqual(['A', 'B']);
-    expect(r.data.groups[0].line).toMatch(/^AquaSeal Contractors, Plumbing: \d+ comebacks in 2 of 2 buildings/);
+    expect(r.data.groups[0].line).toMatch(/^AquaSeal Contractors, Plumbing: \d+ items came back in 2 of 2 buildings/);
     expect(r.data.buildings).toBe(2);
   });
   it('not connected yet: it still answers from SmartSnagFix and says how to connect', async () => {
@@ -1328,7 +1328,7 @@ describe('graph-patterns', () => {
     const r = await call('graph-patterns', { topic: 'money' });
     const a: string[] = r.data.answer;
     console.log(a.join('\n'));
-    expect(a[0]).toMatch(/^AquaSeal Contractors, WO-113, Pay app #1 \((certified by .+ on \d{4}-\d\d-\d\d|not certified yet)\): billed \$[\d,.]+, (certified|certifiable) \$[\d,.]+, withheld \$[\d,.]+\. Withheld for /);
+    expect(a[0]).toMatch(/^AquaSeal Contractors, WO-113, Pay app #1 \((certified by .+ on \d{4}-\d\d-\d\d|not certified yet)\): billed \$[\d,.]+, (certified|ready to certify) \$[\d,.]+, held \$[\d,.]+\. Held for /);
     expect(a.join('\n')).not.toMatch(/per person-day|your rate|rate is|@|[\u00b7\u2013\u2014]/);
     expect(a.at(-1)).toBe(r.data.inTeamworkGraph);
   });

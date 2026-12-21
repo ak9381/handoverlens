@@ -35,7 +35,7 @@ const which = (xs: number[], one: string, many: string) => `${xs.length === 1 ? 
 
 /** The proven headline, the same on every closed punch item: "Proven and closed, Dec 9, 2026", dated in the property's zone. */
 export function provenTitle(signedAt?: string, locale = 'en-US', timeZone?: string): string {
-  return `Proven and closed${signedAt ? `, ${new Date(signedAt).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', ...(timeZone ? { timeZone } : {}) })}` : ''}`;
+  return `Proven and signed${signedAt ? `, ${new Date(signedAt).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', ...(timeZone ? { timeZone } : {}) })}` : ''}`;
 }
 
 /**
@@ -124,6 +124,6 @@ export function setupOutcome(name: string, lines: { label: string; state: string
 /** Who drafted a resident request change: Rovo in Jira; in the local preview (no Rovo) a rule stands in, and says so. */
 export function draftSource(inForge: boolean): { label: string; note: string } {
   return inForge
-    ? { label: 'draft in Rovo', note: "Nothing changes until QA accepts. The person who asked can't accept." }
-    : { label: 'Rule check', note: "A rule read this (water near a light or outlet is urgent). In Jira, Rovo reads the brief and proposes. Nothing changes until QA accepts; the person who asked can't accept." };
+    ? { label: 'draft in Rovo', note: "Nothing changes until the site engineer accepts. The person who asked can't accept." }
+    : { label: 'Rule check', note: "A rule read this (water near a light or outlet is urgent). In Jira, Rovo reads the brief and proposes. Nothing changes until the site engineer accepts; the person who asked can't accept." };
 }

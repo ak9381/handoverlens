@@ -36,7 +36,7 @@ async function engineer() {
     await chk(page, s0 === 'Agents handed 2 units to a person today.', `engineer: the sentence counts the units ("${s0}")`);
     await chk(page, (await count(page, '[data-testid^="agents-chain-"]')) === 2, 'engineer: two chains, 1204 and 1401');
     const label = await page.getByTestId('agents-chain-A-12-1204').getAttribute('aria-label');
-    await chk(page, /^Unit 1204, HL-3: Janus, Done gate; Penn, Rovo agent; then AquaSeal Contractors crew, owes step 3$/.test(label), `engineer: a chain at rest is marks only, its accessible name reads it ("${label}")`);
+    await chk(page, /^Unit 1204, HL-3: Janus, Done check; Penn, Rovo agent; then AquaSeal Contractors crew, next is step 3$/.test(label), `engineer: a chain at rest is marks only, its accessible name reads it ("${label}")`);
     await chk(page, (await text(page, '[data-testid="agents-chain-A-12-1204"]')).trim() === '1204', 'engineer: at rest no agent name shows beside the tower');
     await chk(page, (await n(page, 'getAgentsLens')) === 1, `engineer: the lens makes one read on open (${await n(page, 'getAgentsLens')})`);
     await until(page, () => !!document.querySelector('[data-testid="tower-canvas"]')?.getAttribute('data-solid'), null, 10000);

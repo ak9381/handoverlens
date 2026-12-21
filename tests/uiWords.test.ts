@@ -25,10 +25,10 @@ describe('one vocabulary on every screen', () => {
   });
 
   it('one proven headline and one signed line', () => {
-    expect(provenTitle('2026-12-09T12:00:00Z', 'en-US')).toBe('Proven and closed, Dec 9, 2026');
-    expect(provenTitle()).toBe('Proven and closed');
+    expect(provenTitle('2026-12-09T12:00:00Z', 'en-US')).toBe('Proven and signed, Dec 9, 2026');
+    expect(provenTitle()).toBe('Proven and signed');
     // Signed at 2 AM UTC on Dec 10 is still Dec 9 on a Texas site.
-    expect(provenTitle('2026-12-10T02:00:00Z', 'en-US', 'America/Chicago')).toBe('Proven and closed, Dec 9, 2026');
+    expect(provenTitle('2026-12-10T02:00:00Z', 'en-US', 'America/Chicago')).toBe('Proven and signed, Dec 9, 2026');
     expect(signedLine('Aaron Price (site engineer)', true, { proven: 8, of: 8 })).toBe('Signed by Aaron Price (site engineer), who did none of the work. 8 of 8 steps proven.');
     expect(signedLine('Aaron Price (site engineer)', false)).toBe('Signed by Aaron Price (site engineer).');
   });
@@ -92,7 +92,7 @@ describe('setup outcome', () => {
 
 describe('who drafted a resident request change', () => {
   it('in Jira it is Rovo; in the local preview it says plainly that a rule stands in for Rovo', () => {
-    expect(draftSource(true)).toEqual({ label: 'draft in Rovo', note: "Nothing changes until QA accepts. The person who asked can't accept." });
-    expect(draftSource(false)).toEqual({ label: 'Rule check', note: "A rule read this (water near a light or outlet is urgent). In Jira, Rovo reads the brief and proposes. Nothing changes until QA accepts; the person who asked can't accept." });
+    expect(draftSource(true)).toEqual({ label: 'draft in Rovo', note: "Nothing changes until the site engineer accepts. The person who asked can't accept." });
+    expect(draftSource(false)).toEqual({ label: 'Rule check', note: "A rule read this (water near a light or outlet is urgent). In Jira, Rovo reads the brief and proposes. Nothing changes until the site engineer accepts; the person who asked can't accept." });
   });
 });

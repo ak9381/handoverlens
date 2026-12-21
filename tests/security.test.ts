@@ -153,7 +153,7 @@ describe('9 Dec review: money on work orders', () => {
     expect(chain.data.workorders.filter((w) => w.contractorName !== 'AquaSeal Contractors').some(hasMoney)).toBe(false);
   });
 
-  it('QA, the approver and a Jira admin see all rates', async () => {
+  it('The site engineer, the approver and a Jira admin see all rates', async () => {
     const { svc, jira, as } = await seeded();
     await as('qa');
     jira.admins = new Set(['akash']);

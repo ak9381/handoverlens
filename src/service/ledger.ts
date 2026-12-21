@@ -123,7 +123,7 @@ export class LedgerDesk {
   private async staff(caller: Caller, what: string): Promise<Viewer | Result<never>> {
     const v = await this.h.viewer(caller);
     if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-    if (v.persona !== 'developer' || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', `QA or the approving engineer ${what}. Switch to QA.`);
+    if (v.persona !== 'developer' || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', `The site engineer or the approver ${what}. Switch to Site engineer.`);
     return v;
   }
 
@@ -165,7 +165,7 @@ export class LedgerDesk {
       const x = await this.entryFor(p?.issueKey);
       if ('ok' in x) return x;
       const { c, e } = x;
-      if (c.payer?.status !== 'confirmed') return fail('INVALID_STATE', 'The approving engineer confirms who pays before a charge is drafted.');
+      if (c.payer?.status !== 'confirmed') return fail('INVALID_STATE', 'The approver confirms who pays before a charge is drafted.');
       const row = await this.rowOf(e, c.snag);
       const why = draftRefusal(row);
       if (why) return fail('INVALID_STATE', why);
@@ -182,8 +182,8 @@ export class LedgerDesk {
     return this.h.safe(async () => {
       const v = await this.h.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-      if (v.persona !== 'developer' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', "A contractor can't issue a charge. The billing engineer does.");
-      if (v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'The billing engineer (an approver or a Jira admin) issues a charge. Switch to Approver.');
+      if (v.persona !== 'developer' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', "A contractor can't issue a charge. The approver does.");
+      if (v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'The approver or a Jira admin issues a charge. Switch to Approver.');
       const key = String(p?.issueKey ?? '').trim().toUpperCase();
       const c = await this.h.loadChain(key);
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');

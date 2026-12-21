@@ -139,9 +139,9 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, 
                     <button type="button" className="hl-btn" data-testid="reject-procedure-change" disabled={busy} onClick={() => decide(change.id, 'reject')}>Reject</button>
                   </div>
                 )}
-                {change.status === 'draft' && !view.canDecide && <p className="hl-pc-wait">Waiting for the approving engineer.</p>}
+                {change.status === 'draft' && !view.canDecide && <p className="hl-pc-wait">Waiting for the approver.</p>}
                 <Notice msg={msg}>
-                  {msg?.override && <div className="hl-msg-override"><button type="button" className="hl-btn" data-testid="demo-override" onClick={() => decide(change.id, 'approve', true)}>Continue as the approver (one-person mode)</button></div>}
+                  {msg?.override && <div className="hl-msg-override"><button type="button" className="hl-btn" data-testid="demo-override" onClick={() => decide(change.id, 'approve', true)}>Continue as the approver (you hold both roles)</button></div>}
                 </Notice>
               </>
             ) : (

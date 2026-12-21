@@ -51,7 +51,7 @@ export function lint(text) {
 }
 
 if (process.argv[2] === '--self-test') {
-  assert.deepEqual(lint('Proven and signed, so nothing is owed.'), []);
+  assert.deepEqual(lint('Proven and signed, so nothing is left to do.'), []);
   assert.equal(lint('Payment due \u2014 now').length, 1);
   assert.equal(lint('A \u00B7 B').length, 1);
   assert.equal(lint('This is real proof.').length, 1);

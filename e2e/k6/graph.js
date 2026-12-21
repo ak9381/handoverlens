@@ -32,7 +32,7 @@ async function journey() {
     const ap = await call(page, 'graphPatterns', { topic: 'approvals' });
     ok(ap.ok && ap.data.answer.some((l) => / approved \d+ fix plans?; \d+ came back/.test(l)) && !ap.data.answer.some((l) => /@|demo:/.test(l)), 'journey: approvals names who approved the plans that came back, by display name');
     const mo = await call(page, 'graphPatterns', { topic: 'money' });
-    ok(mo.ok && /^AquaSeal Contractors, WO-113, Pay app #1 .*withheld \$/.test(mo.data.answer[0]) && !/your rate|per person-day/.test(mo.data.answer.join(' ')), 'journey: money gives withheld per pay app and why, with no rates');
+    ok(mo.ok && /^AquaSeal Contractors, WO-113, Pay app #1 .*held \$/.test(mo.data.answer[0]) && !/your rate|per person-day/.test(mo.data.answer.join(' ')), 'journey: money gives withheld per pay app and why, with no rates');
     // 20 Dec: graph-memory reads the item's record back (decisions and what the agents said), naming its source.
     const mem = await call(page, 'graphMemory', { issueKey: 'HL-3' });
     ok(mem.ok && /^HL-3: /.test(mem.data.lines[0] ?? '') && ['teamwork-graph', 'smartsnagfix'].includes(mem.data.source), `journey: graph-memory reads HL-3's record back (${mem.ok ? mem.data.source : JSON.stringify(mem.error)})`);

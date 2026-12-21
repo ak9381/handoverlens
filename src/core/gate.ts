@@ -117,7 +117,7 @@ export function evaluateGate(input: GateInput, opts: { forSign?: string; now?: s
   const g = chainGate(input, opts);
   // Before triage the decision is QA's trade and room, not a cause or plan: the headline names it (the lines stay).
   if (input.snag.triage !== 'pending' || g.allowed) return g;
-  return { ...g, explanationText: [`Triage ${input.snag.issueKey}: check the trade and room.`, ...g.explanationText.split('\n').slice(1)].join('\n') };
+  return { ...g, explanationText: [`Review ${input.snag.issueKey}: check the trade and room.`, ...g.explanationText.split('\n').slice(1)].join('\n') };
 }
 
 function chainGate(input: GateInput, opts: { forSign?: string; now?: string }): GateResult {
@@ -126,14 +126,14 @@ function chainGate(input: GateInput, opts: { forSign?: string; now?: string }): 
   const stepsById = new Map((procedure?.steps || []).map((s) => [s.stepId, s]));
 
   if (snag.state === 'no_defect') {
-    return { allowed: true, state: snag.state, missing: [], counts: { total: 0, recorded: 0, verified: 0, beforeClosingMissing: 0 }, explanationText: `${snag.issueKey} was closed as no defect.` };
+    return { allowed: true, state: snag.state, missing: [], counts: { total: 0, recorded: 0, verified: 0, beforeClosingMissing: 0 }, explanationText: `${snag.issueKey} was signed off as no defect.` };
   }
 
   if (snag.lane === 'quick') return quickGate(input, opts);
 
   // (1) Root cause confirmed by someone other than the recorder.
   if (!rca || rca.status !== 'confirmed' || !rca.confirmedBy || sameActor(rca.confirmedBy, rca.recordedBy)) {
-    missing.push({ code: 'RCA_NOT_CONFIRMED', why: !rca ? 'no root cause recorded' : rca.status === 'confirmed' ? 'cause confirmed by the person who recorded it' : 'root cause not confirmed by QA' });
+    missing.push({ code: 'RCA_NOT_CONFIRMED', why: !rca ? 'no root cause recorded' : rca.status === 'confirmed' ? 'cause confirmed by the person who recorded it' : 'root cause not confirmed by the site engineer' });
   }
 
   // (2) Plan approved by someone other than the proposer, with every required step.
@@ -277,7 +277,7 @@ function explain(issueKey: string, allowed: boolean, missing: Missing[], counts:
     }
   }
   // Only claims wait: no step is missing, so say who checks the claim instead of asking for steps.
-  const last = claimsOnly(missing) ? 'An engineer (QA or an approver) who did not record the step accepts it with a reason or sends it back.' : 'Open the punch item to record the missing steps.';
+  const last = claimsOnly(missing) ? 'An engineer (the site engineer or an approver) who did not record the step accepts it with a reason or sends it back.' : 'Open the punch item to record the missing steps.';
   return [head, ...lines, last].join('\n');
 }
 

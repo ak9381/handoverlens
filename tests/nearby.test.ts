@@ -51,7 +51,7 @@ describe('nearby contractors', () => {
     const r = rankNearby({ homeZip: '78701', trade: 'plumbing', directory: [...dir, { name: 'New Crew Plumbing', trades: ['plumbing'], baseZip: '78701', radiusMiles: 10 }], workOrderNames: ['AquaSeal Contractors'], cards });
     expect(r.map((x) => x.name)).toEqual(['Bluebonnet Pipeworks', 'AquaSeal Contractors', 'New Crew Plumbing']);
     expect(r[1]).toMatchObject({ onWorkOrder: true, closed: 4, provenFirstTime: 3, proofLine: '3 of 4 proven first time' });
-    expect(r[2].proofLine).toBe('No closed work here yet');
+    expect(r[2].proofLine).toBe('No proven work here yet');
     expect(r[2].proofShare).toBeUndefined();
   });
 
@@ -74,7 +74,7 @@ describe('nearby contractors', () => {
   it('says counts under five closed and a share from five', () => {
     expect(proofLine(2, 2)).toBe('2 of 2 proven first time');
     expect(proofLine(9, 10)).toBe('90% proven first time');
-    expect(proofLine(0, 0)).toBe('No closed work here yet');
+    expect(proofLine(0, 0)).toBe('No proven work here yet');
   });
 
   it('checks typed-in directory entries', () => {

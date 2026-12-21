@@ -93,7 +93,7 @@ export async function setupInParts(run: Run, resolver: string, onProgress: (text
 export async function loadDemo(run: Run, onProgress: (text: string) => void, payload: Record<string, unknown> = {}): Promise<{ error?: string; steps: Step[]; wowIssueKey?: string }> {
   const r = await setupInParts(run, 'setupDemoDev', onProgress, payload);
   if (r.error || !r.chainsPending) return r;
-  const e = await resetInBatches(run, (d, t) => onProgress(`Building the fix chains: ${d} of ${t}`), r.addFrom);
+  const e = await resetInBatches(run, (d, t) => onProgress(`Building the repair steps: ${d} of ${t}`), r.addFrom);
   return e ? { error: e, steps: r.steps } : r;
 }
 

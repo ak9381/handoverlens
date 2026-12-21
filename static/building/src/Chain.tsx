@@ -139,7 +139,7 @@ function gateFor(data: SnagChain, role: Role | undefined) {
   const first = gate.missing[0];
   const who: Who = waitingOn.replace(/:.*/, '');
   const rest = waitingOn.includes(':') ? waitingOn.replace(/^[^:]*:\s*/, '').replace(/;.*/, '') : '';
-  const whoName = who === 'contractor' ? data.workorder?.contractorName ?? 'the contractor' : who === 'QA' ? 'the site engineer' : who === 'approver' ? 'the approving engineer' : who;
+  const whoName = who === 'contractor' ? data.workorder?.contractorName ?? 'the contractor' : who === 'QA' ? 'the site engineer' : who === 'approver' ? 'the approver' : who;
   const claimSeq = first?.code === 'CLAIM_NOT_REVIEWED' ? first.seq : undefined;
   const openSeq = stages.find((s) => s.status === 'open' || s.status === 'rejected')?.seq;
   const witnessSeq = stages.find((s) => s.status === 'witness_pending')?.seq;
@@ -209,7 +209,7 @@ const sentence = (t: string) => `${t[0].toUpperCase()}${t.slice(1)}${/[.!?]$/.te
 function gateRules(data: SnagChain, railed: boolean): GateRule[] {
   const { gate, workorder } = data;
   // No work order yet: nobody can record a step until QA assigns a contractor, so the refusal names that.
-  const contractor = workorder?.contractorName ?? 'QA assigns a contractor';
+  const contractor = workorder?.contractorName ?? 'The site engineer assigns a contractor';
   // One row per step, in step order, with the first citation the gate gives for that step.
   const bySeq = (codes: Missing['code'][]) => {
     const rows = new Map<number | string, Missing['citation']>();
@@ -220,14 +220,14 @@ function gateRules(data: SnagChain, railed: boolean): GateRule[] {
   const known: Missing['code'][] = ['STEP_NOT_RECORDED', 'PHOTO_MISSING', 'CLAIM_NOT_REVIEWED', 'WITNESS_PENDING', 'HEADCOUNT_PENDING'];
   for (const m of gate.missing) {
     if (known.includes(m.code)) continue;
-    const who = m.code === 'PLAN_NOT_APPROVED' ? 'Approving engineer' : m.code === 'RCA_NOT_CONFIRMED' ? (/no root cause/.test(m.why) ? contractor : 'QA') : m.code === 'SIGNER_CONFLICT' || /_CONFLICT$/.test(m.code) ? 'A different person' : contractor;
+    const who = m.code === 'PLAN_NOT_APPROVED' ? 'Approver' : m.code === 'RCA_NOT_CONFIRMED' ? (/no root cause/.test(m.why) ? contractor : 'QA') : m.code === 'SIGNER_CONFLICT' || /_CONFLICT$/.test(m.code) ? 'A different person' : contractor;
     rows.push({ text: sentence(m.seq ? `Step ${m.seq}: ${m.why}` : m.why), who, cite: m.citation });
   }
   // With the step rail on screen, the missing photos are its empty frames and one line under it, not a row each.
   if (!railed) for (const [seq, cite] of bySeq(['STEP_NOT_RECORDED', 'PHOTO_MISSING'])) rows.push({ text: `Step ${seq} needs a photo.`, who: contractor, cite });
   for (const [seq, cite] of bySeq(['WITNESS_PENDING'])) rows.push({ text: `Step ${seq} waits on its video check.`, who: 'Site engineer', cite });
   for (const [seq, cite] of bySeq(['HEADCOUNT_PENDING'])) rows.push({ text: `Step ${seq} waits on a crew count.`, who: 'Site engineer', cite });
-  for (const [seq, cite] of bySeq(['CLAIM_NOT_REVIEWED'])) rows.push({ text: `Step ${seq} waits on a claim check.`, who: 'QA or approving engineer', cite });
+  for (const [seq, cite] of bySeq(['CLAIM_NOT_REVIEWED'])) rows.push({ text: `Step ${seq} waits on a claim check.`, who: 'Site engineer or approver', cite });
   if (!gate.missing.some((m) => m.code === 'SIGNER_CONFLICT')) rows.push({ text: 'Sign-off by someone who recorded no step.', who: 'Site engineer' });
   return rows;
 }
@@ -538,7 +538,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       if (r.ok)
         setAgent({
           title: "Why can't this punch item close?",
-          from: res === 'unavailable' ? 'From the gate. Rovo is not on this site.' : 'From the gate',
+          from: res === 'unavailable' ? 'From the procedure rules. Rovo is not on this site.' : 'From the procedure rules',
           body: (
             <>
               <p style={{ whiteSpace: 'pre-wrap' }}>{r.data.explanationText.split('\n')[0]}</p>
@@ -563,7 +563,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       const best = found.ok ? found.data.candidates[0] : undefined;
       if (!best) {
         setBusy(false);
-        setAgent({ title: 'Propose a fix plan', from: 'From the procedures', body: <p>No repair procedure matches this defect. Ask the approving engineer to add a procedure page labelled punchwalk-procedure.</p> });
+        setAgent({ title: 'Propose a fix plan', from: 'From the procedures', body: <p>No repair procedure matches this defect. Ask the approver to add a procedure page labelled punchwalk-procedure.</p> });
         return;
       }
       const proc = await call<any>('getProcedure', { pageId: best.pageId });
@@ -587,7 +587,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
                 </li>
               ))}
             </ol>
-            <p>{saved.ok ? 'Saved as a proposal. The approving engineer must approve it.' : `Not saved: ${saved.error.message}`}</p>
+            <p>{saved.ok ? 'Saved as a proposal. The approver must approve it.' : `Not saved: ${saved.error.message}`}</p>
           </>
         ),
       });
@@ -597,7 +597,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     }
     if (job === 'payer') {
       const r = await call<any>('draftPayer', { issueKey });
-      setAgent({ title: 'Who pays?', from: 'From the who-pays rules', body: r.ok ? <p>Basis: {r.data.basis}. Payer: {r.data.payer}. Rule: {r.data.explanation} This is a draft the approving engineer confirms. Indicative, not legal advice.</p> : <p>{r.error.message}</p> });
+      setAgent({ title: 'Who pays?', from: 'From the who-pays rules', body: r.ok ? <p>Basis: {r.data.basis}. Payer: {r.data.payer}. Rule: {r.data.explanation} This is a draft the approver confirms. Indicative, not legal advice.</p> : <p>{r.error.message}</p> });
       await load();
     }
   };
@@ -631,7 +631,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const noticeDone = [snag.noticeAt && `Notice received ${fmtDate(snag.noticeAt, data.rules)}`, snag.offerAt && `offer ${fmtDate(snag.offerAt, data.rules)}`, snag.acceptedAt && `accepted ${fmtDate(snag.acceptedAt, data.rules)}`].filter(Boolean).join(', ');
   const details = [
     // Cosmetic picked: the lane stays as it is (never switched for QA), and the line says so instead of arguing for it.
-    <div key="lane" data-testid="lane">{suggestsQuickFix(snag) ? 'Full procedure for now. QA may switch to a quick fix.' : <>{snag.lane === 'quick' ? 'Quick fix' : 'Full procedure'}{laneWhy ? ` because: “${laneWhy}”` : ''}</>}</div>,
+    <div key="lane" data-testid="lane">{suggestsQuickFix(snag) ? 'Full procedure for now. The site engineer may switch to a quick fix.' : <>{snag.lane === 'quick' ? 'Quick fix' : 'Full procedure'}{laneWhy ? ` because: “${laneWhy}”` : ''}</>}</div>,
     data.due.stage === 'warranty' && data.cover.inside !== null && !done && (
       <div key="cover" className={data.cover.inside ? '' : 'hl-overdue'} data-testid="cover">
         {data.cover.inside ? `Inside ${data.cover.kind} cover (${data.cover.years} yr, to ${fmtDate(data.cover.ends, data.rules)})` : `Outside ${data.cover.kind} cover: it ended ${fmtDate(data.cover.ends, data.rules)}`}
@@ -734,7 +734,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       <h2><HoldTag issueKey={snag.issueKey} proven={done} big refused={refused && showGate} jira={!inJira} /></h2>
       {!inJira && !recording && <StateLozenge state={snag.state} />}
       {snag.urgent && !done && <span className="hl-loz danger">Urgent</span>}
-      {data.due.overdue && !done && <span className="hl-loz danger" data-testid="overdue">Overdue {-data.due.daysLeft} {-data.due.daysLeft === 1 ? 'day' : 'days'}</span>}
+      {data.due.overdue && !done && <span className="hl-loz danger" data-testid="overdue">Late {-data.due.daysLeft} {-data.due.daysLeft === 1 ? 'day' : 'days'}</span>}
     </div>
   );
   const band = showGate ? (
@@ -955,7 +955,7 @@ function Fold({ id, title, want, children }: { id: string; title: string; want?:
  */
 function History({ data }: { data: SnagChain }) {
   const [all, setAll] = useState(false);
-  const nameOf = (a: string) => (data.names[a] ?? a).replace(/ \((\w+)\)$/, (_m, r) => ` as ${r === 'qa' ? 'QA' : r[0].toUpperCase() + r.slice(1)}`);
+  const nameOf = (a: string) => (data.names[a] ?? a).replace(/ \((\w+)\)$/, (_m, r) => ` as ${r === 'qa' ? 'Site engineer' : r[0].toUpperCase() + r.slice(1)}`);
   const rows = itemThread(data.audit, [], nameOf, () => undefined);
   const shown = all ? rows : rows.slice(-3);
   return (
@@ -1040,7 +1040,7 @@ function DecisionCard({ data, role, w, act, goTo, sign, legal }: { data: SnagCha
     const urgentPick = data.walk ? { urgent: !!data.walk.urgent } : lookTrade ? { urgent: !!data.look?.hazard } : {};
     const needStep = !!data.comeback?.steps.length;
     props = {
-      sentence: `Triage ${key}: check the trade and room.`,
+      sentence: `Review ${key}: check the trade and room.`,
       // The photo read's questions and the person's answers sit under the raise photo.
       ...(data.look ? { body: <LookThread look={data.look} /> } : {}),
       hazard: !!snag.urgent || isHazard(snag.rawText),
@@ -1048,7 +1048,7 @@ function DecisionCard({ data, role, w, act, goTo, sign, legal }: { data: SnagCha
       primary: {
         label: `Accept as ${TRADE[trade] ?? trade}`,
         testid: 'decide-triage-accept',
-        disabledWhy: w.why ?? (!snag.room ? 'Pick the room in the triage box first.' : needStep ? 'Mark the step that failed in the triage box first.' : undefined),
+        disabledWhy: w.why ?? (!snag.room ? 'Pick the room in the first check box first.' : needStep ? 'Mark the step that failed in the first check box first.' : undefined),
         onClick: async () => { await act('triageSnag', { decision: 'accept', discipline: trade, room: snag.room, ...urgentPick }, 'Accepted as a punch item and sent to the contractor.'); },
       },
       secondary: {
@@ -1219,7 +1219,7 @@ function ComebackMark({ data, role, busy, act }: TabProps) {
       </p>
       {back.was?.length ? (
         <ul className="hl-cb-was" data-testid="comeback-was" aria-label="Earlier marks">
-          {back.was.map((w, i) => <li key={i}><s>Step {w.stepNo}</s> <span>changed by {w.changedBy || 'QA'}: {w.reason}</span></li>)}
+          {back.was.map((w, i) => <li key={i}><s>Step {w.stepNo}</s> <span>changed by {w.changedBy || 'the site engineer'}: {w.reason}</span></li>)}
         </ul>
       ) : null}
       {open && (
@@ -1260,7 +1260,7 @@ function BringIn({ issueKey, onDone }: { issueKey: string; onDone: () => void })
   return (
     <section className="hl-card-box" data-testid="bring-in">
       <b>{issueKey} is not in SmartSnagFix yet</b>
-      <p style={{ color: 'var(--hl-subtle)', margin: '6px 0 10px' }}>It can't be closed until it is. SmartSnagFix reads the unit and room from its words, then QA checks the trade and room.</p>
+      <p style={{ color: 'var(--hl-subtle)', margin: '6px 0 10px' }}>It can't be closed until it is. SmartSnagFix reads the unit and room from its words, then the site engineer checks the trade and room.</p>
       <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={go} data-testid="bring-in-go">Bring into SmartSnagFix</button>
       {err && <div style={{ marginTop: 8 }}><ErrorMsg message={err} /></div>}
     </section>
@@ -1327,7 +1327,7 @@ function LookCard({ look }: { look: NonNullable<SnagChain['look']> }) {
         <span className="hl-agent-label"><Mark id="iris" size={16} />Iris, photo read (a suggestion)</span>
         {look.hazard && !waiting && <span className="hl-loz danger">Hazard now</span>}
       </div>
-      {waiting ? <p data-testid="look-pending">Reading the photo</p> : failed ? <p data-testid="look-error">The photo could not be read. Triage it from the words.</p> : (
+      {waiting ? <p data-testid="look-pending">Reading the photo</p> : failed ? <p data-testid="look-error">The photo could not be read. Review it from the words.</p> : (
         <>
           <p data-testid="look-seen">{look.seen}</p>
           {trade && <p className="sub" data-testid="look-trade">Suggests {trade}{look.hazard ? ', urgent' : ''}</p>}
@@ -1420,7 +1420,7 @@ function TriageBox({ data, role, busy, act }: TabProps) {
           </div>
         </>
       ) : (
-        <div className="hl-empty" style={{ padding: 8 }}>QA checks this first. Switch to QA.</div>
+        <div className="hl-empty" style={{ padding: 8 }}>The site engineer checks this first. Switch to Site engineer.</div>
       )}
     </section>
   );
@@ -1519,7 +1519,7 @@ function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean })
             {photo && <img className="hl-photo" src={photo.preview} alt="Evidence" />}
             {perr && <ErrorMsg message={perr} />}
           </div>
-          <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => act('recordRca', { method, causeClass: cause, causedByWo: wo || undefined, note, photoKey: photo?.photoKey, photoSha: photo?.sha }, 'The cause is recorded, and QA confirms it next.')}>Record cause</button>
+          <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => act('recordRca', { method, causeClass: cause, causedByWo: wo || undefined, note, photoKey: photo?.photoKey, photoSha: photo?.sha }, 'The cause is recorded, and the site engineer confirms it next.')}>Record cause</button>
         </div>
       ) : (
         !rca && <div className="hl-empty">{role === 'contractor' ? 'The cause can be recorded while the punch item is raised.' : "The contractor's engineer records the root cause here."}</div>
@@ -1812,9 +1812,9 @@ function ProofMarks({ stage }: { stage: StageRow }) {
       ) : (
         <span title="When the photo was taken in SmartSnagFix, by the phone's clock">{r.capturedAt ? `${r.channel === 'phone' ? 'recorded on the phone' : 'photo in app'}, time from the phone, ${shortTime(r.capturedAt, tz)}` : 'capture time unknown'}</span>
       )}
-      {r.hours !== undefined && <span title="Hours the crew said on the phone. For the record only: labor on the bill is the crew and the daily headcount">{r.hours} h said</span>}
+      {r.hours !== undefined && <span title="Hours the crew said on the phone. For the record only: labor on the pay app is the crew and the daily crew count">{r.hours} h said</span>}
       {r.doorCheck === 'ok' && <span title="Door code checked: the code on this unit's door was entered with the step">door checked</span>}
-      {stage.crew && <span title="Crew by source: what the contractor claimed, what the daily headcount counted, and what someone who did not record the step confirmed" data-testid={`crew-line-${stage.seq}`}>{crewLine(stage.crew)}</span>}
+      {stage.crew && <span title="Crew by source: what the contractor claimed, what the daily crew count counted, and what someone who did not record the step confirmed" data-testid={`crew-line-${stage.seq}`}>{crewLine(stage.crew)}</span>}
       {r.measuredQty !== undefined && stage.step?.quantity && <span title="Measured by the site engineer">measured {r.measuredQty} {stage.step.quantity.unit}{r.areaTag ? `, ${r.areaTag}` : ''}</span>}
     </small>
   );
@@ -1914,8 +1914,8 @@ function StepList({ data, role, busy, act, nextStage, done, gateShown, cardSeq, 
                   )}
                   <span className={`hl-tile-badge ${kind}`} aria-hidden="true" />
                   {s.step?.witness && <span className="hl-tile-hold" title="Video check: hard to verify once covered" aria-hidden="true"><Icon name="camera" size={10} /></span>}
-                  {s.addedAfter && <span className="hl-tile-new" title={`Added after ${s.addedAfter} comebacks`} data-testid={`added-after-${s.seq}`}><Icon name="repeat" size={12} /><span className="hl-sr" data-sr>Added after {s.addedAfter} comebacks</span></span>}
-                  {s.tightened && <span className="hl-tile-new" title={`Tightened from ${s.tightened.from} to ${s.tightened.to} after ${s.tightened.after} comebacks`} data-testid={`tightened-${s.seq}`}><Icon name="sliders" size={12} /><span className="hl-sr" data-sr>Tightened after {s.tightened.after} comebacks</span></span>}
+                  {s.addedAfter && <span className="hl-tile-new" title={`Added after ${s.addedAfter} items came back`} data-testid={`added-after-${s.seq}`}><Icon name="repeat" size={12} /><span className="hl-sr" data-sr>Added after {s.addedAfter} comebacks</span></span>}
+                  {s.tightened && <span className="hl-tile-new" title={`Tightened from ${s.tightened.from} to ${s.tightened.to} after ${s.tightened.after} items came back`} data-testid={`tightened-${s.seq}`}><Icon name="sliders" size={12} /><span className="hl-sr" data-sr>Tightened after {s.tightened.after} comebacks</span></span>}
                 </span>
                 <span className="hl-tile-name"><b>{s.seq}</b> <span className="hl-sr" data-sr>{name}</span></span>
                 <span className="hl-sr" data-sr><StageLozenge status={s.status} /></span>
@@ -2244,7 +2244,7 @@ function QuickFix({ data, role, busy, act }: TabProps) {
         <div style={{ margin: '8px 0' }}><PhotoThumb photoKey={r?.photoKey} hint={snag.rawText} big /></div>
         {role === 'qa' ? (
           <>
-            <p className="hl-field-help">Not fixed? Say why and send it back.</p>
+            <p className="hl-field-help">If it is not fixed, say why and send it back.</p>
             <div className="hl-row">
               <input className="hl-input" style={{ flex: 1 }} placeholder="Why it's not fixed" aria-label="Why it's not fixed" value={reason} onChange={(e) => setReason(e.target.value)} />
               <button className="hl-btn" data-testid="quick-reject" disabled={busy || reason.trim().length < 3} onClick={() => act('rejectQuickFix', { reason }, (d: { lane: string }) => ({ kind: 'warning', text: d.lane === 'proven' ? 'Sent back for the full procedure: every step of your procedure applies now.' : 'Sent back to the contractor with your reason.' }))}>Send back</button>
@@ -2391,7 +2391,7 @@ function AssignBox({ data, role, busy, act }: TabProps) {
           )}
         </>
       ) : (
-        <p className="hl-field-help">QA picks one.</p>
+        <p className="hl-field-help">The site engineer picks one.</p>
       )}
     </div>
   );
@@ -2442,7 +2442,7 @@ function LaneSwitch({ to, busy, act }: { to: 'quick' | 'proven'; busy: boolean; 
   return (
     <span className="hl-row" style={{ display: 'inline-flex', marginLeft: 6 }}>
       <input className="hl-input" style={{ width: 180 }} autoFocus placeholder="Why?" value={why} onChange={(e) => setWhy(e.target.value)} />
-      <button className="hl-btn" disabled={busy || why.trim().length < 3} onClick={async () => { await act('setLane', { lane: to, reason: why }, 'The lane is changed.'); setOpen(false); }}>Save</button>
+      <button className="hl-btn" disabled={busy || why.trim().length < 3} onClick={async () => { await act('setLane', { lane: to, reason: why }, to === 'quick' ? 'Switched to quick fix.' : 'Switched to full procedure.'); setOpen(false); }}>Save</button>
     </span>
   );
 }

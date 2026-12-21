@@ -165,7 +165,7 @@ export class RecheckDesk {
       const failedSeq = this.pickSeq(c, p.failedStep);
       if (failedSeq && 'ok' in failedSeq) return failedSeq;
       const noDefect = sn.state === 'no_defect';
-      const raw = noDefect ? `Was closed as no defect: ${sn.issueKey}. ${note}` : `Came back after ${sn.issueKey}: ${note}`;
+      const raw = noDefect ? `Was signed off as no defect: ${sn.issueKey}. ${note}` : `Came back after ${sn.issueKey}: ${note}`;
       const back = await this.openComeback(sn, { actor, raw, why: `A re-check found ${sn.issueKey} not fixed.`, source: 'field', issueKey: opts.captureKey, photo: p.photo, failedSeq: failedSeq?.seq, note, urgent, accountId: opts.accountId });
       // The owner's request follows the repair, as with the owner's own No; the owner is told QA reopened it.
       const owner = sn.ownerRequestKey;
@@ -302,12 +302,12 @@ export class RecheckDesk {
       if (!sn) return fail('NOT_FOUND', 'Unknown punch item');
       const blocked = await this.h.guard(v, sn);
       if (blocked) return blocked;
-      if (v.persona !== 'developer' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA triages. Switch to QA.');
-      if (sn.triage !== 'pending') return fail('INVALID_STATE', 'This report has already been triaged.');
+      if (v.persona !== 'developer' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer reviews. Switch to Site engineer.');
+      if (sn.triage !== 'pending') return fail('INVALID_STATE', 'This report has already been reviewed.');
       const ofKey = String(p?.of ?? '').trim().toUpperCase();
       const of = await this.h.store.getSnag(ofKey);
       if (!of || of.issueKey === sn.issueKey) return fail('VALIDATION', `${ofKey || 'That'} is not another punch item.`);
-      if (of.duplicateOf || of.state === 'no_defect') return fail('VALIDATION', `${of.issueKey} is closed without a repair. Pick the item being fixed.`);
+      if (of.duplicateOf || of.state === 'no_defect') return fail('VALIDATION', `${of.issueKey} was signed off without a repair. Pick the item being fixed.`);
       if (of.unitId !== sn.unitId) return fail('VALIDATION', `${of.issueKey} is in another unit.`);
       const now = this.h.now();
       await this.h.commit([
@@ -349,7 +349,7 @@ export class RecheckDesk {
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const blocked = await this.h.guard(v, c.snag);
       if (blocked) return blocked;
-      if (v.persona !== 'developer' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA moves an item. Switch to QA.');
+      if (v.persona !== 'developer' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer moves an item. Switch to Site engineer.');
       const sn = c.snag;
       if (DONE_STATES.includes(sn.state) || sn.state === 'signed') return fail('INVALID_STATE', `${sn.issueKey} is closed.`);
       if (c.records.length) return fail('INVALID_STATE', `Steps were recorded at ${sn.unitId.split('-').pop()} ${sn.room}; raise a new item for the other place.`);

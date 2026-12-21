@@ -22,14 +22,14 @@ describe('scorecard (core)', () => {
     list.push(snag('W1', { comebackOf: list[0].issueKey }));
     const [sc] = scorecards([wo('W1', 'Acme')], list, [], 'USD');
     expect(sc).toMatchObject({ contractor: 'Acme', assigned: 7, closed: 5, comebacks: [{ issueKey: list[6].issueKey, of: list[0].issueKey, unitId: 'A-01-101' }], comebackRate: '20%', medianDaysToClose: 3 });
-    expect(sc.line).toBe('5 closed, 1 comeback (20%), no claims over allowance');
+    expect(sc.line).toBe('5 proven, 1 item came back (20%), no claims over allowance');
   });
 
   it('under five closed: counts, not percentages', () => {
     const a = closed('W1', 2);
     const [sc] = scorecards([wo('W1', 'Acme')], [a, closed('W1', 4), closed('W1', 6), snag('W1', { comebackOf: a.issueKey })], [], 'USD');
     expect(sc.comebackRate).toBe('1 of 3');
-    expect(sc.line).toContain('1 comeback (1 of 3)');
+    expect(sc.line).toContain('1 item came back (1 of 3)');
     expect(sc.line).not.toMatch(/%/);
   });
 
@@ -41,14 +41,14 @@ describe('scorecard (core)', () => {
     expect(cards.find((c) => c.contractor === 'Second')!.comebacks).toEqual([]);
   });
 
-  it('claims over allowance by decision, and the withheld amount when the work order has rates', () => {
+  it('claims over allowance by decision, and the held amount when the work order has rates', () => {
     const w = { ...wo('W1', 'Acme'), labourRate: 100 };
     const row = (seq: number, status: 'within' | 'waiting' | 'accepted' | 'sent_back', over: number) => ({ issueKey: 'HL-1', unitId: 'A', room: 'Bath', seq, recordedAt: '2026-11-02T00:00:00.000Z', status, crewClaimed: 2 + over, crewAccepted: status === 'accepted' ? 2 + over : 2, crewOver: status === 'accepted' ? 0 : over });
     const st = billStatement(w, [row(1, 'within', 0), row(2, 'accepted', 1), row(3, 'sent_back', 2), row(4, 'waiting', 1)]);
     const [sc] = scorecards([w], [snag('W1')], [st], 'USD');
     expect(sc).toMatchObject({ claimsOver: 3, claimsAccepted: 1, claimsSentBack: 1, claimsWaiting: 1, withheld: 300 });
     expect(sc.line).toContain('3 claims over allowance: 1 accepted, 1 sent back, 1 waiting');
-    expect(sc.detail).toContain('$300 withheld');
+    expect(sc.detail).toContain('$300 held');
     const [unpriced] = scorecards([wo('W1', 'Acme')], [snag('W1')], [billStatement(wo('W1', 'Acme'), [row(2, 'sent_back', 1)])], 'USD');
     expect(unpriced.withheld).toBeUndefined();
   });

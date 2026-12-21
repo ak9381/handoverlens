@@ -66,12 +66,12 @@ describe('discrepancy rules', () => {
     expect(rules(run(closedSet(6, 1, 6, 1)))).toEqual([]);
   });
 
-  it('crew claimed above the headcount seen on site', () => {
+  it('crew claimed above the crew count seen on site', () => {
     const [d] = run([], { headcount: [{ issueKey: 'HL-10', seq: 6, claimed: 5, seen: 3, ref: 'WO-113 Pay app #1 line 1' }, { issueKey: 'HL-1', seq: 2, claimed: 2, seen: 2 }] });
     expect(d).toMatchObject({ rule: 'crew_above_headcount', text: 'HL-10 step 6: claimed 5 crew, 3 seen on site', sources: ['HL-10', 'WO-113 Pay app #1 line 1'] });
   });
 
-  it('a crew claim an engineer accepted with a reason is checked: no crew above headcount row', () => {
+  it('a crew claim an engineer accepted with a reason is checked: no crew above crew count row', () => {
     expect(rules(run([], { headcount: [{ issueKey: 'HL-10', seq: 6, claimed: 5, seen: 3, accepted: true }] }))).toEqual([]);
   });
 
@@ -85,7 +85,7 @@ describe('discrepancy rules', () => {
     const cb = (k: string) => facts(snag(k, { comebackOf: 'X', raisedAt: daysAgo(10) }), { failed: { stepId: 'MS-EL-02#5', note: 'patch' } });
     const all = run([...closedSet(6, 3, 6, 1), cb('HL-7'), cb('HL-8'), cb('HL-9')], {
       headcount: [{ issueKey: 'HL-10', seq: 6, claimed: 5, seen: 3 }],
-      waiting: [{ issueKey: 'HL-11', what: 'report waits on QA triage', since: daysAgo(5) }],
+      waiting: [{ issueKey: 'HL-11', what: 'report waits on the site engineer\'s review', since: daysAgo(5) }],
     });
     expect(rules(all)).toEqual(['comebacks_at_step', 'first_time_dropped', 'crew_above_headcount', 'waiting_review']);
     for (const d of all) {

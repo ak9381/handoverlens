@@ -438,7 +438,7 @@ export function boqCards(p: BoqProof, lines: ReconLine[] = [], currency = 'USD')
       holdAmount,
       exception,
       line: `${i.code} ${i.description}, done ${trim(done)} of ${trim(i.contractQty)} ${i.unit}${labourText}${normPart}`,
-      amounts: !mine.length ? 'Not on a bill yet' : `Certify ${money(certifiableAmount, currency)}; hold ${money(holdAmount, currency)}${noRate ? ' (no rate on some lines, left out)' : ''}`,
+      amounts: !mine.length ? 'Not on a pay app yet' : `Certify ${money(certifiableAmount, currency)}; hold ${money(holdAmount, currency)}${noRate ? ' (no rate on some lines, left out)' : ''}`,
     };
   });
   return [...cards.filter((c) => c.exception), ...cards.filter((c) => !c.exception)];

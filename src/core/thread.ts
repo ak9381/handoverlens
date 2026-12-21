@@ -27,13 +27,13 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'reopened_in_jira': return 'Moved out of Done in Jira';
     case 'jira_edited': return 'Edited in Jira; the original words are kept';
     case 'moved': return `Moved from ${d.from} to ${d.to}`;
-    case 'closed_duplicate': return `Closed as the same as ${d.of}`;
+    case 'closed_duplicate': return `Marked as the same as ${d.of}`;
     case 'duplicate_merged': return `Reported again as ${d.from}`;
     case 'comeback_step_marked': return `Marked step ${stepNo(d.stepId)} as failed`;
     case 'comeback_step_corrected': return `Changed failed step from ${stepNo(d.from)} to ${stepNo(d.to)}`;
     case 'owner_not_fixed': return 'Owner said it is not fixed';
-    case 'triage_accepted': return 'Accepted at triage';
-    case 'triage_rejected': return 'Rejected at triage';
+    case 'triage_accepted': return 'Accepted at review';
+    case 'triage_rejected': return 'Rejected at review';
     case 'rca_recorded': return `Recorded cause: ${String(d.causeClass ?? '').replace(/_/g, ' ')}${d.method ? `, ${d.method}` : ''}`;
     case 'rca_confirmed': return 'Confirmed the cause';
     case 'rca_returned': return 'Returned the cause';
@@ -45,11 +45,11 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'stage_rejected': return `Recorded ${step}${onPhone(d)}, outside the procedure`;
     case 'quick_fix_recorded': return `Recorded the quick fix${onPhone(d)}`;
     case 'quick_fix_rejected': return 'Rejected the quick fix';
-    case 'fixer_done': return `${d.fixer ?? 'The fixer'} finished the work and added a photo; QA checks and signs`;
+    case 'fixer_done': return `${d.fixer ?? 'The fixer'} finished the work and added a photo; the site engineer checks and signs`;
     case 'fixer_asked': return `Asked ${d.count ?? 'the'} ${d.count === 1 ? 'fixer' : 'fixers'} near the home for a price`;
     case 'fixer_priced': return `${d.fixer ?? 'A fixer'} quoted $${d.amount}`;
     case 'fixer_picked': return `Picked ${d.fixer ?? 'a fixer'}${d.amount !== undefined ? ` at the quoted $${d.amount}` : ''}`;
-    case 'fixer_checked': return d.looksDone ? 'QA looked at the fixer\'s photo: looks done' : 'QA looked at the fixer\'s photo: not done';
+    case 'fixer_checked': return d.looksDone ? 'The site engineer looked at the fixer\'s photo: looks done' : 'The site engineer looked at the fixer\'s photo: not done';
     case 'reviewer_notified': {
       const who = ROLE_WORDS[readRole(d.role) ?? 'qa'];
       return d.accountIds?.length ? `Notified ${d.accountIds.map(nameOf).join(', ')} (${who})` : `No one else to notify (${who})`;

@@ -15,8 +15,8 @@ async function setup() {
 }
 type Ctx = Awaited<ReturnType<typeof setup>>;
 
-describe('QA marks the failed step when a comeback is triaged', () => {
-  it('the comeback waits for QA: it is not routed until QA picks a step of the pinned procedure and says why', async () => {
+describe('The site engineer marks the failed step when a comeback is reviewed', () => {
+  it('the comeback waits for QA: it is not routed until the site engineer picks a step of the pinned procedure and says why', async () => {
     const ctx = await setup();
     const { svc, store, as } = ctx;
     const key = await cameBack(ctx, 'A-05-0504', 'HL-8', 'The outlet is dead again');
@@ -58,7 +58,7 @@ describe('QA marks the failed step when a comeback is triaged', () => {
     expect(pat.ok && pat.data.procedures[0].groups[0].comebacks[0]).toMatchObject({ ownerWords: raw, note: 'Insulation test read low; the box was wet', comebackOf: 'HL-8' });
   });
 
-  it("Reset DemoDev puts the seeded marks back and keeps QA's marks on comebacks raised on this site", async () => {
+  it("Reset DemoDev puts the seeded marks back and keeps the site engineer's marks on comebacks raised on this site", async () => {
     const ctx = await setup();
     const { svc, store, as } = ctx;
     const key = await cameBack(ctx, 'A-05-0504', 'HL-8', 'The outlet is dead again');

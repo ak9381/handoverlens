@@ -162,7 +162,7 @@ describe('waiting fixture (until S3 waitingFor merges)', () => {
     expect(f(chain({}, { actorId: 'ray:qa' }), 'qa')?.why).toBeUndefined();
   });
 
-  it('triage waits on QA; a proposed plan waits on the approver and blocks its proposer', async () => {
+  it('triage waits on the site engineer; a proposed plan waits on the approver and blocks its proposer', async () => {
     const f = await fixture();
     expect(f(chain({ snag: { state: 'raised', triage: 'pending', issueKey: 'HL-61' }, stages: [] }), 'qa')).toMatchObject({ decision: 'triage', mine: true });
     const plan = chain({ snag: { state: 'rca_confirmed', issueKey: 'HL-7' }, stages: [], plan: { status: 'proposed', proposedBy: 'ann:approver' } }, { actorId: 'ann:approver' });

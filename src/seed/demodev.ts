@@ -142,7 +142,7 @@ export const SEED_ACTORS = {
   witness: 'demo:arun:witness',
 };
 export const SEED_NAMES: Record<string, string> = {
-  'demo:priya:qa': 'Paula Nash (QA)',
+  'demo:priya:qa': 'Paula Nash (site engineer)',
   'demo:ravi:contractor': 'Ray Kim (contractor)',
   'demo:meera:approver': 'Megan Shaw (approver)',
   'demo:arun:witness': 'Aaron Price (site engineer)',

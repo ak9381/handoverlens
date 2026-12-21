@@ -354,7 +354,7 @@ async function approver() {
     await go(page, '?mock&role=approver&tab=bills&lines');
     await page.getByTestId('ra-totals').waitFor();
     const totals = await text(page, '[data-testid="ra-totals"]');
-    await chk(page, /Certifiable \$\d[\d,]*; (Pay app #1 )?[Ww]ithheld \$\d[\d,]*/.test(totals), `approver: the bill shows what is certifiable and what is held ("${totals}")`);
+    await chk(page, /Ready to certify \$\d[\d,]*; (Pay app #1 )?[Hh]eld \$\d[\d,]*/.test(totals), `approver: the bill shows what is certifiable and what is held ("${totals}")`);
     await page.getByTestId('bill-WO-113').waitFor();
     if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
     await page.getByTestId('ra-sheet').waitFor();
@@ -364,8 +364,8 @@ async function approver() {
     const st = await text(page, '[data-testid="ra-status"]');
     await chk(page, /Certified by .* Read only\./.test(st), `approver: Pay app #1 is certified ("${st}")`);
     const held = await text(page, '[data-testid="bill-check"]');
-    const w = /withheld \$([\d,]+)/i.exec(held);
-    await chk(page, !!w && w[1] !== '0', `approver: the certified pay app still holds the unproven amount (${w ? w[0] : 'no withheld line'})`);
+    const w = /held \$([\d,]+)/i.exec(held);
+    await chk(page, !!w && w[1] !== '0', `approver: the certified pay app still holds the unproven amount (${w ? w[0] : 'no held line'})`);
     await clean(page, errors, 'approver');
   } finally {
     await snap(page, 'approver-end');
@@ -445,7 +445,7 @@ async function owner() {
     await page.getByTestId('tfixed-no-HL-8').click();
     await page.locator('[data-testid="tfixed-HL-8"] textarea').fill('The outlet still sparks when the TV is plugged in');
     await timed('owner-not-fixed', () => page.getByTestId('tfixed-no-send-HL-8').click(), visible(page, '[data-testid="tfixed-back-HL-8"]'));
-    await chk(page, /reopened it/.test(await text(page, '[data-testid="tfixed-back-HL-8"]')), `owner: Not fixed reopens HL-8 ("${await text(page, '[data-testid="tfixed-back-HL-8"]')}")`);
+    await chk(page, /back on the list/.test(await text(page, '[data-testid="tfixed-back-HL-8"]')), `owner: Not fixed reopens HL-8 ("${await text(page, '[data-testid="tfixed-back-HL-8"]')}")`);
     // Watch the repair of HL-8, from its card.
     const more = page.locator('[data-testid="tsnag-HL-8"] .hl-ps-more');
     if (await more.count()) await more.click();
@@ -491,7 +491,7 @@ async function vp() {
     await chk(page, !before.includes(`${key} `), `vp: ${key}, waiting an hour, is not out of line yet ("${before.slice(0, 140)}")`);
     await previewWait(page, 2 * DAY + HOUR);
     const after = await waits();
-    await chk(page, after.includes(`${key} report waits on QA triage`), `vp: after 2 days the waiting rule lists ${key} ("${after.slice(0, 200)}")`);
+    await chk(page, after.includes(`${key} report waits on review by the site engineer`), `vp: after 2 days the waiting rule lists ${key} ("${after.slice(0, 200)}")`);
     await clean(page, errors, 'vp');
   } finally {
     await snap(page, 'vp-end');
@@ -544,7 +544,7 @@ async function fixer() {
     // A double tap on Done records it once.
     await timed('fixer-done', () => page.evaluate(() => { const b = document.querySelector('[data-testid="job-done"]'); b.click(); b.click(); }), visible(page, '[data-testid="job-finished-photo"]'));
     const status = await text(page, '[data-testid="job-status"]');
-    await chk(page, status.startsWith(`Done. QA checks ${item} and signs.`), `fixer: Done hands ${item} to QA ("${status}")`);
+    await chk(page, status.startsWith(`Done. The site engineer checks ${item} and signs.`), `fixer: Done hands ${item} to QA ("${status}")`);
     await chk(page, (await count(page, '[data-testid="job-done"]')) === 0, 'fixer: no second Done after the job is done');
     // QA's side (a service call as the site team): the item's thread has the fixer's Done once, and the item is not closed.
     await call(page, 'setPersonaView', { persona: 'developer' });
@@ -760,7 +760,7 @@ async function lists() {
     await page.getByTestId('tfixed-no-send-HL-8').click();
     await page.locator('[data-testid="tfixed-back-HL-8"]').waitFor();
     const chip = (await text(page, '[data-testid="tsnag-HL-8"] .hl-ps-head .hl-tag')).trim();
-    await chk(page, chip === 'Reopened', `owner lists: HL-8 said not fixed reads Reopened, not Proven, beside "We reopened it" ("${chip}")`);
+    await chk(page, chip === 'Came back', `owner lists: HL-8 said not fixed reads Reopened, not Proven, beside "We reopened it" ("${chip}")`);
     await clean(page, errors, 'owner lists');
   } finally {
     await snap(page, 'lists-end');
@@ -843,7 +843,7 @@ async function labor() {
     const ask = `[data-testid="labor-ask-${d0.day}"]`;
     await page.locator(ask).waitFor();
     const said = await text(page, ask);
-    await chk(page, /2 workers not seen on site on \w+ \d+\. Show who worked\./.test(said) && /\$640/.test(said), `labor crew: the ask reads in the owner's words with the amount ("${said.replace(/\s+/g, ' ')}")`);
+    await chk(page, /2 crew not seen on site on \w+ \d+\. Show who worked\./.test(said) && /\$640/.test(said), `labor crew: the ask reads in the owner's words with the amount ("${said.replace(/\s+/g, ' ')}")`);
     await chk(page, /only 3 people show/.test(await text(page, '[data-testid="labor-reason"]')), 'labor crew: QA\'s reason shows on the portal');
     await page.locator(ask).click();
     await page.getByTestId('labor-form').waitFor();
@@ -890,7 +890,7 @@ async function labor() {
     await page.locator(trail).waitFor();
     await timed('labor-trail-open', () => page.locator(trail).click(), visible(page, '[data-testid="labor-trail-photo"]'));
     const line = await text(page, '[data-testid="labor-trail-line"]');
-    await chk(page, /QA accepted 2 workers/.test(line), `labor approver: the trail says QA accepted 2 workers ("${line}")`);
+    await chk(page, /The site engineer accepted 2 crew/.test(line), `labor approver: the trail says QA accepted 2 workers ("${line}")`);
     await chk(page, (await count(page, '[data-testid="labor-trail-photo"]')) >= 4, 'labor approver: both submissions show their photos');
     const sheet = await call(page, 'runningBillSheet', { woId: 'WO-113', billNo: 'RA-1' });
     const l1 = sheet.ok ? sheet.data.sheet.lines[0] : undefined;
@@ -1014,7 +1014,7 @@ async function oldSeed() {
     await page.locator(trail).click();
     await chk(page, await until(page, () => document.querySelectorAll('[data-testid="ra-lines"] [data-testid="labor-trail-photo"]').length >= 2), 'oldseed: Pay app #1 line 1 shows the crew evidence photos');
     const line = await page.evaluate(() => document.querySelector('[data-testid="ra-lines"] [data-testid="labor-trail-line"]')?.innerText ?? '');
-    await chk(page, /QA/.test(line), `oldseed: the trail says it waits on QA ("${line}")`);
+    await chk(page, /site engineer/.test(line), `oldseed: the trail says it waits on the site engineer ("${line}")`);
     await clean(page, errors, 'oldseed bills');
   } finally {
     await snap(page, 'oldseed-end');
@@ -1041,7 +1041,7 @@ async function severity() {
     await chk(page, (await page.locator('[data-testid="severity-cosmetic"]').getAttribute('aria-pressed')) === 'true', 'severity: Cosmetic stays picked after Details opens');
     // Live 16 Dec (HL-55): Cosmetic picked beside "Full procedure because: Water on". The lane line no longer argues.
     const lane = (await text(page, '[data-testid="details"] [data-testid="lane"]')).trim();
-    await chk(page, lane === 'Full procedure for now. QA may switch to a quick fix.', `severity: with Cosmetic picked the lane line says the full procedure holds for now ("${lane}")`);
+    await chk(page, lane === 'Full procedure for now. The site engineer may switch to a quick fix.', `severity: with Cosmetic picked the lane line says the full procedure holds for now ("${lane}")`);
     await go(page, `?mock&role=qa&view=panel&issue=${own ? own.issueKey : ''}`);
     await page.locator('[data-testid="triage"] [data-testid="severity"]').waitFor();
     await chk(page, (await page.locator('[data-testid="severity-cosmetic"]').getAttribute('aria-pressed')) === 'true' && (await page.locator('[data-testid="quickfix-suggest"]').count()) === 1, 'severity: after a reload Cosmetic is picked and the suggestion shows');
@@ -1211,7 +1211,7 @@ async function crewPay() {
     await chk(page, /^\$650 waits for the step 6 photo, late, was due [A-Z][a-z]{2} \d{1,2}\.$/.test(q19), `crewPay: held money sits on its job, and the late ask says so (${q19})`);
     await page.getByTestId('queue-waiting-show').click();
     const q10 = (await text(page, '[data-testid="qmoney-HL-10"]')).trim();
-    await chk(page, q10 === '$640 waits for QA to check your crew photos, and $320 more.', `crewPay: the claim job says what its crew money waits for (${q10})`);
+    await chk(page, q10 === '$640 waits for the site engineer to check your crew photos, and $320 more.', `crewPay: the claim job says what its crew money waits for (${q10})`);
     // The same dollars as the bill rules: the three WO-113 jobs hold exactly Pay app #1's withheld total.
     const jobs = await call(page, 'crewMoney');
     const held = jobs.ok ? ['HL-10', 'HL-14', 'HL-19'].reduce((n, k) => n + (jobs.data.jobs[k]?.held ?? 0), 0) : -1;

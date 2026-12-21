@@ -74,12 +74,12 @@ describe('request words (pure)', () => {
   });
 
   it('the description has the lines, citations, place and who asked, and no price words or long dashes', () => {
-    const d = requestDescription({ punchKey: 'HL-10', place: 'Unit 1401, Hall bath', items, lines, askedBy: 'Paula Nash (QA)', workOrder: 'WO-113 (AquaSeal Contractors)' });
+    const d = requestDescription({ punchKey: 'HL-10', place: 'Unit 1401, Hall bath', items, lines, askedBy: 'Paula Nash (the site engineer)', workOrder: 'WO-113 (AquaSeal Contractors)' });
     expect(d).toContain('Membrane: 1.5 gal');
     expect(d).toContain('[MS-X-01 Sample repair, step 6](https://x/wiki/MS-X-01)');
     expect(d).toContain('SOV WP-02');
     expect(d).toContain('Unit 1401, Hall bath');
-    expect(d).toContain('Paula Nash (QA)');
+    expect(d).toContain('Paula Nash (the site engineer)');
     expect(d).toContain('Upper limits from your procedure, not a quote');
     expect(d).not.toMatch(/[\u2013\u2014$]|price|supplier|lead time/i);
   });
@@ -173,7 +173,7 @@ describe('materials for this repair (service)', () => {
     expect(jira.issues.size).toBe(before);
   });
 
-  it('QA sends it: one Jira work item with the summary, the label and the link, kept on the punch item', async () => {
+  it('The site engineer sends it: one Jira work item with the summary, the label and the link, kept on the punch item', async () => {
     const { svc, jira, store } = await seeded();
     const r = await svc.sendMaterialRequest(me, { issueKey: BUILDER, items: [{ name: 'Membrane', unit: 'gal', qty: 1 }, { name: 'Thinset', unit: 'bag', qty: 1 }] });
     if (!r.ok) throw new Error(JSON.stringify(r));

@@ -129,10 +129,10 @@ describe('a repair photo runs the check once; it is a suggestion only', () => {
     expect(jira.properties.get('HL-8/handoverlens.gate')).toEqual(gate0);
     const chain = await svc.getSnagChain(me, { issueKey: 'HL-8' });
     expect(chain.ok && chain.data.compare).toMatchObject({ verdict: 'looks_fixed' });
-    expect(compareLine('HL-8', prop('HL-8')!)).toBe('Photo check on HL-8, raise photo against the latest repair photo: Looks fixed. The stain is no longer visible. A person decides; the gate and sign-off do not change.');
+    expect(compareLine('HL-8', prop('HL-8')!)).toBe('Photo check on HL-8, raise photo against the latest repair photo: Looks fixed. The stain is no longer visible. A person decides; the Done check and sign-off do not change.');
   });
 
-  it('a failed call is stored as an error; a page open does not retry it, QA pressing Check with AI does', async () => {
+  it('a failed call is stored as an error; a page open does not retry it, the site engineer pressing Check with AI does', async () => {
     const ctx = await setup();
     await ctx.recheckedHl8();
     ctx.looker.fail = true;
@@ -146,7 +146,7 @@ describe('a repair photo runs the check once; it is a suggestion only', () => {
     expect(ctx.looker.calls).toHaveLength(2);
   });
 
-  it("QA's check on another pair of phases is answered and never stored; contractors and owners cannot run it", async () => {
+  it("The site engineer's check on another pair of phases is answered and never stored; contractors and owners cannot run it", async () => {
     const ctx = await setup();
     await ctx.recheckedHl8();
     await ctx.svc.compareRepair(me, { issueKey: 'HL-8', trigger: 'recheck' });

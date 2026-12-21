@@ -94,16 +94,16 @@ function eventOf(e: AuditEntry, it: ReplayItem, o: ReplayOpts): Omit<ReplayEvent
       const photo = sn.photoKey ? { photoKey: sn.photoKey } : {};
       if (sn.comebackOf) return { ...base, ...photo, kind: 'came_back', label: `Came back as ${sn.issueKey}, so the spot is open again.` };
       const tenant = d.source === 'tenant' || sn.source === 'tenant';
-      const label = o.owner ? (tenant ? `You reported it in the ${sn.room}.` : `QA found it in the ${sn.room} at inspection.`) : `${tenant ? 'The owner' : who} reported it in the ${sn.room}.`;
+      const label = o.owner ? (tenant ? `You reported it in the ${sn.room}.` : `The site engineer found it in the ${sn.room} at inspection.`) : `${tenant ? 'The owner' : who} reported it in the ${sn.room}.`;
       return { ...base, ...photo, kind: 'reported', label };
     }
     case 'recheck_passed':
     case 'recheck_not_fixed': {
       const verdict = e.action === 'recheck_passed' ? 'found it fixed' : 'found it not fixed';
-      return { ...base, kind: 'rechecked', ...(d.photoKey ? { photoKey: d.photoKey } : {}), label: `${o.owner ? 'QA' : who} checked it again and ${verdict}.` };
+      return { ...base, kind: 'rechecked', ...(d.photoKey ? { photoKey: d.photoKey } : {}), label: `${o.owner ? 'The site engineer' : who} checked it again and ${verdict}.` };
     }
-    case 'triage_accepted': return { ...base, kind: 'triaged', label: `${o.owner ? 'The site team' : who} accepted it at triage.` };
-    case 'triage_rejected': return { ...base, kind: 'rejected', label: `${o.owner ? 'The site team' : who} turned it down at triage.` };
+    case 'triage_accepted': return { ...base, kind: 'triaged', label: `${o.owner ? 'The site team' : who} accepted it at review.` };
+    case 'triage_rejected': return { ...base, kind: 'rejected', label: `${o.owner ? 'The site team' : who} turned it down at review.` };
     case 'rca_confirmed': {
       if (o.owner) return { ...base, kind: 'cause', label: 'The site team confirmed the cause.' };
       const rec = it.audit.find((a) => a.action === 'rca_recorded' && a.at <= e.at);
@@ -123,9 +123,9 @@ function eventOf(e: AuditEntry, it: ReplayItem, o: ReplayOpts): Omit<ReplayEvent
     case 'claim_sent_back': return o.owner ? null : { ...base, kind: 'claim', stepNo: n, label: `${who} sent the claim on step ${n} back.` };
     case 'close_refused': {
       const m = d.missing ?? 0;
-      return { ...base, kind: 'rejected', label: m ? `The gate refused to close it with ${m} step${m === 1 ? '' : 's'} missing.` : 'The gate refused to close it yet.' };
+      return { ...base, kind: 'rejected', label: m ? `Jira refused to close it with ${m} step${m === 1 ? '' : 's'} missing.` : 'Jira refused to close it yet.' };
     }
-    case 'signed': return { ...base, kind: 'signed', label: `${o.owner ? 'QA' : who} signed it off as proven.` };
+    case 'signed': return { ...base, kind: 'signed', label: `${o.owner ? 'The site engineer' : who} signed it off as proven.` };
   }
   if (!RECORDED.has(e.action) || n === undefined) return null;
   const r = recordFor(it.records, seq!, e.at);

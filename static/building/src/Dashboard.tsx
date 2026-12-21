@@ -207,7 +207,7 @@ const Legend = () => (
     <span><i className="hl-swatch open" />Open</span>
     <span><i className="hl-swatch fixing" />Being fixed</span>
     <span><i className="hl-swatch verified" />Proven</span>
-    <span className="late"><Icon name="clock" size={12} />Overdue</span>
+    <span className="late"><Icon name="clock" size={12} />Late</span>
   </p>
 );
 
@@ -420,7 +420,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
           {/* Raise first, where a thumb finds it on a phone: it starts from the building; Search units is the list fallback. */}
           <RaiseCard units={d.flats.map((f) => f.unitId)} onTower={onRaiseFromTower} onRaised={(key, unitId) => { load(); onRaised?.(); onOpenSnag(key, unitId, 'qa'); }} />
           <section className="hl-dcard hl-waitcard" data-testid="approvals">
-            <h2>Waiting on your team <span>{d.approvals.length}</span></h2>
+            <h2>Waiting on the site team (all roles) <span>{d.approvals.length}</span></h2>
             {d.approvals.length === 0 && <p className="hl-empty hl-wait-empty"><span>Nothing is waiting on your team.</span></p>}
             <Waiting approvals={d.approvals} onOpen={openApproval} />
             <Overdue rows={d.overdue} onOpen={(k, u) => onOpenSnag(k, u)} />

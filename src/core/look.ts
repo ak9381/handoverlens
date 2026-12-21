@@ -13,7 +13,7 @@ export const CROP_FILE = 'crop.jpg';
 export const MAX_LOOK_ROUNDS = 3;
 /** A pending look older than this is taken as lost (the trigger died) and may start again. */
 export const PENDING_STALE_MS = 90_000;
-export const LOOK_SOURCE_NOTE = "Read by Google's open Gemma 4 model on Cloudflare Workers AI (Mistral Small 3.1 if Gemma is busy). Rovo did not see the image. A suggestion: QA confirms the trade at triage.";
+export const LOOK_SOURCE_NOTE = "Read by Google's open Gemma 4 model on Cloudflare Workers AI (Mistral Small 3.1 if Gemma is busy). Rovo did not see the image. A suggestion: the site engineer confirms the trade at review.";
 
 export type LookStatus = 'pending' | 'ready' | 'error';
 export type PhotoLook = {

@@ -47,9 +47,9 @@ async function send() {
     const lines = shown.split('\n').filter((l) => /^\d+\. /.test(l));
     await chk(page, lines.length === 4 && ITEMS.every((k, n) => lines[n].startsWith(`${n + 1}. ${k}, `)), `send: one line per open item, soonest due first (${lines.map((l) => l.split(',')[0]).join(' ')})`);
     await chk(page, /HL-19, Unit 1302, Bath: .+ Next: Step 6 of 8, .+, due .+\. \$650 waits for the step 6 photo(, late, was due [A-Z][a-z]{2} \d{1,2})?\./.test(shown), 'send: HL-19 carries its unit, room, words, next step, due date and the $650 held');
-    await chk(page, /HL-10, .+\$640 waits for QA to check your crew photos, and \$320 more\./.test(shown), 'send: HL-10 carries the $960 held, said as the crew read it');
+    await chk(page, /HL-10, .+\$640 waits for the site engineer to check your crew photos, and \$320 more\./.test(shown), 'send: HL-10 carries the $960 held, said as the crew read it');
     await chk(page, !/HL-17|HL-6\b/.test(shown), 'send: items waiting on the builder with no money held are not on the crew\'s list');
-    await chk(page, /overdue since/.test(lines[0]), `send: the overdue item says so ("${lines[0].slice(0, 120)}")`);
+    await chk(page, /late since/.test(lines[0]), `send: the overdue item says so ("${lines[0].slice(0, 120)}")`);
     await chk(page, /get their own portal link when you send/.test(await text(page, '[data-testid="sendlist-nolink"]')), 'send: items with no portal request yet are named before the send');
     const csv = server ? server.csv.split('\r\n') : [];
     await chk(page, csv[0] === 'Punch item,Unit,Room,What is wrong,Next,Due,Held,Currency,Link' && csv.filter(Boolean).length === 5 && csv.some((r) => r.startsWith('HL-19,') && r.includes(',650,USD,')), 'send: the CSV has a row per item with the held money');

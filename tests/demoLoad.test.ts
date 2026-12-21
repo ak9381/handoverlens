@@ -135,8 +135,8 @@ describe('Try the demo on a brand new, slow site', () => {
     expect(m.jiraAdmin.calls).toContain('createProject HL');
     expect(seen).toContain('Creating the Jira project');
     expect(seen).toContain(`Creating ${SEED_SNAGS.length} punch items: 10 of ${SEED_SNAGS.length}`);
-    expect(seen.filter((t) => /^Building the fix chains: \d+ of 27$/.test(t)).length).toBeGreaterThan(3);
-    expect(seen).toContain(`Building the fix chains: ${SEED_SNAGS.length} of ${SEED_SNAGS.length}`);
+    expect(seen.filter((t) => /^Building the repair steps: \d+ of 27$/.test(t)).length).toBeGreaterThan(3);
+    expect(seen).toContain(`Building the repair steps: ${SEED_SNAGS.length} of ${SEED_SNAGS.length}`);
     // One call that did everything took well over 25 s on this site: the old way would time out.
     expect(m.calls.reduce((a, b) => a + b.seconds, 0)).toBeGreaterThan(60);
   }, 60_000);
@@ -221,7 +221,7 @@ describe('Try the demo on a brand new, slow site', () => {
     expect((await m.ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'home', rooms: ['Bath'] } })).ok).toBe(true);
     const back: string[] = [];
     expect(await bringBack(m.call, 'Maple Court', (t: string) => back.push(t))).toBeNull();
-    expect(back).toContain(`Building the fix chains: ${SEED_SNAGS.length} of ${SEED_SNAGS.length}`);
+    expect(back).toContain(`Building the repair steps: ${SEED_SNAGS.length} of ${SEED_SNAGS.length}`);
     await demoComplete(m);
     const worst = m.calls.reduce((a, b) => (b.seconds > a.seconds ? b : a));
     expect(worst.seconds, `${worst.name} ${worst.phase ?? ''}`).toBeLessThan(BUDGET_S);

@@ -43,7 +43,7 @@ describe('find-contractors', () => {
     expect(aqua.bearing).toBeGreaterThan(90);
     expect(aqua.bearing).toBeLessThan(180);
     for (const n of r.data.nearby!) expect(n.bearing === undefined).toBe(n.miles === undefined);
-    for (const n of r.data.nearby!) if (!n.closed) expect(n.proofLine).toBe('No closed work here yet');
+    for (const n of r.data.nearby!) if (!n.closed) expect(n.proofLine).toBe('No proven work here yet');
   });
 
   it('a contractor sees who else could do it, but not their records', async () => {

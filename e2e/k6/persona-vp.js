@@ -21,7 +21,7 @@ const CAPTURE = seedPhoto(open, 'damp-b');
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 // Compete review B 17 Dec: the headline says the gate checked every step when the five closed (from each item's history).
-const HEADLINE = '5 of 8 closed items came back so far. All 5 were closed with every step proven. Rework cost $1,100 in Plumbing.';
+const HEADLINE = '5 of 8 proven items came back so far. All 5 were signed off with every step proven. Rework cost $1,100 in Plumbing.';
 const lensRow = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="lenses"] button')].map((b) => `${b.textContent.trim().replace(/\d.*$/, '')}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`).join(' '));
 const tag1302 = '[data-testid="vp-tower"] [data-testid="money-tag-1302"], [data-testid="vp-tower"] [data-testid="money-cell-1302"]';
 
@@ -47,7 +47,7 @@ async function day() {
     // Compete review 17 Dec (beats the Buildots and Procore dashboards): the cause is one line under the sentence, and
     // Ask Rovo now carries the question (in the preview, shown to copy).
     const cause = (await text(page, '[data-testid="vp-cause"]')).replace(/\s+/g, ' ').trim();
-    await chk(page, /^Most comebacks fail at step 8, .+ \(3 of 5\)\. Its only proof is a photo of the finished area\. Ask Vera now: why does step 8 come back\?$/.test(cause), `vp rework: the cause line names step 8 by its own words, 3 of 5, and its weak proof ("${cause}")`);
+    await chk(page, /^Most items that came back failed at step 8, .+ \(3 of 5\)\. Its only proof is a photo of the finished area\. Ask Vera now: why does step 8 come back\?$/.test(cause), `vp rework: the cause line names step 8 by its own words, 3 of 5, and its weak proof ("${cause}")`);
     await page.getByTestId('vp-cause-ask').click();
     await chk(page, await until(page, () => /^Why did MS-WP-03 step 8 come back on HL-19, HL-23 and HL-24/.test(document.querySelector('[data-testid="vp-cause-prompt"]')?.textContent?.replace(/^\W+/, '') ?? '')), 'vp rework: Ask Rovo now shows the question, ready to copy');
     await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });
@@ -73,8 +73,8 @@ async function day() {
     // The drawer is narrow, so the graph reads as one card per visit (the wide panel draws nodes and edges).
     await timed('vp-trail-open', () => page.locator('.hl-drawer [data-testid="trail-view-graph"]').click(), () => until(page, () => /HL-14 proven/.test(document.querySelector('.hl-drawer [data-testid="trail-block"]')?.innerText ?? '')));
     const graph = (await text(page, '.hl-drawer [data-testid="trail-block"]')).replace(/\s+/g, ' ');
-    await chk(page, /HL-14 proven/.test(graph) && /HL-19 being fixed/.test(graph) && /Comeback of HL-14/.test(graph) && /failed: MS-WP-03 v1 step 8/.test(graph), `vp trail: HL-19 is a comeback of HL-14, failed at MS-WP-03 step 8 ("${graph.slice(0, 220)}")`);
-    await chk(page, /\$650 held/.test(graph) && /Total held on this chain: \$1,100/.test(graph), 'vp trail: the money held on each visit and on the whole chain ($1,100)');
+    await chk(page, /HL-14 proven/.test(graph) && /HL-19 being fixed/.test(graph) && /Came back from HL-14/.test(graph) && /failed: MS-WP-03 v1 step 8/.test(graph), `vp trail: HL-19 is a comeback of HL-14, failed at MS-WP-03 step 8 ("${graph.slice(0, 220)}")`);
+    await chk(page, /\$650 held/.test(graph) && /Total held on this item: \$1,100/.test(graph), 'vp trail: the money held on each visit and on the whole chain ($1,100)');
     await page.locator('.hl-drawer [data-testid="trail-block"] button', { hasText: 'HL-14' }).first().click();
     await chk(page, await until(page, () => !!document.querySelector('[data-testid="thread"] > li.picked[data-item="HL-14"]')), 'vp trail: tapping HL-14 shows its rows in the thread');
 
@@ -106,8 +106,8 @@ async function day() {
     const lines = brief.ok ? brief.data.lines : [];
     const held = (await text(page, '[data-testid="vp-num-held"]')).replace(/\s+/g, ' ');
     const has = (re) => lines.some((l) => re.test(l.text));
-    await chk(page, has(/^Comebacks: 5 \(63%\)$/) && has(/^Proven first time: 3 of 8$/), `vp brief: Rovo's lines say 5 comebacks (63%) and 3 of 8 proven first time, as the headline (${lines.slice(0, 4).map((l) => l.text).join(' | ')})`);
-    await chk(page, has(/^Held on pay apps: \$4,340/) && /\$4,340/.test(held), `vp brief: the held money matches the strip ($4,340; "${held}")`);
+    await chk(page, has(/^Came back: 5 of 8$/) && has(/^Proven first time: 3 of 8$/), `vp brief: Rovo's lines say 5 comebacks (63%) and 3 of 8 proven first time, as the headline (${lines.slice(0, 4).map((l) => l.text).join(' | ')})`);
+    await chk(page, has(/^Held across all pay apps: \$4,340/) && /\$4,340/.test(held), `vp brief: the held money matches the strip ($4,340; "${held}")`);
     await chk(page, has(/^Out of line: MS-WP-03 step 8 came back 3 times in 90 days$/), 'vp brief: the comebacks rule is a line Rovo can cite');
     await chk(page, lines.length > 0 && lines.every((l) => l.sources.length > 0 && !/[–—·]/.test(l.text)), `vp brief: every line has its sources and no dash or middle dot (${lines.length} lines)`);
 
@@ -122,12 +122,12 @@ async function day() {
     await chk(page, !(await waits()).includes(`${key} `), `vp waiting: ${key}, an hour old, is not out of line yet`);
     await previewWait(page, 2 * DAY + HOUR);
     const after = await waits();
-    await chk(page, after.includes(`${key} report waits on QA triage`), `vp waiting: after 2 days the rule lists ${key} ("${after.slice(0, 160)}")`);
+    await chk(page, after.includes(`${key} report waits on review by the site engineer`), `vp waiting: after 2 days the rule lists ${key} ("${after.slice(0, 160)}")`);
     await screenOk(page, errors, 'vp numbers');
 
     // 8. The Money lens: the VP reads the pay app on the building and has no Certify.
     await timed('vp-money-lens', () => page.getByTestId('dash-tab-bills').click(), visible(page, '[data-testid="money-tower"]'));
-    const seen = await until(page, () => /\$2,060 is withheld of \$2,754/.test(document.querySelector('[data-testid="money-headline"]')?.innerText ?? ''), null, 10000);
+    const seen = await until(page, () => /\$2,060 is held of \$2,754/.test(document.querySelector('[data-testid="money-headline"]')?.innerText ?? ''), null, 10000);
     await chk(page, seen, `vp money: the VP sees the pay app's held money on the tower ("${(await text(page, '[data-testid="money-headline"]')).replace(/\s+/g, ' ')}")`);
     const sheet = await call(page, 'runningBillSheet', { woId: 'WO-113', billNo: 'RA-1' });
     const offered = (await count(page, '[data-testid="money-certify"]')) === 1;

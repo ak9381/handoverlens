@@ -90,7 +90,7 @@ describe('the defect photo, the finished photo and Done (service)', () => {
     expect(code(await m.svc.sendFixerRequest(STRANGER, { trade: 'plumber', zip: '78701', defect: 'not mine', issueKey }))).toBe('NOT_FOUND');
   });
 
-  it('Done: refused before the pick and without a photo; then the photo is kept, QA is told, a second tap changes nothing', async () => {
+  it('Done: refused before the pick and without a photo; then the photo is kept, the site engineer is told, a second tap changes nothing', async () => {
     const { m, issueKey, key, jobId } = await job();
     expect(code(await m.svc.fixerJobDone(OWNER, { requestKey: key, dataUrl: jpeg('finished') }))).toBe('INVALID_STATE');
     await m.svc.fixerJobReply(OWNER, { requestKey: key, price: 180, earliest: '2030-01-05' });
@@ -137,7 +137,7 @@ describe('join, approve, send, reply, pick (service)', () => {
     expect((await m.store.getMeta<Fixer>('fixer:f-DCP-50'))!.accountId).toBe(FIXER.accountId);
   });
 
-  it('QA or a Jira admin approves; the fixer cannot, a person with no role cannot; the fixer is told on their request', async () => {
+  it('The site engineer or a Jira admin approves; the fixer cannot, a person with no role cannot; the fixer is told on their request', async () => {
     const m = await site();
     await m.svc.fixerJoinSave(FIXER, { ...FORM, requestKey: 'DCP-50' });
     // In demo mode everyone plays QA, so the fixer could reach the check: they still never decide their own application.

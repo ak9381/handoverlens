@@ -46,7 +46,7 @@ const shortDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateStrin
  * "12 rows with nothing withheld  Show": the rows that need nothing, folded into one line. Not "certified": nobody has
  * signed them yet.
  */
-function Folded({ n, open, onToggle, testid, what = 'row', rest = 'with nothing withheld' }: { n: number; open: boolean; onToggle: () => void; testid: string; what?: string; rest?: string }) {
+function Folded({ n, open, onToggle, testid, what = 'row', rest = 'with nothing held' }: { n: number; open: boolean; onToggle: () => void; testid: string; what?: string; rest?: string }) {
   if (!n) return null;
   return (
     <div className="hl-bill-folded" data-testid={testid}>
@@ -69,13 +69,13 @@ function MusterPhoto({ photoKey, day }: { photoKey: string; day: string }) {
   return (
     <>
       <button className="hl-link hl-iconlink" onClick={toggle} aria-expanded={open} data-testid={`muster-photo-${day}`}><Icon name="camera" size={14} /> Crew count photo</button>
-      {open && src && <img className="hl-bill-photo" src={src} alt={`Daily headcount photo, ${dayDate(day)}`} />}
+      {open && src && <img className="hl-bill-photo" src={src} alt={`Daily crew photo, ${dayDate(day)}`} />}
     </>
   );
 }
 
 /**
- * The step claims in full, once they are opened: "Claimed $1,200; Certifiable $240; Withheld $960". The pay
+ * The step claims in full, once they are opened: "Claimed $1,200; Ready to certify $240; Held $960". The pay
  * application above holds the screen's one set of big numbers; these feed it, so they stay a line.
  */
 function Totals({ a, currency, testid }: { a: BillAmounts; currency: string; testid: string }) {
@@ -84,7 +84,7 @@ function Totals({ a, currency, testid }: { a: BillAmounts; currency: string; tes
   if (!amountsLine(a, currency)) return <p className="hl-bill-line" data-testid={testid}>No rates entered for this work order{none}</p>;
   return (
     <p className="hl-bill-line" data-testid={testid}>
-      Claimed <b>{money(a.claimed, currency)}</b>; Certifiable <b className="ok">{money(a.certified, currency)}</b>; Withheld <b className={a.withheld ? 'hold' : undefined}>{money(a.withheld, currency)}</b>{none}
+      Claimed <b>{money(a.claimed, currency)}</b>; Ready to certify <b className="ok">{money(a.certified, currency)}</b>; Held <b className={a.withheld ? 'hold' : undefined}>{money(a.withheld, currency)}</b>{none}
     </p>
   );
 }
@@ -100,9 +100,9 @@ function Money({ x, currency, words }: { x: { claimedAmount?: number; certifiedA
   const held = x.withheldAmount ?? 0;
   return (
     <span className="hl-bill-money">
-      <span className="hl-sr" data-sr>Claimed {money(x.claimedAmount, currency)}; Certifiable {money(x.certifiedAmount ?? 0, currency)}{held > 0 ? `; Withheld ${money(held, currency)}` : ''}</span>
-      <b className="ok" aria-hidden="true" title={words ? undefined : 'Certifiable'}>{money(x.certifiedAmount ?? 0, currency)}{words && <small> certifiable</small>}</b>
-      {held > 0 && <b className="hold" aria-hidden="true">{money(held, currency)}<small> withheld</small></b>}
+      <span className="hl-sr" data-sr>Claimed {money(x.claimedAmount, currency)}; Ready to certify {money(x.certifiedAmount ?? 0, currency)}{held > 0 ? `; Held ${money(held, currency)}` : ''}</span>
+      <b className="ok" aria-hidden="true" title={words ? undefined : 'Ready to certify'}>{money(x.certifiedAmount ?? 0, currency)}{words && <small> ready to certify</small>}</b>
+      {held > 0 && <b className="hold" aria-hidden="true">{money(held, currency)}<small> held</small></b>}
     </span>
   );
 }
@@ -119,7 +119,7 @@ function HBar({ k, parts, max, v }: { k: string; parts: { n: number; cls: string
 }
 
 /** Why some of a day's person-days are not certified, one reason per chip. */
-const dayReasons = (d: LabourDay) => (d.noMuster ? ['no headcount that day, not certifiable'] : [d.notSeen ? `${d.notSeen} not seen on site` : '', d.overAllowance ? `${d.overAllowance} over allowance not accepted` : ''].filter(Boolean));
+const dayReasons = (d: LabourDay) => (d.noMuster ? ['no crew count that day, not ready to certify'] : [d.notSeen ? `${d.notSeen} not seen on site` : '', d.overAllowance ? `${d.overAllowance} over allowance not accepted` : ''].filter(Boolean));
 
 function Day({ d, max, currency, zone }: { d: LabourDay; max: number; currency: string; zone?: string }) {
   const trail = d.evidence?.length ? <LaborTrail d={d} timeZone={zone} /> : null;
@@ -172,7 +172,7 @@ function Days({ s, zone }: { s: BillStatement; zone?: string }) {
   // What is held comes first, in one sentence: how much, on which days, and why when it is one day.
   const held = list.filter(dayException);
   const heldMoney = held.reduce((t, d) => t + (d.withheldAmount ?? 0), 0);
-  const what = heldMoney > 0 ? `${money(heldMoney, s.currency)} withheld` : 'Not certifiable';
+  const what = heldMoney > 0 ? `${money(heldMoney, s.currency)} held` : 'Not ready to certify';
   const heldLine = held.length === 1
     ? `${what} on ${shortDay(held[0].day)}${dayReasons(held[0]).length ? `: ${dayReasons(held[0]).join(' and ')}` : ''}.`
     : `${what} on ${plural(held.length, 'day')}: ${held.map((d) => shortDay(d.day)).join(', ')}.`;
@@ -274,7 +274,7 @@ function Recovery({ r, woId, currency }: { r: RecoveryTotals; woId: string; curr
       <p className="hl-recovery-lead" data-testid={`bill-recovery-total-${woId}`}>
         {r.toRecover > 0 && <><b>{money(r.toRecover, currency)}</b> to recover at your rates. </>}
         {r.noRate > 0 && <>{plural(r.noRate, 'line')} to recover with no rate. </>}
-        Not part of claimed, certifiable or withheld.
+        Not part of claimed, ready to certify or held.
       </p>
       <ul className="hl-recovery-lines">
         {r.lines.map((l) => {
@@ -360,7 +360,7 @@ export default function BillCheck({ refreshKey, rules, initial, seed, onReady, o
     <section className="hl-dcard wide" data-testid="bill-check">
       <h2 title={data?.musters ? 'Your rates times what was seen on site and accepted' : 'Your rates times what an engineer accepted'}>Pay app lines</h2>
       {err && <div className="hl-cq-empty">{err}</div>}
-      {!data && !err && <div className="hl-cq-empty" data-testid="bill-loading">Working out the bills…</div>}
+      {!data && !err && <div className="hl-cq-empty" data-testid="bill-loading">Working out the pay app.</div>}
       {data && !list.length && <div className="hl-cq-empty">No crew or material claims recorded yet.</div>}
       {/* The work order picker: what needs a look, one line each; the rest fold into its last line. */}
       <ul className="hl-dlist hl-bill-wos">
@@ -369,11 +369,11 @@ export default function BillCheck({ refreshKey, rules, initial, seed, onReady, o
             <button onClick={() => setOpen(open === s.woId ? null : s.woId)} data-testid={`bill-${s.woId}`} aria-expanded={open === s.woId}>
               <span className="what">{s.contractor}, {s.woId}</span>
               <span className="where">
-                <span className="hl-sr" data-sr>{billSummary(s)}{s.labour?.noMuster ? `, ${s.labour.noMuster} person-days with no daily headcount` : ''}</span>
+                <span className="hl-sr" data-sr>{billSummary(s)}{s.labour?.noMuster ? `, ${s.labour.noMuster} person-days with no daily crew count` : ''}</span>
                 <span className="hl-score-icons-row" aria-hidden="true">
                   {s.counts.waiting > 0 && <IconCount icon="clock" n={s.counts.waiting} what="waiting" tone="wait" />}
                   {s.counts.sent_back > 0 && <IconCount icon="repeat" n={s.counts.sent_back} what="sent back" tone="hold" />}
-                  {(s.labour?.noMuster ?? 0) > 0 && <IconCount icon="crew" n={s.labour?.noMuster ?? 0} what="person-days with no daily headcount" tone="hold" />}
+                  {(s.labour?.noMuster ?? 0) > 0 && <IconCount icon="crew" n={s.labour?.noMuster ?? 0} what="person-days with no daily crew count" tone="hold" />}
                   {(s.recovery?.open ?? 0) > 0 && <IconCount icon="tag" n={s.recovery?.open ?? 0} what="materials to decide" tone="wait" />}
                 </span>
                 <Icon name="chevron" size={14} className="chev" />

@@ -47,7 +47,7 @@ describe('bill statement', () => {
     await m.svc.setActingRole(me, { role: 'qa' });
     expect((await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: 'Extra hand needed to carry tiles' })).ok).toBe(true);
     const s = (await statement(m)).statements[0];
-    expect(row(s, VARIANCE, 6)).toMatchObject({ crewClaimed: 5, crewAccepted: 5, crewOver: 0, status: 'accepted', reason: 'Extra hand needed to carry tiles', reviewer: 'QA' });
+    expect(row(s, VARIANCE, 6)).toMatchObject({ crewClaimed: 5, crewAccepted: 5, crewOver: 0, status: 'accepted', reason: 'Extra hand needed to carry tiles', reviewer: 'the site engineer' });
     expect(s.counts).toMatchObject({ waiting: 0, accepted: 1 });
     expect(s.totals.crewOver).toBe(0);
   });
@@ -147,10 +147,10 @@ describe('bill CSV', () => {
   });
 });
 
-describe('every withheld total names its scope', () => {
-  it('step claims and a pay application never read as two bare "Withheld" totals', () => {
-    expect(amountsLine({ priced: 3, noRate: 0, claimed: 6188, certified: 5228, withheld: 960 }, 'USD')).toBe('Step claims: claimed $6,188; certified $5,228; withheld $960');
-    expect(withheldLabel('Step claims')).toBe('Step claims withheld');
-    expect(withheldLabel('Pay app #2')).toBe('Pay app #2 withheld');
+describe('every held total names its scope', () => {
+  it('step claims and a pay application never read as two bare "Held" totals', () => {
+    expect(amountsLine({ priced: 3, noRate: 0, claimed: 6188, certified: 5228, withheld: 960 }, 'USD')).toBe('Step claims: claimed $6,188; certified $5,228; held $960');
+    expect(withheldLabel('Step claims')).toBe('Step claims held');
+    expect(withheldLabel('Pay app #2')).toBe('Pay app #2 held');
   });
 });

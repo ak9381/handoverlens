@@ -57,7 +57,7 @@ async function day() {
     // 1. The Money lens: billed, proven and held in one sentence; four reasons with dollars; one decision.
     await page.locator(CERTIFY).waitFor({ timeout: 20000 });
     const head = (await text(page, '[data-testid="money-headline"]')).replace(/\s+/g, ' ');
-    await chk(page, /^\$2,060 is withheld of \$2,754 billed on pay app 1\.$/.test(head.trim()), `costing money: the sentence says withheld of billed ("${head}")`);
+    await chk(page, /^\$2,060 is held of \$2,754 billed on pay app 1\.$/.test(head.trim()), `costing money: the sentence says withheld of billed ("${head}")`);
     const rs = await reasons(page);
     await chk(page, JSON.stringify(rs) === JSON.stringify([['not_seen', 640], ['over_allowance', 320], ['came_back', 450], ['proof_missing', 650]]), `costing money: the four held reasons on the bar, each in dollars (${JSON.stringify(rs)})`);
     await chk(page, rs.reduce((n, r) => n + r[1], 0) === 2060, 'costing money: the reasons add up to the $2,060 held');
@@ -72,9 +72,9 @@ async function day() {
     await chk(page, /until HL-19 is proven\./.test(await detail(page)) && /HL-14 came back as HL-19\./.test(await detail(page)), 'costing piece: came back names the item that holds it');
     await page.getByTestId('money-detail-close').click();
     await page.getByTestId('money-reason-over_allowance').click();
-    await chk(page, /\$320 is held on Unit 1401: 1 worker claimed on step 6 is over the allowance\./.test(await detail(page)), `costing piece: over allowance on unit 1401 ("${(await detail(page)).slice(0, 120)}")`);
+    await chk(page, /\$320 is held on Unit 1401: 1 crew claimed on step 6 is over the allowance\./.test(await detail(page)), `costing piece: over allowance on unit 1401 ("${(await detail(page)).slice(0, 120)}")`);
     await page.getByTestId('money-piece-1401-not_seen').click();
-    await chk(page, /\$640 is held on Unit 1401/.test(await detail(page)) && /waits on QA's review/.test(await detail(page)), 'costing piece: workers not seen says the crew evidence waits on QA');
+    await chk(page, /\$640 is held on Unit 1401/.test(await detail(page)) && /waits on the site engineer's review/.test(await detail(page)), 'costing piece: workers not seen says the crew evidence waits on QA');
     await chk(page, (await count(page, '[data-testid="money-review"]')) === 0, 'costing piece: the billing role reads the evidence and cannot review it');
     // The labor trail: what the crew sent for the day.
     await timed('cost-trail', () => page.getByTestId('money-trail').click(), () => until(page, () => document.querySelectorAll('[data-testid="money-detail"] [data-testid="labor-trail-photo"]').length > 0));
@@ -107,8 +107,8 @@ async function day() {
     const sum = (name) => body.reduce((n, r) => n + Number(r[col(name)] || 0), 0);
     const all = ((await sheet(page)) || { sheet: { lines: [] } }).sheet.lines.length;
     await chk(page, tail.length === 2 && Number(tail[0][col('Certified amount')]) === 69.4 && Number(tail[1][col('Certified amount')]) === 624.6, `costing csv: retainage 10% of $694 ($69.40) and the net ($624.60) close the CSV (${JSON.stringify(tail.map((r) => r[col('Certified amount')]))})`);
-    await chk(page, body.length === all && col('Certified amount') > 0 && col('Withheld amount') > 0, `costing csv: the download has a header and one row per line, folded ones too (${rows.length - 1} rows for ${all} lines, ${lines} shown)`);
-    await chk(page, sum('Certified amount') === 694 && sum('Withheld amount') === 2060, `costing csv: its amounts add up to the screen, $694 certifiable and $2,060 withheld (${sum('Certified amount')}, ${sum('Withheld amount')})`);
+    await chk(page, body.length === all && col('Certified amount') > 0 && col('Held amount') > 0, `costing csv: the download has a header and one row per line, folded ones too (${rows.length - 1} rows for ${all} lines, ${lines} shown)`);
+    await chk(page, sum('Certified amount') === 694 && sum('Held amount') === 2060, `costing csv: its amounts add up to the screen, $694 certifiable and $2,060 withheld (${sum('Certified amount')}, ${sum('Held amount')})`);
     await screenOk(page, errors, 'costing lines');
     await page.getByTestId('drawer-close').click();
     await page.locator(CERTIFY).waitFor();
@@ -176,7 +176,7 @@ async function day() {
     if (!(await count(page, '[data-testid="ra-fold-1"]'))) await page.locator('[data-testid="ra-lines-folded"] button').click();
     await page.locator('[data-testid="ra-fold-1"] summary').click();
     await page.locator(`[data-testid="ra-trail-${d.day}"]`).click();
-    await chk(page, await until(page, () => /QA accepted 2 workers/.test(document.querySelector('[data-testid="ra-lines"] [data-testid="labor-trail-line"]')?.innerText ?? '')), `costing release: line 1's trail says QA accepted 2 workers ("${await text(page, '[data-testid="ra-lines"] [data-testid="labor-trail-line"]')}")`);
+    await chk(page, await until(page, () => /The site engineer accepted 2 crew/.test(document.querySelector('[data-testid="ra-lines"] [data-testid="labor-trail-line"]')?.innerText ?? '')), `costing release: line 1's trail says QA accepted 2 workers ("${await text(page, '[data-testid="ra-lines"] [data-testid="labor-trail-line"]')}")`);
 
     // 6. Certify: the proven amount only, once (on the tower when it shows WO-113, else on Lines).
     const certify = onTower ? CERTIFY : '[data-testid="ra-certify"]';

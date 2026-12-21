@@ -240,7 +240,7 @@ export function FieldFixes({ data, role, busy, act }: Props) {
         <input id="ff-of" className="hl-input" value={of} onChange={(e) => setOf(e.target.value)} placeholder="HL-3" data-testid="same-of" />
         <div className="hl-recheck-actions">
           <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy || !/^[A-Z][A-Z0-9]+-\d+$/.test(key)} onClick={async () => {
-            if (await act('markDuplicate', { of: key }, `Closed as the same as ${key}. Its photo and words are on ${key}'s trail.`)) setOpen(null);
+            if (await act('markDuplicate', { of: key }, `Marked as the same as ${key}. Its photo and words are on ${key}'s trail.`)) setOpen(null);
           }} data-testid="same-send">Close as the same</button>
           <button type="button" className="hl-link" onClick={() => setOpen(null)}>Cancel</button>
         </div>
@@ -260,7 +260,7 @@ export function FieldFixes({ data, role, busy, act }: Props) {
       </select>
       <div className="hl-recheck-actions">
         <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy || !room || (unitId === snag.unitId && room === snag.room)} onClick={async () => {
-          if (await act('moveItem', { unitId, room, reason: 'Wrong place at triage' }, `Moved to ${unit?.label ?? unitId}, ${room}. The words stay as raised.`)) setOpen(null);
+          if (await act('moveItem', { unitId, room, reason: 'Wrong place at review' }, `Moved to ${unit?.label ?? unitId}, ${room}. The words stay as raised.`)) setOpen(null);
         }} data-testid="move-send">Move it</button>
         <button type="button" className="hl-link" onClick={() => setOpen(null)}>Cancel</button>
       </div>

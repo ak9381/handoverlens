@@ -42,7 +42,7 @@ describe('reach and the public builder name', () => {
 });
 
 describe('the owner fixer chain (service)', () => {
-  it('rings, ask, reply, pick with Call and Email, Done, the Check tile, QA looks, the owner card shows it; nothing closes', async () => {
+  it('rings, ask, reply, pick with Call and Email, Done, the Check tile, the site engineer looks, the owner card shows it; nothing closes', async () => {
     const { m, issueKey } = await chain();
     const near = data(await m.svc.fixersNear(OWNER, { trade: 'plumbing' }));
     expect(near.homeZip).toBe('78701');

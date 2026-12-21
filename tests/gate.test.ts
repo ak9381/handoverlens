@@ -20,13 +20,13 @@ const full = () => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => rec(n));
 const codes = (g: ReturnType<typeof evaluateGate>) => g.missing.map((m) => m.code);
 
 describe('evaluateGate', () => {
-  it('a report waiting for QA triage says triage first, not "no root cause or fix plan yet"; it still cannot close', () => {
+  it('a report waiting for the site engineer\'s review says triage first, not "no root cause or fix plan yet"; it still cannot close', () => {
     const g = evaluateGate({ snag: { ...snag, state: 'raised', triage: 'pending', source: 'field' }, rca: null, plan: null, records: [], procedure: proc });
     expect(g.allowed).toBe(false);
-    expect(g.explanationText.split('\n')[0]).toBe('Triage HL-3: check the trade and room.');
+    expect(g.explanationText.split('\n')[0]).toBe('Review HL-3: check the trade and room.');
     expect(g.explanationText).not.toMatch(/no root cause or fix plan yet/);
     const quick = evaluateGate({ snag: { ...snag, state: 'raised', triage: 'pending', lane: 'quick', woId: '' }, rca: null, plan: null, records: [], procedure: proc });
-    expect(quick.explanationText.split('\n')[0]).toBe('Triage HL-3: check the trade and room.');
+    expect(quick.explanationText.split('\n')[0]).toBe('Review HL-3: check the trade and room.');
     // Accepted: the chain's own words again.
     expect(evaluateGate({ snag: { ...snag, state: 'raised', triage: 'accepted' }, rca: null, plan: null, records: [], procedure: proc }).explanationText.split('\n')[0]).toBe("Can't close HL-3: no root cause or fix plan yet.");
   });
@@ -56,7 +56,7 @@ describe('evaluateGate', () => {
     expect(head(evaluateGate({ snag, rca: null, plan: null, records: [], procedure: proc }))).toBe("Can't close HL-3: no root cause or fix plan yet.");
     expect(head(evaluateGate({ snag, rca, plan: null, records: [], procedure: proc }))).toBe("Can't close HL-3: no fix plan yet.");
     expect(head(evaluateGate({ snag, rca, plan: { ...plan, status: 'proposed' }, records: [], procedure: proc }))).toBe("Can't close HL-3: fix plan not approved yet.");
-    expect(head(evaluateGate({ snag, rca: { ...rca, status: 'recorded' }, plan: { ...plan, status: 'proposed' }, records: [], procedure: proc }))).toBe("Can't close HL-3: root cause not confirmed by QA; fix plan not approved yet.");
+    expect(head(evaluateGate({ snag, rca: { ...rca, status: 'recorded' }, plan: { ...plan, status: 'proposed' }, records: [], procedure: proc }))).toBe("Can't close HL-3: root cause not confirmed by the site engineer; fix plan not approved yet.");
     expect(head(evaluateGate({ snag, rca: null, plan: { ...plan, status: 'proposed' }, records: [], procedure: proc }))).toBe("Can't close HL-3: no root cause or approved fix plan yet.");
     // Every step proven but the cause was confirmed by its recorder: the headline names it.
     expect(head(evaluateGate({ snag, rca: { ...rca, confirmedBy: 'u:contractor' }, plan, records: full(), procedure: proc }))).toBe("Can't close HL-3: cause confirmed by the person who recorded it.");
@@ -85,7 +85,7 @@ describe('evaluateGate', () => {
     expect(lines).toEqual([
       "Can't close HL-3: 1 claim to check.",
       expect.stringMatching(/^- Step 6, .*: claimed 5 crew, allowance 2; the engineer has to accept or send it back\. \[MS-WP-03, step 6\]\(https:\/\/[^)]+\)$/),
-      'An engineer (QA or an approver) who did not record the step accepts it with a reason or sends it back.',
+      'An engineer (the site engineer or an approver) who did not record the step accepts it with a reason or sends it back.',
     ]);
     expect(g.explanationText).not.toMatch(/missing|record the missing|record steps|not recorded/i);
   });

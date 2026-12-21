@@ -113,7 +113,7 @@ describe('the seeded variance and the close gate', () => {
     if (!g.ok) return;
     expect(g.data.missing[0]).toMatchObject({ seq: 6, why: 'claimed 5 crew, allowance 2; the engineer has to accept or send it back' });
     expect(g.data.missing[0].citation?.stepNo).toBe(6);
-    expect(g.data.nextStep).toBe('Waiting on QA: check the claim on step 6.');
+    expect(g.data.nextStep).toBe('Waiting on the site engineer: check the claim on step 6.');
     expect(g.data.counts.verified).toBe(g.data.counts.total - 1);
     expect((await m.svc.validateClose(VARIANCE)).result).toBe(false);
     expect(await m.jira.transition(VARIANCE, 'done')).toBe(false);
@@ -352,7 +352,7 @@ describe('list-claims (read only, for the Rovo agent)', () => {
     expect(r.data.items?.[0].claims[0].citation?.stepNo).toBe(6);
     expect(r.data.note).toMatch(/engineer/i);
     const one = await m.svc.listClaims(me, { issueKey: VARIANCE.toLowerCase() });
-    expect(one.ok && one.data.claims?.[0]).toMatchObject({ step: 6, status: 'waiting', statusText: 'waiting on an engineer (QA or approver)' });
+    expect(one.ok && one.data.claims?.[0]).toMatchObject({ step: 6, status: 'waiting', statusText: 'waiting on an engineer (the site engineer or approver)' });
     const none = await m.svc.listClaims(me, { issueKey: 'HL-3' });
     expect(none.ok && none.data.claims).toEqual([]);
     expect(writes()).toBe(0);
@@ -366,7 +366,7 @@ describe('list-claims (read only, for the Rovo agent)', () => {
     const writes = spyWrites(m);
     const one = await m.svc.listClaims(me, { issueKey: VARIANCE });
     expect(one.ok && one.data.claims?.[0]).toMatchObject({
-      step: 6, status: 'accepted', reviewedBy: 'Paula Nash (QA)', reason: 'Extra hand needed to carry tiles', statusText: 'accepted by Paula Nash (QA): Extra hand needed to carry tiles',
+      step: 6, status: 'accepted', reviewedBy: 'Paula Nash (site engineer)', reason: 'Extra hand needed to carry tiles', statusText: 'accepted by Paula Nash (site engineer): Extra hand needed to carry tiles',
     });
     const all = await m.svc.listClaims(me, {});
     expect(all.ok && all.data.items).toEqual([]);
@@ -417,7 +417,7 @@ describe('a step photo is used once', () => {
   });
 });
 
-describe('the witness confirms the headcount', () => {
+describe('the witness confirms the crew count', () => {
   /** HL-3 with a crew allowance of 2 on step 5 (the witnessed pressure test), recorded with 2 crew. */
   async function witnessedWithCrew() {
     const m = makeService();
@@ -445,7 +445,7 @@ describe('the witness confirms the headcount', () => {
     expect((await m.svc.witnessStage(m.w, { issueKey: 'HL-3', seq: 5, decision: 'rejected', reason: 'Gauge not visible' })).ok).toBe(true);
   });
 
-  it('same headcount: witnessed, nothing flagged', async () => {
+  it('same crew count: witnessed, nothing flagged', async () => {
     const m = await witnessedWithCrew();
     const r = await m.svc.witnessStage(m.w, { issueKey: 'HL-3', seq: 5, decision: 'witnessed', crewSeen: 2 });
     expect(r.ok && r.data.status).toBe('verified');
@@ -454,7 +454,7 @@ describe('the witness confirms the headcount', () => {
     expect(rec.claimFlag).toBeUndefined();
   });
 
-  it('a different headcount flags the claim for an engineer, even within the allowance', async () => {
+  it('a different crew count flags the claim for an engineer, even within the allowance', async () => {
     const m = await witnessedWithCrew();
     const r = await m.svc.witnessStage(m.w, { issueKey: 'HL-3', seq: 5, decision: 'witnessed', crewSeen: 1 });
     expect(r.ok && r.data.status).toBe('claim_pending');

@@ -15,7 +15,7 @@ export const projectsLine = (n: number): string => `${n} project${n === 1 ? '' :
 export const PAYER_WORDS: Record<string, string> = { fixer_own_cost: "contractor's own cost", back_charge: 'back charge', paid_variation: 'paid variation', supplier_claim: 'supplier claim', requester_cost: "requester's cost" };
 
 /** Cause buckets in words: a recorded cause not yet confirmed waits for QA. */
-export const causeWord = (c: string): string => (c === 'waiting' ? 'waiting for QA' : c === 'not_recorded' ? 'not recorded' : c.replace(/_/g, ' '));
+export const causeWord = (c: string): string => (c === 'waiting' ? 'waiting for the site engineer' : c === 'not_recorded' ? 'not recorded' : c.replace(/_/g, ' '));
 
 /** Whole dollars, as the pay app sheet shows them. */
 export const money = (n: number, currency = 'USD'): string => new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 0 }).format(Number.isFinite(n) ? n : 0);
@@ -114,7 +114,7 @@ export function causeOf(s: Pick<VpSummary, 'contractors' | 'numbers' | 'discrepa
   const share = `${g.keys.length} of ${n}`;
   // The step by its number and its own words: a procedure's code is the site's filing, not a sentence.
   const step = `step ${g.stepNo}, ${g.stepName[0].toLowerCase()}${g.stepName.slice(1)}`;
-  const text = g.keys.length * 2 > n ? `Most comebacks fail at ${step} (${share}).` : `${share} comebacks fail at ${step}.`;
+  const text = g.keys.length * 2 > n ? `Most items that came back failed at ${step} (${share}).` : `${share} items that came back failed at ${step}.`;
   const rule = s.discrepancies.find((d) => d.rule === 'comebacks_at_step' && d.sources.join() === g.keys.join());
   return { text, ask: rule?.ask ?? `Why did ${g.procedureId} step ${g.stepNo} come back on ${g.keys.join(', ')}? Cite the decisions.`, button: `Ask Vera now: why does step ${g.stepNo} come back?`, ...(g.evidence ? { proof: proofWords(g.evidence, !!g.photoOnly) } : {}) };
 }
@@ -136,10 +136,10 @@ export function gateLine(g: VpSummary['rework']['gate'] | undefined, day: (iso: 
   if (!g) return null;
   const n = g.weak.length + g.full.length + g.changed.reduce((a, c) => a + c.keys.length, 0);
   if (!n) return null;
-  const changed = g.changed.map((c) => `${c.keys.length} closed before ${c.procedureId} was tightened on ${day(c.on)}`);
-  if (g.full.length === n) return n === 1 ? 'It was closed with every step proven.' : `All ${n} were closed with every step proven.`;
-  if (g.weak.length === n) return n === 1 ? 'It was closed before every step needed proof.' : `All ${n} were closed before every step needed proof.`;
-  const parts = [g.weak.length ? `${g.weak.length} closed before every step needed proof` : '', ...changed, g.full.length ? `${g.full.length} with every step proven` : ''].filter(Boolean);
+  const changed = g.changed.map((c) => `${c.keys.length} signed off before ${c.procedureId} was tightened on ${day(c.on)}`);
+  if (g.full.length === n) return n === 1 ? 'It was signed off with every step proven.' : `All ${n} were signed off with every step proven.`;
+  if (g.weak.length === n) return n === 1 ? 'It was signed off before every step needed proof.' : `All ${n} were signed off before every step needed proof.`;
+  const parts = [g.weak.length ? `${g.weak.length} signed off before every step needed proof` : '', ...changed, g.full.length ? `${g.full.length} with every step proven` : ''].filter(Boolean);
   return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.`;
 }
 

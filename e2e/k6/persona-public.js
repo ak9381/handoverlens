@@ -78,7 +78,7 @@ async function run(width) {
     await timed('public-finished-photo', () => pickPhoto(page, '[data-testid="job-finished-file"]', PHOTO.finished), visible(page, '[data-testid="job-finished-preview"]'));
     await timed('public-done', () => page.getByTestId('job-done').click(), visible(page, '[data-testid="job-finished-photo"]'));
     const status = await text(page, '[data-testid="job-status"]');
-    await chk(page, status.startsWith(`Done. QA checks ${item} and signs.`) && (await count(page, '[data-testid="job-done"]')) === 0, `public ${w} done: Done hands ${item} to QA, once ("${status}")`);
+    await chk(page, status.startsWith(`Done. The site engineer checks ${item} and signs.`) && (await count(page, '[data-testid="job-done"]')) === 0, `public ${w} done: Done hands ${item} to QA, once ("${status}")`);
     const made = await callsMade(page);
     const rule = await surfaceRule(page, 'fixerPortalView', { moduleKey: 'hl-portal-step' });
     const off = made.filter((n) => !rule.portalCalls.includes(n));

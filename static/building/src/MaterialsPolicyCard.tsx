@@ -58,7 +58,7 @@ export default function MaterialsPolicyCard({ ownProperty }: { ownProperty: bool
         <button type="button" className="hl-btn" data-testid="draft-materials-policy" disabled={busy || !view.canDraft} onClick={draft}>{approved || waiting ? 'Read the page again' : 'Draft the page'}</button>
       </div>
       <Notice msg={msg}>
-        {msg?.override && <div className="hl-msg-override"><button type="button" className="hl-btn" onClick={() => approve(true)}>Continue as the approver (one-person mode)</button></div>}
+        {msg?.override && <div className="hl-msg-override"><button type="button" className="hl-btn" onClick={() => approve(true)}>Continue as the approver (you hold both roles)</button></div>}
       </Notice>
       <Why label="What is this?">{view.note} The page says who supplies each material, who approves and up to what amount, the wastage allowed and how an excess is recovered. No page: each work order decides who supplies.</Why>
     </section>

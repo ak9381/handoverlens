@@ -21,7 +21,7 @@ async function world() {
 }
 
 describe('owner reports from the portal', () => {
-  it('matched by the owner list email: a warranty item waiting for QA, linked, with a received note', async () => {
+  it('matched by the owner list email: a warranty item waiting for the site engineer, linked, with a received note', async () => {
     const w = await world();
     w.report('DCP-9', { email: 'pat@example.test', summary: 'Water under the kitchen sink', description: 'It drips when the tap runs.' });
     const r = await w.svc.ingestOwnerReport('DCP-9');
@@ -97,7 +97,7 @@ describe('quick fixes reach the contractor portal', () => {
 });
 
 describe('contractor: not ours, need access', () => {
-  it('not ours: back to QA with the reason; need access: the owner is asked on their request', async () => {
+  it('not ours: back to the site engineer with the reason; need access: the owner is asked on their request', async () => {
     const w = await world();
     w.report('DCP-30', { email: 'pat@example.test', summary: 'Kitchen tap drips' });
     const r = (await w.svc.ingestOwnerReport('DCP-30')) as { ok: true; data: { issueKey: string } };
@@ -162,7 +162,7 @@ describe('contractor: not ours, need access', () => {
 import { FakePeople } from '../src/service/memory';
 import { HandoverService } from '../src/service/service';
 describe('suggested checker (people with a checking role; teammates first)', () => {
-  it('only QA and approvers, teammates first; never a bot, someone with no role, or anyone who did work on it', async () => {
+  it('only the site engineer and approvers, teammates first; never a bot, someone with no role, or anyone who did work on it', async () => {
     const w = await world();
     const people = new FakePeople();
     // Codegeist sites carry bot accounts of Jira's person type in every project: only a SmartSnagFix role counts.
@@ -179,7 +179,7 @@ describe('suggested checker (people with a checking role; teammates first)', () 
     // This service is built here, outside the test helper, so it stamps the capture time the way the app does.
     await svc.recordStage(ravi, { issueKey: k, seq: 1, photoKey: await photo(svc, ravi, k, 'r1'), capturedAt: new Date().toISOString() });
     const s = await svc.suggestChecker(admin, { issueKey: k });
-    expect(s.ok && s.data.people.map((x) => [x.accountId, x.why])).toEqual([['priya', 'QA, on your team'], ['sam', 'approving engineer']]);
+    expect(s.ok && s.data.people.map((x) => [x.accountId, x.why])).toEqual([['priya', 'Site engineer, on your team'], ['sam', 'Approver']]);
   });
 });
 

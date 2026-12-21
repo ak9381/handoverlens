@@ -1,5 +1,5 @@
 // The Money lens (docs/DESIGN_SPEC.md 5): one pay app on the sheet's own tower. The building carries the dollars (each
-// unit in its money color with a dollar tag); the title block says what is withheld of what was billed, one bar splits
+// unit in its money color with a dollar tag); the title block says what is held of what was billed, one bar splits
 // it by reason, and the one decision is Certify. A tap on a unit or a bar segment puts that held piece in the title
 // block: the proof photo or the empty slot it waits for, one sentence, who was asked, and the one action. Every line
 // of the pay app, its CSV and retainage by floor are in the drawer behind "Pay app lines".
@@ -32,7 +32,7 @@ import './styles/cut.css';
 
 const REASON: Record<MoneyReason, { label: string; kind: MoneyKind }> = {
   proven: { label: 'Proven', kind: 'proven' },
-  not_seen: { label: 'Workers not seen', kind: 'held' },
+  not_seen: { label: 'Crew not seen', kind: 'held' },
   over_allowance: { label: 'Over allowance', kind: 'held' },
   came_back: { label: 'Came back', kind: 'back' },
   proof_missing: { label: 'Proof missing', kind: 'held' },
@@ -124,10 +124,10 @@ function pieceWords(s: Seg, m: (n: number) => string, flat: string): [string, st
     case 'proven':
       return [`${m(s.amount)} is proven${on}.`, p.issueKey ? `${p.issueKey} ${step} has its photo.` : ''];
     case 'not_seen':
-      return [`${m(s.amount)} is held${on}: ${plural(n, 'worker')} claimed${p.day ? ` on ${shortDay(p.day)}` : ''} ${n === 1 ? 'was' : 'were'} not counted on site.`,
-        p.evidence === 'waiting' ? "The contractor's crew evidence waits on QA's review." : p.evidence === 'rejected' ? 'QA rejected the crew evidence, so the contractor can send more.' : 'The contractor has sent no crew evidence yet.'];
+      return [`${m(s.amount)} is held${on}: ${n} crew claimed${p.day ? ` on ${shortDay(p.day)}` : ''} ${n === 1 ? 'was' : 'were'} not counted on site.`,
+        p.evidence === 'waiting' ? "The contractor's crew evidence waits on the site engineer's review." : p.evidence === 'rejected' ? 'The site engineer rejected the crew evidence, so the contractor can send more.' : 'The contractor has sent no crew evidence yet.'];
     case 'over_allowance':
-      return [`${m(s.amount)} is held${on}: ${n ? plural(n, 'worker') : 'some'} claimed on ${step} ${n === 1 ? 'is' : 'are'} over the allowance.`, 'An engineer accepts it or sends it back.'];
+      return [`${m(s.amount)} is held${on}: ${n ? `${n} crew` : 'some crew'} claimed on ${step} ${n === 1 ? 'is' : 'are'} over the allowance.`, 'An engineer accepts it or sends it back.'];
     case 'came_back':
       return [`${m(s.amount)} is held${on} until ${p.opens} is proven.`, `${p.issueKey} came back as ${p.opens}.`];
     case 'proof_missing':
@@ -265,7 +265,7 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
       const held = b.segs.filter((x) => x.reason !== 'proven').reduce((n, x) => n + x.amount, 0);
       const disputed = disputedUnits.has(b.unitId!);
       const q = quoteOf.get(b.unitId!);
-      return [b.unitId!, { tag: m(b.total), line: `Unit ${b.flat}: ${m(b.total - held)} proven, ${m(held)} held.${disputed ? ' The contractor disputes who pays.' : ''}${q ? ` ${fixerQuoteWords(q)}, outside this pay app.` : ''}`, parts: b.segs.map((x) => ({ amount: x.amount, kind: REASON[x.reason].kind })), ...(disputed ? { disputed: true as const } : {}), ...(q ? { quote: `${q.from ? 'from ' : ''}$${q.amount}` } : {}) }];
+      return [b.unitId!, { tag: held > 0 ? `${m(held)} held` : `${m(b.total)} proven`, line: `Unit ${b.flat}: ${m(b.total - held)} proven, ${m(held)} held.${disputed ? ' The contractor disputes who pays.' : ''}${q ? ` ${fixerQuoteWords(q)}, outside this pay app.` : ''}`, parts: b.segs.map((x) => ({ amount: x.amount, kind: REASON[x.reason].kind })), ...(disputed ? { disputed: true as const } : {}), ...(q ? { quote: `${q.from ? 'from ' : ''}$${q.amount}` } : {}) }];
     })]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [mm, bars, scale, pick?.unit, s?.currency, kept, disputedUnits, quoteOf]);
@@ -396,7 +396,7 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
   const nBill = s ? payAppIn(s.billNo) : '';
   const head = s && mm
     ? certified ? `${m(s.totals.certified)} of ${m(mm.billed)} is certified on ${nBill}.`
-      : mm.hold > 0 ? `${m(mm.hold)} is withheld of ${m(mm.billed)} billed on ${nBill}.` : `${m(mm.billed)} billed on ${nBill} is proven.`
+      : mm.hold > 0 ? `${m(mm.hold)} is held of ${m(mm.billed)} billed on ${nBill}.` : `${m(mm.billed)} billed on ${nBill} is proven.`
     : loaded ? (err ?? (woId ? `No pay application imported for ${woId} yet.` : 'No pay application to check yet.')) : ' ';
   const total = mm ? Math.max(1, mm.billed) : 1;
   return (
@@ -436,7 +436,7 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
       </div>}
       {sheet && s && (certified || !sheet.canCertify) && (
         <p className="hl-money-status" data-testid="money-status">
-          {certified ? <>Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt)}.{sheet.pageUrl && <> <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="money-page">Confluence page</a></>}</> : 'The billing engineer certifies.'}
+          {certified ? <>Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt)}.{sheet.pageUrl && <> <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="money-page">Confluence page</a></>}</> : 'The approver certifies.'}
         </p>
       )}
       {/* With the sheet, not before it: the sentence above it grows when the sheet arrives. */}
@@ -563,7 +563,7 @@ function Retainage({ view, onOpenSnag, onDone }: { view: RetainageView; onOpenSn
               {f.state === 'releasable'
                 ? (view.canRelease
                   ? <button type="button" className="hl-btn hl-retain-btn" disabled={busy} data-testid={`retain-release-${f.level}`} onClick={() => release(w.woId, f)}>Release {m(f.held)} on {floorWords(f.floor)}</button>
-                  : <p>Every item proven. The billing engineer releases it.</p>)
+                  : <p>Every item proven. The approver releases it.</p>)
                 : <p data-testid={`retain-blockers-${f.level}`}>Held: {f.blockers.map((b, i) => (
                   <span key={b.issueKey}>{i ? '; ' : ''}<button type="button" className="hl-link" data-testid={`retain-open-${b.issueKey}`} onClick={() => onOpenSnag(b.issueKey, b.unitId ?? '')}>{b.issueKey}</button>{blockerWords([b]).slice(b.issueKey.length)}</span>
                 ))}.</p>}

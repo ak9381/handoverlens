@@ -42,7 +42,7 @@ describe('review loop', () => {
     expect(n.detail).toMatchObject({ role: 'qa', accountIds: ['akash', 'wit'], waitingOn: 'witness', seq: 5 });
   });
 
-  it('a crew claim over the allowance mentions the approver, not QA', async () => {
+  it('a crew claim over the allowance mentions the approver, not the site engineer', async () => {
     const ctx = await team();
     for (const seq of [3, 4]) await step(ctx, seq);
     await step(ctx, 5, { reading: 0 });
@@ -55,14 +55,14 @@ describe('review loop', () => {
     expect(last.text).toContain('It waits on your check of the claim.');
   });
 
-  it('a QA raising an item on a walk notifies nobody', async () => {
+  it('a the site engineer raising an item on a walk notifies nobody', async () => {
     const ctx = await team();
     const r = await ctx.svc.createSnag(admin, { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Grout cracked at the tub edge' });
     expect(r.ok).toBe(true);
     expect(ctx.jira.issueComments).toEqual([]);
   });
 
-  it('an owner report and a comeback both wait on QA triage: the comment on the new item mentions QA', async () => {
+  it('an owner report and a comeback both wait on the site engineer\'s review: the comment on the new item mentions the site engineer', async () => {
     const ctx = makeService();
     await ctx.svc.seedDemo(admin, {});
     // Demo mode with a role map: the owner is not a person in it, so QA is mentioned.

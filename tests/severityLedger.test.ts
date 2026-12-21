@@ -185,8 +185,8 @@ describe('phone walk drafts (service)', () => {
   });
 });
 
-describe('severity at triage (service)', () => {
-  it('Cosmetic suggests the quick fix and QA confirms it; nothing changes lane on its own', async () => {
+describe('severity at review (service)', () => {
+  it('Cosmetic suggests the quick fix and the site engineer confirms it; nothing changes lane on its own', async () => {
     const { svc, store, capture, as } = await setup();
     await as('qa');
     const { key } = await capture('Old water stain on the ceiling, dry, paint only');
@@ -200,12 +200,12 @@ describe('severity at triage (service)', () => {
   });
   // k6 persona-site-qa (16 Dec): Accept at triage re-ran the suggestion ("water stain" reads full procedure) and put a
   // quick fix QA had confirmed back on the full procedure. QA's choice survives the accept; with no choice, it suggests.
-  it('a lane QA chose survives Accept at triage; with no choice, triage still suggests', async () => {
+  it('a lane the site engineer chose survives Accept at review; with no choice, triage still suggests', async () => {
     const { svc, store, capture, as } = await setup();
     await as('qa');
     const { key } = await capture('Old water stain on the ceiling, dry, paint only');
     await svc.setSeverity(me, { issueKey: key, severity: 'cosmetic' });
-    expect((await svc.setLane(me, { issueKey: key, lane: 'quick', reason: 'Cosmetic: QA chose the quick fix' })).ok).toBe(true);
+    expect((await svc.setLane(me, { issueKey: key, lane: 'quick', reason: 'Cosmetic: the site engineer chose the quick fix' })).ok).toBe(true);
     const sn = (await store.getSnag(key))!;
     const r = await svc.triageSnag(me, { issueKey: key, decision: 'accept', discipline: String(sn.discipline), room: sn.room });
     expect(r.ok).toBe(true);
@@ -222,7 +222,7 @@ describe('severity at triage (service)', () => {
     await svc.setSeverity(me, { issueKey: key, severity: 'cosmetic' });
     const e = await svc.explainBlock(me, { issueKey: key });
     expect(e.ok && e.data.severity).toBe('cosmetic');
-    expect(e.ok && e.data.explanationText.split('\n').at(-1)).toBe('Severity: Cosmetic. A quick fix may do instead of the full procedure; QA decides.');
+    expect(e.ok && e.data.explanationText.split('\n').at(-1)).toBe('Severity: Cosmetic. A quick fix may do instead of the full procedure; the site engineer decides.');
   });
   it('an urgent item or a hazard stays Urgent; a contractor or an owner cannot set severity; bad input is refused', async () => {
     const { svc, as, capture } = await setup();
@@ -275,7 +275,7 @@ describe('back-charge ledger (service)', () => {
     expect(aq.ok && aq.data.cards.find((x) => x.chargeLine)?.chargeLine).toBe('AquaSeal Contractors: no back-charges; 4 cured by the contractor.');
   });
 
-  it('issuing is the billing engineer\'s only: QA (no Jira admin) and the contractor are refused, the approver issues once', async () => {
+  it('issuing is the approver\'s only: the site engineer (no Jira admin) and the contractor are refused, the approver issues once', async () => {
     const { svc, as, store, jira } = await setup();
     // The billing engineer is an approver or a Jira admin (as for certifying a pay app): QA who is no admin is refused.
     jira.admins = new Set();

@@ -16,7 +16,7 @@ const FixerCheck = lazy(() => import('./FixerCheck'));
 
 /** desk: a decision that is not one item's (crew evidence, a pay app, fixers who asked to join): its picture is its icon, a tap goes to its lens. done: an outside fixer's done photo, so the tile is a Check tile with the report and done photos side by side. */
 type Item = { issueKey: string; unitId: string; what: string; since: string; proven?: boolean; rail?: RailKind[]; photo?: RowPhoto; phone?: boolean; review?: boolean; desk?: { go: 'review' | 'money' | 'fixers'; icon: IconName; n: number }; done?: RowPhoto };
-const ICON: Record<Decision, IconName> = { Triage: 'search', 'Hand-back': 'repeat', 'Video check': 'play', Check: 'check', 'Crew evidence': 'crew', Materials: 'list', Sign: 'pen', 'Approve plan': 'doc', Dispute: 'scale', 'Who pays': 'tag', Certify: 'tag', Fixers: 'wrench', 'Fix plan': 'wrench' };
+const ICON: Record<Decision, IconName> = { Review: 'search', 'Hand-back': 'repeat', 'Video check': 'play', Check: 'check', 'Crew evidence': 'crew', Materials: 'list', Sign: 'pen', 'Approve plan': 'doc', Dispute: 'scale', 'Who pays': 'tag', Certify: 'tag', Fixers: 'wrench', 'Fix plan': 'wrench' };
 
 let openCheck: string | null = null;
 
