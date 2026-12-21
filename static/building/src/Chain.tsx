@@ -14,7 +14,7 @@ import { money } from '@app/core/bill';
 import { crewLine, proofFacts } from '@app/core/proof';
 import { measuresQty } from '@app/core/boq';
 import type { SnagChain } from '@app/service/service';
-import { askAgent, call, isForge, legalPart, openAgentTab } from './api';
+import { askAgent, call, isForge, legalPart, openAgentTab, openItem } from './api';
 import type { Finding, FlagView } from '@app/core/legalTypes';
 import LegalLine from './LegalLine';
 import { AckFlag } from './Rates';
@@ -726,7 +726,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   };
   const head = (
     <div className="hl-job-head">
-      <h2><HoldTag issueKey={snag.issueKey} proven={done} big refused={refused && showGate} /></h2>
+      <h2><HoldTag issueKey={snag.issueKey} proven={done} big refused={refused && showGate} onOpen={inJira ? undefined : openItem} /></h2>
       {!inJira && !recording && <StateLozenge state={snag.state} />}
       {snag.urgent && !done && <span className="hl-loz danger">Urgent</span>}
       {data.due.overdue && !done && <span className="hl-loz danger" data-testid="overdue">Overdue {-data.due.daysLeft} {-data.due.daysLeft === 1 ? 'day' : 'days'}</span>}

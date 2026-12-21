@@ -11,8 +11,8 @@ import { TRADE_NAMES } from '@app/core/scope';
 import { SEVERITY_WORDS } from '@app/core/severity';
 import { severityKeep } from './Severity';
 import { TOWER } from '@app/core/layout';
-import { call, useAfterWrite } from './api';
-import { StatusGlyph } from './ui';
+import { call, openItem, useAfterWrite } from './api';
+import { HoldTag, StatusGlyph } from './ui';
 import { BottomSheet } from './Prims';
 import { Icon } from './icons';
 import TowerBoard, { ToneLegend } from './TowerBoard';
@@ -646,7 +646,7 @@ export default function Sheet(p: SheetProps) {
               {picked ? (
                 <div className="hl-unit-card" data-testid={`unit-card-${picked.issueKey}`} data-state={picked.bucket}>
                   <h1 ref={sentenceRef} className={`hl-sentence${picked.rawText.length > 48 ? ' long' : ''}`}>{picked.room}: {picked.rawText}</h1>
-                  <p className="hl-support hl-marked"><StatusGlyph shape={SHAPE[picked.bucket]} /><span>{picked.issueKey} is at {WORD[picked.bucket]}, {picked.stateLabel.charAt(0).toLowerCase() + picked.stateLabel.slice(1)}.</span></p>
+                  <p className="hl-support hl-marked"><StatusGlyph shape={SHAPE[picked.bucket]} /><span><HoldTag issueKey={picked.issueKey} proven={picked.bucket === 'verified'} onOpen={openItem} /> is at {WORD[picked.bucket]}, {picked.stateLabel.charAt(0).toLowerCase() + picked.stateLabel.slice(1)}.</span></p>
                   {!narrow && unitAction}
                 </div>
               ) : (

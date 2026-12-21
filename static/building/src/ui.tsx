@@ -62,12 +62,18 @@ export const WhyDisabled = ({ why }: { why?: string }) => (why ? <span className
  * heads: amber with a lock while the gate holds it, green with a check once proven. `refused` turns it red with a
  * cross for the moment the band is refused. The key is the tag's only text, so it reads the same in Jira and in lists.
  */
-export const HoldTag = ({ issueKey, proven, big, refused }: { issueKey: string; proven?: boolean; big?: boolean; refused?: boolean }) => (
-  <span className={`hl-holdtag ${proven ? 'proven' : 'held'}${big ? ' big' : ''}${refused && !proven ? ' refused' : ''}`} data-testid={`hold-tag-${issueKey}`} title={proven ? `${issueKey}: proven, the hold is released` : `${issueKey}: held until every step is proven`}>
-    <Icon name={proven ? 'check' : refused ? 'x' : 'lock'} size={big ? 16 : 12} />
-    {issueKey}
-  </span>
-);
+export const HoldTag = ({ issueKey, proven, big, refused, onOpen }: { issueKey: string; proven?: boolean; big?: boolean; refused?: boolean; onOpen?: (issueKey: string) => void }) => {
+  const tag = (
+    <span className={`hl-holdtag ${proven ? 'proven' : 'held'}${big ? ' big' : ''}${refused && !proven ? ' refused' : ''}`} data-testid={`hold-tag-${issueKey}`} title={proven ? `${issueKey}: proven, the hold is released` : `${issueKey}: held until every step is proven`}>
+      <Icon name={proven ? 'check' : refused ? 'x' : 'lock'} size={big ? 16 : 12} />
+      {issueKey}
+    </span>
+  );
+  // With onOpen the key is a link to the Jira work item, so anyone can try Jira's own Done and watch the gate refuse.
+  return onOpen ? (
+    <a className="hl-holdtag-link" href={`/browse/${issueKey}`} data-testid={`jira-link-${issueKey}`} aria-label={`Open ${issueKey} in Jira`} onClick={(e) => { e.preventDefault(); onOpen(issueKey); }}>{tag}<Icon name="external" size={12} /></a>
+  ) : tag;
+};
 
 /** The decision waiting on the viewer, in the shape of the `waitingFor` resolver (src/service/loop.ts). */
 export type WaitingFor = { decision: 'triage' | 'witness' | 'video' | 'claim' | 'headcount' | 'sign' | 'plan' | 'record' | 'confirm' | 'dispute'; step?: number; mine: boolean; why?: string } | null;
