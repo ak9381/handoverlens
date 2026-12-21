@@ -113,7 +113,7 @@ describe('the owner fixer chain (service)', () => {
     await m.svc.seedDemo({ accountId: 'akash' });
     const s = await m.store.getSettings();
     await m.store.putSettings({ ...s, portal: { projectKey: 'DCP', serviceDeskId: '14', requestTypeId: '320', ownerRequestTypeId: '321', url: 'https://x/servicedesk/customer/portal/14' } });
-    const sn = (await m.store.listSnags()).find((x) => x.discipline === 'plumbing')!;
+    const sn = (await m.store.listSnags()).find((x) => x.discipline === 'plumbing' && !['signed', 'closed', 'no_defect'].includes(x.state))!;
     await m.store.putSnag({ ...sn, ownerRequestKey: 'DCP-9', source: 'tenant' });
     m.jira.ownerRequests.set('DCP-9', { requestTypeId: '321', reporterAccountId: OWNER.accountId, summary: 'Leak', description: '' });
     expect(code(await m.svc.ownerFixersNear({ accountId: 'someone' }, { requestKey: 'DCP-9' }))).toBe('FORBIDDEN_ROLE');
@@ -123,8 +123,13 @@ describe('the owner fixer chain (service)', () => {
     expect((await m.store.getMeta<{ issueKey?: string }>(`fixerjob:${sent.jobId}`))?.issueKey).toBe(sn.issueKey);
     expect(data(await m.svc.ownerFixerReplies(OWNER, { requestKey: 'DCP-9', jobId: sent.jobId })).rows.length).toBe(sent.sentTo.length);
     expect(code(await m.svc.ownerPickFixer(OWNER, { requestKey: 'DCP-9', jobId: sent.jobId, fixer: sent.sentTo[0].fixer }))).toBe('INVALID_STATE');
+    // The crew proposed a visit: the owner answers it from the portal card, on their own request only.
+    await m.store.putSnag({ ...(await m.store.getSnag(sn.issueKey))!, accessRequest: 'Tue 9 to 11' });
+    expect(code(await m.svc.ownerAnswerVisit({ accountId: 'someone' }, { requestKey: 'DCP-9', answer: 'suits' }))).toBe('FORBIDDEN_ROLE');
+    expect(code(await m.svc.ownerAnswerVisit(OWNER, { requestKey: 'DCP-9', answer: 'maybe' }))).toBe('VALIDATION');
+    expect(data(await m.svc.ownerAnswerVisit(OWNER, { requestKey: 'DCP-9', answer: 'another' }))).toEqual({ answer: 'another' });
     const portal = { moduleKey: 'hl-portal-step' };
-    for (const n of ['ownerFixersNear', 'ownerAskFixers', 'ownerFixerReplies', 'ownerPickFixer']) expect(mayCall(n, portal)).toBe(true);
+    for (const n of ['ownerFixersNear', 'ownerAskFixers', 'ownerFixerReplies', 'ownerPickFixer', 'ownerAnswerVisit']) expect(mayCall(n, portal)).toBe(true);
     for (const n of ['fixersNear', 'checkFixerWork', 'ownerNextForUnit', 'tenantNext', 'sendFixerRequest']) expect(mayCall(n, portal)).toBe(false);
   });
 });

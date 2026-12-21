@@ -1,0 +1,97 @@
+// The fixer job on the punch item (lane H: F6 and round 2 A4), under "Who can fix this". A picked fixer with no work
+// order is sent the job from here; the replies come back as the same row of faces the owner sees, each with its price
+// and earliest day as chips; the fixer picked sits in the contractor's place with its price as a tag. The prices come
+// from the fixers as stored; nothing is added up here.
+// Lazy: const ItemFixerJob = lazy(() => import('./ItemFixerJob')).
+import { useCallback, useEffect, useState } from 'react';
+import type { JobOfferRow, NoFixers, SentJob } from '@app/service/fixers';
+import { call } from './api';
+import { Icon, type IconName } from './icons';
+import { ErrorMsg } from './ui';
+import './styles/owner.css';
+import './styles/fixerjob.css';
+
+type Job = { jobId: string; rows: JobOfferRow[]; picked?: string; pickedPrice?: number; canPick: boolean };
+const OFFER: Record<JobOfferRow['status'], { icon: IconName; tone: string; word: string }> = {
+  sent: { icon: 'clock', tone: 'wait', word: 'Waiting' },
+  quoted: { icon: 'tag', tone: 'quoted', word: 'Price in' },
+  declined: { icon: 'x', tone: 'no', word: 'Declined' },
+  chosen: { icon: 'check', tone: 'yes', word: 'Picked' },
+  not_chosen: { icon: 'dash', tone: 'no', word: 'Not picked' },
+  done: { icon: 'check', tone: 'yes', word: 'Done' },
+};
+const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+/** pick: the name picked in the list when it has no work order here; fixer: that name joined the fixer network. */
+export default function ItemFixerJob({ issueKey, pick, fixer }: { issueKey: string; pick?: string; fixer?: boolean }) {
+  const [job, setJob] = useState<Job | null | undefined>(undefined);
+  const [none, setNone] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const r = await call<Job | null>('itemFixerJob', { issueKey });
+    if (r.ok) setJob(r.data);
+    else setErr(r.error.message);
+  }, [issueKey]);
+  useEffect(() => void load(), [load]);
+  const send = async () => {
+    setBusy(true);
+    setErr(null);
+    const r = await call<SentJob | NoFixers>('sendItemJob', { issueKey, fixer: pick });
+    if (r.ok && r.data.sent) await load();
+    else if (r.ok && !r.data.sent) setNone(r.data.message);
+    else if (!r.ok) setErr(r.error.message);
+    setBusy(false);
+  };
+  const choose = async (name: string) => {
+    if (!job) return;
+    setBusy(true);
+    setErr(null);
+    const r = await call('pickFixer', { jobId: job.jobId, fixer: name });
+    if (r.ok) await load();
+    else setErr(r.error.message);
+    setBusy(false);
+  };
+  if (job === undefined && !err) return null;
+  const chosen = job?.rows.find((o) => o.fixer === job.picked);
+  return (
+    <div className="hl-item-fixer" data-testid="item-fixer-job">
+      {!job && pick && !none && (
+        <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy} data-testid="item-fixer-send" onClick={send}>
+          <Icon name="tag" size={16} />{fixer ? `Send ${pick} this job` : 'Ask fixers near the home for a price'}
+        </button>
+      )}
+      {none && <p className="sub" data-testid="item-fixer-none">{none}</p>}
+      {job?.picked && (
+        <p className="hl-fixer-slot" data-testid="item-fixer-picked" aria-label={`${job.picked} picked to fix this${job.pickedPrice !== undefined ? `, $${job.pickedPrice}` : ''}${chosen?.earliest ? `, from ${day(chosen.earliest)}` : ''}`}>
+          <span className="face" aria-hidden="true"><Icon name="check" size={16} /></span>
+          <b>{job.picked}</b>
+          {job.pickedPrice !== undefined && <span className="hl-fixer-price" aria-hidden="true">${job.pickedPrice}</span>}
+          {chosen?.earliest && <span className="hl-fixer-chip" aria-hidden="true"><Icon name="clock" size={12} />{day(chosen.earliest)}</span>}
+        </p>
+      )}
+      {job && !job.picked && (
+        <>
+          <ul className="hl-offers" data-testid="item-offers" aria-label="Replies from the fixers">
+            {job.rows.map((o) => {
+              const s = OFFER[o.status];
+              return (
+                <li key={o.fixer} className={`hl-offer ${s.tone}`} data-testid={`item-offer-${o.status}`} aria-label={`${o.fixer}: ${o.price !== undefined ? `$${o.price}` : s.word}${o.earliest ? `, from ${day(o.earliest)}` : ''}`}>
+                  <span className="face" aria-hidden="true"><Icon name={s.icon} size={16} /></span>
+                  <span className="name">{o.fixer}</span>
+                  <span className="st hl-fixer-chips" aria-hidden="true">
+                    {o.price !== undefined ? <span className="hl-fixer-chip"><Icon name="tag" size={12} />${o.price}</span> : s.word}
+                    {o.earliest && <span className="hl-fixer-chip"><Icon name="clock" size={12} />{day(o.earliest)}</span>}
+                  </span>
+                  {o.status === 'quoted' && job.canPick ? <button type="button" className="hl-btn" disabled={busy} onClick={() => choose(o.fixer)}>Pick</button> : <span />}
+                </li>
+              );
+            })}
+          </ul>
+          <button type="button" className="hl-btn subtle" disabled={busy} data-testid="item-offers-refresh" onClick={load}>See new replies</button>
+        </>
+      )}
+      {err && <ErrorMsg message={err} />}
+    </div>
+  );
+}

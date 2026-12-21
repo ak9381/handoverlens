@@ -1,13 +1,17 @@
 // One small link under a contractor's step, "Problem with this item?", that opens the two rare actions:
-// "Not our work" and "Need access". Each asks for one short line.
+// "Not our work" asks for one short line; "Need access" asks for a day and time on a picker, set on a clock face
+// against the site's work hours (amber outside them) before it is sent.
 import { useState } from 'react';
+import type { Hours } from '@app/core/legalTypes';
+import { validVisit, visitWords } from '@app/core/visitTime';
+import VisitClock from './VisitClock';
 
-export default function ContractorActions({ busy, onDispute, onAccess }: { busy: boolean; onDispute: (reason: string) => Promise<unknown>; onAccess: (when: string) => Promise<unknown> }) {
+export default function ContractorActions({ busy, onDispute, onAccess, hours }: { busy: boolean; onDispute: (reason: string) => Promise<unknown>; onAccess: (when: string, at?: string) => Promise<unknown>; hours?: Hours & { cite?: string } }) {
   const [menu, setMenu] = useState(false);
   const [open, setOpen] = useState<'dispute' | 'access' | null>(null);
   const [text, setText] = useState('');
   const go = async () => {
-    await (open === 'dispute' ? onDispute(text) : onAccess(text));
+    await (open === 'dispute' ? onDispute(text) : onAccess(visitWords(text), text));
     setOpen(null);
     setMenu(false);
     setText('');
@@ -25,11 +29,19 @@ export default function ContractorActions({ busy, onDispute, onAccess }: { busy:
         )}
       </div>
     );
+  const ready = open === 'dispute' ? text.trim().length >= 3 : validVisit(text);
   return (
-    <div className="hl-row hl-cactions">
-      <input className="hl-input" style={{ flex: 1 }} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={open === 'dispute' ? 'Whose work is it, or why not yours?' : 'When can you come? e.g. Tue 10 Dec, 9 to 11 am'} aria-label={open === 'dispute' ? 'Whose work is it, or why not yours?' : 'When can you come?'} data-testid="caction-text" />
-      <button className="hl-btn primary" data-variant="primary" disabled={busy || text.trim().length < 3} onClick={go} data-testid="caction-send">Send</button>
-      <button className="hl-btn" onClick={() => setOpen(null)}>Cancel</button>
+    <div className="hl-cactions-open">
+      <div className="hl-row hl-cactions">
+        {open === 'dispute' ? (
+          <input className="hl-input" style={{ flex: 1 }} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Whose work is it, or why not yours?" aria-label="Whose work is it, or why not yours?" data-testid="caction-text" />
+        ) : (
+          <input className="hl-input" type="datetime-local" style={{ flex: 1 }} autoFocus value={text} onChange={(e) => setText(e.target.value.slice(0, 16))} aria-label="When can you come? Day and time" data-testid="visit-at" />
+        )}
+        <button className="hl-btn primary" data-variant="primary" disabled={busy || !ready} onClick={go} data-testid="caction-send">Send</button>
+        <button className="hl-btn" onClick={() => { setOpen(null); setText(''); }}>Cancel</button>
+      </div>
+      {open === 'access' && validVisit(text) && <VisitClock at={text} when={visitWords(text)} hours={hours} />}
     </div>
   );
 }

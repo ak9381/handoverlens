@@ -96,7 +96,7 @@ export function approvedDirectory(fixers: Fixer[], discipline: string, known: st
   const seen = new Set(known);
   return fixers
     .filter((f) => f.status === 'approved' && key && f.trades.includes(key) && !seen.has(f.name))
-    .map((f) => ({ name: f.name, trades: [discipline], baseZip: f.baseZip, radiusMiles: f.radiusMiles, ...(f.licence ? { licence: `License ${f.licenceState} ${f.licence}` } : {}) }));
+    .map((f) => ({ name: f.name, trades: [discipline], baseZip: f.baseZip, radiusMiles: f.radiusMiles, ...(f.licence ? { licence: `License ${f.licenceState} ${f.licence}` } : {}), fixer: true as const }));
 }
 
 /** A fixer's reply: a price and an earliest date, or a decline. Only an offer still waiting takes one. */

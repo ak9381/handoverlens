@@ -2,7 +2,7 @@
 // (same public methods), so service.ts stays about the punch item chain. Every method returns a Result.
 // Money comes only from rates and bills the customer entered. Owners never see any of it.
 import { fail, ok, type AuditEntry, type FixPlan, type MaterialRate, type Result, type Snag, type WorkOrder } from '../core/types';
-import type { LedgerRow } from '../core/ledger';
+import { billCut, type BillCut, type LedgerEntry, type LedgerRow } from '../core/ledger';
 import { BILL_NOTE, BILL_NOTE_MUSTER, billRange, billStatement as buildBillStatement, type BillStatement } from '../core/bill';
 import { scorecards, type Scorecard } from '../core/scorecard';
 import { checkMuster, checkRosterAdd, mergeRoster, musterKey, siteDay, type Muster } from '../core/muster';
@@ -92,7 +92,7 @@ export type RetainageView = { workorders: (WoRetention & { line: string })[]; ca
 const RELEASES = 'retainage:';
 const RETAIN_NOTE = 'Indicative, not legal advice. Retainage is held from each certified pay application at the percentage on the work order. The billing engineer releases a floor once every punch item there is proven.';
 export type RunningBillList = { woId: string; canImport: boolean; nextBillNo: string; bills: { billNo: string; status: RaBill['status']; importedAt: string; certifiedAt?: string; certifiedBy?: string; from?: string; to?: string; lines: number; sample?: boolean }[] };
-export type RunningBillSheet = { sheet: CertSheet; status: RaBill['status']; fileName?: string; importedAt: string; importedBy: string; certifiedBy?: string; certifiedAt?: string; pageUrl?: string; canCertify: boolean; sample?: boolean; note: string; /** The sheet by unit and reason, for the tower (src/core/moneyMap.ts). Read only. */ money: MoneyMap };
+export type RunningBillSheet = { /** Items on this pay app whose who pays the contractor disputes, waiting on the approver (lane H F12): a mark on the unit. */ disputed?: { issueKey: string; unitId: string }[]; /** Issued back-charges on this work order, shown as a cut on the bar of its open pay app (lane H F10). Read only. */ backCharge?: BillCut; sheet: CertSheet; status: RaBill['status']; fileName?: string; importedAt: string; importedBy: string; certifiedBy?: string; certifiedAt?: string; pageUrl?: string; canCertify: boolean; sample?: boolean; note: string; /** The sheet by unit and reason, for the tower (src/core/moneyMap.ts). Read only. */ money: MoneyMap };
 
 const SHEET_NOTE = 'SmartSnagFix recommends what is certifiable from the daily headcount, the procedure allowances and the punch item states. The billing engineer certifies; a line certified above the recommendation carries a reason. Labor and material are priced at the rates on the work order (none: no rate, left out of the totals); the contractor\'s billed amount is shown for comparison. What another certified pay application of this work order already certified is held.';
 const SCORE_NOTE = 'Counted from punch items and claims stored in SmartSnagFix. A comeback counts against the contractor who fixed the original item. Under five closed items the comeback rate is a count, not a percentage. Withheld uses only rates entered on the work order.';
@@ -954,7 +954,13 @@ export class BillingDesk {
       if (!bill) return fail('NOT_FOUND', `No pay application ${String(p?.billNo ?? '')} on ${wo.woId}.`);
       const sheet = await this.sheetOf(bill, async () => data);
       const canCertify = bill.status !== 'certified' && admin;
+      // The cut sits on the bill the charge comes off: the one not yet certified, else the newest (never on two at once).
+      const open = data.bills.find((b) => b.status !== 'certified') ?? [...data.bills].sort((a, b) => b.importedAt.localeCompare(a.importedAt))[0];
+      const cut = open?.billNo === bill.billNo ? billCut((await this.store.listMeta<LedgerEntry>('ledger:')).map((m) => m.value), wo.woId, sheet.overrides ? sheet.totals.certified : sheet.totals.certifiable) : undefined;
+      const disputed = await this.disputedOn(sheet);
       return ok({
+        ...(cut ? { backCharge: cut } : {}),
+        ...(disputed.length ? { disputed } : {}),
         sheet,
         status: bill.status,
         ...(bill.fileName ? { fileName: bill.fileName } : {}),
@@ -968,6 +974,18 @@ export class BillingDesk {
         money: await this.moneyOf(data, bill, sheet, v),
       });
     });
+  }
+
+  /** The sheet's items whose who pays is disputed and not yet decided: one payer read per item on the sheet. */
+  private async disputedOn(sheet: CertSheet): Promise<{ issueKey: string; unitId: string }[]> {
+    const keys = [...new Set(sheet.lines.map((l) => l.issueKey).filter((k): k is string => !!k))];
+    const out = await Promise.all(keys.map(async (k) => {
+      const pd = await this.store.getPayer(k);
+      if (!pd?.dispute || pd.dispute.decision) return undefined;
+      const sn = await this.store.getSnag(k);
+      return sn ? { issueKey: k, unitId: sn.unitId } : undefined;
+    }));
+    return out.filter((x): x is { issueKey: string; unitId: string } => !!x);
   }
 
   /** The sheet's dollars by unit and reason. Only reads: the amounts are the sheet's own. */

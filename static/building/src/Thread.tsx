@@ -6,6 +6,9 @@ import { Icon } from './icons';
 import { groupThread } from './vpMath';
 import { Snap } from './Recheck';
 
+/** A notice sent to the owner on their portal request (a status, or the overdue reminder): the bell mark. */
+export const OWNER_NOTICE = new Set(['owner_told', 'owner_nudged']);
+
 const ROLE: Record<string, string> = { qa: 'site engineer', approver: 'approver', witness: 'site engineer', contractor: 'contractor', owner: 'owner', app: 'SmartSnagFix' };
 // "Paula Nash (QA)" from the service already names the role: do not say it twice.
 const who = (r: ThreadRow) => (r.role && r.role !== 'app' && !/\(.*\)$/.test(r.actor) ? `${r.actor} (${ROLE[r.role] ?? r.role})` : r.actor);
@@ -57,6 +60,7 @@ export default function Thread({ rows, picked, timeZone, onPick }: { rows: Threa
             <span className="who">{who(r)}</span>
             <span className="what">
               {many && (onPick ? <button type="button" className="hl-link key" onClick={() => onPick(g.item)} data-testid={`thread-key-${g.item}`}>{g.item}</button> : <span className="key">{g.item}</span>)}
+              {OWNER_NOTICE.has(g.rows[0].action) && <i className="hl-bell" data-testid="thread-bell" aria-hidden="true"><Icon name="bell" size={14} /></i>}
               {g.words}
               {g.rows.some((x) => x.demo) && <span className="hl-thread-demo">One person</span>}
             </span>

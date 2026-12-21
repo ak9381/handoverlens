@@ -31,6 +31,8 @@ export type WhoCanFixProps = {
   onOpenSettings?: () => void;
   /** Whatever the host does with the pick: an assign button, a line saying what happens next. */
   children?: ReactNode;
+  /** The ranking rule in words, when the host's list is ranked another way (the owner's fixers: nearest first). */
+  rule?: string;
 };
 
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -75,7 +77,7 @@ function Rings() {
   );
 }
 
-export default function WhoCanFix({ trade, homeZip, items, value, onPick, readFrom, error, onRetry, note, onOpenSettings, children }: WhoCanFixProps) {
+export default function WhoCanFix({ trade, homeZip, items, value, onPick, readFrom, error, onRetry, note, onOpenSettings, children, rule = 'Ranked by work proven first time, then distance.' }: WhoCanFixProps) {
   const group = useId();
   const [hot, setHot] = useState<string | null>(null);
   const loading = items === null && !error;
@@ -99,9 +101,7 @@ export default function WhoCanFix({ trade, homeZip, items, value, onPick, readFr
         <h3>Who can fix this</h3>
         {/* Rovo only names the trade; SmartSnagFix ranks. So the credit sits on the trade, not on the ranking. */}
         <span className="meta">{trade}{readFrom === 'rovo' ? ' (trade named by Rovo)' : ''}{homeZip ? `, ZIP ${homeZip}` : ''}</span>
-        <p>
-          Ranked by work proven first time, then distance.
-        </p>
+        <p>{rule}</p>
       </header>
 
       {error ? (

@@ -77,6 +77,10 @@ HL_FINDINGS=<folder> ...                       # keeps a screenshot of each FIND
 HL_ONLY=handBack k6 run e2e/k6/handoffs.js     # lane F people hand-offs (jiraKey, handBack, roles, changeCard, planBack,
                                                # lineKeys, costingLands, nextJob, crewRecord, setupChecks, ownerPin,
                                                # stockBar, ownerHours); HL_AFTER=<folder> keeps F-*.png pictures
+HL_ONLY=fixerJob k6 run e2e/k6/linkage-h.js   # lane H linkage (fixerJob, visit, bells, money, strip): the fixer job and
+                                               # its offers on the item, the visit time on a clock face and the owner's
+                                               # answer, a bell per owner notice, the back-charge cut and the disputed
+                                               # mark, the waiting strip's decisions; HL_AFTER=<folder> keeps H-*.png
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```

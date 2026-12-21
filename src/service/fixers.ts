@@ -401,4 +401,87 @@ export class FixerDesk {
       return ok({ jobId: job.jobId, picked: offer.name, contact: f?.contact ?? '', licence: f?.licence ?? '', licenseUrl: f ? fixerLicenseUrl(f) : '', ...(f ? { pickedFixer: this.pickedOf(chosen, f) } : {}), message: `You picked ${offer.name}. The others were told they were not chosen. Contact ${offer.name} to agree the visit; check the license before work starts.` });
     });
   }
+
+  // ---------- the site team, on a punch item (lane H: F6 and round 2 A4) ----------
+  private async siteTeam(caller: Caller): Promise<Viewer | Result<never>> {
+    const v = await this.h.viewer(caller);
+    return v && v.persona === 'developer' && v.role !== 'contractor' ? v : fail('FORBIDDEN_ROLE', 'The site team sends a job to fixers from the punch item.');
+  }
+
+  /**
+   * From the item: the job goes to the picked fixer when they joined the network for this trade, else to the nearest
+   * approved fixers of the trade. One job per item and pick: a second tap answers with the same job.
+   */
+  sendItemJob(caller: Caller, p: { issueKey?: unknown; fixer?: unknown }): Promise<Result<SentJob | NoFixers>> {
+    return this.h.safe(async () => {
+      const v = await this.siteTeam(caller);
+      if ('ok' in v) return v;
+      const key = clean(p?.issueKey, 20).toUpperCase();
+      const item = await this.h.itemFor(caller, key);
+      if ('ok' in item) return item;
+      const sn = (await this.h.store.getSnag(key))!;
+      const trade = fixerTradeKey(String(sn.discipline));
+      if (!trade) return fail('VALIDATION', 'No fixer trade covers this kind of work.');
+      const s = await this.h.store.getSettings();
+      const zip = s.homeZip ?? (!s.property ? DEMO_HOME_ZIP : '');
+      if (!validZip(zip)) return fail('VALIDATION', 'Set the home ZIP in Settings first.');
+      const all = await this.all(s);
+      const want = clean(p?.fixer, 80).toLowerCase();
+      const named = all.find((f) => f.status === 'approved' && f.name.toLowerCase() === want && f.trades.includes(trade));
+      const near = named ? [{ fixer: named, ...(nearestFixers([named], trade, zip, 1)[0]?.miles !== undefined ? { miles: nearestFixers([named], trade, zip, 1)[0].miles } : {}) }] : nearestFixers(all, trade, zip);
+      if (!near.length) return ok({ sent: false, message: `No fixer in the SmartSnagFix network covers ${zip} for this yet.` });
+      const claim = `fixeritem:${key}:${named?.id ?? 'near'}`;
+      const prior = await this.h.store.getMeta<string>(claim);
+      const old = prior ? await this.h.store.getMeta<FixerJob>(`fixerjob:${prior}`) : undefined;
+      if (old) return ok(this.sentView(old, true));
+      const seq = ((await this.h.store.getMeta<number>('fixerjobseq')) ?? 0) + 1;
+      const jobId = `FJ-${seq}`;
+      if (!(await this.h.store.claimMeta(claim, jobId))) {
+        const job = await this.h.store.getMeta<FixerJob>(`fixerjob:${await this.h.store.getMeta<string>(claim)}`);
+        return job ? ok(this.sentView(job, true)) : fail('CONFLICT', 'That job is being sent. Try again in a moment.');
+      }
+      await this.h.store.putMeta('fixerjobseq', seq);
+      const at = this.h.now();
+      const summary = `Job: ${fixerTrade(trade)} near ${zip}, ${sn.room}`.slice(0, 200);
+      const description = [`What needs fixing: ${sn.rawText}`, `Where: ${sn.room}`, 'Open this request to reply with a price and your earliest date, or decline.'].join('\n\n');
+      const offers: FixerJob['offers'] = [];
+      for (const [i, { fixer, miles }] of near.entries()) {
+        let requestKey: string | undefined;
+        if (fixer.fictional || !s.portal) requestKey = `${jobId}-${i + 1}`;
+        else if (fixer.accountId) {
+          requestKey = await this.h.deps.jira.raisePortalRequest({ serviceDeskId: s.portal.serviceDeskId, requestTypeId: s.portal.fixerJobRequestTypeId ?? s.portal.requestTypeId }, '', summary, description).catch(() => undefined);
+          if (requestKey) await this.h.deps.jira.addRequestParticipants(requestKey, [fixer.accountId]).catch(() => undefined);
+        }
+        if (requestKey) await this.h.store.putMeta(`fixerreq:${requestKey}`, { jobId, fixerId: fixer.id });
+        offers.push({ fixerId: fixer.id, name: fixer.name, ...(miles !== undefined ? { miles } : {}), ...(requestKey ? { requestKey } : {}), status: 'sent' });
+      }
+      const job: FixerJob = { jobId, by: caller.accountId, trade, zip, area: sn.room, defect: sn.rawText.slice(0, 300), answers: '', photoRead: '', issueKey: key, ...(item.photoKey ? { photoKey: item.photoKey } : {}), at, offers, trail: [{ at, text: `Sent to ${offers.map((o) => o.name).join(', ')}.` }] };
+      await this.h.store.putMeta(`fixerjob:${jobId}`, job);
+      return ok(this.sentView(job, false));
+    });
+  }
+
+  /**
+   * The newest fixer job sent for a punch item, whoever sent it (the owner or the site team), for the site team: each
+   * offer with its price and earliest day, the pick and its price, and whether this person may pick (they sent it).
+   */
+  itemFixerJob(caller: Caller, p: { issueKey?: unknown }): Promise<Result<{ jobId: string; rows: JobOfferRow[]; picked?: string; pickedPrice?: number; canPick: boolean } | null>> {
+    return this.h.safe(async () => {
+      const v = await this.siteTeam(caller);
+      if ('ok' in v) return v;
+      const key = clean(p?.issueKey, 20).toUpperCase();
+      const item = await this.h.itemFor(caller, key);
+      if ('ok' in item) return item;
+      const jobs = (await this.h.store.listMeta<FixerJob>('fixerjob:')).map((x) => x.value).filter((j) => j.issueKey === key);
+      const job = jobs.sort((a, b) => b.at.localeCompare(a.at) || Number(b.jobId.slice(3)) - Number(a.jobId.slice(3)))[0];
+      if (!job) return ok(null);
+      const fixers = await this.all(await this.h.store.getSettings());
+      const rows = job.offers.map((o): JobOfferRow => {
+        const f = fixers.find((x) => x.id === o.fixerId);
+        return { fixer: o.name, status: o.status, ...(o.price !== undefined ? { price: o.price } : {}), ...(o.earliest ? { earliest: o.earliest } : {}), ...(o.miles !== undefined ? { miles: o.miles } : {}), licence: f?.licence ?? '', licenceState: f?.licenceState ?? '', licenseUrl: f ? fixerLicenseUrl(f) : '', ...(f?.fictional ? { fictional: true as const } : {}) };
+      });
+      const picked = job.offers.find((o) => o.fixerId === job.pickedFixerId);
+      return ok({ jobId: job.jobId, rows, ...(picked ? { picked: picked.name, ...(picked.price !== undefined ? { pickedPrice: picked.price } : {}) } : {}), canPick: job.by === caller.accountId && !picked });
+    });
+  }
 }

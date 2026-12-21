@@ -8,7 +8,7 @@ import { call } from './api';
 import { dayDate } from './clock';
 import { Icon } from './icons';
 import { Skeleton, statusShape, type StatusShape } from './ui';
-import Thread, { scrollThreadTo } from './Thread';
+import Thread, { OWNER_NOTICE, scrollThreadTo } from './Thread';
 import { ReplayButton } from './Replay';
 import { PAYER_WORDS, causeWord, money, trailLayout, type TrailNode } from './vpMath';
 
@@ -193,8 +193,23 @@ export function TrailBlock({ issueKey, timeZone, start = 'graph', refreshKey }: 
         <button type="button" aria-pressed={view === 'graph'} onClick={() => setView('graph')} data-testid="trail-view-graph">Graph</button>
         <button type="button" aria-pressed={view === 'thread'} onClick={() => setView('thread')} data-testid="trail-view-thread">Thread</button>
       </div>
+      <Bells rows={d.thread} timeZone={timeZone} />
       {view === 'graph' ? <Trail data={d.trail} picked={picked} timeZone={timeZone} onPick={pick} /> : <Thread rows={d.thread} picked={picked} timeZone={timeZone} onPick={(k) => { setPicked(k); setView('graph'); }} />}
       <ReplayButton key={issueKey} issueKey={issueKey} />
     </div>
+  );
+}
+
+/** One bell per notice sent to the owner, in time order; each says what and when on hover and to a screen reader. */
+function Bells({ rows, timeZone }: { rows: ThreadRow[]; timeZone?: string }) {
+  const bells = rows.filter((r) => OWNER_NOTICE.has(r.action));
+  if (!bells.length) return null;
+  return (
+    <ol className="hl-bells" data-testid="trail-bells" aria-label={`${bells.length} ${bells.length === 1 ? 'notice' : 'notices'} sent to the owner`}>
+      {bells.map((r) => {
+        const words = `${r.words}, ${dayDate(r.at, timeZone)}`;
+        return <li key={r.key} className={r.action === 'owner_nudged' ? 'late' : undefined} title={words} aria-label={words}><Icon name="bell" size={14} /></li>;
+      })}
+    </ol>
   );
 }

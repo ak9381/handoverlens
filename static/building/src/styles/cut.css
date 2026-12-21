@@ -1,0 +1,12 @@
+/* F10: an issued back-charge as a read-only cut on the pay app bar, with the item's own hold tag and its amount. */
+.hl-stack i.cut { background: repeating-linear-gradient(135deg, var(--hl-text) 0 2px, var(--hl-surface) 2px 5px); }
+.hl-ra-cut { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050) var(--hl-s-100); margin: var(--hl-s-050) 0 0; font-size: var(--hl-fs-small); font-variant-numeric: tabular-nums; }
+.hl-ra-cut .sw { width: 16px; height: 10px; border: 1px solid var(--hl-border-bold); background: repeating-linear-gradient(135deg, var(--hl-text) 0 2px, var(--hl-surface) 2px 5px); }
+.hl-ra-cut-item { display: inline-flex; align-items: center; gap: var(--hl-s-050); }
+
+/* F12: who pays disputed on an item in this unit, as a mark on its money tag and grid cell. */
+.hl-mdisp { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 2px; border-radius: var(--hl-r-xs); background: var(--hl-fixing-soft); color: var(--hl-fixing-text); align-self: center; }
+.hl-mgrid-cell .hl-mdisp { position: absolute; top: 2px; right: 2px; margin: 0; }
+.hl-money-seg > i { position: relative; }
+.hl-money-cut { position: absolute; top: 0; right: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--hl-text) 0 2px, transparent 2px 5px); }
+.hl-mtag-layer .hl-mdisp svg { position: static; inset: auto; width: 12px; height: 12px; overflow: hidden; }

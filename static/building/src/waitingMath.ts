@@ -1,10 +1,17 @@
 // The waiting strip's arithmetic, with no React: tiles grouped by the decision owed, the agent's fix plan asks folded
 // into one stacked tile, and age as day ticks. tests/laneD.test.ts runs it.
 /** The decision a waiting row asks for, in one word: rows are grouped under it, in this order. */
-export const DECISIONS = ['Triage', 'Video check', 'Check', 'Sign', 'Approve plan', 'Who pays', 'Fix plan'] as const;
+export const DECISIONS = ['Triage', 'Hand-back', 'Video check', 'Check', 'Crew evidence', 'Materials', 'Sign', 'Approve plan', 'Dispute', 'Who pays', 'Certify', 'Fixers', 'Fix plan'] as const;
 export type Decision = (typeof DECISIONS)[number];
 export function decisionOf(what: string): Decision {
   if (/^Triage/i.test(what)) return 'Triage';
+  // Lane H F7: the crew's hand-backs, extra materials, a who pays dispute, and the desk tiles that are not one item's.
+  if (/^(Pick who fixes it|Arrange access)/i.test(what)) return 'Hand-back';
+  if (/^Review crew evidence/i.test(what)) return 'Crew evidence';
+  if (/^Approve the extra materials/i.test(what)) return 'Materials';
+  if (/^Decide the who pays dispute/i.test(what)) return 'Dispute';
+  if (/^Certify the pay app/i.test(what)) return 'Certify';
+  if (/^Check the fixers/i.test(what)) return 'Fixers';
   if (/^Check the video/i.test(what)) return 'Video check';
   if (/^Sign/i.test(what)) return 'Sign';
   if (/^Approve the fix plan/i.test(what)) return 'Approve plan';

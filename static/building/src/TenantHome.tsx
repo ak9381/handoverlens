@@ -8,6 +8,7 @@ import type { OwnerNext as Next } from '@app/core/ownerNext';
 import { fmtDate } from '@app/core/rera';
 import { unitWords } from '@app/core/property';
 import { call, useAfterWrite } from './api';
+import VisitAnswer from './VisitAnswer';
 import { preparePhoto } from './photo';
 import { Icon } from './icons';
 import { ErrorMsg, Skeleton, StatusGlyph } from './ui';
@@ -204,7 +205,8 @@ function OnePhoto({ photo }: { photo: NonNullable<TenantSnag['photo']> }) {
 }
 
 /** rules: dates are the property's calendar days (its rules pack's zone), not the reader's. */
-export function TenantSnagCard({ s, rules, ask, onAnswered, onNext }: { s: TenantSnag; rules?: TenantView['rules']; ask?: boolean; onAnswered?: () => void; onNext?: (ref: string) => void }) {
+/** portal: the owner's request key when the card is drawn in the JSM portal (its own calls answer there). */
+export function TenantSnagCard({ s, rules, ask, onAnswered, onNext, portal }: { s: TenantSnag; rules?: TenantView['rules']; ask?: boolean; onAnswered?: () => void; onNext?: (ref: string) => void; portal?: string }) {
   const [openHist, setOpenHist] = useState(false);
   const histId = useId();
   // The chip says the state word staff see; the service's plain sentence under it says what that means here.
@@ -243,6 +245,7 @@ export function TenantSnagCard({ s, rules, ask, onAnswered, onNext }: { s: Tenan
           {/* The date under the step bar, on the first screen (compete review B, beats Buildertrend's portal); red once late. */}
           {p.due && <p className={`detail hl-ps-due${s.overdue ? ' late' : ''}`} data-testid={`tdue-${s.ref}`}><Icon name="clock" size={16} /><span>{p.due}</span></p>}
           {s.nextVisit && <p className="detail hl-ps-due" data-testid={`tvisit-${s.ref}`}><Icon name="clock" size={16} /><span>Next visit: {s.nextVisit}</span></p>}
+          {s.nextVisit && <VisitAnswer itemRef={s.ref} reply={s.visitReply} onDone={onAnswered} portal={portal} />}
         </>
       )}
       {ask && <IsItFixed s={s} rules={rules} onAnswered={onAnswered} />}

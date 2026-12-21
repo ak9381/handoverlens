@@ -9,6 +9,7 @@ import { bucketColor, palette, toneColor, useScene, type Bucket, type Palette } 
 import type { UnitTone } from '@app/core/unitTone';
 import { lineOf, toneOf } from './tone';
 import { unitCount } from './words';
+import { Icon } from './icons';
 import { fitView } from './unitGeometry';
 import { dprCap, median } from './webgl';
 import { behindTower, placeTags, rowCount, rowTags, type TagAt } from './tagPlace';
@@ -55,7 +56,7 @@ const ruleLine = (flat: string, t?: RuleTone) => `Unit ${flat}: ${t === 'open' ?
 
 export type MoneyKind = 'proven' | 'held' | 'back';
 /** One unit's dollars on the pay app: its tag ("$1,654"), its hover line, and its parts in order (proven first). */
-export type MoneyPaint = { tag: string; line: string; parts: { amount: number; kind: MoneyKind }[] };
+export type MoneyPaint = { tag: string; line: string; parts: { amount: number; kind: MoneyKind }[]; /** Who pays is disputed on an item here (lane H F12): a mark on the tag. */ disputed?: true };
 /** max: the largest unit total, the scale every block is drawn to. picked: the unit whose piece is open. */
 /** The camera fits the lit units, and each tag stands in a column beside the drawing with a leader to its unit. */
 /** floors: retainage per floor ("release": every item there proven; "held": an item still holds it), drawn as a band. */
@@ -940,7 +941,7 @@ export default function Tower3D(props: TowerProps) {
           </svg>
           {Object.entries(money.units).map(([id, paint]) => {
             const flat = flatOf.get(id) ?? id.slice(-4);
-            return <button key={id} ref={(el) => void (el ? tagDom.tags.set(id, el) : tagDom.tags.delete(id))} type="button" className={`hl-mtag${money.picked === id ? ' on' : ''}`} style={{ display: 'none' }} data-testid={`money-tag-${flat}`} aria-label={paint.line} onClick={() => props.onPickUnit(id, Number(id.split('-')[1]))}>{flat}{paint.tag && <> <b>{paint.tag}</b></>}</button>;
+            return <button key={id} ref={(el) => void (el ? tagDom.tags.set(id, el) : tagDom.tags.delete(id))} type="button" className={`hl-mtag${money.picked === id ? ' on' : ''}`} style={{ display: 'none' }} data-testid={`money-tag-${flat}`} aria-label={paint.line} onClick={() => props.onPickUnit(id, Number(id.split('-')[1]))}>{flat}{paint.tag && <> <b>{paint.tag}</b></>}{paint.disputed && <i className="hl-mdisp" data-testid={`money-disputed-${flat}`} aria-hidden="true"><Icon name="scale" size={12} /></i>}</button>;
           })}
         </div>
       )}

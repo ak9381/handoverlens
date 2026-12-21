@@ -50,6 +50,8 @@ export type DirectoryEntry = {
   /** How far from base they take work, in miles (1 to 100). */
   radiusMiles: number;
   licence?: string;
+  /** An approved fixer from the fixer network: the item can send them the job (sendItemJob). */
+  fixer?: true;
 };
 
 export type NearbyContractor = {
@@ -66,6 +68,8 @@ export type NearbyContractor = {
   /** 0..1 for the small bar; absent with no closed work. */
   proofShare?: number;
   licence?: string;
+  /** In the fixer network: no work order is needed to send them the job. */
+  fixer?: true;
   /** This contractor handed this punch item back ("not our work"): sorted last, and the resolver returns it apart. */
   handedBack?: true;
 };
@@ -139,6 +143,7 @@ export function rankNearby(p: { homeZip?: string; trade: string; directory: Dire
       ...(closed ? { proofShare: provenFirstTime / closed } : {}),
       ...(e.licence ? { licence: e.licence } : {}),
       ...(back.has(e.name) ? { handedBack: true as const } : {}),
+      ...(e.fixer ? { fixer: true as const } : {}),
     });
   }
   const far = (x: NearbyContractor) => x.miles ?? Number.POSITIVE_INFINITY;

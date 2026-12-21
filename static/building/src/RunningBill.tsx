@@ -11,6 +11,7 @@ import { fmtDate } from '@app/core/rera';
 import type { RulesPack } from '@app/core/rules';
 import { call, openItem } from './api';
 import { HoldTag } from './ui';
+import './styles/cut.css';
 import { download } from './download';
 import { billWords, payApp, unitWord } from './words';
 import { Icon } from './icons';
@@ -290,7 +291,7 @@ function Account({ c, currency }: { c: Cumulative; currency: string }) {
  * "Withheld" under the pay app's own name; screen readers hear "Pay app #1 withheld". The CSV and the Confluence page
  * keep the sheet's own column name, "Hold".
  */
-function Header({ s, certified }: { s: RunningBillSheet['sheet']; certified: boolean }) {
+function Header({ s, certified, cut }: { s: RunningBillSheet['sheet']; certified: boolean; cut?: RunningBillSheet['backCharge'] }) {
   const m = (n: number) => money(n, s.currency);
   const noRateAmount = s.lines.filter((l) => l.noRate).reduce((n, l) => n + l.amount, 0);
   const ok = s.overrides ? s.totals.certified : s.totals.certifiable;
@@ -313,11 +314,19 @@ function Header({ s, certified }: { s: RunningBillSheet['sheet']; certified: boo
         testid="ra-stack"
         label={`${okLabel} ${m(ok)}, withheld ${m(s.totals.hold)}${noRateAmount ? `, no rate ${m(noRateAmount)} billed` : ''}`}
         segs={[
-          { value: ok, tone: 'ok', label: `${okLabel} ${m(ok)}` },
+          // An issued back-charge (the ledger) is cut from the certifiable end: read only, the sheet's numbers stay.
+          ...(cut ? [{ value: cut.net, tone: 'ok' as const, label: `${okLabel} ${m(ok)}, ${m(cut.net)} after the back-charge` }, { value: ok - cut.net, tone: 'cut' as const, label: `Back-charge issued ${m(cut.total)}` }] : [{ value: ok, tone: 'ok' as const, label: `${okLabel} ${m(ok)}` }]),
           { value: s.totals.hold, tone: 'hold', label: `${held} ${m(s.totals.hold)}` },
           { value: noRateAmount, tone: 'none', label: `No rate: ${m(noRateAmount)} billed, not in the totals` },
         ]}
       />
+      {cut && (
+        <p className="hl-ra-cut" data-testid="ra-cut">
+          <i className="sw" aria-hidden="true" />
+          <span className="hl-sr">Back-charges issued, {m(cut.total)}, cut from this pay app:</span>
+          {cut.items.map((c) => <span key={c.issueKey} className="hl-ra-cut-item"><HoldTag issueKey={c.issueKey} onOpen={openItem} /><b>{m(c.amount)}</b></span>)}
+        </p>
+      )}
     </div>
   );
 }
@@ -416,7 +425,7 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, onRe
           <div className="hl-bill-head">
             <span>{payApp(s.billNo)}{s.from || s.to ? <small className="hl-bill-record">, {s.from ? fmtDate(`${s.from}T12:00:00Z`) : ''} to {s.to ? fmtDate(`${s.to}T12:00:00Z`) : ''}</small> : null}</span>
           </div>
-          <Header s={s} certified={sheet.status === 'certified'} />
+          <Header s={s} certified={sheet.status === 'certified'} cut={sheet.backCharge} />
           {s.cumulative && <Account c={s.cumulative} currency={s.currency} />}
           <Lines lines={s.lines} currency={s.currency} edit={sheet.canCertify} certified={sheet.status === 'certified'} overrides={overrides} setOverrides={setOverrides} claims={claims} trail={trail} onClaimDecided={() => { setTick((t) => t + 1); onClaimDecided?.(); }} />
           {msg && <div className={`hl-msg ${msg.kind}`} data-testid="ra-msg">{msg.text}</div>}

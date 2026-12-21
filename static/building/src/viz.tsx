@@ -49,7 +49,7 @@ export function BigNums({ items, sentence, testid, small }: { items: Big[]; sent
   );
 }
 
-export type Seg = { value: number; tone: 'ok' | 'hold' | 'none' | 'prev' | 'wait'; label: string };
+export type Seg = { value: number; tone: 'ok' | 'hold' | 'none' | 'prev' | 'wait' | 'cut'; label: string };
 
 /** One bar split into parts by value (certifiable green, hold red hatched, no rate grey). Hover a part for its label. */
 export function StackBar({ segs, label, testid, total }: { segs: Seg[]; label: string; testid?: string; total?: number }) {

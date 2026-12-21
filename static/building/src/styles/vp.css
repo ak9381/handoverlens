@@ -219,3 +219,9 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .hl-rollup-bldgs .back { display: block; height: 100%; background: var(--hl-open); }
 .hl-rollup-bldgs b { color: var(--hl-text); }
 .hl-rollup-bldgs .n-back { color: var(--hl-open-text); }
+
+/* F20: a bell per notice sent to the owner; the overdue reminder in the late tone. */
+.hl-bells { list-style: none; margin: 0 0 var(--hl-s-100); padding: 0; display: flex; flex-wrap: wrap; gap: var(--hl-s-050); }
+.hl-bells li { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); color: var(--hl-subtle); }
+.hl-bells li.late, .hl-thread li[data-action="owner_nudged"] .hl-bell { color: var(--hl-fixing-text); }
+.hl-bell { display: inline-flex; align-self: center; color: var(--hl-subtle); }

@@ -9,7 +9,7 @@ import { ROLE_WORDS } from './notify';
 /** The app's own rows (a reviewer notified) are written with this actor. */
 export const APP_ACTOR = 'smartsnagfix';
 
-type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; mark?: string; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; fixer?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string; woId?: string; when?: string; lane?: string; channel?: string; severity?: string; amount?: number; company?: string; count?: number; line?: string; cite?: string; why?: string; title?: string };
+type Detail = { answer?: string; seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; mark?: string; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; fixer?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string; woId?: string; when?: string; lane?: string; channel?: string; severity?: string; amount?: number; company?: string; count?: number; line?: string; cite?: string; why?: string; title?: string };
 
 const stepNo = (stepId?: string) => (stepId ? stepId.split('#')[1] : undefined);
 const citeOf = (stepId?: string) => (stepId?.includes('#') ? `${stepId.split('#')[0]}, step ${stepNo(stepId)}` : undefined);
@@ -78,6 +78,7 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'contractor_assigned': return d.woId ? `Assigned to ${d.woId}` : 'Assigned to a contractor';
     case 'list_sent': return `Sent to ${d.company ?? 'the contractor'} on their list of ${d.count ?? 'open'} ${d.count === 1 ? 'item' : 'items'}`;
     case 'proof_asked': return `Asked ${d.company ?? 'the contractor'} for the step ${d.seq} photo; no money moved`;
+    case 'visit_answered': return d.answer === 'suits' ? 'Owner said the visit time suits them' : 'Owner asked for another visit time';
     case 'access_requested': return d.when ? `Asked for access: ${d.when}` : 'Asked for access';
     case 'lane_set': return d.lane === 'quick' ? 'Moved to a quick fix' : 'Moved to the full procedure';
     case 'severity_set': return `Set the severity: ${sentence(String(d.severity ?? ''))}`;
@@ -88,6 +89,8 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'charge_issued': return `Back-charge issued to ${d.woId ?? 'the contractor'}`;
     case 'photo_added': return `Added a photo${onPhone(d)}`;
     case 'owner_confirmed': return 'Owner said it is fixed';
+    case 'owner_told': return `Told the owner: ${d.line ?? 'a new status'}`;
+    case 'owner_nudged': return 'Reminded the owner that it runs late';
     case 'handover_report_created': return 'Wrote the handover record';
     case 'legal_flag_raised': return `Flagged: ${d.line ?? d.cite ?? 'a rule'}`;
     case 'legal_flag_acknowledged': return `Acknowledged the flag: ${d.reason ?? ''}`.trim();

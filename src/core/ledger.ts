@@ -140,3 +140,16 @@ export function chargeLine(contractor: string, rows: LedgerRow[], currency: stri
   if (!drafted.length && !issued.length) parts.unshift('no back-charges');
   return `${contractor}: ${parts.join('; ')}.`;
 }
+
+/** The issued back-charges on a work order, as a read-only cut on its pay app bar (lane H F10). */
+export type BillCut = { items: { issueKey: string; amount: number }[]; total: number; /** What is left of the certifiable after the cut, never below 0. */ net: number };
+/**
+ * Issued charges only (a draft takes nothing): those charged to this work order, against the amount the pay app
+ * certifies (or recommends). None issued: undefined. The cut is shown, never applied to the sheet's own numbers.
+ */
+export function billCut(entries: LedgerEntry[], woId: string, certifiable: number): BillCut | undefined {
+  const items = entries.filter((e) => e.woId === woId && e.charge?.issuedAt && e.charge.amount > 0).map((e) => ({ issueKey: e.issueKey, amount: e.charge!.amount })).sort((a, b) => a.issueKey.localeCompare(b.issueKey));
+  if (!items.length) return undefined;
+  const total = Number(items.reduce((n, x) => n + x.amount, 0).toFixed(2));
+  return { items, total, net: Number(Math.max(0, certifiable - total).toFixed(2)) };
+}

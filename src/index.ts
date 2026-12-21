@@ -198,6 +198,7 @@ resolver.define('issueCharge', async (req: Req) => service().issueCharge(caller(
 resolver.define('suggestChecker', async (req: Req) => service().suggestChecker(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('disputeItem', async (req: Req) => service().disputeItem(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('needAccess', async (req: Req) => service().needAccess(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('answerVisit', async (req: Req) => service().answerVisit(caller(req), req.payload ?? {}));
 // Fixer network: the fixer's own request in the portal (join form, job reply), and QA's check of who joined.
 resolver.define('fixerPortalView', async (req: Req) => service('app').fixerPortalView(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('fixerJoinSave', async (req: Req) => service('app').fixerJoinSave(caller(req), { ...(req.payload ?? {}), requestKey: portalRequestKey(req) }));
@@ -209,6 +210,7 @@ resolver.define('decideFixer', async (req: Req) => service().decideFixer(caller(
 resolver.define('ownerView', async (req: Req) => service('app').ownerView(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('ownerConfirm', async (req: Req) => service('app').ownerConfirm(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 // The owner's fixer job on their own report: the request comes from the portal page they opened, never the payload.
+resolver.define('ownerAnswerVisit', async (req: Req) => service('app').ownerAnswerVisit(caller(req), { requestKey: portalRequestKey(req), answer: req.payload?.answer }));
 resolver.define('ownerFixersNear', async (req: Req) => service('app').ownerFixersNear(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('ownerAskFixers', async (req: Req) => service('app').ownerAskFixers(caller(req), { requestKey: portalRequestKey(req), defect: req.payload?.defect }));
 resolver.define('ownerFixerReplies', async (req: Req) => service('app').ownerFixerReplies(caller(req), { requestKey: portalRequestKey(req), jobId: String(req.payload?.jobId ?? '') }));
@@ -242,6 +244,8 @@ resolver.define('fixersNear', async (req: Req) => service().fixersNear(caller(re
 resolver.define('checkFixerWork', async (req: Req) => service().checkFixerWork(caller(req), { issueKey: req.payload?.issueKey, looksDone: req.payload?.looksDone }));
 resolver.define('tenantNext', async (req: Req) => service().tenantNext(caller(req), { ref: req.payload?.ref }));
 resolver.define('ownerNextForUnit', async (req: Req) => service().ownerNextForUnit(caller(req), { unitId: req.payload?.unitId }));
+resolver.define('sendItemJob', async (req: Req) => service().sendItemJob(caller(req), { issueKey: issueKeyOf(req), fixer: req.payload?.fixer }));
+resolver.define('itemFixerJob', async (req: Req) => service().itemFixerJob(caller(req), { issueKey: issueKeyOf(req) }));
 // Materials for this repair: the card reads the draft; only a person pressing "Send to purchasing" creates the Jira item.
 resolver.define('getMaterials', async (req: Req) => service().getMaterials(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('sendMaterialRequest', async (req: Req) => service().sendMaterialRequest(caller(req), { issueKey: issueKeyOf(req), items: req.payload?.items }));

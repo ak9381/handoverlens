@@ -1,0 +1,16 @@
+/* The proposed visit's clock face (VisitClock.tsx): work hours as the lit arc, the hand at the picked time. */
+.hl-visit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-150); }
+.hl-visit-face { flex: none; }
+.hl-visit-face .rim { fill: var(--hl-surface); stroke: var(--hl-border-bold); stroke-width: 1.5; }
+.hl-visit-face .win { fill: none; stroke: var(--hl-verified); stroke-width: 5; stroke-linecap: butt; }
+.hl-visit-face .tick { stroke: var(--hl-subtle); stroke-width: 1.5; }
+.hl-visit-face .hand { stroke: var(--hl-text); stroke-width: 2.5; stroke-linecap: round; transform-box: view-box; transform-origin: 32px 32px; transition: transform var(--hl-dur-2, 240ms) var(--hl-ease); }
+.hl-visit.out .hand { stroke: var(--hl-fixing-edge); }
+.hl-visit-face .hub { fill: var(--hl-text); }
+.hl-visit-words { display: grid; gap: 2px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-visit-out { color: var(--hl-fixing-text); }
+.hl-visit-reply { display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--hl-s-100); border-radius: var(--hl-r-xs); font-size: var(--hl-fs-small); font-weight: 600; background: var(--hl-neutral-soft); color: var(--hl-subtle); }
+.hl-visit-reply.yes { background: var(--hl-verified-soft); color: var(--hl-verified-text); }
+.hl-visit-reply.no { background: var(--hl-fixing-soft); color: var(--hl-fixing-text); }
+.hl-visit-answer { display: flex; flex-wrap: wrap; gap: var(--hl-s-100); }
+@media (prefers-reduced-motion: reduce) { .hl-visit-face .hand { transition: none; } }

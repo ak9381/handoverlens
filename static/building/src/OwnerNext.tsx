@@ -168,7 +168,7 @@ function NearFixers({ next, words, room, calls, jobId }: { next: Next; words?: s
   useEffect(load, [next.trade, next.ref]);
   const items = job ? job.rows.map(asRing) : near ? near.nearby : null;
   return (
-    <WhoCanFix trade={FIXER_WORD[next.trade] ?? tradeWord(next.trade)} homeZip={near?.homeZip} items={items} value={job?.picked} onPick={() => undefined} error={err} onRetry={load}>
+    <WhoCanFix trade={FIXER_WORD[next.trade] ?? tradeWord(next.trade)} homeZip={near?.homeZip} items={items} rule="Nearest first, the same fixers the job goes to." value={job?.picked} onPick={() => undefined} error={err} onRetry={load}>
       {near?.homeZip && (words || jobId) && <AskPrice next={next} zip={near.homeZip} words={words ?? ''} room={room} calls={calls} jobId={jobId} job={job} onJob={setJob} />}
     </WhoCanFix>
   );

@@ -14,8 +14,9 @@ import './styles/waiting.css';
 // The Check tile's look at an outside fixer's photo: its own chunk, with the slider.
 const FixerCheck = lazy(() => import('./FixerCheck'));
 
-type Item = { issueKey: string; unitId: string; what: string; since: string; proven?: boolean; rail?: RailKind[]; photo?: RowPhoto; phone?: boolean; review?: boolean; /** An outside fixer's done photo: the tile is a Check tile, report and done photos side by side. */ done?: RowPhoto };
-const ICON: Record<Decision, IconName> = { Triage: 'search', 'Video check': 'play', Check: 'check', Sign: 'pen', 'Approve plan': 'doc', 'Who pays': 'tag', 'Fix plan': 'wrench' };
+/** desk: a decision that is not one item's (crew evidence, a pay app, fixers who asked to join): its picture is its icon, a tap goes to its lens. done: an outside fixer's done photo, so the tile is a Check tile with the report and done photos side by side. */
+type Item = { issueKey: string; unitId: string; what: string; since: string; proven?: boolean; rail?: RailKind[]; photo?: RowPhoto; phone?: boolean; review?: boolean; desk?: { go: 'review' | 'money' | 'fixers'; icon: IconName; n: number }; done?: RowPhoto };
+const ICON: Record<Decision, IconName> = { Triage: 'search', 'Hand-back': 'repeat', 'Video check': 'play', Check: 'check', 'Crew evidence': 'crew', Materials: 'list', Sign: 'pen', 'Approve plan': 'doc', Dispute: 'scale', 'Who pays': 'tag', Certify: 'tag', Fixers: 'wrench', 'Fix plan': 'wrench' };
 
 let openCheck: string | null = null;
 
@@ -34,11 +35,24 @@ export default function WaitingStrip({ items: all, onHover, onOpen, onClose }: {
   const now = Date.now();
   const lit = (a: Item | null) => {
     setFocus(a ? a.issueKey + a.what : null);
-    onHover(a?.unitId ?? check?.unitId ?? null);
+    onHover(a?.unitId || check?.unitId || null);
   };
   const tile = (a: Item, n?: number) => {
     const age = dayTicks(a.since, now);
     const id = a.issueKey + a.what;
+    if (a.desk) return (
+      <li key={id}>
+        <button type="button" className="hl-wtile desk" data-testid={`wait-desk-${a.desk.go}${a.issueKey}`} aria-describedby={focus === id ? 'hl-wtile-what' : undefined}
+          aria-label={`${a.what}, ${a.desk.n} waiting. Waiting ${age.days} ${age.days === 1 ? 'day' : 'days'}.`}
+          onMouseEnter={() => lit(a)} onMouseLeave={() => lit(null)} onFocus={() => lit(a)} onBlur={() => lit(null)} onClick={() => onOpen(a)}>
+          <span className="ph"><span className="hl-wdesk" aria-hidden="true"><Icon name={a.desk.icon} size={28} /></span>{a.desk.n > 1 && <b className="n" aria-hidden="true">{a.desk.n}</b>}</span>
+          <span className="ticks" aria-hidden="true" title={`${age.days} ${age.days === 1 ? 'day' : 'days'}`}>
+            {Array.from({ length: age.ticks }, (_, i) => <i key={i} />)}{age.more && <span>+</span>}
+          </span>
+        </button>
+        <span id={focus === id ? 'hl-wtile-what' : undefined} className="what" aria-hidden={focus !== id} data-on={focus === id ? '' : undefined}>{a.what}</span>
+      </li>
+    );
     return (
       <li key={id} className={n ? 'stack' : undefined}>
         <button type="button" className="hl-wtile" data-testid={`wait-tile-${a.issueKey}`} aria-describedby={focus === id ? 'hl-wtile-what' : undefined}
@@ -61,7 +75,7 @@ export default function WaitingStrip({ items: all, onHover, onOpen, onClose }: {
             {Array.from({ length: age.ticks }, (_, i) => <i key={i} />)}{age.more && <span>+</span>}
           </span>
         </button>
-        {focus === id && <span id="hl-wtile-what" className="what">{a.what}</span>}
+        <span id={focus === id ? 'hl-wtile-what' : undefined} className="what" aria-hidden={focus !== id} data-on={focus === id ? '' : undefined}>{a.what}</span>
       </li>
     );
   };
