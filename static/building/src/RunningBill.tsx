@@ -315,7 +315,7 @@ function Header({ s, certified, cut }: { s: RunningBillSheet['sheet']; certified
         label={`${okLabel} ${m(ok)}, withheld ${m(s.totals.hold)}${noRateAmount ? `, no rate ${m(noRateAmount)} billed` : ''}`}
         segs={[
           // An issued back-charge (the ledger) is cut from the certifiable end: read only, the sheet's numbers stay.
-          ...(cut ? [{ value: cut.net, tone: 'ok', label: `${okLabel} ${m(ok)}, ${m(cut.net)} after the back-charge` }, { value: ok - cut.net, tone: 'cut', label: `Back-charge issued ${m(cut.total)}` }] : [{ value: ok, tone: 'ok', label: `${okLabel} ${m(ok)}` }]),
+          ...(cut ? [{ value: cut.net, tone: 'ok' as const, label: `${okLabel} ${m(ok)}, ${m(cut.net)} after the back-charge` }, { value: ok - cut.net, tone: 'cut' as const, label: `Back-charge issued ${m(cut.total)}` }] : [{ value: ok, tone: 'ok' as const, label: `${okLabel} ${m(ok)}` }]),
           { value: s.totals.hold, tone: 'hold', label: `${held} ${m(s.totals.hold)}` },
           { value: noRateAmount, tone: 'none', label: `No rate: ${m(noRateAmount)} billed, not in the totals` },
         ]}
