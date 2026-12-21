@@ -67,7 +67,7 @@ async function day() {
     await chk(page, tags.join('|') === 'Reported|After the repair', `owner fixed: the slider is what they reported against the repair (${tags.join(', ')})`);
     await chk(page, (await count(page, `${proof} .hl-ba-stop`)) === 0, 'owner fixed: a simple slider, no strip of repair steps (an owner reads no step names)');
     const aiOwner = (await text(page, `${ba} [data-testid="ba-ai"]`)).replace(/\s+/g, ' ');
-    await chk(page, /^AI suggestion/.test(aiOwner), `owner fixed: the AI line is labelled a suggestion ("${aiOwner.slice(0, 120)}")`);
+    await chk(page, /^Photo check/.test(aiOwner), `owner fixed: the AI line is labelled a suggestion ("${aiOwner.slice(0, 120)}")`);
     const frame = `${proof} [data-testid="tfixed-slider-HL-10"]`;
     await page.evaluate((f) => document.querySelector(f).scrollIntoView({ block: 'center' }), frame);
     const box = await page.locator(frame).boundingBox();

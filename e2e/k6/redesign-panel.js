@@ -65,7 +65,7 @@ async function witnessApproves() {
         const label = await text(page, '[data-testid="decide-witness"]');
         if (!/^Approve step \d+$/.test(label)) break;
         const isFive = /^Check the video of step 5\./.test(await text(page, `${CARD} h3`));
-        if (isFive) ok(/^AI check/.test(await text(page, `${CARD} [data-testid="decide-mark"]`)), `${w}px witness: step 5's AI check line sits on the card`);
+        if (isFive) ok(/^Video check/.test(await text(page, `${CARD} [data-testid="decide-mark"]`)), `${w}px witness: step 5's AI check line sits on the card`);
         await timed('card-witness', () => page.getByTestId('decide-witness').click(), () => until(page, () => !!document.querySelector('[data-testid="demo-override"], .hl-msg.success, .hl-msg.warning')));
         await takeOverride(page);
       }

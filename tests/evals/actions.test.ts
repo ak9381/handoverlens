@@ -160,7 +160,7 @@ describe('photo-read', () => {
     await freshSite();
     await site.jira.setIssueProperty('HL-3', COMPARE_PROPERTY, { status: 'ready', verdict: 'still_there', sentence: 'The stain still shows at the spot.', confidence: 0.8, model: '@cf/google/gemma-4-26b-a4b-it', at: '2026-12-15T10:00:00.000Z', before: 'HL-3/a', after: 'HL-3/b', trigger: 'recheck' });
     const r = await call('photo-read', { issueKey: 'HL-3' });
-    expect(r.data).toMatchObject({ status: 'none', compareLine: 'AI suggestion on HL-3, raise photo against the latest repair photo: Still there. The stain still shows at the spot. A person decides; the gate and sign-off do not change.' });
+    expect(r.data).toMatchObject({ status: 'none', compareLine: 'Photo check on HL-3, raise photo against the latest repair photo: Still there. The stain still shows at the spot. A person decides; the gate and sign-off do not change.' });
     await site.jira.setIssueProperty('HL-3', COMPARE_PROPERTY, { status: 'ready', verdict: 'cannot_tell', sentence: 'The after photo is too far away.', confidence: 0.2, model: 'x', at: 'x', before: 'a', after: 'b', trigger: 'qa' });
     expect((await call('photo-read', { issueKey: 'HL-3' })).data.compareLine).toMatch(/: The AI cannot tell from these photos\. The after photo is too far away\./);
     expect(JSON.stringify((await call('photo-read', { issueKey: 'HL-3' })).data)).not.toMatch(/[\u2013\u2014\u00b7]/);
@@ -683,7 +683,7 @@ describe('fixer network: send-fixer-request, fixer-replies, pick-fixer', () => {
     // Demo mode: the preview replies for a fictional fixer from its request.
     expect((await svc.fixerJobReply({ accountId: ADMIN }, { requestKey: 'FJ-1-1', price: 480, earliest: '2030-02-01' })).ok).toBe(true);
     const rows = (await call('fixer-replies', {}, 'mallory')).data;
-    expect(rows).toMatchObject({ jobId: 'FJ-1', rows: [{ fixer: 'Shinglecrest Roofing', status: 'quoted', price: 480, earliest: '2030-02-01', licence: expect.stringMatching(/^SAMPLE-/), licenseUrl: 'https://www.tdlr.texas.gov/verify.htm' }, { fixer: 'Raftmark Roofing', status: 'sent' }], note: expect.stringContaining('has not checked them') });
+    expect(rows).toMatchObject({ jobId: 'FJ-1', rows: [{ fixer: 'Shinglecrest Roofing', status: 'quoted', price: 480, earliest: '2030-02-01', licence: expect.stringMatching(/^DD-/), licenseUrl: 'https://www.tdlr.texas.gov/verify.htm' }, { fixer: 'Raftmark Roofing', status: 'sent' }], note: expect.stringContaining('has not checked them') });
     expect(JSON.stringify(rows)).not.toMatch(/recommend|best/i);
     expect((await call('pick-fixer', { fixer: 'Raftmark Roofing' }, 'mallory')).error!.code).toBe('INVALID_STATE');
     expect((await call('pick-fixer', { fixer: 'Nobody Roofing' }, 'mallory')).error!.code).toBe('NOT_FOUND');

@@ -144,7 +144,7 @@ export function AiLine({ compare, onCheck, busy, error, brief }: { compare?: Pho
   if (!body && !onCheck) return null;
   return (
     <div className="hl-ba-ai" data-testid="ba-ai" aria-live="polite">
-      <span className="hl-ba-ai-label">AI suggestion</span>
+      <span className="hl-ba-ai-label">Photo check</span>
       {body}
       {!brief && compare?.status === 'ready' && <p className="sub">{aiSource(compare)}</p>}
       {error && <p className="sub hl-ba-ai-err" role="alert">{error}</p>}

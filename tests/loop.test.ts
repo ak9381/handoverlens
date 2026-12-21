@@ -36,7 +36,7 @@ describe('review loop', () => {
     const [c] = ctx.jira.issueComments;
     expect(c).toMatchObject({ issueKey: 'HL-3', mentions: ['akash', 'wit'] });
     expect(c.text).toContain('(AquaSeal Contractors) sent the video of step 5 on HL-3, Unit');
-    expect(c.text).toContain('Pressure test at 100 psi, held 15 min. AI check could not read the video. Decide on the frames and what he said. It waits on your check of the video.');
+    expect(c.text).toContain('Pressure test at 100 psi, held 15 min. Video check could not read the video. Decide on the frames and what he said. It waits on your check of the video.');
     expect(c.text).not.toMatch(/[\u2013\u2014]/);
     const [n] = await audit(ctx, 'HL-3', 'reviewer_notified');
     expect(n.detail).toMatchObject({ role: 'qa', accountIds: ['akash', 'wit'], waitingOn: 'witness', seq: 5 });
