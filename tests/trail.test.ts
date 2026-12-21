@@ -19,7 +19,7 @@ const keys = (t: Trail | undefined) => t?.items.map((i) => i.issueKey);
 const noDash = (x: unknown) => expect(JSON.stringify(x)).not.toMatch(/[–—]/);
 
 describe('item trail', () => {
-  it('opened: a comeback beats its source; an owner report is owner; a phone capture is field; else QA', () => {
+  it('opened: a comeback beats its source; an owner report is owner; a phone capture is field; else the site engineer', () => {
     const t = itemTrail('B', input([facts(snag('A', closedOn('2026-11-05'))), facts(snag('B', { source: 'tenant', comebackOf: 'A', raisedAt: '2026-11-20T00:00:00.000Z' })), facts(snag('C', { source: 'tenant' })), facts(snag('D', { source: 'field' }))]))!;
     expect(t.items.map((i) => i.opened.kind)).toEqual(['qa', 'comeback']);
     expect(t.items[1].opened).toEqual({ kind: 'comeback', of: 'A', by: 'qa-1', at: '2026-11-20T00:00:00.000Z' });
@@ -60,7 +60,7 @@ describe('item trail', () => {
     noDash(t);
   });
 
-  it('triage pending or rejected items are left out of the trail, except the item asked about (its thread waits on QA)', () => {
+  it('triage pending or rejected items are left out of the trail, except the item asked about (its thread waits on the site engineer)', () => {
     const f = [facts(snag('A', closedOn('2026-11-05'))), facts(snag('B', { comebackOf: 'A', triage: 'rejected' })), facts(snag('C', { triage: 'pending' })), facts(snag('D', { comebackOf: 'A', triage: 'pending' }))];
     expect(keys(itemTrail('A', input(f)))).toEqual(['A']);
     expect(keys(itemTrail('C', input(f)))).toEqual(['C']);
@@ -94,7 +94,7 @@ describe('contractor roll-up', () => {
     expect(aq.closed).toEqual({ n: 5, text: '5', sources: ['A1', 'A2', 'A3', 'A4', 'A5'] });
     expect(aq.provenFirstTime).toEqual({ n: 1, text: '1 of 5', sources: ['A5'] });
     expect(aq.comebacks).toMatchObject({ n: 4, sources: ['B1', 'B2', 'B3', 'B4'] });
-    expect(aq.comebacks.text).toContain('80%');
+    expect(aq.comebacks.text).toBe('4 of 5');
     expect(aq.byStep).toEqual([
       { procedureId: 'MS-WP-03', stepNo: 8, stepName: 'Lay the mortar bed, retile, grout', keys: ['B1', 'B2'] },
       { procedureId: 'MS-WP-03', stepNo: 3, stepName: 'Open up and photograph the leak source', keys: ['B3'] },
@@ -118,7 +118,7 @@ describe('contractor roll-up', () => {
     const f = [facts(snag('V1', { woId: 'W2' })), facts(snag('V2', { woId: 'W2' }))];
     const out = rollups(input(f, { wos: [wo('W2', 'VoltLine', 'electrical'), wo('W1', 'AquaSeal')] }));
     expect(out.map((r) => r.contractor)).toEqual(['VoltLine', 'AquaSeal']);
-    expect(out[0].provenFirstTime.text).toBe('none closed');
+    expect(out[0].provenFirstTime.text).toBe('none proven yet');
   });
 
   it('held sums the work orders\' pay app lines; recommended while a line is not certified; "no pay app" without lines', () => {
@@ -127,7 +127,7 @@ describe('contractor roll-up', () => {
     expect(aq.held).toEqual({ n: 650, text: '$650', sources: ['W1 Pay app #1 line 1', 'W1 Pay app #1 line 2'], recommended: true });
     expect(volt.held).toEqual({ n: 0, text: '$0', sources: [], recommended: false });
     const none = rollups(input(build()))[0].held;
-    expect(none).toEqual({ n: 0, text: 'no pay app', sources: [], recommended: false });
+    expect(none).toEqual({ n: 0, text: 'no pay app yet', sources: [], recommended: false });
   });
 });
 
@@ -161,7 +161,7 @@ describe('VP numbers', () => {
   it('an empty project: every number is 0, nothing is NaN', () => {
     const n = vpNumbers(input([]));
     for (const c of Object.values(n) as Cited[]) expect(c.n).toBe(0);
-    expect(n.provenFirstTime.text).toBe('none closed');
+    expect(n.provenFirstTime.text).toBe('none proven yet');
     expect(JSON.stringify(n)).not.toMatch(/null|NaN/);
     expect(JSON.stringify(rollups(input([])))).not.toMatch(/null|NaN/);
   });

@@ -23,8 +23,8 @@ export function RecordBar({ proven, back, open = 0, closed = proven + back, labe
       <span className="hl-crewrec-cells whole" aria-hidden="true" data-total={total}>
         {parts.filter(([v]) => v).map(([v, c]) => <i key={c} className={c} style={{ flexGrow: v }} />)}
       </span>
-      {/* Nothing closed yet: the count says how many are open, never 0/0. */}
-      <span className="hl-crewrec-n" aria-hidden="true">{n(closed) ? <><b>{n(proven)}</b>/{n(closed)}{back ? <em> {n(back)} back</em> : null}</> : `${n(open)} open`}</span>
+      {/* Nothing proven yet: the count says how many are left, never 0/0. */}
+      <span className="hl-crewrec-n" aria-hidden="true">{n(closed) ? <><b>{n(proven)}</b> of {n(closed)} proven first time{back ? <em>, {n(back)} came back</em> : null}</> : n(open) ? `${n(open)} left` : 'No items yet'}</span>
     </span>
   );
 }

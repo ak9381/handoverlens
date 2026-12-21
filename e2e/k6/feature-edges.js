@@ -494,7 +494,7 @@ async function vpEdges() {
 
   // A contractor: the gadget says who it is for, and there is no VP tab in the contractor's view.
   const c = await openPage(browser, '?mock&persona=contractor&company=AquaSeal%20Contractors&view=gadget', '[data-testid="vp-gadget"]', { name: 'gadget' });
-  ok(await until(c.page, () => /The VP view is for the site team\. Ask a Jira admin to add you in SmartSnagFix setup\./.test(document.querySelector('[data-testid="vp-refused"]')?.innerText ?? '')), `contractor on the gadget: the one refusal sentence (${await text(c.page, '[data-testid="vp-gadget"]')})`);
+  ok(await until(c.page, () => /Rework is for the site team\. Ask a Jira admin to add you in SmartSnagFix setup\./.test(document.querySelector('[data-testid="vp-refused"]')?.innerText ?? '')), `contractor on the gadget: the one refusal sentence (${await text(c.page, '[data-testid="vp-gadget"]')})`);
   await c.page.goto(BASE + '?mock&persona=contractor&company=AquaSeal%20Contractors', { waitUntil: 'load' });
   await c.page.waitForTimeout(1500);
   ok((await count(c.page, '[data-testid="dash-tab-vp"]')) === 0, 'contractor view: no VP tab');

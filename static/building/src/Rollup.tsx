@@ -25,7 +25,7 @@ export default function Rollup({ r, id, onKey }: { r: Data; id?: string; onKey: 
       )}
       {/* Each failed step as the procedure rail's red cell: its number, how many came back, the items under it. */}
       {r.byStep.length > 0 && (
-        <ol className="hl-planrail-cells hl-rollup-rail" aria-label="Comebacks by failed step">
+        <ol className="hl-planrail-cells hl-rollup-rail" aria-label="Came back by failed step">
           {r.byStep.map((s) => (
             <li key={`${s.procedureId}-${s.stepNo}`} className="back" data-testid={`rollup-step-${s.procedureId}-${s.stepNo}`} aria-label={`${s.procedureId} step ${s.stepNo}, ${s.stepName}: ${s.keys.length} came back`}>
               <span className="cell" aria-hidden="true"><b>{s.stepNo}</b><Icon name="repeat" size={20} /><span className="came">x{s.keys.length}</span></span>

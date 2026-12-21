@@ -114,11 +114,11 @@ describe('3. the VP: the cause under the sentence, the small sample said as a co
   const base = (byStep: ReturnType<typeof g>[], n: number) => ({ contractors: [{ byStep }] as never, numbers: { comebacks: { n, text: '', sources: [] } } as never, discrepancies: [] });
   it('names the step most comebacks failed at, with the Rovo question; "most" only above half', () => {
     const c = causeOf(base([g(3, ['HL-25']), g(8, ['HL-19', 'HL-23', 'HL-24'])], 5));
-    expect(c?.text).toBe('Most comebacks fail at step 8, lay the mortar bed, retile, grout (3 of 5).');
+    expect(c?.text).toBe('Most items that came back failed at step 8, lay the mortar bed, retile, grout (3 of 5).');
     expect(c?.ask).toMatch(/^Why did MS-WP-03 step 8 come back on HL-19, HL-23, HL-24/);
     // rovo.open sends the prompt at once: the button says it asks now.
     expect(c?.button).toBe('Ask Vera now: why does step 8 come back?');
-    expect(causeOf(base([g(8, ['HL-19', 'HL-23'])], 5))?.text).toBe('2 of 5 comebacks fail at step 8, lay the mortar bed, retile, grout.');
+    expect(causeOf(base([g(8, ['HL-19', 'HL-23'])], 5))?.text).toBe('2 of 5 items that came back failed at step 8, lay the mortar bed, retile, grout.');
     expect(causeOf(base([g(8, ['HL-19'])], 5))).toBeNull();
   });
 

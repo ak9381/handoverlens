@@ -21,8 +21,8 @@ import { causeOf, citedLabel, gateLine, isIssueKey, projectsLine } from './vpMat
 const ReworkTower = lazy(() => import('./ReworkTower'));
 
 export type Summary = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; review?: string[]; floors?: number };
-export const REFUSED = 'The VP view is for the site team. Ask a Jira admin to add you in SmartSnagFix setup.';
-export const EMPTY = 'No punch items yet. Numbers appear when QA raises the first one.';
+export const REFUSED = 'Rework is for the site team. Ask a Jira admin to add you in SmartSnagFix setup.';
+export const EMPTY = 'No punch items yet. Numbers appear when the site engineer raises the first one.';
 
 /** The summary for one project; `refused` when the reader is not site staff (owners, contractors, witnesses). */
 /** initial: an answer the page already holds (the sheet keeps the Rework lens's one read): no read until the page asks again. */
@@ -64,11 +64,11 @@ export function Keys({ keys, onKey }: { keys: string[]; onKey: (k: string) => vo
 
 type NumKey = 'open' | 'overdue' | 'provenFirstTime' | 'comebacks' | 'held';
 const NUMS: { key: NumKey; label: string }[] = [
-  { key: 'open', label: 'open' },
-  { key: 'overdue', label: 'overdue' },
+  { key: 'open', label: 'left' },
+  { key: 'overdue', label: 'late' },
   { key: 'provenFirstTime', label: 'proven first time' },
-  { key: 'comebacks', label: 'comebacks' },
-  { key: 'held', label: 'held on pay apps' },
+  { key: 'comebacks', label: 'came back' },
+  { key: 'held', label: 'held across all pay apps' },
 ];
 
 /** The one ruled strip. A cell with items behind it opens them under the strip. Overdue is red only when not zero. */
@@ -81,7 +81,7 @@ export function VpStrip({ s, onKey }: { s: Summary; onKey: (k: string) => void }
       <div className="hl-kpis strip hl-vp-strip" data-testid="vp-strip">
         {NUMS.map(({ key, label }) => {
           const c: Cited = s.numbers[key];
-          const sub = key === 'held' && s.numbers.held.recommended ? `${label} (recommended)` : label;
+          const sub = key === 'held' && s.numbers.held.recommended ? `${label}, not yet certified` : label;
           const tone = key === 'overdue' && c.n > 0 ? 'late' : '';
           const body = (
             <>
@@ -133,7 +133,7 @@ export function VpHeadline({ s }: { s: Summary }) {
   return (
     <div data-testid="vp-headline">
       <p className="hl-vp-headline">
-        <b data-testid="vp-reopen">{r.rate}</b> {r.closed ? <>{/%$/.test(r.rate) ? <>of closed items came back ({r.reopened.text}).</> : <>closed items came back so far.</>}</> : <>so no reopen rate yet.</>}
+        <b data-testid="vp-reopen">{r.rate}</b> {r.closed ? <>{/%$/.test(r.rate) ? <>of proven items came back ({r.reopened.text}).</> : <>proven items came back so far.</>}</> : <>yet, so nothing has come back.</>}
       </p>
       {(split || r.byTrade.length > 0) && ' '}
       {(split || r.byTrade.length > 0) && (
@@ -179,11 +179,11 @@ function VpCause({ s }: { s: Summary }) {
 }
 
 const RULE: Record<Discrepancy['rule'], string> = {
-  comebacks_at_step: 'Comebacks at one step',
+  comebacks_at_step: 'Came back at one step',
   held_grew: 'Held money grew',
   first_time_dropped: 'Proven first time dropped',
   crew_above_headcount: 'Crew above the crew count',
-  waiting_review: 'Waiting on a reviewer',
+  waiting_review: 'Waiting on a review',
 };
 
 type Reply = { kind: 'mock' | 'unavailable'; ask: string };
@@ -259,9 +259,9 @@ export function ContractorRows({ list, onKey, rollups, onRow }: { list: RollupDa
                 {r.contractor}, {r.trade}
                 {/* The record, drawn once (no number row beside it): proven the first time, came back, still open. */}
                 <RecordBar proven={r.provenFirstTime.n} back={r.comebacks.n} open={r.items.n - r.closed.n} closed={r.closed.n} testid={`vp-rec-${wo}`}
-                  label={`${r.items.text} items: ${r.provenFirstTime.n} proven the first time, ${comebackWords(r)} came back, ${Math.max(0, r.items.n - r.closed.n)} open`} />
+                  label={`${r.items.text} items: ${r.provenFirstTime.n} proven the first time, ${comebackWords(r)} came back, ${Math.max(0, r.items.n - r.closed.n)} left`} />
               </span>
-              <span className="n"><span className="hl-sr" data-sr>held </span>{r.held.n || r.held.sources.length ? r.held.text : 'no pay app'}</span>
+              <span className="n"><span className="hl-sr" data-sr>held </span>{r.held.n || r.held.sources.length ? r.held.text : 'No pay app yet'}</span>
             </>
           );
           return (

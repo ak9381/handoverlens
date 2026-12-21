@@ -59,7 +59,7 @@ describe('weekly VP page', () => {
   it('lists each discrepancy with its rule, text and keys; none says so', () => {
     const body = vpReportPage(summary, { projectName: 'P', writtenBy: 'W' });
     expect(body).toContain('<h2>Out of line, found by rules</h2>');
-    expect(body).toContain('<p><ac:structured-macro ac:name="status"><ac:parameter ac:name="colour">Red</ac:parameter><ac:parameter ac:name="title">Comebacks at one step</ac:parameter></ac:structured-macro> MS-WP-03 step 8 came back 3 times in 90 days: HL-19, HL-23, HL-24</p>');
+    expect(body).toContain('<p><ac:structured-macro ac:name="status"><ac:parameter ac:name="colour">Red</ac:parameter><ac:parameter ac:name="title">Came back at one step</ac:parameter></ac:structured-macro> MS-WP-03 step 8 came back 3 times in 90 days: HL-19, HL-23, HL-24</p>');
     expect(body.indexOf('Out of line')).toBeLessThan(body.indexOf('By contractor'));
     expect(vpReportPage({ ...summary, discrepancies: [] }, { projectName: 'P', writtenBy: 'W' })).toContain('Nothing out of line by the rules this week.</p>');
   });
@@ -67,10 +67,10 @@ describe('weekly VP page', () => {
   it('the numbers and each contractor are lozenge rows, toned by state; the tables fold into expands', () => {
     const body = vpReportPage(summary, { projectName: 'P', writtenBy: 'W' });
     const loz = (colour: string, title: string) => `<ac:parameter ac:name="colour">${colour}</ac:parameter><ac:parameter ac:name="title">${title}</ac:parameter>`;
-    expect(body).toContain(loz('Red', 'Open punch items 2'));
-    expect(body).toContain(loz('Grey', 'Overdue 0'));
+    expect(body).toContain(loz('Red', 'Punch items left 2'));
+    expect(body).toContain(loz('Grey', 'Late 0'));
     expect(body).toContain(loz('Green', 'Proven first time 1 of 2'));
-    expect(body).toContain(loz('Yellow', 'Held on pay apps $1,100, not yet certified'));
+    expect(body).toContain(loz('Yellow', 'Held across all pay apps $1,100, not yet certified'));
     expect(body).toContain(`<strong>AquaSeal &lt;Contractors&gt; &amp; Sons, Plumbing</strong> <ac:structured-macro ac:name="status">${loz('Red', 'Items 2')}`);
     expect(body).toContain(loz('Grey', 'Proven first time 0 of 1'));
     expect(body.match(/ac:name="expand"/g)).toHaveLength(2);

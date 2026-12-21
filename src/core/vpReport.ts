@@ -15,12 +15,12 @@ export function vpReportTitle(weekFrom: string, sep = ', '): string {
 
 /** The strip's labels, in the strip's order. */
 export const NUMBER_LABELS: [keyof VpNumbers, string][] = [
-  ['open', 'Open punch items'],
-  ['overdue', 'Overdue'],
+  ['open', 'Punch items left'],
+  ['overdue', 'Late'],
   ['provenThisWeek', 'Proven this week'],
   ['provenFirstTime', 'Proven first time'],
-  ['comebacks', 'Comebacks'],
-  ['held', 'Held on pay apps'],
+  ['comebacks', 'Came back'],
+  ['held', 'Held across all pay apps'],
   ['backCharges', "At the contractor's cost"],
 ];
 
@@ -29,11 +29,11 @@ export const heldText = (h: VpNumbers['held']) => `${h.text}${h.recommended ? ',
 
 /** The discrepancy rules as people read them, in the rules' order. */
 export const RULE_LABELS: Record<Discrepancy['rule'], string> = {
-  comebacks_at_step: 'Comebacks at one step',
+  comebacks_at_step: 'Came back at one step',
   held_grew: 'Held money grew',
   first_time_dropped: 'Proven first time dropped',
   crew_above_headcount: 'Crew above the crew count',
-  waiting_review: 'Waiting on a reviewer',
+  waiting_review: 'Waiting on a review',
 };
 export const NOTHING_OUT = 'Nothing out of line by the rules this week.';
 
@@ -73,7 +73,7 @@ export function vpReportPage(s: VpSummary, meta: { projectName: string; writtenB
     s.discrepancies.length ? s.discrepancies.map((d) => `<p>${lozenge('Red', RULE_LABELS[d.rule])} ${esc(d.text)}: ${keys(d.sources)}</p>`).join('') : `<p>${lozenge('Green', 'Nothing out of line')} ${NOTHING_OUT}</p>`,
     '<h2>By contractor</h2>',
     crew,
-    expand('Every contractor in a table', `<table><tbody><tr><th>Contractor</th><th>Work orders</th><th>Items</th><th>Closed</th><th>Comebacks</th><th>Comebacks by failed step</th><th>Held on pay apps</th></tr>${rows}</tbody></table>`),
+    expand('Every contractor in a table', `<table><tbody><tr><th>Contractor</th><th>Work orders</th><th>Items</th><th>Proven</th><th>Came back</th><th>Came back by failed step</th><th>Held across all pay apps</th></tr>${rows}</tbody></table>`),
     `<p>${esc(s.note)}</p>`,
   ].join('');
 }

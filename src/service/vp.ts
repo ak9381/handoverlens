@@ -21,7 +21,7 @@ import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
 
 /** What a step waits on, for the VP's text and the weekly page: the video check is the site engineer's (no witness). */
-export const WAIT_WORDS = { claim_pending: 'claim on step %s waits on the costing engineer', witness_pending: 'video check on step %s waits on the site engineer', headcount_pending: 'crew count on step %s waits on QA' } as const;
+export const WAIT_WORDS = { claim_pending: 'claim on step %s waits on the costing engineer', witness_pending: 'video check on step %s waits on the site engineer', headcount_pending: 'crew count on step %s waits on the site engineer' } as const;
 
 type Chain = GateInput & { plan?: ItemFacts['plan'] | null; rca?: ItemFacts['rca'] | null; payer?: ItemFacts['payer'] | null };
 
@@ -44,7 +44,7 @@ export type VpHost = {
 
 export const VP_REPORT_LABEL = 'smartsnagfix-vp-report';
 const DAY = 86_400_000;
-const FORBIDDEN_VP = 'The VP view is for the site team. Ask a Jira admin to add you in SmartSnagFix setup.';
+const FORBIDDEN_VP = 'Rework is for the site team. Ask a Jira admin to add you in SmartSnagFix setup.';
 const BANNED_WORDS = /\b(best|worst|recommend|keep|stop)\b/i;
 
 /** Retainage held across work orders: the total, what the billing engineer can release now, one line per work order. Read only. */
@@ -119,7 +119,7 @@ export class VpDesk {
       facts.push({ snag: sn, ...(c.rca ? { rca: c.rca } : {}), ...(c.plan ? { plan: c.plan } : {}), records: c.records, ...(c.payer ? { payer: c.payer } : {}), ...(marks[sn.issueKey] ? { failed: marks[sn.issueKey] } : {}), stepName, proven: statuses.filter((x) => x.status === 'verified').length, total: statuses.length });
       if (sn.triage === 'rejected') continue;
       if (sn.triage === 'pending') {
-        waiting.push({ issueKey: sn.issueKey, what: 'report waits on QA triage', since: sn.raisedAt });
+        waiting.push({ issueKey: sn.issueKey, what: 'report waits on review by the site engineer', since: sn.raisedAt });
         continue;
       }
       if (dueFor(sn, now, s.possessionDate, rules, s.serviceTargetDays).overdue && !['closed', 'signed', 'no_defect'].includes(sn.state)) overdue.add(sn.issueKey);
@@ -136,7 +136,7 @@ export class VpDesk {
           headcount.push({ issueKey: sn.issueKey, seq: st.seq, claimed: r.crew, seen: r.witnessCrew, ...(line ? { ref: lineRef(line) } : {}), ...(shown >= r.crew - r.witnessCrew ? { accepted: true } : {}) });
         }
       }
-      if (sn.state === 'chain_complete') waiting.push({ issueKey: sn.issueKey, what: 'sign-off waits on QA', since: c.records.map((r) => r.recordedAt).sort().pop() ?? sn.raisedAt });
+      if (sn.state === 'chain_complete') waiting.push({ issueKey: sn.issueKey, what: 'sign-off waits on the site engineer', since: c.records.map((r) => r.recordedAt).sort().pop() ?? sn.raisedAt });
     }
     const week = weekOf(siteDay(now, rules.timeZone));
     const changes = ((await this.h.store.getMeta<ProcedureChange[]>('procedureChanges')) ?? []).filter((c) => c.status === 'approved' && c.decidedAt).map((c) => ({ procedureId: c.procedureId, decidedAt: c.decidedAt! }));
@@ -250,7 +250,7 @@ export class VpDesk {
       if (name && !rolls.length) return fail('NOT_FOUND', `No contractor "${p.contractor}" on this project.`);
       const numbers = name ? [] : NUMBER_LABELS.map(([k, label]) => ({ text: `${label}: ${k === 'held' ? heldText(sum.numbers.held) : sum.numbers[k].text}`, sources: sum.numbers[k].sources }));
       const contractors = rolls.map((r) => ({
-        text: `${r.contractor}, ${r.trade}: ${r.items.text} items, ${r.closed.text} closed, ${r.provenFirstTime.text} proven first time, comebacks ${r.comebacks.text}${r.byStep.length ? ` (${r.byStep.map((g) => `${g.procedureId} step ${g.stepNo}: ${g.keys.join(', ')}`).join('; ')})` : ''}, held on pay apps ${heldText(r.held)}`,
+        text: `${r.contractor}, ${r.trade}: ${r.items.text} items, ${r.closed.text} proven, ${r.provenFirstTime.text} proven first time, ${r.comebacks.text} came back${r.byStep.length ? ` (${r.byStep.map((g) => `${g.procedureId} step ${g.stepNo}: ${g.keys.join(', ')}`).join('; ')})` : ''}, held on pay apps ${heldText(r.held)}`,
         sources: [...r.items.sources, ...r.held.sources],
       }));
       // A named contractor keeps the rows about its own items, work orders or name.

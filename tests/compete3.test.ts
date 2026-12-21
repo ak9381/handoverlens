@@ -65,10 +65,10 @@ describe('2. the comeback headline says what the gate checked when each item clo
 
   it('the sentence', () => {
     const day = () => 'Dec 1, 2026';
-    expect(gateLine({ weak: [], changed: [], full: ['a', 'b'] }, day)).toBe('All 2 were closed with every step proven.');
-    expect(gateLine({ weak: ['a'], changed: [], full: [] }, day)).toBe('It was closed before every step needed proof.');
-    expect(gateLine({ weak: ['a', 'b', 'c', 'd'], changed: [], full: ['e'] }, day)).toBe('4 closed before every step needed proof and 1 with every step proven.');
-    expect(gateLine({ weak: ['a'], changed: [{ keys: ['b', 'c'], procedureId: 'MS-WP-03', on: 'x' }], full: ['d'] }, day)).toBe('1 closed before every step needed proof, 2 closed before MS-WP-03 was tightened on Dec 1, 2026 and 1 with every step proven.');
+    expect(gateLine({ weak: [], changed: [], full: ['a', 'b'] }, day)).toBe('All 2 were signed off with every step proven.');
+    expect(gateLine({ weak: ['a'], changed: [], full: [] }, day)).toBe('It was signed off before every step needed proof.');
+    expect(gateLine({ weak: ['a', 'b', 'c', 'd'], changed: [], full: ['e'] }, day)).toBe('4 signed off before every step needed proof and 1 with every step proven.');
+    expect(gateLine({ weak: ['a'], changed: [{ keys: ['b', 'c'], procedureId: 'MS-WP-03', on: 'x' }], full: ['d'] }, day)).toBe('1 signed off before every step needed proof, 2 signed off before MS-WP-03 was tightened on Dec 1, 2026 and 1 with every step proven.');
     expect(gateLine({ weak: [], changed: [], full: [] }, day)).toBeNull();
   });
 
@@ -158,7 +158,7 @@ describe('7. Agent activity top line', () => {
     const items: Record<string, { discipline: string; triage: string }> = { 'HL-1': { discipline: 'plumbing', triage: 'accepted' }, 'HL-2': { discipline: 'plumbing', triage: 'accepted' }, 'HL-3': { discipline: 'plumbing', triage: 'pending' } };
     const t = activityTotals(rows, (k) => items[k], lookDiscipline);
     expect(t).toEqual({ calls: 5, ms: 7500, neurons: 30, samples: 1, since: '2026-12-13T10:00:00Z', trade: { kept: 1, of: 2 } });
-    expect(totalsLine(t)).toBe('5 calls since Dec 13, 7.5 s in all, about 30 neurons (1 of them written when Skyline was set up). QA kept the suggested trade 1 of 2.');
+    expect(totalsLine(t)).toBe('5 calls since Dec 13, 7.5 s in all, about 30 neurons (1 of them written when Skyline was set up). The site engineer kept the suggested trade 1 of 2.');
     expect(totalsLine({ calls: 0, ms: 0, neurons: 0, samples: 0, trade: { kept: 0, of: 0 } })).toBe('');
   });
 
@@ -167,7 +167,7 @@ describe('7. Agent activity top line', () => {
     expect(lookActivity('HL-1', { round: 1, seen: '', status: 'error', model: 'sample', at: '2026-12-16T10:00:00Z', trade: 'plumber' }).trade).toBeUndefined();
   });
 
-  it('the demo: six sample calls and the seeded phone capture QA routed to the suggested trade', async () => {
+  it('the demo: six sample calls and the seeded phone capture the site engineer routed to the suggested trade', async () => {
     const m = await demo();
     // The rows Reset writes (the sample Rovo calls and the seeded phone capture's photo read).
     await m.svc.seedActivity(me, (await m.store.getSettings()).seedKeys ?? []);
