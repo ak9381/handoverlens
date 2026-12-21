@@ -5513,6 +5513,8 @@ export class HandoverService {
             if (!portal) return 'no Jira Service Management on this site: contractors need a licensed Jira seat';
             const cur = await this.store.getSettings();
             await this.store.putSettings({ ...cur, portal });
+            // The public page's "Report to your builder" and "Join as a fixer" links follow the portal (never throws).
+            await this.fixers.pushDirectory();
             return portal.ownerRequestTypeId ? `${portal.projectKey} ready, with "Report a problem in my home" for owners` : `${portal.projectKey} ready. For owner reports, add a request type named "Report a problem in my home" in the portal settings, then run this again`;
           }, 'Create a Jira Service Management project with key DCP, or skip it: contractors then use a licensed seat.')
             // Who may read money status (Rovo and, when on, Teamwork Graph): members of this Jira group.

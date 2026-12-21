@@ -9,16 +9,25 @@ const FORM = { name: 'Northgate Roof Care', trades: ['roofer'], baseZip: '78727'
 
 async function site(fail = false) {
   const pushes: PublishedFixer[][] = [];
-  const m = makeService({ publicDirectory: { push: async (f) => { pushes.push(f); if (fail) throw new Error('Worker down'); } } });
+  const builders: unknown[] = [];
+  const m = makeService({ publicDirectory: { push: async (f, b) => { pushes.push(f); builders.push(b); if (fail) throw new Error('Worker down'); } } });
   await m.svc.seedDemo(QA);
   const s = await m.store.getSettings();
   await m.store.putSettings({ ...s, portal: { projectKey: 'DCP', serviceDeskId: '14', requestTypeId: '320', url: 'https://x/servicedesk/customer/portal/14', fixerJoinRequestTypeId: '323', fixerJobRequestTypeId: '324' } });
   for (const [key, who] of [['DCP-50', 'fixer-1'], ['DCP-51', 'fixer-2']]) m.jira.ownerRequests.set(key, { requestTypeId: '323', reporterAccountId: who, summary: 'Join as a fixer', description: '' });
   m.jira.admins = new Set([QA.accountId]);
-  return { m, pushes };
+  return { m, pushes, builders };
 }
 
 describe('publishing approved fixers to the public directory', () => {
+  it("the builder's report and join links ride with the push (lane E6)", async () => {
+    const { m, builders } = await site();
+    await m.store.putSettings({ ...(await m.store.getSettings()), portal: { projectKey: 'DCP', serviceDeskId: '14', requestTypeId: '320', ownerRequestTypeId: '321', url: 'https://x/servicedesk/customer/portal/14', fixerJoinRequestTypeId: '323', fixerJobRequestTypeId: '324' } });
+    await m.svc.fixerJoinSave({ accountId: 'fixer-1' }, { ...FORM, publish: true, requestKey: 'DCP-50' });
+    await m.svc.decideFixer(QA, { fixerId: 'f-DCP-50', decision: 'approve' });
+    expect(builders.at(-1)).toEqual({ name: 'DemoDev', zip: '78701', reportUrl: 'https://x/servicedesk/customer/portal/14/create/321', joinUrl: 'https://x/servicedesk/customer/portal/14/create/323' });
+  });
+
   it('approving pushes only consented fixers, with only the published fields', async () => {
     const { m, pushes } = await site();
     await m.svc.fixerJoinSave({ accountId: 'fixer-1' }, { ...FORM, publish: true, requestKey: 'DCP-50' });

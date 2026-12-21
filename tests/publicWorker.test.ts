@@ -2,7 +2,7 @@
 // (nearest first, the fallback links) and the directory push (Forge token, published fields only). Fake KV and AI.
 import { describe, expect, it, vi } from 'vitest';
 import { checkLook, fixersNear, hazardKind, hazardOf, jpegSize, MAX_IMAGE_CHARS, SAFETY } from '../remote-agent/src/public';
-import { checkSnapshot, demoDirectory, publishedFixers, splitContact, type PublishedFixer } from '../src/core/publicDirectory';
+import { checkBuilder, checkSnapshot, demoDirectory, publishedFixers, splitContact, type PublishedFixer } from '../src/core/publicDirectory';
 
 vi.mock('../remote-agent/node_modules/jose', () => ({
   createRemoteJWKSet: () => ({}),
@@ -240,6 +240,26 @@ describe('POST /public/directory', () => {
     expect(checkSnapshot({ fixers: [{ ...pf('A', ['plumber'], '78702'), fictional: true }] }).ok).toBe(false);
     expect(checkSnapshot({ fixers: [{ ...pf('A', ['plumber'], '78702'), phone: undefined }] }).ok).toBe(false);
     expect(checkSnapshot({ fixers: demoDirectory().map(({ fictional: _f, ...rest }) => rest) }).ok).toBe(true);
+  });
+  it("the builder's portal rides with the push: report and join links for homes near its ZIP (lane E6)", async () => {
+    const w = await worker();
+    const e = env({ PUBLIC_DEMO_FIXERS: 'off' });
+    const builder = { name: 'DemoDev', zip: '78701', reportUrl: 'https://site.atlassian.net/servicedesk/customer/portal/14/create/321', joinUrl: 'https://site.atlassian.net/servicedesk/customer/portal/14/create/330' };
+    expect((await w.fetch(push({ fixers: [], builder }), e)).status).toBe(200);
+    type B = { fixers: unknown[]; builders?: { name: string; reportUrl: string; joinUrl?: string }[] };
+    const near = (await (await w.fetch(new Request('https://w.example/public/fixers?trade=plumber&zip=78702'), e)).json()) as B;
+    expect(near.builders).toEqual([{ name: 'DemoDev', reportUrl: builder.reportUrl, joinUrl: builder.joinUrl }]);
+    const far = (await (await w.fetch(new Request('https://w.example/public/fixers?trade=plumber&zip=10001'), e)).json()) as B;
+    expect(far.builders ?? []).toEqual([]);
+    // Only links into the builder's own Atlassian portal are kept.
+    expect(checkBuilder({ ...builder, reportUrl: 'https://evil.example/x' }).ok).toBe(false);
+    expect(checkBuilder({ ...builder, joinUrl: 'javascript:alert(1)' }).ok).toBe(false);
+    expect(checkBuilder({ ...builder, extra: 1 }).ok).toBe(false);
+    expect(checkBuilder(builder).ok).toBe(true);
+    // A push without a builder clears the old one.
+    await w.fetch(push({ fixers: [] }), e);
+    const gone = (await (await w.fetch(new Request('https://w.example/public/fixers?trade=plumber&zip=78702'), e)).json()) as B;
+    expect(gone.builders ?? []).toEqual([]);
   });
   it('the snapshot shape: published fields only, contact split into phone or email', () => {
     expect(splitContact('512-555-0142')).toEqual({ phone: '512-555-0142' });

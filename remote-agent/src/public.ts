@@ -5,7 +5,8 @@
 // See docs/superpowers/specs/2026-12-15-public-phone-design.md.
 import { fixerName, fixerTradeKey, publicSearch, tradeLicenceUrl, stateOfZip, validZip } from '../../src/core/fixer';
 import { nearestFixers, type Fixer } from '../../src/core/fixerNetwork';
-import { checkSnapshot, demoDirectory, type PublishedFixer } from '../../src/core/publicDirectory';
+import { checkBuilder, checkSnapshot, demoDirectory, type PublishedBuilder, type PublishedFixer } from '../../src/core/publicDirectory';
+import { milesBetween, zipPoint } from '../../src/core/nearby';
 import { hazardKind, SAFETY } from '../../src/core/safety';
 import { askFixer, packForZip, rightsOf, RIGHTS_NOTE, type AskStep, type Rights } from '../../src/core/ownerNext';
 import { STARTER_PROCEDURES } from '../../src/seed/starter';
@@ -156,6 +157,20 @@ async function directory(env: PublicEnv): Promise<PublishedFixer[]> {
   return out;
 }
 
+/** Builders whose homes are near the ZIP (within 25 miles of the property's ZIP): their report and join links. */
+const BUILDER_MILES = 25;
+async function buildersNear(env: PublicEnv, zip: string): Promise<Omit<PublishedBuilder, 'zip'>[]> {
+  const here = zipPoint(zip);
+  if (!here) return [];
+  const out: Omit<PublishedBuilder, 'zip'>[] = [];
+  for (const k of (await env.STATE.list({ prefix: 'pubbuilder:' })).keys) {
+    const b = (await env.STATE.get(k.name, 'json')) as PublishedBuilder | null;
+    const at = b ? zipPoint(b.zip) : undefined;
+    if (b && at && milesBetween(here, at) <= BUILDER_MILES) out.push({ name: b.name, reportUrl: b.reportUrl, ...(b.joinUrl ? { joinUrl: b.joinUrl } : {}) });
+  }
+  return out;
+}
+
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
 /** /public/* routes. verifyInstall checks the Forge Invocation Token and gives the installation, for the directory push only. */
@@ -167,9 +182,15 @@ export async function publicRoute(req: Request, env: PublicEnv, verifyInstall: (
   if (path === '/public/directory' && req.method === 'POST') {
     const install = await verifyInstall();
     if (!install) return new Response('Unauthorized', { status: 401 });
-    const snap = checkSnapshot(await req.json().catch(() => null));
+    const snap = checkSnapshot(await req.clone().json().catch(() => null));
     if (!snap.ok) return json({ error: snap.problem }, 400);
+    const body = (await req.clone().json().catch(() => null)) as { builder?: unknown } | null;
+    const builder = body?.builder === undefined ? undefined : checkBuilder(body.builder);
+    if (builder && !builder.ok) return json({ error: builder.problem }, 400);
     await env.STATE.put(`pubdir:${install}`, JSON.stringify(snap.fixers));
+    // The builder's portal links: replaced on every push, gone when a push has none.
+    if (builder) await env.STATE.put(`pubbuilder:${install}`, JSON.stringify(builder.builder));
+    else if (await env.STATE.get(`pubbuilder:${install}`, 'json')) await env.STATE.put(`pubbuilder:${install}`, 'null');
     return json({ ok: true, count: snap.fixers.length });
   }
 
@@ -183,7 +204,8 @@ export async function publicRoute(req: Request, env: PublicEnv, verifyInstall: (
     const key = fixerTradeKey(q.get('trade') ?? '')!;
     const rows = fixersNear(await directory(env), key, zip);
     const licenceUrl = tradeLicenceUrl(key, stateOfZip(zip));
-    return json({ zip, trade: key, tradeLabel: name.tradeLabel, fixers: rows, note: DIRECTORY_NOTE, mapsUrl: search.mapsUrl, ...(licenceUrl ? { licenceUrl } : {}), ...rightsAndAsk(key, zip) });
+    const builders = await buildersNear(env, zip);
+    return json({ zip, trade: key, tradeLabel: name.tradeLabel, fixers: rows, note: DIRECTORY_NOTE, mapsUrl: search.mapsUrl, ...(licenceUrl ? { licenceUrl } : {}), ...rightsAndAsk(key, zip), ...(builders.length ? { builders } : {}) });
   }
 
   if (path === '/public/look' && req.method === 'POST') {

@@ -263,7 +263,7 @@ export interface PhotoLooker {
 }
 /** The public fixer directory on the Worker (remote-agent/ /public/directory): this site's published snapshot, whole. */
 export interface PublicDirectory {
-  push(fixers: import('../core/publicDirectory').PublishedFixer[]): Promise<void>;
+  push(fixers: import('../core/publicDirectory').PublishedFixer[], builder?: import('../core/publicDirectory').PublishedBuilder): Promise<void>;
 }
 
 export interface RoomScanner {

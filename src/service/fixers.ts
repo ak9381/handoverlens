@@ -5,7 +5,19 @@ import { fail, ok, type Result } from '../core/types';
 import { FIXER_TRADES, fixerTrade, fixerTradeKey, publicSearch, validZip, type PublicSearch } from '../core/fixer';
 import { FICTIONAL_FIXERS, finishOffer, fixerForm, fixerLicenseUrl, FIXERS_PER_JOB, JOBS_PER_DAY, nearestFixers, pickOffer, replyTo, type Fixer, type FixerJob, type FixerStatus, type OfferStatus } from '../core/fixerNetwork';
 import { DEMO_FIXERS } from '../seed/fixers';
-import { publishedFixers } from '../core/publicDirectory';
+import { publishedFixers, type PublishedBuilder } from '../core/publicDirectory';
+import { DEMO_HOME_ZIP } from '../seed/demodev';
+
+/**
+ * The builder's own help center links for the public page: the owner's "Report a problem in my home" form and the
+ * fixer's join form, near the property's ZIP. None without a portal that has the owner form.
+ */
+export function builderLinks(s: Settings): PublishedBuilder | undefined {
+  const p = s.portal;
+  const zip = s.homeZip ?? (!s.property ? DEMO_HOME_ZIP : undefined);
+  if (!p?.url || !p.ownerRequestTypeId || !zip) return undefined;
+  return { name: s.property?.name ?? 'DemoDev', zip, reportUrl: `${p.url}/create/${p.ownerRequestTypeId}`, ...(p.fixerJoinRequestTypeId ? { joinUrl: `${p.url}/create/${p.fixerJoinRequestTypeId}` } : {}) };
+}
 import { photoSha, sha256Hex } from '../core/photo';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
@@ -87,11 +99,11 @@ export class FixerDesk {
   }
 
   /** The site's whole published snapshot, after any approval change. A failed push never blocks the decision. */
-  private async pushDirectory(): Promise<void> {
+  async pushDirectory(): Promise<void> {
     const dir = this.h.deps.publicDirectory;
     if (!dir) return;
     const own = (await this.h.store.listMeta<Fixer>('fixer:')).map((x) => x.value);
-    await dir.push(publishedFixers(own)).catch(() => undefined);
+    await dir.push(publishedFixers(own), builderLinks(await this.h.store.getSettings())).catch(() => undefined);
   }
 
   // ---------- the fixer, in the portal ----------

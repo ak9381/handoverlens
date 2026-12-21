@@ -10,7 +10,7 @@ type FixerRow = { name: string; trades: string[]; miles?: number; licence: strin
 type Mark = { at: number; short: string; words: string; cite: string; url?: string; from: 'claim' | 'offer' | 'acceptance' | 'handover' };
 type Rights = { state: string; due: { at: number; words: string }; days: Mark[]; years: Mark[]; footer: string };
 type AskStep = { stepNo: number; words: string; proof: string; icon: 'camera' | 'ruler' | 'wrench'; critical: boolean };
-type Fixers = { zip: string; trade: string; tradeLabel: string; fixers: FixerRow[]; note: string; mapsUrl?: string; licenceUrl?: string; rights?: Rights; rightsNote?: string; ask?: { title: string; steps: AskStep[] } };
+type Fixers = { zip: string; trade: string; tradeLabel: string; fixers: FixerRow[]; note: string; mapsUrl?: string; licenceUrl?: string; rights?: Rights; rightsNote?: string; ask?: { title: string; steps: AskStep[] }; /** Builders near the ZIP, with their own help center's report and join forms. */ builders?: { name: string; reportUrl: string; joinUrl?: string }[] };
 type Screen = 'start' | 'camera' | 'words' | 'trade' | 'read' | 'warranty' | 'builder' | 'fixers';
 
 const NO_FINGER = 'The app did not see a pointing finger, so tap where the problem is.';
@@ -518,12 +518,19 @@ function showBuilder() {
       if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: subj, text: body }); return; }
       if (navigator.share) { await navigator.share({ title: subj, text: body }); return; }
     } catch (e) { if ((e as Error).name === 'AbortError') return; }
+    // No share sheet: a mail the person addresses to their builder themselves.
     location.href = `mailto:?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
   };
+  // The builder's own report form when a builder near this ZIP published one; else the phone's share sheet.
+  if (!fixers && !fixersError) void loadFixers();
+  const builder = fixers?.builders?.[0];
   page(true,
     h('h1', { class: 'display' }, 'Report it to your builder first'),
     h('p', { class: 'lead ink' }, 'The builder fixes defects under the warranty at no cost to you. Send them the photo and what you saw.'),
-    btn('Send the photo to my builder', 'fill', () => void share()),
+    builder
+      ? h('a', { class: 'b fill', href: builder.reportUrl, target: '_blank', rel: 'noopener', 'data-testid': 'builder-report', 'aria-label': `Report it on the ${builder.name} help center. Opens in the browser.` }, `Report it to ${builder.name}`)
+      : btn('Send the photo to my builder', 'fill', () => void share(), { 'data-testid': 'builder-share' }),
+    builder ? btn('Send the photo another way', 'line', () => void share()) : null,
     btn(`See fixers near ${zip} anyway`, 'line', () => show('fixers')),
     msg);
 }
@@ -549,6 +556,8 @@ function showFixers() {
     f.fixers.length ? null : h('p', { class: 'title-s' }, `No fixer who joined SmartSnagFix covers ${zip} for this yet.`),
     h('ul', { class: 'fixers', 'data-testid': 'fixers' }, ...f.fixers.map((x) => fixerRow(x, trade))),
     !f.fixers.length && f.licenceUrl ? h('a', { class: 'b line', href: f.licenceUrl, target: '_blank', rel: 'noopener' }, 'Check a license with the state board') : null,
+    // A fixer here who is not listed yet: the builder's join form, so the next person finds them.
+    !f.fixers.length && f.builders?.find((b) => b.joinUrl) ? h('a', { class: 'b line', href: f.builders.find((b) => b.joinUrl)!.joinUrl, target: '_blank', rel: 'noopener', 'data-testid': 'join-fixer' }, 'Join as a fixer') : null,
     f.mapsUrl ? h('a', { class: 'b line', href: f.mapsUrl, target: '_blank', rel: 'noopener', 'aria-label': `Search on a map for ${an(trade)} near ${zip}. Opens in the browser.` }, 'Search on a map') : null,
     f.rights ? rightsLine(f.rights, f.rightsNote ?? '') : null,
     f.ask ? askRail(f.ask) : null,
@@ -615,7 +624,9 @@ function rightsLine(r: Rights, note: string): HTMLElement {
   const line = (cap: string, marks: Mark[], max: number, unit: string, testid: string) => h('div', { class: 'rl', 'data-testid': testid },
     h('span', { class: 'rl-cap' }, cap),
     h('div', { class: 'rl-track' }, ...marks.map((m) => {
-      const b = h('button', { type: 'button', class: 'rl-mark', style: `left:${(m.at / max) * 100}%`, 'aria-expanded': 'false', 'aria-label': `${m.at} ${unit}: ${m.words}`, 'data-testid': `rights-${unit[0]}${m.at}-${m.from}` }, h('span', { class: 'n' }, String(m.at)), h('span', { class: 's', 'aria-hidden': 'true' }, m.short));
+      const b = h('button', { type: 'button', class: 'rl-mark', 'aria-expanded': 'false', 'aria-label': `${m.at} ${unit}: ${m.words}`, 'data-testid': `rights-${unit[0]}${m.at}-${m.from}` }, h('span', { class: 'n' }, String(m.at)), h('span', { class: 's', 'aria-hidden': 'true' }, m.short));
+      // Set through the style object: the page's CSP refuses style attributes.
+      b.style.left = `${(m.at / max) * 100}%`;
       b.addEventListener('click', () => open(b, m, unit));
       all.push(b);
       return b;
@@ -627,7 +638,9 @@ function rightsLine(r: Rights, note: string): HTMLElement {
     h('h2', { class: 'title-s strong' }, `Your rights here, ${r.state}`),
     line('Days', claim, maxDay, 'days', 'rights-days'),
     later.length ? h('ul', { class: 'rl-later' }, ...later.map((m) => {
-      const b = h('button', { type: 'button', class: 'rl-seg', 'aria-expanded': 'false', 'data-testid': `rights-d${m.at}-${m.from}` }, h('span', { class: 'bar', style: `width:${Math.min(100, (m.at / maxDay) * 100)}%` }), h('b', {}, `+${m.at}`), h('span', { class: 'small' }, FROM[m.from]));
+      const bar = h('span', { class: 'bar' });
+      bar.style.width = `${Math.min(100, (m.at / maxDay) * 100)}%`;
+      const b = h('button', { type: 'button', class: 'rl-seg', 'aria-expanded': 'false', 'data-testid': `rights-d${m.at}-${m.from}` }, bar, h('b', {}, `+${m.at}`), h('span', { class: 'small' }, FROM[m.from]));
       b.addEventListener('click', () => open(b, m, 'days'));
       all.push(b);
       return h('li', {}, b);
@@ -645,7 +658,7 @@ async function loadFixers() {
     const got = await call<Fixers>('GET', `/public/fixers?trade=${encodeURIComponent(trade)}&zip=${encodeURIComponent(at)}`);
     if (at === zip) fixers = got;
   } catch (e) { fixersError = (e as Error).message; }
-  if (screen === 'fixers') show('fixers', false);
+  if (screen === 'fixers' || screen === 'builder') show(screen, false);
 }
 
 function fixerRow(f: FixerRow, trade: string): HTMLElement {
