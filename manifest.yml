@@ -741,6 +741,7 @@ modules:
         - comeback-patterns
         - propose-procedure-change
         - graph-memory
+        - open-screen
     - key: hl-iris
       name: SmartSnagFix Iris
       description: Says what the AI photo and video check saw on a punch item and plays its repair on the
@@ -1360,24 +1361,35 @@ modules:
           title: Agent
           type: string
           required: false
-          description: Your own name (penn, janus, portia or iris); it labels the cursor that moves the screen.
+          description: Your own name (penn, janus, portia, iris or vera); it labels the cursor that moves the screen.
+        contractor:
+          title: Contractor
+          type: string
+          required: false
+          description: The contractor's company name, for contractors; that contractor is picked on the tower.
+        step:
+          title: Step
+          type: string
+          required: false
+          description: The procedure step number, for item; that step opens on the item.
     - key: open-screen
       name: Open a screen
       function: act-open-screen
       actionVerb: GET
-      description: A link that takes the person to a SmartSnagFix screen (a unit, floor, item, replay, a lens, door
-        codes, settings). It only moves the screen; the person acts.
+      description: A link that takes the person to a SmartSnagFix screen (a unit, floor, item or one of its steps,
+        replay, a lens, one contractor, door codes, settings, procedure changes, an owner's next steps). It only
+        moves the screen; the person acts.
       inputs:
         screen:
           title: Screen
           type: string
           required: true
-          description: One of tower, unit, floor, item, replay, money, money-lines, rules, rework, agents, schedule, crew, owners, door-codes, settings.
+          description: One of tower, unit, floor, item, replay, money, money-lines, rules, rework, agents, schedule, crew, contractors, owners, door-codes, settings, procedure-changes, owner-next.
         issueKey:
           title: Issue key
           type: string
           required: false
-          description: The punch item key, for item and replay.
+          description: The punch item key, for item, replay and owner-next.
         unit:
           title: Unit
           type: string
@@ -1392,7 +1404,17 @@ modules:
           title: Agent
           type: string
           required: false
-          description: Your own name (penn, janus, portia or iris); it labels the cursor that moves the screen.
+          description: Your own name (penn, janus, portia, iris or vera); it labels the cursor that moves the screen.
+        contractor:
+          title: Contractor
+          type: string
+          required: false
+          description: The contractor's company name, for contractors; that contractor is picked on the tower.
+        step:
+          title: Step
+          type: string
+          required: false
+          description: The procedure step number, for item; that step opens on the item.
     - key: list-claims
       name: List crew and material claims
       function: act-list-claims

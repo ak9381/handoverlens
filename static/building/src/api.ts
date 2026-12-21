@@ -284,7 +284,7 @@ export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: st
     // list rides with it: the gadget's Ask lands on the Rework lens with its rules list open. flat and snag come from
     // an agent's open-screen link (src/core/screens.ts): the app opens on that screen.
     const host = new URLSearchParams(String(ctx?.extension?.location ?? '').split('?')[1] ?? '');
-    for (const k of ['tab', 'list', 'flat', 'snag', 'floor', 'lines', 'replay', 'doors', 'settings', 'pick']) {
+    for (const k of ['tab', 'list', 'flat', 'snag', 'floor', 'lines', 'replay', 'doors', 'settings', 'pick', 'step']) {
       const v = host.get(k);
       if (v && !new URLSearchParams(location.search).has(k)) history.replaceState(history.state, '', `${location.pathname}${location.search ? `${location.search}&` : '?'}${k}=${encodeURIComponent(v)}`);
     }
@@ -364,6 +364,14 @@ export async function openTowerAt(query: string) {
   const { router, view } = await import('@forge/bridge');
   const path = vpTabPath(((await view.getContext()) as { localId?: string })?.localId, query);
   if (path) await router.open(path);
+}
+
+/** Jira's issue search on a JQL query (the app's search aliases, manifest jira:entityProperty). Mock: noted on the page. */
+export async function openJql(jql: string) {
+  const path = `/issues/?jql=${encodeURIComponent(jql)}`;
+  if (!isForge) return void (document.documentElement.dataset.opened = path);
+  const { router } = await import('@forge/bridge');
+  await router.open(path);
 }
 
 /** A full URL from inside Jira or the portal (Forge's router opens it). */

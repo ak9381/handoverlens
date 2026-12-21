@@ -93,8 +93,6 @@ describe('Reset gives the same take every time', () => {
       from = r.data.next;
     }
     const body = (id: string) => c.pages.get(id)!.body;
-    expect(body(homeId)).toContain('ac:name="children"');
-    expect(body(homeId)).toContain('Repair procedures, handover records and pay apps for Skyline, kept by SmartSnagFix.');
     expect(c.spaceNames.get(space)).toBe('Skyline');
     expect(ids.map((id) => c.pages.get(id)!.title)).toEqual(renamed);
     expect(c.pages.get(rulesId)!.title).toBe('Skyline local rules: Texas');
@@ -103,6 +101,13 @@ describe('Reset gives the same take every time', () => {
     const titles = [...c.pages.values()].filter((p) => p.space === space).map((p) => p.title);
     expect(titles.length).toBe(new Set(titles).size);
     expect(titles.filter((t) => /DemoDev/.test(t))).toEqual([]);
+    // The home is one row of the five areas, each a lozenge with its count and a link to its pages, not a bullet list.
+    expect(body(homeId)).not.toContain('ac:name="children"');
+    expect((body(homeId).match(/ac:name="status"/g) ?? []).length).toBe(5);
+    for (const area of ['Procedures', 'Handover records', 'Pay apps', 'Rules', 'Property book']) expect(body(homeId)).toContain(`<strong>${area}</strong>`);
+    expect(body(homeId)).toMatch(/<ac:parameter ac:name="title">\d+ pages<\/ac:parameter>/);
+    expect(body(homeId)).toContain('/wiki/label/');
+    expect(body(homeId)).toContain('Repair procedures, handover records and pay apps for Skyline, kept by SmartSnagFix.');
     for (const d of STARTER_PROCEDURES) expect(body((await c.findPageByTitle(space, d.title))!.pageId)).toBe(renderProcedurePage(d));
     expect(body(rulesId)).toContain('Status: Approved.');
     expect(body(policy!.pageId)).toContain(renderPolicyPage(DEMO_POLICY, 'Approved', ''));

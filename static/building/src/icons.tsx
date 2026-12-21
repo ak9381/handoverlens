@@ -7,6 +7,7 @@ const F = { fill: 'currentColor' } as const;
 
 const PATHS = {
   camera: <><path d="M2.5 6.5H6L7.5 4h5L14 6.5h3.5V16h-15z" /><circle cx="10" cy="11" r="3" /><path d="M14.5 9h1" /></>,
+  phone: <><path d="M6 2.5h8v15H6z" /><path d="M9 14.5h2" /></>,
   lock: <><path d="M6.5 9V5.5L8 4h4l1.5 1.5V9" /><path d="M4 9h12v8.5H4z" /><path d="M10 12v2.5" /></>,
   check: <path d="M4 10.5l4 4 8-9" />,
   clock: <><circle cx="10" cy="10" r="7.25" /><path d="M10 5.5V10h3.5" /></>,

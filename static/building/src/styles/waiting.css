@@ -28,3 +28,9 @@
   .hl-wstrip { left: var(--hl-s-100); right: var(--hl-s-100); bottom: 76px; }
   .hl-wgroup li { width: 72px; }
 }
+/* The phone it came from (ink) and Vera's Needs review (the red of a held state), as marks on the tile photo. */
+.hl-wmark { position: absolute; top: 2px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--hl-r-xs, 3px); background: var(--hl-surface); color: var(--hl-text); box-shadow: 0 0 0 1px var(--hl-border); }
+.hl-wmark.phone { left: 2px; }
+.hl-wmark.review { left: 2px; color: var(--hl-open-text); box-shadow: 0 0 0 1.5px var(--hl-open); }
+.hl-wmark.phone + .hl-wmark.review { left: 24px; }
+.hl-wmark .hl-ag { width: 14px; height: 14px; }

@@ -1,7 +1,7 @@
 // Teamwork Graph line on Setup: the journey (counts after the demo, Sync now) and edges (not connected yet, a double
 // tap, a reload, 390 px, layout shift, the agent's cross-building read). Run: k6 run e2e/k6/graph.js (HL_ONLY=phone).
 import { browser } from 'k6/browser';
-import { browserScenario, thresholds, openPage, timed, text, count, ok, until, call, shiftSoFar, sideways } from './lib.js';
+import { browserScenario, thresholds, openPage, timed, text, count, ok, until, call, shiftSoFar, sideways, snap } from './lib.js';
 
 const t = thresholds(['graph-sync']);
 delete t.browser_web_vital_lcp;
@@ -125,7 +125,43 @@ async function demoTools() {
   }
 }
 
-const GROUPS = { journey, notConnected, doubleTap, phone, noShift, batches, demoTools };
+/** Lane G (G8): the owner's money switch in the graph line, and the contractor's rail across buildings on the Rework list. */
+async function linkage() {
+  const { context, page } = await openPage(browser, ADMIN, LINE, { name: 'admin' });
+  try {
+    const box = page.locator('[data-testid="graph-money"] input');
+    ok(!(await box.isChecked()) && !/money records/.test(await page.evaluate(() => document.querySelector('[data-testid="graph-picture"]').textContent)), 'linkage: money records start off, and the picture draws none');
+    await box.click();
+    await until(page, () => /money records, billing group only/.test(document.querySelector('[data-testid="graph-picture"]')?.textContent ?? ''), null, 5000);
+    ok(await box.isChecked(), 'linkage: the switch turns money records on');
+    const pic = await page.evaluate(() => document.querySelector('[data-testid="graph-picture"]').textContent);
+    ok(/\d+ money records, billing group only/.test(pic), `linkage: the picture counts the money records once on ("${pic.slice(-60)}")`);
+    const st = await call(page, 'graphStatus');
+    ok(st.ok && st.data.money !== undefined, 'linkage: the service says money is on');
+    await snap(page, 'G-graph-money');
+    await box.click();
+    await until(page, () => !/money records/.test(document.querySelector('[data-testid="graph-picture"]')?.textContent ?? ''), null, 5000);
+    ok(!(await box.isChecked()), 'linkage: and off again');
+  } finally {
+    await context.close();
+  }
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const p = await openPage(browser, '?mock&role=qa&tab=vp&list', '[data-testid="vp-strip"]', { width: w, height: h, name: 'vp' });
+    try {
+      await p.page.locator('[data-testid^="vp-row-"]', { hasText: 'AquaSeal' }).click();
+      await p.page.locator('[data-testid^="rollup-buildings-"]').first().waitFor();
+      const label = await p.page.locator('[data-testid^="rollup-buildings-"]').first().getAttribute('aria-label');
+      ok(/^Across buildings: building A, \d+ items, \d+ came back/.test(label ?? ''), `${w}px linkage: the roll-up draws the contractor across buildings ("${label}")`);
+      const r = await sideways(p.page);
+      ok(r.scroll <= 0, `${w}px linkage: no sideways scroll with the rail (${r.scroll}px)`);
+      await snap(p.page, `G-rollup-rail-${w}`);
+    } finally {
+      await p.context.close();
+    }
+  }
+}
+
+const GROUPS = { journey, notConnected, doubleTap, phone, noShift, batches, demoTools, linkage };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

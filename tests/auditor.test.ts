@@ -33,6 +33,12 @@ describe('Chain Auditor', () => {
     expect(a).toMatch(/can't close, sign or skip/);
   });
 
+  it('ends on the tower when the snapshot carries its link, and never prints a link that is not https', () => {
+    const a = plainAnswer('HL-3', { ...snap, towerUrl: 'https://site/jira/apps/a/e?flat=A-14-1401&snag=HL-3' }).split('\n');
+    expect(a[a.length - 1]).toBe('[See HL-3 on the tower](https://site/jira/apps/a/e?flat=A-14-1401&snag=HL-3)');
+    expect(plainAnswer('HL-3', { ...snap, towerUrl: 'javascript:alert(1)' })).not.toMatch(/on the tower/);
+  });
+
   it('no snapshot (a hand-made Jira item): says how to bring it in with the panel button, as Jira refuses Done', () => {
     const button = /data-testid="bring-in-go">([^<]+)</.exec(readFileSync('static/building/src/Chain.tsx', 'utf8'))![1];
     const a = noSnapshotAnswer('HL-54');

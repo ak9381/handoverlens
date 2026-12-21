@@ -105,6 +105,15 @@ describe('contractor roll-up', () => {
     expect(volt.comebacks.text).toContain('1 of 2');
   });
 
+  it('the same contractor across buildings: its items and the comebacks against it, per building', () => {
+    const f = build().map((x) => (['A2', 'B1', 'B2'].includes(x.snag.issueKey) ? { ...x, snag: { ...x.snag, unitId: 'B-03-301' } } : x));
+    const [aq] = rollups(input(f));
+    expect(aq.buildings).toEqual([
+      { building: 'A', items: aq.items.sources.filter((k) => !['A2', 'B1', 'B2'].includes(k)), comebacks: ['B3', 'B4'] },
+      { building: 'B', items: ['A2', 'B1', 'B2'], comebacks: ['B1', 'B2'] },
+    ]);
+  });
+
   it('nothing closed: "none closed", and the order follows the work orders even when a later one has more items', () => {
     const f = [facts(snag('V1', { woId: 'W2' })), facts(snag('V2', { woId: 'W2' }))];
     const out = rollups(input(f, { wos: [wo('W2', 'VoltLine', 'electrical'), wo('W1', 'AquaSeal')] }));

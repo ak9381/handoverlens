@@ -52,6 +52,28 @@ describe('comment route', () => {
     expect(w.calls).toEqual([]);
   });
 
+  it("Tally's reply in Jira (its fixed closing words) becomes Tally's hop on the item, and only that", async () => {
+    const { plainAnswer, noSnapshotAnswer } = await import('../remote-agent/src/auditor');
+    const snap = { allowed: false, headline: "HL-3 can't close yet: 6 of 8 steps unproven.", missing: [], waitingOn: 'the contractor', chainVersion: 4, updatedAt: '2026-12-21T10:00:00Z' };
+    expect(commentRoute(plainAnswer('HL-3', snap))).toBe('tally');
+    expect(commentRoute(noSnapshotAnswer('HL-54'))).toBe('tally');
+    const w = wire();
+    const said: string[] = [];
+    w.jira.peopleComments.set('601', { issueKey: 'HL-3', text: plainAnswer('HL-3', snap), author: 'tally' });
+    expect(await routeComment({ ...w.readers, tally: async (k, t) => void said.push(`${k} ${t.split('\n')[0]}`) }, { issueKey: 'HL-3', commentId: '601' })).toBe('tally');
+    expect(said).toEqual(["HL-3 **HL-3 can't close yet: 6 of 8 steps unproven.**"]);
+    expect(await routeComment(w.readers, { issueKey: 'HL-3', commentId: '601' })).toBe('ignored');
+    const { makeService } = await import('./helpers');
+    const { hopsKey } = await import('../src/core/hops');
+    const m = makeService();
+    await m.svc.seedDemo({ accountId: 'akash' }, {});
+    await m.store.deleteMeta(hopsKey('HL-3'));
+    await m.svc.noteTally('HL-3', plainAnswer('HL-3', snap));
+    expect(await m.store.getMeta(hopsKey('HL-3'))).toEqual([expect.objectContaining({ agent: 'tally', ranOn: 'worker', out: { text: "HL-3 can't close yet: 6 of 8 steps unproven." } })]);
+    const lens = await m.svc.getAgentsLens({ accountId: 'akash' });
+    expect(lens.ok && lens.data.units.find((u) => u.issueKey === 'HL-3')?.chain).toContain('tally');
+  });
+
   it('the manifest has exactly one handler for the comment event', () => {
     const m = parse(readFileSync('manifest.yml', 'utf8'));
     const on = (m.modules.trigger as { key: string; events: string[] }[]).filter((t) => t.events.includes('avi:jira:commented:issue'));

@@ -79,6 +79,18 @@ describe('graph mapping', () => {
     expect((objs[2] as any)['atlassian:customer-org']).toMatchObject({ key: 'aquaseal-contractors', industry: 'Construction trade' });
   });
 
+  it('on the tower page, a unit record opens its unit and a contractor or work order record opens that contractor', () => {
+    const wo = { woId: 'WO-113', contractorName: 'AquaSeal Contractors', trade: 'Plumbing', discipline: 'plumbing', tower: 'A', floorFrom: 11, floorTo: 20 };
+    const unit = { unitId: 'A-12-1204', tower: 'A', floor: 12, flat: '1204', typeId: 'B', rooms: [] };
+    const url = (home: string) => graphObjects({ items: [fact()], units: new Map([[unit.unitId, { unit, label: 'Unit 1204' }]]), workOrders: [wo], woItems: [{ issueKey: 'HL-1', woId: 'WO-113', done: true }], home, now: NOW }).map((o) => (o as unknown as { url: string }).url);
+    expect(url('https://site/jira/apps/a1/e1?')).toEqual([
+      'https://site/jira/apps/a1/e1?tab=items', 'https://site/jira/apps/a1/e1?flat=A-12-1204', 'https://site/jira/apps/a1/e1?tab=contractors&pick=AquaSeal+Contractors',
+      'https://site/jira/apps/a1/e1?tab=contractors&pick=AquaSeal+Contractors', 'https://site/browse/HL-1',
+    ]);
+    // No tower link (an older install): the project page, as before.
+    expect(url('https://site/app').slice(0, 4)).toEqual(Array(4).fill('https://site/app'));
+  });
+
   it('batches never pass 100 objects', () => {
     expect(batches(Array.from({ length: 250 }, (_, i) => i)).map((b) => b.length)).toEqual([100, 100, 50]);
   });

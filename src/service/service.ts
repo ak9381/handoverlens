@@ -21,7 +21,7 @@ import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABE
 import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, overAllowance, witnessHeadcount } from '../core/claim';
 import { formatLimit } from '../core/limit';
-import { keeperVerdict, KEEPER_STATE } from '../core/keeper';
+import { keeperVerdict, KEEPER_REVIEW, KEEPER_STATE } from '../core/keeper';
 import { appendHops, limitWords, HOPS_INDEX, MONEY_ACTIONS, hopsKey, type AgentId, type Hop, type HopState, type HopUnit, type HopWho } from '../core/hops';
 import { contractorAudit, forContractor, rejectReason, usedPhotos, FRAMES, MAX_FINDING_PHOTOS, NOTE_MAX, TRANSCRIPT_MAX, approveBlock, cleanReasons, videoIn, visitClock, visitDue } from '../core/inspection';
 import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
@@ -34,6 +34,8 @@ import { findPage, OLD_SPACE_NAME } from './pageTitles';
 import type { Finding, LegalFlag, LegalRule, PinnedRules, SettingKey } from '../core/legalTypes';
 import { checkSetting, citeOf, legalRules } from '../core/legal';
 import { LEGAL_LABEL_TAG, parseSiteRulesPage, renderSiteRulesPage } from '../core/legalPage';
+import { spaceHomeBody, type HomeArea } from '../core/spaceHome';
+import { BOOK_LABEL } from '../core/propertyBook';
 import { DEMO_HOA, DEMO_HOA_TITLE, DEMO_SUBCONTRACT, DEMO_SUBCONTRACT_TITLE } from '../seed/legalPages';
 import { LoopDesk } from './loop';
 import { RecheckDesk } from './recheck';
@@ -407,6 +409,8 @@ export class HandoverService {
         const settings = known.settings;
         if (!known.audit || !settings) return;
         const g = evaluateGate(chain, { now: this.now() });
+        // Tally's answer ends on the tower: the item's unit with its panel.
+        const towerUrl = await this.deps.towerUrl?.(`flat=${encodeURIComponent(chain.snag.unitId)}&snag=${encodeURIComponent(issueKey)}`).catch(() => undefined);
         await this.deps.jira.setIssueProperty(issueKey, GATE_PROPERTY, {
           allowed: g.allowed,
           headline: g.explanationText.split('\n')[0],
@@ -423,6 +427,7 @@ export class HandoverService {
           })),
           chainVersion: known.audit.length,
           updatedAt: this.now(),
+          ...(towerUrl ? { towerUrl } : {}),
         });
       };
       await Promise.all([
@@ -737,6 +742,13 @@ export class HandoverService {
     return { procedure: cached, source: 'cache' };
   }
 
+  /** The cached procedure, read again from Confluence only when the page moved on (one page read when it did not). */
+  private async freshProcedure(pr: Procedure): Promise<Procedure> {
+    const live = await this.deps.confluence.getPage(pr.pageId).catch(() => undefined);
+    if (!live || String(live.version) === String(pr.version)) return pr;
+    return (await this.loadProcedure(pr.pageId, true).catch(() => undefined))?.procedure ?? pr;
+  }
+
   /**
    * A plan keeps the procedure version it pinned: once a page moves on, the older version is read from the copy kept
    * when the change was approved. No copy (the page never changed): the cached procedure.
@@ -1020,7 +1032,9 @@ export class HandoverService {
       const v = await this.viewer(caller);
       if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'Site staff only.');
       const pageId = String(p?.pageId ?? '');
-      const proc = (await this.store.listProcedureCache()).find((x) => x.pageId === pageId);
+      // The page as it is now: an edit made in Confluence shows on its own byline at once.
+      const cached = (await this.store.listProcedureCache()).find((x) => x.pageId === pageId);
+      const proc = cached && (await this.freshProcedure(cached));
       if (!proc) return ok<ProcedurePageView>({ procedure: null, items: [], comebacks: 0, pending: 0, steps: [] });
       const [snags, facts, changes, pat] = await Promise.all([this.store.listSnags(), this.comebackFacts(), this.procedureChanges(), this.patterns(proc.procedureId)]);
       const back = new Set(facts.filter((f) => f.procedureId === proc.procedureId).map((f) => f.comebackOf));
@@ -1069,6 +1083,8 @@ export class HandoverService {
       const groups = (pat.procedures.find((x) => x.procedureId === pr.procedureId)?.groups ?? []).map((g) => ({ stepNo: g.stepNo, stepName: g.stepName, common: g.common, keys: g.comebacks.map((x) => x.issueKey) }));
       const live = await c.getPage(pr.pageId).catch(() => undefined);
       const version = live?.version ?? pr.version;
+      // A person's edit in Confluence reaches the app here (and on the byline), not only on the next setup. Plans keep the version they pinned.
+      if (live && String(live.version) !== String(pr.version)) await this.loadProcedure(pr.pageId, true).catch(() => undefined);
       let base = baseline[pr.procedureId];
       if (live && typeof base !== 'object') base = firstSight[pr.procedureId] = await baselineOf(live);
       const edited = live && typeof base === 'object' && (await bodyHash(live.body)) !== base.h ? { approved: base.v } : undefined;
@@ -1090,7 +1106,7 @@ export class HandoverService {
           }
         }
         await c.setPageProperty(pr.pageId, KEEPER_KEY, { ...v.property, comment: said ?? undefined, at: this.now() });
-        return { id: pr.procedureId, review: v.status === 'review' || v.status === 'edited', commented };
+        return { id: pr.procedureId, review: v.status === 'review' || v.status === 'edited', needs: v.status === 'review', commented };
       } catch (e) {
         console.warn(`keeper: ${pr.procedureId} not updated: ${String(e).slice(0, 300)}`);
         return undefined;
@@ -1098,6 +1114,8 @@ export class HandoverService {
     }));
     if (Object.keys(firstSight).length) await this.setBaselines(firstSight);
     const hit = done.filter((d) => !!d);
+    // Vera's verdict on the tower: the red mark on the Rework lens and on waiting tiles of items on these procedures.
+    await this.store.putMeta(KEEPER_REVIEW, hit.filter((d) => d.needs).map((d) => d.id));
     return { pages: hit.length, review: hit.filter((d) => d.review).map((d) => d.id), commented: hit.filter((d) => d.commented).map((d) => d.id) };
   }
 
@@ -3034,6 +3052,9 @@ export class HandoverService {
       if (!cur || DONE_STATES.includes(cur.state)) continue;
       await this.store.atomically([{ kind: 'snag', value: { ...cur, nudgedOn: today } }]);
       nudged++;
+      // Belle's hop on the Agents lens: the reminder she sent today (one per item, the newest).
+      const c = await this.loadChain(sn.issueKey).catch(() => undefined);
+      if (c) await this.noteHops(c, [{ agent: 'belle', at: this.now(), started: { kind: 'schedule' }, ranOn: 'forge', out: { text: `Reminded ${sn.portalRequestKey ? 'the crew' : 'the repair team'}: ${late} day${late === 1 ? '' : 's'} late` } }], undefined, true);
     }
     return { nudged };
   }
@@ -4172,7 +4193,7 @@ export class HandoverService {
   }
 
   /** open-screen: a link that takes the person to a screen of the app. Agents only navigate; the person acts. */
-  async openScreen(caller: Caller, p: { screen?: unknown; issueKey?: unknown; unit?: unknown; floor?: unknown; agent?: unknown }): Promise<Result<{ screen: Screen; link: string }>> {
+  async openScreen(caller: Caller, p: { screen?: unknown; issueKey?: unknown; unit?: unknown; floor?: unknown; agent?: unknown; contractor?: unknown; step?: unknown }): Promise<Result<{ screen: Screen; link: string }>> {
     return this.safe(async () => {
       const screen = String(p?.screen ?? '').trim().toLowerCase() as Screen;
       if (!SCREENS.includes(screen)) return fail('VALIDATION', `Pick one screen: ${SCREENS.join(', ')}.`);
@@ -4180,12 +4201,31 @@ export class HandoverService {
       if (!viewer) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const t: ScreenTarget = { floor: Number(p?.floor) || undefined };
       const key = String(p?.issueKey ?? '').trim().toUpperCase();
-      if (key && (screen === 'item' || screen === 'replay')) {
+      if (key && (screen === 'item' || screen === 'replay' || screen === 'owner-next')) {
         const c = await this.loadChain(key);
         if (!c) return fail('NOT_FOUND', await this.notAnItemWords(key));
         const blocked = await this.guard(viewer, c.snag);
         if (blocked) return blocked;
         Object.assign(t, { issueKey: key, unitId: c.snag.unitId });
+        const step = Math.trunc(Number(p?.step));
+        if (screen === 'item' && step > 0) {
+          if (!stageStatuses(c).some((x) => (x.step?.stepNo ?? x.seq) === step)) return fail('NOT_FOUND', `${key} has no step ${step}.`);
+          t.step = step;
+        }
+        // The owner's own page (the portal request), where "What happens next" is drawn: no tower page to move.
+        if (screen === 'owner-next') {
+          const portal = (await this.store.getSettings()).portal;
+          if (!c.snag.ownerRequestKey || !portal?.url) return fail('NOT_FOUND', `${key} did not come from an owner's report.`);
+          return ok({ screen, link: `[Open what happens next for the owner of ${key}](${portal.url}/${c.snag.ownerRequestKey})` });
+        }
+      }
+      if (screen === 'owner-next') return fail('VALIDATION', 'This screen needs a punch item key, for example HL-30.');
+      const name = String(p?.contractor ?? '').trim().toLowerCase();
+      if (name && screen === 'contractors') {
+        const wos = await this.store.listWorkOrders();
+        const wo = wos.find((w) => w.contractorName.toLowerCase() === name) ?? wos.find((w) => w.contractorName.toLowerCase().includes(name));
+        if (!wo) return fail('NOT_FOUND', `No contractor called ${String(p.contractor).slice(0, 60)} holds a work order here.`);
+        t.contractor = wo.contractorName;
       }
       const unit = String(p?.unit ?? '').trim().replace(/^unit\s+/i, '');
       if (unit && screen === 'unit') {
@@ -5026,11 +5066,11 @@ export class HandoverService {
   }
 
   /** Adds hops to the item's log and its unit to the lens. Display only: a failure here never fails the work. */
-  protected async noteHops(c: Chain, hops: Hop[], head?: { who: HopWho; step?: number }): Promise<void> {
+  protected async noteHops(c: Chain, hops: Hop[], head?: { who: HopWho; step?: number }, collapse = false): Promise<void> {
     try {
       const snag = (await this.store.getSnag(c.snag.issueKey)) ?? c.snag;
       const h = head ?? (await this.hopWho({ ...c, snag }));
-      await appendHops(this.store, c.snag.issueKey, hops, { unitId: snag.unitId, state: HOP_STATE[statusBucket(snag.state)], ...h });
+      await appendHops(this.store, c.snag.issueKey, hops, { unitId: snag.unitId, state: HOP_STATE[statusBucket(snag.state)], ...h }, collapse);
     } catch {
       /* the lens misses one hop */
     }
@@ -5047,6 +5087,17 @@ export class HandoverService {
       in: { steps: sts.map((x) => ({ no: x.seq, proven: !unproven.has(x.seq) })), ...(c.procedure ? { procedure: `${c.procedure.procedureId}, ${total} steps` } : {}) },
       out: { mark: 'refused', text: off ? `${off} of ${total} steps unproven` : 'Every step proven, not signed' },
     };
+  }
+
+  /**
+   * Tally's hop: the assignable agent (remote-agent, the Worker) answered on the item in Jira, seen from its reply's
+   * fixed words. Its first line (the gate headline) is what Tally said. Display only, like every hop.
+   */
+  async noteTally(issueKey: string, text: string): Promise<void> {
+    const c = await this.loadChain(issueKey).catch(() => undefined);
+    if (!c) return;
+    const said = text.split('\n').map((l) => l.replace(/\*\*/g, '').trim()).find(Boolean) ?? '';
+    await this.noteHops(c, [{ agent: 'tally', at: this.now(), started: { kind: 'tap' }, ranOn: 'worker', out: { text: said } }]);
   }
 
   /**
@@ -5200,7 +5251,7 @@ export class HandoverService {
       const v = await this.viewer(caller);
       if (v && v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The dashboard is the developer view.');
       const s = await this.store.getSettings();
-      const [snags, wos, units] = await Promise.all([this.store.listSnags(), this.store.listWorkOrders(), this.store.listUnits()]);
+      const [snags, wos, units, review] = await Promise.all([this.store.listSnags(), this.store.listWorkOrders(), this.store.listUnits(), this.store.getMeta<string[]>(KEEPER_REVIEW)]);
       const now = this.now();
       const woById = new Map(wos.map((w) => [w.woId, w]));
       const blank = () => ({ open: 0, fixing: 0, verified: 0, overdue: 0, total: 0 });
@@ -5243,7 +5294,7 @@ export class HandoverService {
         f.total++;
         flats.set(sn.unitId, f);
         // What is waiting on the developer's people (QA, approver, witness)
-        const base: Omit<Approval, 'role' | 'what'> = { issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, since: sn.raisedAt, source: sn.source ?? 'qa', ...rowPhoto(sn), ...(DONE_STATES.includes(sn.state) ? { proven: true } : {}) };
+        const base: Omit<Approval, 'role' | 'what'> = { issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, since: sn.raisedAt, source: sn.source ?? 'qa', ...rowPhoto(sn), ...(DONE_STATES.includes(sn.state) ? { proven: true } : {}), ...(sn.source === 'field' ? { phone: true as const } : {}), ...(sn.procedureId && review?.includes(sn.procedureId) ? { review: true as const } : {}) };
         if (sn.triage === 'pending') {
           stats.tenantReports++;
           approvals.push({ ...base, role: 'qa', what: sn.source === 'field' ? 'Triage the phone capture' : 'Triage the owner report' });
@@ -5263,10 +5314,12 @@ export class HandoverService {
         if (sn.state === 'rca_recorded') approvals.push({ ...base, role: 'qa', what: 'Confirm the root cause', since: c.rca?.recordedAt ?? base.since });
         if (sn.state === 'rca_confirmed' && c.plan?.status === 'proposed') approvals.push({ ...base, role: 'approver', what: 'Approve the fix plan', since: c.rca?.confirmedAt ?? base.since });
         for (const st of stageStatuses(c)) {
+          // A step sent from the phone app carries the phone mark on its tile.
+          const ph = st.record?.channel === 'phone' ? { phone: true as const } : {};
           // The site engineer's turn once the video is in; a visit he chose shows late on the row once its 24 hours ran.
-          if (st.status === 'witness_pending' && st.record?.inspection?.frames?.length) approvals.push({ ...base, role: 'qa', what: `Check the video of step ${st.seq}: ${st.step?.name ?? ''}${visitClock(st.record.inspection, this.now())?.late ? ', visit late' : ''}`, since: st.record.inspection.sentAt ?? st.record.recordedAt ?? base.since });
-          if (st.status === 'headcount_pending') approvals.push({ ...base, role: 'qa', what: `Confirm the crew on step ${st.seq}`, since: st.record?.recordedAt ?? base.since });
-          if (claimPending(st.record) && st.status !== 'rejected') approvals.push({ ...base, role: 'qa', what: `Check the claim on step ${st.seq}`, since: st.record?.recordedAt ?? base.since });
+          if (st.status === 'witness_pending' && st.record?.inspection?.frames?.length) approvals.push({ ...base, ...ph, role: 'qa', what: `Check the video of step ${st.seq}: ${st.step?.name ?? ''}${visitClock(st.record.inspection, this.now())?.late ? ', visit late' : ''}`, since: st.record.inspection.sentAt ?? st.record.recordedAt ?? base.since });
+          if (st.status === 'headcount_pending') approvals.push({ ...base, ...ph, role: 'qa', what: `Confirm the crew on step ${st.seq}`, since: st.record?.recordedAt ?? base.since });
+          if (claimPending(st.record) && st.status !== 'rejected') approvals.push({ ...base, ...ph, role: 'qa', what: `Check the claim on step ${st.seq}`, since: st.record?.recordedAt ?? base.since });
         }
         if (sn.state === 'chain_complete') approvals.push({ ...base, role: 'qa', what: 'Sign and close', since: base.since });
       }
@@ -5666,6 +5719,8 @@ export class HandoverService {
       }
       if (Number(p?.from ?? 0) > keys.length) {
         await this.keepProcedures().catch((e) => console.warn(`keeper after reset: ${String(e).slice(0, 200)}`));
+        // The home's Procedures lozenge reads the keeper's verdict just made.
+        if (s.spaceKey && !s.property) await this.refreshHome(s.spaceKey).catch((e) => console.warn(`home after keeper: ${String(e).slice(0, 200)}`));
         const n = await here0();
         return ok({ reset: 0, wowIssueKey: s.wowIssueKey, total: n, done: n });
       }
@@ -5806,6 +5861,38 @@ export class HandoverService {
    * budgetMs: stop between groups when the next group would pass it and carry on in the next call (REFRESH_AT).
    * True when every page is done.
    */
+  /** The space home: one row of its five areas (src/core/spaceHome.ts). Written only when its text differs. */
+  private async refreshHome(space: string): Promise<void> {
+    const c = this.deps.confluence;
+    const id = await c.spaceId(space, 'homepage');
+    const page = id ? await c.getPage(id) : undefined;
+    // Confluence's own template, or ours from an earlier Reset: a home page a person wrote stays theirs.
+    if (!page || !/Welcome to your new space|kept by SmartSnagFix/i.test(page.body)) return;
+    const body = spaceHomeBody({ project: 'Skyline', space, wiki: `${await this.deps.jira.siteUrl().catch(() => '')}/wiki`, areas: await this.homeAreas(), towerLine: await this.towerLine('', 'Open the tower in Jira') });
+    // Confluence named the home after the space ("DemoDev Skyline Home" before 21 Dec).
+    const title = page.title.replace(/^DemoDev /, '');
+    if (page.body !== body || page.title !== title) {
+      await c.updatePage(page.pageId, title, body);
+      await this.fullWidth(page.pageId);
+    }
+  }
+
+  /** The space home's five areas, counted from what SmartSnagFix stores (each page area is a label it writes). */
+  private async homeAreas(): Promise<HomeArea[]> {
+    const [procs, review, snags, wos, legal, units] = await Promise.all([this.store.listProcedureCache(), this.store.getMeta<string[]>(KEEPER_REVIEW), this.store.listSnags(), this.store.listWorkOrders(), this.store.getLegal().catch(() => ({ flags: [] as LegalFlag[] })), this.store.listUnits()]);
+    const [audits, bills] = await Promise.all([Promise.all(snags.map((x) => this.store.listAudit(x.issueKey))), Promise.all(wos.map((w) => this.store.listRunningBills(w.woId)))]);
+    const records = audits.filter((a) => a.some((e) => e.action === 'handover_report_created')).length;
+    const certified = bills.flat().filter((b) => b.status === 'certified').length;
+    const open = legal.flags.filter((f) => !f.closed && !f.ack).length;
+    return [
+      { name: 'Procedures', count: procs.length, unit: ['page', 'pages'], tone: review?.length ? 'Red' : 'Green', label: 'punchwalk-procedure' },
+      { name: 'Handover records', count: records, unit: ['record', 'records'], tone: records ? 'Green' : 'Grey', label: 'punchwalk-handover' },
+      { name: 'Pay apps', count: certified, unit: ['certified', 'certified'], tone: bills.flat().length > certified ? 'Yellow' : certified ? 'Green' : 'Grey', label: 'holdpoint-certification' },
+      { name: 'Rules', count: open, unit: ['open flag', 'open flags'], tone: open ? 'Red' : 'Green', label: LEGAL_LABEL_TAG },
+      { name: 'Property book', count: units.length, unit: ['unit', 'units'], tone: 'Grey', label: BOOK_LABEL },
+    ];
+  }
+
   private async refreshPages(s: Settings, budgetMs?: number): Promise<boolean> {
     if (!s.spaceKey || s.property) return true;
     const space = s.spaceKey;
@@ -5814,16 +5901,7 @@ export class HandoverService {
       await c.updatePage(pageId, title, body);
       await this.fullWidth(pageId);
     };
-    const home = async () => {
-      const id = await c.spaceId(space, 'homepage');
-      const page = id ? await c.getPage(id) : undefined;
-      // Confluence's own template, or ours from an earlier Reset: a home page a person wrote stays theirs.
-      if (!page || !/Welcome to your new space|kept by SmartSnagFix/i.test(page.body)) return;
-      const body = `<p>Repair procedures, handover records and pay apps for Skyline, kept by SmartSnagFix.</p>${await this.towerLine('', 'Open the tower in Jira')}<ac:structured-macro ac:name="children" />`;
-      // Confluence named the home after the space ("DemoDev Skyline Home" before 21 Dec).
-      const title = page.title.replace(/^DemoDev /, '');
-      if (page.body !== body || page.title !== title) await write(page.pageId, title, body);
-    };
+    const home = () => this.refreshHome(space);
     const rules = async () => {
       const active = this.rulesOf(s);
       // "Texas, USA" from the library; a page drafted before the library existed is titled by the place alone ("Texas").
@@ -6582,7 +6660,7 @@ export function railOf(stages: { status: string }[]): RailCell[] {
   const next = stages.findIndex((s) => s.status === 'open' || s.status === 'rejected');
   return stages.map((s, i) => (s.status === 'verified' ? 'done' : s.status === 'rejected' ? 'rejected' : s.status === 'open' ? (i === next ? 'next' : 'locked') : s.status === 'locked' ? 'locked' : 'wait'));
 }
-export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string; /** The item itself is proven (for example only who pays is left). */ proven?: boolean; /** One cell per plan step. Absent with no plan. */ rail?: RailCell[]; source?: 'qa' | 'tenant' | 'field'; photo?: RowPhoto; clip?: true };
+export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string; /** The item itself is proven (for example only who pays is left). */ proven?: boolean; /** One cell per plan step. Absent with no plan. */ rail?: RailCell[]; source?: 'qa' | 'tenant' | 'field'; photo?: RowPhoto; clip?: true; /** Came in from the phone app (a phone capture, or the step this row is about). */ phone?: true; /** On a procedure Vera marked Needs review. */ review?: true };
 type Tally = { open: number; fixing: number; verified: number; overdue: number; total: number };
 export type Dashboard = {
   projectName: string; tower: string; flatsTotal: number; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary;

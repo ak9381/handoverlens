@@ -1862,7 +1862,12 @@ function StepList({ data, role, busy, act, nextStage, done, gateShown, cardSeq, 
   const auto = (needs ?? (done ? recorded.find((s) => !isDrawn(s.record?.photoKey, s.step?.name)) : nextStage) ?? recorded[0] ?? stages[0])?.seq;
   // A tap picks a step until the steps change (something was recorded or checked), then the screen follows the work again.
   const sig = stages.map((s) => s.status).join(',');
-  const [picked, setPicked] = useState<{ seq: number; sig: string } | null>(null);
+  // An agent's open-screen link can name a step (?step=4): that step opens until the steps change.
+  const [picked, setPicked] = useState<{ seq: number; sig: string } | null>(() => {
+    const n = Number(new URLSearchParams(location.search).get('step'));
+    const s = n > 0 ? stages.find((x) => (x.step?.stepNo ?? x.seq) === n) : undefined;
+    return s ? { seq: s.seq, sig } : null;
+  });
   const sel = picked && picked.sig === sig ? picked.seq : auto;
   const cur = stages.find((s) => s.seq === sel);
   const open = cur ? inline(cur) : null;

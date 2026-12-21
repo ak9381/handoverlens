@@ -103,6 +103,15 @@ export default function GraphLine() {
     setFilled(undefined);
     setNote(`${removed ? `Removed ${removed} items deleted in Jira. ` : ''}${failed ? `${failed} items did not go in. They are tried again tomorrow.` : `Synced ${pushed} items.`}`);
   };
+  // Money status records (billing group only): the owner's switch, off until turned on. The picture counts them once on.
+  const money = async (on: boolean) => {
+    setBusy(on ? 'Turning money on' : 'Turning money off');
+    setNote('');
+    const r = await call<Status>('setGraphMoney', { on });
+    setBusy(null);
+    if (r.ok) setS(r.data);
+    else setNote(r.error.message);
+  };
   return (
     <div className="hl-adm-graph" data-testid="graph-line">
       <div className="hl-graph-head">
@@ -118,6 +127,12 @@ export default function GraphLine() {
         {s.connected && s.pending > 0 && <span className="hl-adm-wait"> {s.pending} waiting to retry.</span>}
         {s.connected && (
           <button type="button" className="hl-btn" data-testid="graph-sync" disabled={!!busy} onClick={sync}>{busy ?? 'Sync now'}</button>
+        )}
+        {s.connected && (
+          <label className="hl-graph-money" data-testid="graph-money">
+            <input type="checkbox" checked={s.money !== undefined} disabled={!!busy} onChange={(e) => void money(e.currentTarget.checked)} />
+            Money records for the billing group
+          </label>
         )}
       </div>
       <GraphPicture s={s} filled={filled} />

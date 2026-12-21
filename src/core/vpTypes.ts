@@ -9,7 +9,7 @@ export type Trail = { focus: string; items: TrailItem[]; held: Cited; currency: 
 /** evidence: the proof the step asks for, in the procedure's words ("Photo of the finished area"). */
 export type StepGroup = { procedureId: string; stepNo: number; stepName: string; evidence?: string; /** No witness and no limit: the photo is the step's only proof. */ photoOnly?: boolean; keys: string[] };
 export type CauseBucket = { cause: CauseClass | 'waiting' | 'not_recorded'; keys: string[] };
-export type Rollup = { contractor: string; trade: string; woIds: string[]; items: Cited; closed: Cited; provenFirstTime: Cited; comebacks: Cited; byStep: StepGroup[]; causes: CauseBucket[]; held: Cited & { recommended: boolean }; payers: { kind: PayerDraft['payerKind']; status: PayerDraft['status']; keys: string[] }[] };
+export type Rollup = { contractor: string; trade: string; woIds: string[]; items: Cited; closed: Cited; provenFirstTime: Cited; comebacks: Cited; byStep: StepGroup[]; causes: CauseBucket[]; held: Cited & { recommended: boolean }; payers: { kind: PayerDraft['payerKind']; status: PayerDraft['status']; keys: string[] }[]; /** The same contractor across buildings: its items and the comebacks against it, per building. */ buildings?: { building: string; items: string[]; comebacks: string[] }[] };
 export type Discrepancy = { rule: 'comebacks_at_step' | 'held_grew' | 'first_time_dropped' | 'crew_above_headcount' | 'waiting_review'; text: string; sources: string[]; ask: string };
 export type VpNumbers = { open: Cited; overdue: Cited; provenThisWeek: Cited; provenFirstTime: Cited; comebacks: Cited; held: Cited & { recommended: boolean }; backCharges: Cited };
 /**

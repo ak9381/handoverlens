@@ -14,12 +14,13 @@ import type { HeldLine } from '../core/vpTypes';
 import type { LegalFlag } from '../core/legalTypes';
 import type { AuditEntry, FixPlan, Procedure, Snag, StageRecord, Unit, WorkOrder } from '../core/types';
 import type { Deps, Settings, Store } from './ports';
-import { hopsKey, isMoneyHop, type Hop } from '../core/hops';
+import { appendHops, hopState, hopsKey, isMoneyHop, HOPS_INDEX, type Hop, type HopUnit } from '../core/hops';
+import { statusBucket } from '../core/state';
 
 /** The last agent answers on an item as memory lines (agent name, day, its answer), newest last. */
 export function agentNotes(hops: Hop[], max = AGENT_NOTES_MAX): Decision[] {
   return hops
-    .filter((h) => h.agent !== 'person' && h.out?.text && !isMoneyHop(h))
+    .filter((h) => h.agent !== 'person' && h.agent !== 'archie' && h.out?.text && !isMoneyHop(h))
     .slice(-max)
     .map((h) => ({ kind: 'agent_note' as const, by: h.agent[0].toUpperCase() + h.agent.slice(1), at: h.at, line: h.out!.text!.replace(/\s+/g, ' ').slice(0, 240) }));
 }
@@ -105,7 +106,8 @@ export class GraphDesk {
 
   private async ctx(): Promise<Ctx> {
     const [units, wos, steps, procs, s, site] = await Promise.all([this.h.store.listUnits(), this.h.store.listWorkOrders(), this.h.store.getMeta<Record<string, ComebackStep>>('comebackSteps'), this.h.store.listProcedureCache(), this.h.store.getSettings(), this.h.deps.jira.siteUrl().catch(() => '')]);
-    const home = (s.projectKey && (await this.h.deps.appPageUrl?.(s.projectKey).catch(() => undefined))) || site || 'https://www.atlassian.com';
+    // The tower page first: a unit's record opens that unit, a contractor's that contractor (graphMap towerAt).
+    const home = (await this.h.deps.towerUrl?.('').catch(() => undefined)) || (s.projectKey && (await this.h.deps.appPageUrl?.(s.projectKey).catch(() => undefined))) || site || 'https://www.atlassian.com';
     return { units: new Map(units.map((u) => [u.unitId, u])), wos, steps: steps ?? {}, procs, s, site, home };
   }
 
@@ -164,7 +166,16 @@ export class GraphDesk {
     const conn = await this.connection();
     if (!conn) return;
     const x = await this.ctx();
-    await this.push(await this.factsOf([c], x, true), x, conn);
+    const r = await this.push(await this.factsOf([c], x, true), x, conn);
+    if (r.pushed) await this.noteArchie(c).catch(() => undefined);
+  }
+
+  /** Archie's hop on the Agents lens: the item's record went into Teamwork Graph (one hop, the newest, per item). */
+  private async noteArchie(c: Chain): Promise<void> {
+    const key = c.snag.issueKey;
+    const prev = ((await this.h.store.getMeta<HopUnit[]>(HOPS_INDEX)) ?? []).find((u) => u.issueKey === key);
+    const hop: Hop = { agent: 'archie', at: this.h.now(), ranOn: 'forge', out: { text: `Filed ${key} in Teamwork Graph` } };
+    await appendHops(this.h.store, key, [hop], { unitId: c.snag.unitId, state: hopState(statusBucket(c.snag.state)), ...(prev ? { who: prev.who, ...(prev.step ? { step: prev.step } : {}) } : {}) }, true);
   }
 
   /** A work order's crew evidence or pay apps changed: its record (and its money records, when on) go up again. */

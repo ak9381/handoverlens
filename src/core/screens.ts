@@ -1,17 +1,18 @@
 // open-screen: the screens an agent can take a person to. Agents only navigate: the link opens a screen, a person acts.
 // Each screen is a query on the SmartSnagFix page that the app reads on open (Building.tsx, forwarded by api.ts).
 
-export const SCREENS = ['tower', 'unit', 'floor', 'item', 'replay', 'money', 'money-lines', 'rules', 'rework', 'agents', 'schedule', 'crew', 'contractors', 'owners', 'door-codes', 'settings'] as const;
+export const SCREENS = ['tower', 'unit', 'floor', 'item', 'replay', 'money', 'money-lines', 'rules', 'rework', 'agents', 'schedule', 'crew', 'contractors', 'owners', 'door-codes', 'settings', 'procedure-changes', 'owner-next'] as const;
 export type Screen = (typeof SCREENS)[number];
 
-/** What a screen needs: a unit (unit), a floor (floor), an item (item, replay). */
-export type ScreenTarget = { unitId?: string; flat?: string; floor?: number; issueKey?: string };
+/** What a screen needs: a unit (unit), a floor (floor), an item (item, replay); a step (item) and a contractor (contractors) narrow it. */
+export type ScreenTarget = { unitId?: string; flat?: string; floor?: number; issueKey?: string; step?: number; contractor?: string };
 
 const LENS: Partial<Record<Screen, string>> = { tower: 'items', money: 'bills', rules: 'rules', rework: 'vp', agents: 'agents', schedule: 'schedule', crew: 'crew', contractors: 'contractors', owners: 'owners' };
 
 /** The query and the link words for a screen, or what is missing. */
 export function screenLink(screen: Screen, t: ScreenTarget): { query: string; words: string } | { missing: string } {
   const q = (o: Record<string, string>) => new URLSearchParams(o).toString();
+  if (screen === 'contractors' && t.contractor) return { query: q({ tab: 'contractors', pick: t.contractor }), words: `Show ${t.contractor} on the tower` };
   if (LENS[screen]) return { query: q({ tab: LENS[screen]! }), words: screen === 'tower' ? 'Open the tower' : `Show the ${screen} on the tower` };
   switch (screen) {
     case 'money-lines':
@@ -23,6 +24,7 @@ export function screenLink(screen: Screen, t: ScreenTarget): { query: string; wo
     case 'item':
     case 'replay':
       if (!t.issueKey || !t.unitId) return { missing: 'a punch item key, for example HL-30' };
+      if (screen === 'item' && t.step) return { query: q({ flat: t.unitId, snag: t.issueKey, step: String(t.step) }), words: `See step ${t.step} of ${t.issueKey} on the tower` };
       return screen === 'item'
         ? { query: q({ flat: t.unitId, snag: t.issueKey }), words: `See ${t.issueKey} on the tower` }
         : { query: q({ flat: t.unitId, snag: t.issueKey, replay: '1' }), words: `Watch the repair of ${t.issueKey}` };
@@ -30,6 +32,8 @@ export function screenLink(screen: Screen, t: ScreenTarget): { query: string; wo
       return { query: q({ doors: '1' }), words: 'Open the door codes' };
     case 'settings':
       return { query: q({ settings: '1' }), words: 'Open Settings' };
+    case 'procedure-changes':
+      return { query: q({ tab: 'site' }), words: 'Open the procedure changes' };
   }
   return { missing: 'a screen' };
 }
@@ -38,6 +42,6 @@ export function screenLink(screen: Screen, t: ScreenTarget): { query: string; wo
 export const screenChannel = (accountId: string) => `ssf-screen-${accountId.replace(/[^A-Za-z0-9_-]/g, '-')}`;
 
 /** The agents that can drive the screen; the name only labels the cursor the person sees, it grants nothing. */
-export const DRIVERS = ['penn', 'janus', 'portia', 'iris'] as const;
+export const DRIVERS = ['penn', 'janus', 'portia', 'iris', 'vera'] as const;
 export type Driver = (typeof DRIVERS)[number];
 export const driverOf = (v: unknown): Driver => (DRIVERS.includes(String(v ?? '').toLowerCase() as Driver) ? (String(v).toLowerCase() as Driver) : 'penn');

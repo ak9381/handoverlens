@@ -2,7 +2,7 @@
 // last hops, and one index of the units agents touched. Display data only: the gate, the bill and the trail never read it.
 import { clip } from './activity';
 
-export type AgentId = 'iris' | 'janus' | 'portia' | 'penn' | 'tally' | 'carter' | 'belle' | 'hermes' | 'archie';
+export type AgentId = 'iris' | 'janus' | 'portia' | 'penn' | 'vera' | 'tally' | 'carter' | 'belle' | 'hermes' | 'archie';
 export type Hop = {
   agent: AgentId | 'person';
   /** ISO, when the work was logged. */
@@ -31,6 +31,8 @@ export type HopUnit = {
 };
 
 export const HOPS_MAX = 12;
+/** A punch item's state bucket as the lens colours it. */
+export const hopState = (b: 'open' | 'fixing' | 'verified'): HopState => (b === 'fixing' ? 'held' : b === 'verified' ? 'ok' : 'open');
 export const HOPS_TTL_DAYS = 30;
 export const INDEX_MAX = 24;
 export const INDEX_TTL_DAYS = 2;
@@ -69,14 +71,17 @@ type HopStore = { getMeta<T>(k: string): Promise<T | undefined>; putMeta(k: stri
 
 /**
  * Adds hops to an item's log (newest last, the last HOPS_MAX kept) and moves its unit to the top of the lens index.
- * head: the unit, its state and who it waits on now; a field left out keeps the index row's last value.
+ * head: the unit, its state and who it waits on now; a field left out keeps the index row's last value. collapse: a
+ * hop that repeats daily or on every write (Belle, Archie) replaces that agent's earlier hops: one per item, the newest.
  * shortcut: read then write with no lock, so two hops on one item in the same instant can lose one. Upgrade to the
  * store's atomically if that shows up in a rehearsal.
  */
-export async function appendHops(store: HopStore, issueKey: string, hops: Hop[], head: Partial<HopUnit> & { unitId: string; state: HopState }): Promise<void> {
+export async function appendHops(store: HopStore, issueKey: string, hops: Hop[], head: Partial<HopUnit> & { unitId: string; state: HopState }, collapse = false): Promise<void> {
   if (!hops.length) return;
   const [had, index] = await Promise.all([store.getMeta<Hop[]>(hopsKey(issueKey)), store.getMeta<HopUnit[]>(HOPS_INDEX)]);
-  const log = [...(Array.isArray(had) ? had : []), ...hops.map(clipHop)].slice(-HOPS_MAX);
+  const before = Array.isArray(had) ? had : [];
+  const kept = collapse ? before.filter((h) => h.agent !== hops[0].agent) : before;
+  const log = [...kept, ...hops.map(clipHop)].slice(-HOPS_MAX);
   await store.putMeta(hopsKey(issueKey), log, HOPS_TTL_DAYS);
   const rows = Array.isArray(index) ? index : [];
   const prev = rows.find((r) => r.issueKey === issueKey);
