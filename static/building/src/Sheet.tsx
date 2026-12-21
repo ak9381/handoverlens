@@ -365,6 +365,8 @@ export default function Sheet(p: SheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const sentenceRef = useRef<HTMLHeadingElement>(null);
   const leaderRef = useRef<SVGPolylineElement>(null);
+  const leaderFloorRef = useRef<number | null>(null);
+  leaderFloorRef.current = drawn.find((u) => u.unitId === calloutUnit)?.floor ?? null;
   const bodyRef = useRef<HTMLDivElement>(null);
   // A unit opened by keyboard: the key that opened it sits on the tower, which goes inert once the stage moves inside
   // (and a finder row is gone), so focus moves into the unit stage instead of falling to the page. Escape brings it
@@ -402,13 +404,14 @@ export default function Sheet(p: SheetProps) {
       if (!pt || !c) return hide();
       const ux = c.left - sr.left + pt.x;
       const uy = c.top - sr.top + pt.y;
-      const rail = sh.querySelector('.hl-floorrail')?.getBoundingClientRect();
-      // Around the floor numbers, never through them: out to the left of the rail, over its top, then to the sentence.
-      if (rail && rail.width) {
-        const rx = rail.left - sr.left - 12;
-        const ry = rail.top - sr.top - 12;
-        pts = [[ux, uy], [rx, uy], [rx, ry], [ax - 24, ry], [ax - 24, ay], [ax, ay]];
-      } else pts = [[ux, uy], [ax - 32, ay], [ax, ay]];
+      // From the unit to its own floor number on the rail, never into the side panel (Akash, 21 Dec: the old route
+      // ran over the rail's top and down the panel edge). No rail row in sight: no line.
+      const row = leaderFloorRef.current ? sh.querySelector(`.hl-floorrail [data-testid="floor-${leaderFloorRef.current}"]`)?.getBoundingClientRect() : null;
+      if (!row || !row.width) return hide();
+      const rx = row.left - sr.left;
+      const ry = row.top + row.height / 2 - sr.top;
+      const bend = rx - 16;
+      pts = Math.abs(ry - uy) < 1 ? [[ux, uy], [rx, ry]] : [[ux, uy], [bend, uy], [bend, ry], [rx, ry]];
     }
     // Half pixels: a 1 px line drawn on the pixel grid, not smeared over two.
     line.setAttribute('points', pts.map((q) => q.map((v) => Math.round(v) + 0.5).join(',')).join(' '));
@@ -488,7 +491,7 @@ export default function Sheet(p: SheetProps) {
 
   return (
     <div ref={sheetRef} className={`hl-sheet${unitId ? ' is-unit' : floor ? ' is-floor' : ''}${inside ? ' inside' : ''}`} data-testid="dashboard" data-view="tower" data-tab={lens === 'items' ? 'site' : moneyOn ? 'bills' : lens} data-lens={lens} data-leader={calloutUnit ?? undefined}>
-      <svg className="hl-leader" aria-hidden="true" visibility={p.drawerOpen ? 'hidden' : undefined}><polyline ref={leaderRef} visibility="hidden" /></svg>
+      <svg className="hl-leader" aria-hidden="true" visibility={p.drawerOpen ? 'hidden' : undefined}><defs><marker id="hl-leader-dot" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse"><circle cx="4" cy="4" r="3" /></marker></defs><polyline ref={leaderRef} visibility="hidden" markerStart="url(#hl-leader-dot)" /></svg>
       {agentsOn && agentView && <AgentsSheet view={agentView} units={agentUnits} onView={closeAgents} onOpenItem={(k, u) => p.onOpenSnag(k, u)} foot={p.foot} demo={p.isDemo} />}
       <div ref={bodyRef} className="hl-sheet-body" inert={(agentsOn && !!agentView) || undefined} data-testid={unitId ? 'unit-view' : undefined} role={unitId ? 'region' : undefined} aria-label={unitId ? `Unit ${flatOf(unitId)}` : undefined} tabIndex={unitId ? -1 : undefined}>
         {/* Left: the unit's or the floor's context (spec 7). */}
