@@ -1,8 +1,8 @@
 // The fixer network: fixers who joined through the builder's help center, ranked by miles with the same code as the
 // contractor directory, and the offer states of one job. Pure, no Forge imports. See
 // docs/superpowers/specs/2026-12-14-fixer-network-design.md.
-import { MAX_RADIUS_MILES, rankNearby } from './nearby';
-import { FIXER_TRADES, licenceUrl, stateOfZip, validZip } from './fixer';
+import { MAX_RADIUS_MILES, rankNearby, type DirectoryEntry } from './nearby';
+import { FIXER_TRADES, fixerTradeKey, licenceUrl, stateOfZip, validZip } from './fixer';
 
 export type FixerStatus = 'pending' | 'approved' | 'declined';
 export type Fixer = {
@@ -83,6 +83,18 @@ export function nearestFixers(fixers: Fixer[], trade: string, zip: string, n = F
   return rankNearby({ homeZip: zip, trade, directory: approved.map((f) => ({ name: f.id, trades: f.trades, baseZip: f.baseZip, radiusMiles: f.radiusMiles })), workOrderNames: [], cards: [] })
     .slice(0, n)
     .map((r) => ({ fixer: byId.get(r.name)!, ...(r.miles !== undefined ? { miles: r.miles } : {}) }));
+}
+
+/**
+ * The approved fixers who do a discipline's work, as contractor directory entries, so "Who can fix this" ranks them on
+ * a site whose directory nobody typed in. Names already in the directory are left to it.
+ */
+export function approvedDirectory(fixers: Fixer[], discipline: string, known: string[] = []): DirectoryEntry[] {
+  const key = fixerTradeKey(discipline);
+  const seen = new Set(known);
+  return fixers
+    .filter((f) => f.status === 'approved' && key && f.trades.includes(key) && !seen.has(f.name))
+    .map((f) => ({ name: f.name, trades: [discipline], baseZip: f.baseZip, radiusMiles: f.radiusMiles, ...(f.licence ? { licence: `License ${f.licenceState} ${f.licence}` } : {}) }));
 }
 
 /** A fixer's reply: a price and an earliest date, or a decline. Only an offer still waiting takes one. */

@@ -6,10 +6,14 @@
 import { fixerName, fixerTradeKey, publicSearch, tradeLicenceUrl, stateOfZip, validZip } from '../../src/core/fixer';
 import { nearestFixers, type Fixer } from '../../src/core/fixerNetwork';
 import { checkSnapshot, demoDirectory, type PublishedFixer } from '../../src/core/publicDirectory';
+import { hazardKind, SAFETY } from '../../src/core/safety';
+import { askFixer, packForZip, rightsOf, RIGHTS_NOTE, type AskStep, type Rights } from '../../src/core/ownerNext';
+import { STARTER_PROCEDURES } from '../../src/seed/starter';
 import type { LookInput, LookOut } from './look';
 
-export const HAZARDS = ['none', 'electric', 'water', 'gas', 'fire', 'structure'] as const;
-export type Hazard = (typeof HAZARDS)[number];
+// The safety rules live in src/core/safety.ts so the owner's report in the app reads the same table.
+export { HAZARDS, SAFETY, hazardKind, hazardOf, type Hazard } from '../../src/core/safety';
+
 /** The shared photo read (worker.ts runLook): the same models, prompt and checks as the Forge /look route. */
 export type LookRunner = (i: LookInput) => Promise<LookOut | { error: string }>;
 
@@ -36,36 +40,6 @@ export const LABEL = 'What we see (a suggestion)';
 export const DIRECTORY_NOTE = 'Results come from fixers who joined SmartSnagFix. We have not checked them.';
 export const FICTIONAL_NOTE = 'DemoDev fixers are fictional, for the demo.';
 const DAY_TTL_S = 2 * 86_400;
-
-/** Fixed rules, never model words. 911 only for fire (fire, smoke, sparks) and gas. */
-export const SAFETY: Record<Hazard, string> = {
-  none: '',
-  fire: 'Get everyone out now and call 911.',
-  gas: 'Leave the home now and call 911 from outside. Do not switch anything on or off.',
-  electric: 'Make it safe first. Switch off the breaker for that area and keep away from it.',
-  water: 'Make it safe first. Turn off the water at the main valve.',
-  structure: 'Make it safe first. Keep everyone away from that area.',
-};
-
-/** What the person says beats the model when it names a danger: fire and gas first, then the rest. */
-export function hazardOf(words: string, model: Hazard): Hazard {
-  // A beeping alarm is not a fire: the device names are taken out before the danger words are read.
-  const w = words.toLowerCase().replace(/\b(smoke|fire|gas|co|carbon monoxide) (alarm|detector)s?\b/g, ' ');
-  if (/\b(fire|flames?|smoke|smoking|sparks?|sparking|burning smell|smells? burning)\b/.test(w)) return 'fire';
-  if (/\b(gas|propane)\b/.test(w) && /\b(smell|smells|leak|leaking|hiss|hissing)\b/.test(w)) return 'gas';
-  if (model === 'fire' || model === 'gas') return model;
-  if (model !== 'none') return model;
-  if (/\b(shock|shocked|exposed wires?|live wires?)\b/.test(w)) return 'electric';
-  if (/\b(flooding|flood|gushing|burst)\b/.test(w)) return 'water';
-  if (/\b(sagging|collapsing|falling)\b/.test(w)) return 'structure';
-  return 'none';
-}
-
-/** The model says whether there is a danger now; the trade says which kind, and the line comes from SAFETY. */
-export function hazardKind(dangerNow: boolean, trade: string, words: string): Hazard {
-  const kind: Hazard = !dangerNow ? 'none' : trade === 'electrician' || trade === 'hvac' ? 'electric' : trade === 'plumber' || trade === 'mold-water' || trade === 'roofer' ? 'water' : 'structure';
-  return hazardOf(words, kind);
-}
 
 /** Width and height from a JPEG's frame header (SOF0 to SOF15 but not DHT, JPG or DAC); undefined if not a JPEG. */
 export function jpegSize(b: Uint8Array): { w: number; h: number } | undefined {
@@ -155,6 +129,21 @@ export function fixersNear(directory: PublishedFixer[], trade: string, zip: stri
   });
 }
 
+/** The starter procedure a fixer trade's repair follows (src/seed/starter.ts); none for drywall and painting. */
+const TRADE_PROCEDURE: Record<string, string> = {
+  plumber: 'SP-WP-01', 'mold-water': 'SP-WP-01', electrician: 'SP-EL-01', hvac: 'SP-ME-01', 'structural-engineer': 'SP-ST-01', roofer: 'SP-EN-01', 'general-contractor': 'SP-EN-01',
+};
+
+/**
+ * After the fixers: the state's rules (Texas and California only, information not advice) and the steps to ask the
+ * fixer to show, from the starter procedure library. Rules and library only, never the model.
+ */
+export function rightsAndAsk(trade: string, zip: string): { rights?: Rights; rightsNote: string; ask?: { title: string; steps: AskStep[] } } {
+  const pack = packForZip(zip);
+  const proc = STARTER_PROCEDURES.find((p) => p.procedureId === TRADE_PROCEDURE[trade]);
+  return { ...(pack ? { rights: rightsOf(pack) } : {}), rightsNote: RIGHTS_NOTE, ...(proc ? { ask: { title: proc.title.replace(/^Starter /, ''), steps: askFixer(proc.steps) } } : {}) };
+}
+
 /** Every site's pushed snapshot, plus the fictional DemoDev fixers while the demo is on. */
 async function directory(env: PublicEnv): Promise<PublishedFixer[]> {
   const out: PublishedFixer[] = env.PUBLIC_DEMO_FIXERS === 'on' ? demoDirectory() : [];
@@ -194,7 +183,7 @@ export async function publicRoute(req: Request, env: PublicEnv, verifyInstall: (
     const key = fixerTradeKey(q.get('trade') ?? '')!;
     const rows = fixersNear(await directory(env), key, zip);
     const licenceUrl = tradeLicenceUrl(key, stateOfZip(zip));
-    return json({ zip, trade: key, tradeLabel: name.tradeLabel, fixers: rows, note: DIRECTORY_NOTE, mapsUrl: search.mapsUrl, ...(licenceUrl ? { licenceUrl } : {}) });
+    return json({ zip, trade: key, tradeLabel: name.tradeLabel, fixers: rows, note: DIRECTORY_NOTE, mapsUrl: search.mapsUrl, ...(licenceUrl ? { licenceUrl } : {}), ...rightsAndAsk(key, zip) });
   }
 
   if (path === '/public/look' && req.method === 'POST') {
