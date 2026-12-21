@@ -282,7 +282,9 @@
 .hl-sheet[data-lens='money'] .hl-floorrail, .hl-sheet[data-lens='rules'] .hl-floorrail { display: none; }
 
 /* The tower at rest: the tone counts as rows of squares, one per unit in that color. */
-.hl-titleblock .hl-tone-legend:has(.hl-sqrow) { flex-direction: column; align-items: flex-start; gap: 0; }
+/* The title block is a scrolling flex column: the legend keeps its own height and never shrinks over the button below. */
+.hl-titleblock .hl-tone-legend:has(.hl-sqrow) { flex-direction: column; align-items: flex-start; gap: 0; flex-shrink: 0; }
+.hl-titleblock > * { flex-shrink: 0; }
 .hl-tone-count:has(.hl-sqrow) { display: grid; grid-template-columns: 7.5em 2.5em 1fr; min-height: 32px; gap: 0; text-align: left; }
 .hl-sqrow { display: inline-flex; flex-wrap: wrap; gap: 3px; }
 .hl-sqrow .hl-sq { width: 9px; height: 9px; }
