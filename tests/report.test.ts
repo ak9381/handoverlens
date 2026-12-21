@@ -57,6 +57,17 @@ describe('handover record as pictures', () => {
     expect(html).not.toContain('ac:image');
     expect(html).not.toContain('Before and after');
   });
+  it('a critical step carries its video check mark, and a step with a crew count its crew figures (lane F16)', () => {
+    const video = { ...rec(2, 'ravi'), crew: 5, witnessCrew: 3, inspection: { frames: ['f'], report: { status: 'ready', mark: 'green', reasons: [], at: '2026-12-09T20:20:00Z' } } };
+    const html = buildHandoverReport({ ...signed, records: [rec(1, 'ravi'), video] });
+    expect(html).toContain('<ac:parameter ac:name="colour">Green</ac:parameter><ac:parameter ac:name="title">Video Green</ac:parameter>');
+    expect(html).toContain('<ac:parameter ac:name="colour">Yellow</ac:parameter><ac:parameter ac:name="title">Crew 5, seen 3</ac:parameter>');
+    const sus = buildHandoverReport({ ...signed, records: [rec(1, 'ravi'), { ...video, crew: 3, inspection: { report: { status: 'ready', mark: 'suspicious', reasons: [], at: '' } } }] });
+    expect(sus).toContain('<ac:parameter ac:name="title">Video Suspicious</ac:parameter>');
+    expect(sus).toContain('<ac:parameter ac:name="colour">Grey</ac:parameter><ac:parameter ac:name="title">Crew 3, seen 3</ac:parameter>');
+    // A plain step has neither.
+    expect(buildHandoverReport({ ...signed, records: [rec(1, 'ravi')] })).not.toMatch(/title">(Video|Crew)/);
+  });
   it('the before and after pair leads when the photos were attached', () => {
     const html = buildHandoverReport({ ...signed, records: [rec(1, 'ravi')], beforeAfter: { urls: { before: 'https://x/b.jpg', after: 'https://x/a.jpg' } } });
     expect(html.indexOf('ri:value="https://x/b.jpg"')).toBeGreaterThan(-1);

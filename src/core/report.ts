@@ -85,7 +85,11 @@ export function buildHandoverReport(input: {
     .map((st) => {
       const r = latest.get(st.seq);
       const tag = r?.pass ? lozenge('Green', 'Proven') : r ? lozenge('Red', 'Refused') : lozenge('Grey', 'Not recorded');
-      return `<td><p><strong>${st.seq}</strong></p><p>${esc((steps.get(st.stepId)?.name ?? st.stepId).split(/[,:]/)[0].trim())}</p><p>${tag}</p></td>`;
+      // The video check's mark and the crew figures, as the panel shows them: claimed, and what the engineer counted.
+      const mark = r?.inspection?.report?.mark;
+      const video = mark ? `<p>${lozenge(mark === 'green' ? 'Green' : 'Yellow', mark === 'green' ? 'Video Green' : 'Video Suspicious')}</p>` : '';
+      const crew = r?.crew !== undefined ? `<p>${lozenge(r.witnessCrew !== undefined && r.witnessCrew < r.crew ? 'Yellow' : 'Grey', `Crew ${r.crew}${r.witnessCrew !== undefined ? `, seen ${r.witnessCrew}` : ''}`)}</p>` : '';
+      return `<td><p><strong>${st.seq}</strong></p><p>${esc((steps.get(st.stepId)?.name ?? st.stepId).split(/[,:]/)[0].trim())}</p><p>${tag}</p>${video}${crew}</td>`;
     })
     .join('');
   const recon = snag.materialsRequest?.recon;
