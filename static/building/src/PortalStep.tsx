@@ -114,7 +114,7 @@ function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) =
       <h1 className="hl-portal-title"><HoldTag issueKey={v.issueKey} proven={v.confirmed} /> {v.room}: {v.label}</h1>
       {/* One plain line: where it stands, and the owner's own answer once given. No banner. */}
       <p className="hl-portal-lead" role="status" data-testid="owner-detail">{v.detail}{v.confirmed ? ' You said it is fixed.' : ''}</p>
-      {v.comeback && <div className="hl-msg info">We reopened it as {v.comeback}. Every repair step is checked this time.</div>}
+      {v.comeback && <div className="hl-msg info">We reopened it as {v.card ? <a href={`#tsnag-${v.card.ref}`} data-testid="owner-comeback-link">{v.comeback}</a> : v.comeback}. Every repair step is checked this time.</div>}
       {v.canConfirm && !no && (
         <fieldset className="hl-portal-ask">
           <legend>Is it fixed?</legend>
@@ -140,7 +140,8 @@ function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) =
       {err && <ErrorMsg message={err} />}
       {/* The same pictures as the owner home: the photos, the step rail, the due date, then what happens next. */}
       {v.card && <div className="hl-tenant hl-portal-card"><TenantSnagCard s={v.card} rules={v.rules} /></div>}
-      {v.next && <Suspense fallback={null}><OwnerNext next={v.next} rules={v.rules} portal /></Suspense>}
+      {/* The portal's own fixer calls, scoped to this request: the rings, Ask for a price, the replies and the pick. */}
+      {v.next && <Suspense fallback={null}><OwnerNext next={v.next} rules={v.rules} portal={requestParam() ?? v.issueKey} words={v.card?.description} room={v.room} jobId={v.card?.fixer?.jobId} /></Suspense>}
     </div>
   );
 }

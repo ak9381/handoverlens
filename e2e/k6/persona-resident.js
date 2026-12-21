@@ -7,7 +7,7 @@
 import { browser } from 'k6/browser';
 import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, pickPhoto, seedPhoto, chk, go, chainOf, screenOk, runGroups, snap } from './lib.js';
 
-const ACTIONS = ['owner-report-open', 'owner-photo', 'owner-report-send', 'owner-ba-drag', 'owner-yes', 'owner-not-fixed', 'owner-replay-open'];
+const ACTIONS = ['owner-ask-price', 'owner-pick', 'owner-reopen-next', 'owner-report-open', 'owner-photo', 'owner-report-send', 'owner-ba-drag', 'owner-yes', 'owner-not-fixed', 'owner-replay-open'];
 const t = thresholds(ACTIONS);
 delete t.browser_web_vital_lcp;
 delete t.browser_web_vital_cls;
@@ -61,8 +61,40 @@ async function day() {
     await chk(page, steps >= 3, `owner next: the procedure's steps to ask for are a rail of icons (${steps})`);
     await page.locator(`${nx} [data-testid^="ask-step-"]`).first().click();
     await chk(page, /step \d/.test(await text(page, `${nx} [data-testid="ask-proof"]`)), 'owner next: a step opens what counts as proof, with the procedure step');
-    await chk(page, ref && (await page.locator(`${nx} [data-testid="next-jira"]`).getAttribute('href')).endsWith(`/browse/${ref}`), 'owner next: staff get the Jira item the report created');
+    // The owner has no Jira seat: no Jira link here (staff see it on the Owners lens).
+    await chk(page, (await count(page, `${nx} [data-testid="next-jira"]`)) === 0, 'owner next: no Jira link for the owner');
     await screenOk(page, errors, 'owner next');
+    // 2c. Lane I: the fixers the job goes to, numbered on the rings; Ask for a price; a reply; the pick; the fixer tile.
+    if (await count(page, `${nx} [data-testid="who-more"]`)) await page.locator(`${nx} [data-testid="who-more"]`).click();
+    await page.locator(`${nx} [data-testid="nearby-map"]`).waitFor({ timeout: 10000 });
+    await page.locator(`${nx} .hl-proofmap-dot`).first().waitFor({ timeout: 10000 });
+    const ringDots = await count(page, `${nx} .hl-proofmap-dot`);
+    await chk(page, ringDots >= 1 && /^Plumber/.test(await text(page, `${nx} .hl-nearby-head .meta`)), `owner fixers: the fixers the job goes to sit on the rings, one trade word (${ringDots}, ${await text(page, `${nx} .hl-nearby-head .meta`)})`);
+    await timed('owner-ask-price', () => page.locator(`${nx} [data-testid="ask-price-send"]`).click(), visible(page, `${nx} [data-testid="offers"]`));
+    const asked = await call(page, 'fixerReplies', {});
+    await chk(page, asked.ok && asked.data.rows.length === ringDots, `owner fixers: one face per dot on the rings (${asked.ok ? asked.data.rows.length : asked.error.message})`);
+    // The first fixer replies in their portal (a fictional fixer: a service call, said so).
+    const replied = asked.ok && (await call(page, 'fixerJobReply', { requestKey: `${asked.data.jobId}-1`, price: 240, earliest: '2030-01-07' }));
+    await chk(page, !!replied && replied.ok, 'owner fixers: the first fixer sends $240 and Jan 7');
+    await page.locator(`${nx} [data-testid="offers-refresh"]`).click();
+    await page.locator(`${nx} [data-testid="offer-quoted"] button`).waitFor({ timeout: 10000 });
+    await timed('owner-pick', () => page.locator(`${nx} [data-testid="offer-quoted"] button`).click(), visible(page, `${nx} [data-testid="fixer-tile"]`));
+    const tileNo = (await text(page, `${nx} [data-testid="fixer-tile"] .no`)).trim();
+    const pickedDot = (await text(page, `${nx} .hl-proofmap-dot.picked`)).trim();
+    await chk(page, tileNo === '1' && pickedDot === tileNo, `owner pick: the tile carries its number on the rings, and that dot is the picked one (${tileNo}, ${pickedDot})`);
+    const telHref = await page.locator(`${nx} [data-testid="fixer-call"]`).getAttribute('href');
+    const mailHref = await page.locator(`${nx} [data-testid="fixer-email"]`).getAttribute('href');
+    await chk(page, /^tel:\d{10}$/.test(telHref ?? '') && /^mailto:\S+@\S+$/.test(mailHref ?? ''), `owner pick: Call and Email open the phone and the mail app (${telHref}, ${mailHref})`);
+    await chk(page, /TX/.test(await text(page, `${nx} [data-testid="fixer-licence"]`)) && /From Jan 7/.test(await text(page, `${nx} [data-testid="fixer-earliest"]`)), 'owner pick: the license mark and the earliest day');
+    await screenOk(page, errors, 'owner pick');
+    await snap(page, 'I-owner-pick');
+    // The card keeps the way back: its offers row reopens What happens next with the pick.
+    await page.locator(`${nx} [data-testid="next-close"]`).click();
+    await page.locator(`[data-testid="tnext-${ref}"]`).waitFor({ timeout: 10000 });
+    await chk(page, await until(page, ([r, n]) => document.querySelectorAll(`[data-testid="tfixer-${r}"] .hl-fx-face`).length === n, [ref, ringDots]), `owner card: the offers row has a face per fixer asked (${await count(page, `[data-testid="tfixer-${ref}"] .hl-fx-face`)})`);
+    await timed('owner-reopen-next', () => page.locator(`[data-testid="tnext-${ref}"]`).click(), visible(page, `${nx} [data-testid="fixer-tile"]`));
+    await chk(page, true, 'owner card: the offers row reopens What happens next with the picked fixer');
+    await page.locator(`${nx} [data-testid="next-close"]`).click();
     await chk(page, !!ref && (await until(page, (r) => !!document.querySelector(`[data-testid="tsnag-${r}"]`), ref)), `owner report: logged with a reference and listed (${ref})`);
     const rc = ref && (await call(page, 'tenantView', {}));
     const mine = rc && rc.ok ? rc.data.snags.find((s) => s.ref === ref) : undefined;

@@ -209,3 +209,16 @@
 .hl-hours-week { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .hl-hours-week li { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--hl-border); font-size: var(--hl-fs-micro); color: var(--hl-subtle); }
 .hl-hours-week li.on { border-color: var(--hl-text); background: var(--hl-text); color: var(--hl-bg); }
+/* The owner's fixer job on the card (TenantHome FixerRow): numbered faces, the pick, the done photo, the site team's look. */
+.hl-fx-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); margin-top: var(--hl-s-100); }
+.hl-fx-open { display: inline-flex; align-items: center; gap: var(--hl-s-100); min-height: 44px; padding: 0 var(--hl-s-100); border: 1px solid var(--hl-border); background: none; color: inherit; font: inherit; cursor: pointer; }
+.hl-fx-faces { display: inline-flex; gap: 4px; }
+.hl-fx-face { display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 4px; font-size: var(--hl-fs-small); font-variant-numeric: tabular-nums; background: var(--hl-neutral-soft); }
+.hl-fx-face.wait { background: var(--hl-fixing-soft); color: var(--hl-fixing-text); }
+.hl-fx-face.quoted, .hl-fx-face.yes { background: var(--hl-verified-soft); color: var(--hl-verified-text); }
+.hl-fx-face.no { opacity: .55; }
+.hl-fx-done { display: inline-flex; align-items: center; gap: var(--hl-s-100); font-size: var(--hl-fs-small); }
+.hl-fx-done img { width: 44px; height: 44px; object-fit: cover; border-left: 3px solid currentColor; }
+.hl-fx-done.verified { color: var(--hl-verified-text); }
+.hl-fx-done.open { color: var(--hl-open-text); }
+.hl-fx-done.fixing { color: var(--hl-fixing-text); }

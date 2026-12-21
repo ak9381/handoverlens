@@ -32,6 +32,7 @@ const UnitView = lazy(() => import('./UnitView'));
 const ProofStrip = lazy(() => import('./ProofStrip'));
 const MoneyBlock = lazy(() => import('./MoneyTower'));
 const WaitingStrip = lazy(() => import('./WaitingStrip'));
+const OwnerUnitNext = lazy(() => import('./OwnerNext').then((m) => ({ default: m.OwnerUnitNext })));
 import { AgentChains, AgentsSheet, lensSentence as agentsSentence, unitNo as agentUnitNo, useAgentsLens } from './AgentsLens';
 import { plural, unitNo } from './words';
 
@@ -661,6 +662,8 @@ export default function Sheet(p: SheetProps) {
                   {!narrow && unitAction}
                 </>
               )}
+              {/* The Owners lens on a unit: what each owner report's owner sees next, read only (B2, tab=owners&flat=). */}
+              {lens === 'owners' && <Suspense fallback={null}><OwnerUnitNext unitId={unitId} /></Suspense>}
             </>
           ) : floor && sums ? (
             <>

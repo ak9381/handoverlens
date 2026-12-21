@@ -77,3 +77,12 @@
 @media (min-width: 900px) {
   .hl-ask-rail { grid-auto-columns: 1fr; overflow: visible; }
 }
+/* The picked fixer (OwnerNext FixerTile): its number on the rings, Call and Email, the license mark, the earliest day. */
+.hl-fixer-tile { display: grid; grid-template-columns: 36px 1fr; gap: var(--hl-s-050) var(--hl-s-100); align-items: center; padding: var(--hl-s-100); border: 1px solid var(--hl-verified-text); }
+.hl-fixer-tile .no { grid-row: span 2; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--hl-verified-soft); color: var(--hl-verified-text); font-weight: 600; }
+.hl-fixer-tile .chips { display: flex; flex-wrap: wrap; gap: var(--hl-s-050); }
+.hl-fixer-tile .chip { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 var(--hl-s-075, 6px); background: var(--hl-neutral-soft); font-size: var(--hl-fs-small); font-variant-numeric: tabular-nums; color: inherit; }
+.hl-fixer-tile .reach { grid-column: 1 / -1; display: flex; gap: var(--hl-s-100); }
+.hl-fixer-tile .reach .hl-btn { display: inline-flex; align-items: center; gap: var(--hl-s-050); min-height: 44px; text-decoration: none; }
+.hl-offer .st { display: inline-flex; align-items: center; gap: 4px; }
+.hl-owner-unit { display: grid; gap: var(--hl-s-150); margin-top: var(--hl-s-150); }

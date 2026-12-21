@@ -34,3 +34,12 @@
 .hl-wmark.review { left: 2px; color: var(--hl-open-text); box-shadow: 0 0 0 1.5px var(--hl-open); }
 .hl-wmark.phone + .hl-wmark.review { left: 24px; }
 .hl-wmark .hl-ag { width: 14px; height: 14px; }
+/* The Check tile (an outside fixer's done photo beside the owner's report photo) and its look (FixerCheck.tsx). */
+.hl-wtile:has(.hl-wdone) { grid-template-columns: 1fr 1fr; }
+.hl-wtile:has(.hl-wdone) > .meta, .hl-wtile:has(.hl-wdone) > .ticks { grid-column: 1 / -1; }
+.hl-wdone { border-left: 3px solid var(--hl-fixing-text); }
+.hl-fxcheck { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; gap: var(--hl-s-100) var(--hl-s-150); }
+.hl-fxcheck > :first-child { grid-row: span 2; }
+.hl-fxcheck-q { margin: 0; font-weight: 600; }
+.hl-fxcheck-act { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
+.hl-fxcheck-act .hl-btn { display: inline-flex; align-items: center; gap: var(--hl-s-100); min-height: 44px; }

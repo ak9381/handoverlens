@@ -9,7 +9,7 @@
 import { browser } from 'k6/browser';
 import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, pickPhoto, seedPhoto, chk, go, chainOf, screenOk, callsMade, surfaceRule, runGroups, snap, dataUrl } from './lib.js';
 
-const ACTIONS = ['public-join', 'public-job-open', 'public-price', 'public-finished-photo', 'public-done'];
+const ACTIONS = ['public-qa-check', 'public-join', 'public-job-open', 'public-price', 'public-finished-photo', 'public-done'];
 const t = thresholds(ACTIONS);
 delete t.browser_web_vital_lcp;
 delete t.browser_web_vital_cls;
@@ -91,6 +91,27 @@ async function run(width) {
     const dones = thread.ok ? thread.data.rows.filter((r) => r.action === 'fixer_done').length : -1;
     const c = await chainOf(page, item);
     await chk(page, dones === 1 && c && !['signed', 'closed'].includes(c.snag.state), `public ${w} done: ${item}'s thread has the fixer's Done once, and only QA can close it (${dones}, ${c && c.snag.state})`);
+
+    // 6. Lane I: QA's Check tile, the fixer's done photo beside the owner's report photo; QA looks; the owner sees it.
+    await go(page, '?mock&role=qa');
+    await page.getByTestId('waiting-open').click();
+    await page.locator(`[data-testid="wait-done-${item}"]`).waitFor({ timeout: 10000 });
+    await chk(page, await until(page, (k) => [...document.querySelectorAll(`[data-testid="wait-done-${k}"] img`)].some((i) => i.naturalWidth > 0), item), `public ${w} check: the Check tile shows the fixer's photo beside the report photo`);
+    // By the keyboard: focus shows the tile's words (the strip grows), then Enter opens the Check.
+    await page.locator(`button:has([data-testid="wait-done-${item}"])`).focus();
+    await until(page, () => !!document.querySelector('#hl-wtile-what'));
+    await page.keyboard.press('Enter');
+    await page.locator(`[data-testid="fixer-check-${item}"]`).waitFor({ timeout: 10000 });
+    await chk(page, (await count(page, `[data-testid="fixer-check-${item}"] [data-testid="ba-before"]`)) === 1 && (await count(page, `[data-testid="fixer-check-${item}"] [data-testid="ba-after"]`)) === 1, `public ${w} check: one slider, the report before, the fixer's photo after`);
+    await screenOk(page, errors, `public ${w} check`);
+    await snap(page, `I-qa-check-${w}`);
+    await timed('public-qa-check', () => page.getByTestId('fixer-check-yes').click(), () => until(page, (k) => !document.querySelector(`[data-testid="wait-done-${k}"]`), item));
+    const after = await chainOf(page, item);
+    await chk(page, after && after.snag.state === c.snag.state, `public ${w} check: QA's look closes nothing (${after && after.snag.state})`);
+    await go(page, '?mock&persona=tenant&unit=A-12-1204');
+    await page.locator(`[data-testid="tfixer-done-${item}"]`).waitFor({ timeout: 10000 });
+    await chk(page, /looks done/.test(await text(page, `[data-testid="tfixer-done-${item}"]`)), `public ${w} check: the owner's card shows the fixer's photo and the site team's look`);
+    await snap(page, `I-owner-card-${w}`);
   } finally {
     await snap(page, `public-${w}-end`);
     await context.close();

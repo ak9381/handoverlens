@@ -31,7 +31,7 @@ async function mock(): Promise<Mock> {
 }
 
 /** The calls that only read (the mock saves its store after every other call). */
-export const READS = new Set(['getHome', 'getIssuePanel', 'graphStatus', 'propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors', 'readPropertyBook', 'checkPropertyBook', 'agentActivity', 'residentBrief', 'getProcedureChanges', 'getItemTrail', 'getItemThread', 'getItemReplay', 'portalReplay', 'getVpSummary', 'searchJql', 'waitingFor', 'getUnitItems', 'laborEvidence', 'crewMoney', 'portalMoney', 'retainage', 'getLegal', 'getPhotoRead', 'getAgentsLens', 'getAgentCard', 'procedurePage']);
+export const READS = new Set(['getHome', 'getIssuePanel', 'graphStatus', 'propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors', 'readPropertyBook', 'checkPropertyBook', 'agentActivity', 'residentBrief', 'getProcedureChanges', 'getItemTrail', 'getItemThread', 'getItemReplay', 'portalReplay', 'getVpSummary', 'searchJql', 'waitingFor', 'getUnitItems', 'laborEvidence', 'crewMoney', 'portalMoney', 'retainage', 'getLegal', 'getPhotoRead', 'getAgentsLens', 'getAgentCard', 'procedurePage', 'tenantNext', 'fixersNear', 'ownerNextForUnit', 'ownerFixersNear', 'ownerFixerReplies']);
 
 /** A legal part of a one-call answer (getHome().legal, getIssuePanel().legal): plain, or wrapped as its own result. */
 export const legalPart = <T>(x: unknown): T | undefined => {
@@ -174,6 +174,7 @@ export const WROTE_EVENT = 'hl-wrote';
 const NOT_ITEM_WRITES = new Set(['setActingRole', 'setPersonaView', 'uploadPhoto', 'previewWait', 'requestClose', 'compareRepair']);
 const ANSWERS: Record<string, (p: { seq?: number }) => RegExp> = {
   signAndClose: () => /^Sign and close$/,
+  checkFixerWork: () => /^Check the fixer's work/,
   triageSnag: () => /^Triage /,
   reviewPlan: () => /^Approve the fix plan$/,
   reviewRca: () => /^Confirm the root cause$/,

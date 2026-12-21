@@ -63,7 +63,7 @@ export default function TenantHome() {
   const [err, setErr] = useState<string | null>(null);
   const [reporting, setReporting] = useState(() => new URLSearchParams(location.search).has('report'));
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
-  const [next, setNext] = useState<{ next: Next; words: string; room: string } | null>(null);
+  const [next, setNext] = useState<{ next: Next; words: string; room: string; jobId?: string } | null>(null);
   const openBtn = useRef<HTMLButtonElement>(null);
   const top = useRef<HTMLElement>(null);
   const wasReporting = useRef(reporting);
@@ -81,6 +81,7 @@ export default function TenantHome() {
     load();
   }, [load]);
   useAfterWrite(load);
+  const reopen = useReopenNext(setNext, top);
   // Closing the form goes back to the top, where the thank-you line is, and hands focus to the button that opened it.
   useEffect(() => {
     if (wasReporting.current && !reporting) {
@@ -132,7 +133,7 @@ export default function TenantHome() {
         </header>
         {msg && <div className={`hl-msg ${msg.kind}`} role="status"><Icon name="check" size={14} />{msg.text}</div>}
         {err && <ErrorMsg message={err} />}
-        {next && <Suspense fallback={null}><OwnerNext next={next.next} rules={v.rules} words={next.words} room={next.room} onClose={() => setNext(null)} /></Suspense>}
+        {next && <Suspense fallback={null}><OwnerNext next={next.next} rules={v.rules} words={next.words} room={next.room} jobId={next.jobId} onClose={() => setNext(null)} /></Suspense>}
         {reporting && (
           <ReportForm
             rooms={v.unit.rooms}
@@ -158,7 +159,7 @@ export default function TenantHome() {
             <p>No problems reported. If something is wrong at home, tell us.</p>
           </div>
         )}
-        {snags.map((s) => <TenantSnagCard key={s.ref} s={s} rules={v.rules} ask={v.ownerStep === 'warranty'} onAnswered={load} />)}
+        {snags.map((s) => <TenantSnagCard key={s.ref} s={s} rules={v.rules} ask={v.ownerStep === 'warranty'} onAnswered={load} onNext={reopen} />)}
 
         {/* Before closing the owner signs the punch list; after closing (the US way) they answer "Is it fixed?" on each item. */}
         {(v.ownerStep === 'punch_list' || v.ack) && <SignOff v={v} onDone={load} />}
@@ -203,7 +204,7 @@ function OnePhoto({ photo }: { photo: NonNullable<TenantSnag['photo']> }) {
 }
 
 /** rules: dates are the property's calendar days (its rules pack's zone), not the reader's. */
-export function TenantSnagCard({ s, rules, ask, onAnswered }: { s: TenantSnag; rules?: TenantView['rules']; ask?: boolean; onAnswered?: () => void }) {
+export function TenantSnagCard({ s, rules, ask, onAnswered, onNext }: { s: TenantSnag; rules?: TenantView['rules']; ask?: boolean; onAnswered?: () => void; onNext?: (ref: string) => void }) {
   const [openHist, setOpenHist] = useState(false);
   const histId = useId();
   // The chip says the state word staff see; the service's plain sentence under it says what that means here.
@@ -245,6 +246,7 @@ export function TenantSnagCard({ s, rules, ask, onAnswered }: { s: TenantSnag; r
         </>
       )}
       {ask && <IsItFixed s={s} rules={rules} onAnswered={onAnswered} />}
+      <FixerRow s={s} onNext={onNext} />
       <div className="hl-ps-foot">
         <button className="hl-btn subtle hl-ps-more" onClick={() => setOpenHist(!openHist)} aria-expanded={openHist} aria-controls={histId} data-testid={`tmore-${s.ref}`}>{openHist ? 'Hide history' : 'What happened'}</button>
       </div>
@@ -269,6 +271,51 @@ export function TenantSnagCard({ s, rules, ask, onAnswered }: { s: TenantSnag; r
         )}
       </div>
     </article>
+  );
+}
+
+/** Reopens What happens next for one of the owner's items (the card's offers row), above the list. */
+function useReopenNext(set: (n: { next: Next; words: string; room: string; jobId?: string }) => void, top: { current: HTMLElement | null }) {
+  return useCallback((ref: string) => {
+    void call<{ next: Next; words: string; room: string; jobId?: string }>('tenantNext', { ref }).then((r) => {
+      if (!r.ok) return;
+      set(r.data);
+      top.current?.scrollIntoView({ block: 'start' });
+    });
+  }, [set, top]);
+}
+
+const FACE: Record<string, string> = { sent: 'wait', quoted: 'quoted', chosen: 'yes', done: 'yes', declined: 'no', not_chosen: 'no' };
+const CHECK = { done: { tone: 'verified', word: 'The site team says your fixer\'s work looks done.' }, not: { tone: 'open', word: 'The site team says your fixer\'s work is not done.' }, wait: { tone: 'fixing', word: 'The site team checks your fixer\'s photo.' } } as const;
+
+/**
+ * The owner's fixer job on the card: one numbered face per fixer asked (the number on the rings), the price once in,
+ * then the fixer's done photo and the site team's look at it. A tap reopens What happens next. An open item the owner
+ * reported with no job yet gets the same way back in.
+ */
+function FixerRow({ s, onNext }: { s: TenantSnag; onNext?: (ref: string) => void }) {
+  const f = s.fixer;
+  const done = usePhotoUrl(f?.done?.photoKey, s.description).url;
+  if (!f && !(onNext && s.reportedBy === 'you' && isOpen(s))) return null;
+  const check = f?.done ? CHECK[f.check ?? 'wait'] : null;
+  const faces = f && (
+    <span className="hl-fx-faces" aria-hidden="true">
+      {f.faces.map((x, i) => <span key={x.fixer} className={`hl-fx-face ${FACE[x.status]}`}>{x.price !== undefined && x.status !== 'not_chosen' ? `$${x.price}` : i + 1}</span>)}
+    </span>
+  );
+  const label = f ? (f.picked ? `You picked ${f.picked}. What happens next` : `${f.faces.length} fixers asked for a price. What happens next`) : 'What happens next';
+  return (
+    <div className="hl-fx-row" data-testid={`tfixer-${s.ref}`}>
+      {onNext ? (
+        <button type="button" className="hl-fx-open" data-testid={`tnext-${s.ref}`} aria-label={label} onClick={() => onNext(s.ref)}>{faces}<span className="w">{f?.picked ?? 'What happens next'}</span><Icon name="chevron" size={14} /></button>
+      ) : faces}
+      {f?.done && (
+        <span className={`hl-fx-done ${check!.tone}`} data-testid={`tfixer-done-${s.ref}`}>
+          {done && <img src={done} alt="Your fixer's photo of the finished work" />}
+          <span>{check!.word}</span>
+        </span>
+      )}
+    </div>
   );
 }
 
