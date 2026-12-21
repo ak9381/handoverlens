@@ -1,0 +1,9 @@
+/* The plan to approve as a large rail (PlanRail.tsx): paper cells, ink glyphs; no state colour, nothing is proven yet. */
+.hl-planrail { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--hl-s-200); }
+.hl-planrail-cells { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: var(--hl-s-100); margin: 0; padding: 0; list-style: none; }
+.hl-planrail-cells li { display: grid; gap: var(--hl-s-050); align-content: start; min-width: 0; }
+.hl-planrail-cells .cell { position: relative; display: grid; place-items: center; aspect-ratio: 1; border: 1.5px dashed var(--hl-border-bold); border-radius: var(--hl-r-xs); background: var(--hl-surface); color: var(--hl-text); }
+.hl-planrail-cells .cell b { position: absolute; left: 6px; top: 4px; font-size: var(--hl-fs-caption); line-height: 16px; font-variant-numeric: tabular-nums; }
+.hl-planrail-cells .cell .rule { position: absolute; right: 4px; bottom: 4px; display: inline-flex; color: var(--hl-subtle); }
+.hl-planrail-cells .name { font-size: var(--hl-fs-caption); line-height: 16px; color: var(--hl-subtle); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; text-wrap: pretty; }
+.hl-planrail > .hl-wall { flex: 0 1 300px; margin: 0; }
