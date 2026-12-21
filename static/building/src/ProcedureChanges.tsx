@@ -2,7 +2,7 @@
 // step, or one limit of the failed step going from X to Y) with the step and comebacks it cites, and Approve or Reject
 // for the approving engineer. The server checks who may decide and writes the
 // Confluence version; this card only shows where things stand.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HandoverService } from '@app/service/service';
 import { call } from './api';
 import { Icon } from './icons';
@@ -37,6 +37,15 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, 
     setView(r.ok ? r.data : null);
   }, []);
   useEffect(() => void load(), [load, refreshKey]);
+  // From the procedure page's byline (&change=): once the card is drawn it comes into view with focus, once.
+  const card = useRef<HTMLElement>(null);
+  const shown = useRef(false);
+  useEffect(() => {
+    if (shown.current || !card.current || !new URLSearchParams(location.search).has('change')) return;
+    shown.current = true;
+    card.current.scrollIntoView({ block: 'start' });
+    card.current.focus({ preventScroll: true });
+  }, [view]);
   if (!view) return null;
 
   // One change per procedure: the waiting draft, else the latest decided one.
@@ -56,7 +65,7 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, 
   };
 
   return (
-    <section className="hl-dcard hl-pc" data-testid="procedure-changes" aria-labelledby="pc-h">
+    <section ref={card} tabIndex={-1} className="hl-dcard hl-pc" data-testid="procedure-changes" aria-labelledby="pc-h">
       <h2 id="pc-h">Procedure changes</h2>
       {rows.map((p) => {
         const change = latest.get(p.pageId);

@@ -53,7 +53,12 @@ export default function ProcedureByline({ pageId }: { pageId?: string }) {
           })}
         </ol>
       )}
-      {d.pending > 0 && <p className="hl-proc-pending" data-testid="procedure-pending">{d.pending === 1 ? 'A change to this procedure waits' : `${d.pending} changes to this procedure wait`} on the approver.</p>}
+      {d.pending > 0 && ((words) => (
+        <p className="hl-proc-pending" data-testid="procedure-pending">
+          {/* The amber cell opens the change's card on the tower, where the approver decides it. */}
+          {d.changeLink ? <button type="button" className="hl-link" data-testid="procedure-pending-open" onClick={() => void openUrl(d.changeLink!)}><i className="sq wait" aria-hidden="true" />{words}</button> : <><i className="sq wait" aria-hidden="true" />{words}</>}
+        </p>
+      ))(`${d.pending === 1 ? 'A change to this procedure waits' : `${d.pending} changes to this procedure wait`} on the approver.`)}
       <details className="hl-proc-more">
         <summary>See items</summary>
         <ul className="hl-proc-items">

@@ -4,6 +4,11 @@ html:has(.hl-proc), body:has(.hl-proc) { background: var(--hl-bg); }
 .hl-proc-head { margin: 0 0 var(--hl-s-100); font-variant-numeric: tabular-nums; }
 .hl-proc-head .back { color: var(--hl-open-text); }
 .hl-proc-pending { margin: 0 0 var(--hl-s-100); color: var(--hl-fixing-text); }
+.hl-proc-pending .hl-link { color: inherit; display: inline-flex; align-items: center; gap: var(--hl-s-100); }
+.hl-proc-pending .sq { display: inline-block; flex: none; width: 12px; height: 12px; margin-right: var(--hl-s-100); vertical-align: -1px; background: var(--hl-fixing); }
+.hl-proc-pending .hl-link .sq { margin-right: 0; }
+/* Opened from the byline: the card lands below the list's sticky tabs. */
+.hl-pc { scroll-margin-top: 64px; }
 .hl-proc-none { color: var(--hl-subtle); }
 .hl-proc-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hl-s-050); max-height: 320px; overflow-y: auto; }
 .hl-proc-items li { display: grid; grid-template-columns: 12px 64px 1fr auto; align-items: center; gap: var(--hl-s-100); }
@@ -23,3 +28,51 @@ html:has(.hl-proc), body:has(.hl-proc) { background: var(--hl-bg); }
 .hl-proc-rail li.back > * { background: var(--hl-open); color: var(--hl-bg); }
 .hl-proc-rail li.back .n { color: inherit; }
 .hl-proc-more summary { cursor: pointer; color: var(--hl-subtle); margin-bottom: var(--hl-s-050); }
+
+/* Restored 21 Dec: these went missing with the byline rewrite (ca060f8), leaving the Procedure changes card unstyled. */
+/* Procedure changes card: one line (how many came back, at which step), the comeback photos, Rovo's draft on a dotted
+   rule, two buttons. Paper, ink, square corners. */
+.hl-pc-item + .hl-pc-item { margin-top: var(--hl-s-200); padding-top: var(--hl-s-200); border-top: 1px solid var(--hl-border); }
+.hl-pc-shots { display: flex; flex-wrap: wrap; gap: var(--hl-s-100); margin: var(--hl-s-150) 0 0; padding: 0; list-style: none; }
+.hl-pc-shot button { display: grid; gap: 2px; width: 104px; padding: 0; border: 0; background: none; color: var(--hl-text); text-align: left; cursor: pointer; font: inherit; }
+.hl-pc-shot .hl-illus { display: block; width: 104px; height: 78px; border: 1px solid var(--hl-photo-edge); overflow: hidden; }
+.hl-pc-shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hl-pc-shot b { font-family: var(--hl-mono); font-size: var(--hl-fs-small); font-variant-numeric: tabular-nums; }
+.hl-pc-shot small { font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
+.hl-pc-shot.out .hl-illus { filter: grayscale(1); opacity: 0.45; }
+.hl-pc-shot.out b, .hl-pc-shot.out small { color: var(--hl-subtlest); }
+.hl-pc-shot button:focus-visible { outline: 2px solid var(--hl-accent); outline-offset: 2px; }
+.hl-pc-nophoto { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; background: var(--hl-sunken); color: var(--hl-subtle); }
+.hl-pc-line { display: flex; align-items: center; gap: var(--hl-s-075); margin: 0; text-wrap: balance; }
+.hl-pc-line .hl-ic { flex: none; }
+/* Rovo's draft: the spark label on a dotted rule (no colour for Rovo), the step in the title size, what it cites. */
+.hl-pc-draft { display: grid; gap: var(--hl-s-100); justify-items: start; margin: var(--hl-s-200) 0 0; padding-top: var(--hl-s-150); border-top: 1px dotted var(--hl-border-bold); }
+.hl-pc-step { display: flex; align-items: baseline; gap: var(--hl-s-100); margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; text-wrap: balance; }
+.hl-pc-step.approved .hl-pc-no { color: var(--hl-verified-text); }
+.hl-pc-limit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050); font-family: var(--hl-mono); }
+.hl-pc-limit s { color: var(--hl-subtle); }
+.hl-pc-no { display: inline-flex; align-items: center; gap: 4px; flex: none; font-family: var(--hl-mono); font-size: var(--hl-fs-small); font-weight: 700; font-variant-numeric: tabular-nums; }
+.hl-pc-cites { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050); margin: 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
+.hl-pc-cites .hl-flag { margin: 0; font-family: var(--hl-mono); font-variant-numeric: tabular-nums; }
+.hl-pc-cites .hl-link { margin-left: var(--hl-s-100); font-size: var(--hl-fs-small); font-weight: 700; }
+.hl-pc .hl-set-actions { margin-top: var(--hl-s-200); }
+.hl-pc .hl-msg { margin: var(--hl-s-150) 0 0; }
+.hl-pc-wait { margin: var(--hl-s-050) 0 0 22px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
+.hl-pc-fold { margin: var(--hl-s-050) 0 0 22px; }
+.hl-pc-fold > summary { display: inline-flex; align-items: center; min-height: 32px; color: var(--hl-link); font-size: var(--hl-fs-small); font-weight: 700; cursor: pointer; }
+.hl-tile-new { position: absolute; left: 3px; bottom: 3px; display: inline-flex; padding: 1px; background: var(--hl-raised); color: var(--hl-accent); border: 1px solid var(--hl-border-bold); line-height: 0; }
+/* Four photos sit in one row on a phone. */
+@media (max-width: 480px) {
+  .hl-pc-shot button, .hl-pc-shot .hl-illus { width: 72px; }
+  .hl-pc-shot .hl-illus { height: 54px; }
+  .hl-pc-fold > summary { min-height: 44px; }
+}
+
+/* A comeback's failed step: the current mark, earlier marks struck through, QA's correction form. */
+.hl-cb-mark { margin: 0 0 12px; }
+.hl-cb-mark .hl-pc-line { flex-wrap: wrap; }
+.hl-cb-mark .hl-pc-line .hl-btn { margin-left: auto; }
+.hl-cb-mark [data-testid='comeback-correct-form'] { margin-top: var(--hl-s-150); padding-top: var(--hl-s-150); border-top: 1px solid var(--hl-border); }
+.hl-cb-mark [data-testid='comeback-correct-form'] + .hl-row, .hl-cb-mark .hl-picker + .hl-row { margin-top: var(--hl-s-150); }
+.hl-cb-was { list-style: none; margin: 2px 0 var(--hl-s-100) 24px; padding: 0; font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+.hl-cb-was li { margin: 2px 0; }

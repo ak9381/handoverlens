@@ -2,7 +2,7 @@
 // person on screen. One group per gap, clicked as a person would, then 390 px.
 // Run: k6 run e2e/k6/handoffs.js (HL_ONLY=jiraKey runs one group; HL_URL for another preview port).
 import { browser } from 'k6/browser';
-import { BASE, browserScenario, thresholds, openPage, ok, until, text, count, call, runGroups, sideways } from './lib.js';
+import { BASE, browserScenario, thresholds, openPage, ok, until, text, count, call, runGroups, sideways, shiftSoFar } from './lib.js';
 
 const t = thresholds([]);
 delete t.browser_web_vital_lcp;
@@ -91,6 +91,30 @@ async function roles() {
   }
 }
 
+/** F9. A procedure change waiting on the approver: an amber cell on the byline, and its card in view from the link. */
+async function changeCard() {
+  // The MS-WP-03 page (1002 in the preview's seed); the draft is made on it, then it is read again.
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&view=procedure&page=1002', '[data-testid="procedure-rail"]', { name: 'byline' });
+  try {
+    const d = await call(page, 'proposeProcedureChange', { procedureId: 'MS-WP-03', stepName: 'Seal the shower wall joint with backer rod and sealant, then flood test', evidence: 'Photos of the backer rod, the sealant and the flood test', comebackKeys: 'HL-19,HL-23,HL-24', reading: 'All three came back at the shower wall joint.' });
+    ok(d.ok, `changeCard: a change is drafted (${d.ok ? '' : d.error.message})`);
+    await page.goto(BASE + '?mock&role=qa&view=procedure&page=1002', { waitUntil: 'load' });
+    ok(await seen(page, '[data-testid="procedure-pending"] .sq.wait'), 'changeCard: the byline shows the waiting change as an amber cell');
+    await shot(page, '9-byline-pending');
+    if (__ENV.HL_DEBUG) console.log('byline shift', JSON.stringify(await shiftSoFar(page)));
+    // The link the byline opens in Jira (the preview has no tower URL, procedurePage.test.ts checks it is built).
+    await page.goto(BASE + (__ENV.NOCH ? '?mock&role=qa&tab=site' : '?mock&role=qa&tab=site&change=MS-WP-03'), { waitUntil: 'load' });
+    ok(await seen(page, '[data-testid="procedure-changes"]', 15000), 'changeCard: the Site list shows the change card');
+    ok(await until(page, () => document.activeElement === document.querySelector('[data-testid="procedure-changes"]')), 'changeCard: the card has focus, ready for the approver');
+    await shot(page, '9-change-card');
+    if (__ENV.HL_DEBUG) console.log('card shift', JSON.stringify(await shiftSoFar(page)));
+    const e = await errors();
+    ok(e.length === 0, `changeCard: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  await runGroups({ jiraKey, handBack, roles });
+  await runGroups({ jiraKey, handBack, roles, changeCard });
 }
