@@ -287,6 +287,28 @@ async function stockBar() {
   }
 }
 
+/** F19. The owner sees the crews' work hours as a lit window on a 24 hour day and the week's days. */
+async function ownerHours() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&persona=tenant&unit=A-14-1401', '[data-testid="tenant-home"]', { width: 390, height: 844, name: 'owner-hours' });
+  try {
+    const v = await call(page, 'tenantView', {});
+    const h = v.ok ? v.data.workHours : undefined;
+    if (__ENV.HL_DEBUG) console.log('hours', JSON.stringify(h));
+    ok(!!h, `ownerHours: the preview's HOA rule gives the owner work hours (${JSON.stringify(h)})`);
+    ok(await seen(page, '[data-testid="tenant-hours"]', 10000), 'ownerHours: the band shows on the owner screen');
+    const lit = await count(page, '[data-testid="tenant-hours"] .hl-hours-week li.on');
+    ok(h && lit === h.days.length, `ownerHours: one lit day per working day (${lit})`);
+    await page.evaluate(() => document.querySelector('[data-testid="tenant-hours"]').scrollIntoView({ block: 'center' }));
+    await shot(page, '19-owner-hours');
+    const side = await sideways(page);
+    ok(side.scroll <= 0, `ownerHours: no sideways scroll at 390 px (${side.scroll})`);
+    const e = await errors();
+    ok(e.length === 0, `ownerHours: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  await runGroups({ jiraKey, handBack, roles, changeCard, planBack, lineKeys, costingLands, nextJob, crewRecord, setupChecks, ownerPin, stockBar });
+  await runGroups({ jiraKey, handBack, roles, changeCard, planBack, lineKeys, costingLands, nextJob, crewRecord, setupChecks, ownerPin, stockBar, ownerHours });
 }

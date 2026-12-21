@@ -31,7 +31,7 @@ import { BillingDesk, reviewerRole } from './billing';
 import { LegalDesk } from './legalDesk';
 import { LegalSurfaces } from './legalSurfaces';
 import type { Finding, LegalFlag, LegalRule, PinnedRules, SettingKey } from '../core/legalTypes';
-import { checkSetting, legalRules } from '../core/legal';
+import { checkSetting, citeOf, legalRules } from '../core/legal';
 import { LEGAL_LABEL_TAG, parseSiteRulesPage, renderSiteRulesPage } from '../core/legalPage';
 import { DEMO_HOA, DEMO_HOA_TITLE, DEMO_SUBCONTRACT, DEMO_SUBCONTRACT_TITLE } from '../seed/legalPages';
 import { LoopDesk } from './loop';
@@ -4790,6 +4790,12 @@ export class HandoverService {
     };
   }
 
+  /** The checked work-hours rule (the HOA's, or the city's) the crews keep: the owner's clock band. None when no rule. */
+  private async workHours(): Promise<Pick<TenantView, 'workHours'>> {
+    const r = (await this.legal.rules().catch(() => undefined))?.rules.find((x) => x.checked && x.hours);
+    return r?.hours ? { workHours: { ...r.hours, cite: citeOf(r) } } : {};
+  }
+
   async tenantView(caller: Caller): Promise<Result<TenantView>> {
     return this.safe(async () => {
       const tv = await this.tenantViewer(caller);
@@ -4819,6 +4825,7 @@ export class HandoverService {
         rules: rulesSummary(this.rulesOf(s)),
         snags: out,
         ack,
+        ...(await this.workHours()),
       });
     });
   }
@@ -6529,7 +6536,7 @@ export const WARRANTY_TRADES: Record<'workmanship' | 'systems' | 'structural', s
  * ownerStep: what the owner is asked last. 'punch_list': before closing, sign the punch list. 'warranty': after
  * closing (the US way), answer "Is it fixed?" on each fixed item; no punch list signature is asked for.
  */
-export type TenantView = { ownerStep: 'punch_list' | 'warranty'; unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; drawing?: { typeId: string; at: string; illustration?: boolean }; possessionDate?: string; liabilityEnds?: string; warranty: { kind: 'workmanship' | 'systems' | 'structural'; trades: string[]; years: number; ends?: string }[]; fixDays: number; rules: RulesSummary; snags: TenantSnag[]; ack?: TenantAck };
+export type TenantView = { ownerStep: 'punch_list' | 'warranty'; unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; drawing?: { typeId: string; at: string; illustration?: boolean }; possessionDate?: string; liabilityEnds?: string; warranty: { kind: 'workmanship' | 'systems' | 'structural'; trades: string[]; years: number; ends?: string }[]; fixDays: number; rules: RulesSummary; snags: TenantSnag[]; ack?: TenantAck; /** When crews may work in the home, from a checked rule (lane F19). */ workHours?: import('../core/legalTypes').Hours & { cite: string } };
 /** What the UI needs to word dates and the rules footer for the active pack. */
 export type RulesSummary = Pick<RulesPack, 'id' | 'label' | 'dueDays' | 'dueLabel' | 'coverYears' | 'coverLabel' | 'handoverWord' | 'clocks' | 'footer' | 'locale' | 'timeZone'>;
 export function rulesSummary(r: RulesPack): RulesSummary {

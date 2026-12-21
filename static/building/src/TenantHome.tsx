@@ -163,6 +163,7 @@ export default function TenantHome() {
         {/* Before closing the owner signs the punch list; after closing (the US way) they answer "Is it fixed?" on each item. */}
         {(v.ownerStep === 'punch_list' || v.ack) && <SignOff v={v} onDone={load} />}
         <Cover v={v} kind={(snags.find(isOpen) ?? snags[0])?.cover?.kind} />
+        {v.workHours && <HoursBand h={v.workHours} />}
       </div>
     </div>
   );
@@ -439,6 +440,34 @@ function SignOff({ v, onDone }: { v: TenantView; onDone: () => void }) {
           </div>
         </form>
       )}
+    </section>
+  );
+}
+
+const DAY_LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const DAY_NAME = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const hourOf = (t: string) => Number(t.slice(0, 2)) + Number(t.slice(3, 5)) / 60;
+/**
+ * When crews may work in the home (lane F19): a day of 24 hours with the allowed window lit, and the week's days lit
+ * below it. The rule's clause one tap away. From the checked rule the crews' records are held to.
+ */
+function HoursBand({ h }: { h: NonNullable<TenantView['workHours']> }) {
+  const from = hourOf(h.from), to = hourOf(h.to);
+  const on = (i: number) => h.days.includes(i + 1) || (i === 6 && h.days.includes(0));
+  const words = `Crews work ${h.from} to ${h.to}, ${DAY_NAME.filter((_, i) => on(i)).join(', ')}`;
+  return (
+    <section className="hl-hours" data-testid="tenant-hours" aria-label={words}>
+      <details className="hl-home-more">
+        <summary><span><b>Work hours</b> {h.from} to {h.to}</span></summary>
+        <p>{words}. {h.cite}.</p>
+      </details>
+      <div className="hl-hours-day" aria-hidden="true">
+        <span className="win" style={{ left: `${(from / 24) * 100}%`, width: `${((to - from) / 24) * 100}%` }} />
+        {[0, 6, 12, 18, 24].map((t) => <i key={t} style={{ left: `${(t / 24) * 100}%` }}>{t}</i>)}
+      </div>
+      <ol className="hl-hours-week" aria-hidden="true">
+        {DAY_LETTER.map((d, i) => <li key={i} className={on(i) ? 'on' : ''}>{d}</li>)}
+      </ol>
     </section>
   );
 }
