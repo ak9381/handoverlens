@@ -38,4 +38,18 @@ describe('procedurePage', () => {
     const first = r.data.steps.find((s) => s.atStep > 0)!;
     expect(r.data.items.some((i) => i.issueKey === first.first)).toBe(true);
   });
+
+  it('a change waiting on the approver links to its card on the tower (lane F9)', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    (m.svc as unknown as { deps: { towerUrl: (q: string) => Promise<string> } }).deps.towerUrl = async (q) => `https://site/p?${q}`;
+    const wp = (await m.store.listProcedureCache()).find((p) => p.procedureId === 'MS-WP-03')!;
+    const none = await m.svc.procedurePage(me, { pageId: wp.pageId });
+    expect(none.ok && none.data.changeLink).toBeUndefined();
+    const d = await m.svc.proposeProcedureChange(me, { procedureId: 'MS-WP-03', stepName: 'Seal the shower wall joint with backer rod and sealant, then flood test', evidence: 'Photos of the backer rod, the sealant and the flood test', comebackKeys: 'HL-19,HL-23,HL-24', reading: 'All three came back at the shower wall joint.' });
+    expect(d.ok).toBe(true);
+    const r = await m.svc.procedurePage(me, { pageId: wp.pageId });
+    expect(r.ok && r.data.pending).toBe(1);
+    expect(r.ok && r.data.changeLink).toBe('https://site/p?tab=site&change=MS-WP-03');
+  });
 });

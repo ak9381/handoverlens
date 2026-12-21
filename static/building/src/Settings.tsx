@@ -1,10 +1,11 @@
 // Settings for your own property: contractors, owners, local rules, procedures. One tab, one job.
 // A page over the main area, not a modal: the sidebar stays in reach. Every save reports beside its own button.
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { TRADE_NAMES } from '@app/core/scope';
 import { rulesFor } from '@app/core/rules';
 import { PICK_RULES, pickable } from './rulesPick';
-import { DISCIPLINES } from '@app/core/types';
+import { DISCIPLINES, type Role } from '@app/core/types';
+import type { RolePerson } from '@app/service/service';
 import type { Contractor, PropertySummary } from '@app/service/propertySetup';
 import { bringDemoBack, call } from './api';
 import { preparePlan } from './photo';
@@ -26,7 +27,7 @@ const parseCrew = (text: string) => text.split('\n').map((l) => l.trim()).filter
 
 // The one trade name per discipline, shared with the server (HVAC, never Mechanical).
 const TRADE = TRADE_NAMES;
-type Tab = 'contractors' | 'layouts' | 'owners' | 'rules' | 'procedures' | 'items' | 'fixers';
+type Tab = 'contractors' | 'layouts' | 'owners' | 'rules' | 'procedures' | 'items' | 'fixers' | 'people';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'contractors', label: 'Contractors' },
   { id: 'layouts', label: 'Layouts' },
@@ -37,7 +38,23 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'items', label: 'Punch items' },
   // Local fixers who joined through the help center, checked by QA or a Jira admin before they get jobs.
   { id: 'fixers', label: 'Fixers' },
+  // Who plays which role; a Jira admin sets it (saveSetup), anyone else sees where that happens.
+  { id: 'people', label: 'People' },
 ];
+
+const People = lazy(() => import('./People'));
+/** The role strip for a Jira admin; anyone else is told where roles are given. */
+function PeopleTab() {
+  const [setup, setSetup] = useState<{ people: RolePerson[]; roleMap: Record<string, Role> } | 'denied' | null>(null);
+  const load = async () => {
+    const r = await call<{ settings: { roleMap?: Record<string, Role> }; people: RolePerson[] }>('getSetup');
+    setSetup(r.ok ? { people: r.data.people, roleMap: r.data.settings.roleMap ?? {} } : 'denied');
+  };
+  useEffect(() => void load(), []);
+  if (setup === null) return <Skeleton height={132} />;
+  if (setup === 'denied') return <p className="hl-set-sec first hl-field-help" data-testid="people-admin-only">A Jira admin gives people their roles here.</p>;
+  return <Suspense fallback={<Skeleton height={132} />}><People people={setup.people} roleMap={setup.roleMap} onSaved={load} /></Suspense>;
+}
 
 export default function Settings({ onClose, units, start = 'contractors', onContractor }: { onClose: () => void; units: { unitId: string; flat: string; tower: string; floor: number }[]; start?: Tab; /** A contractor's floors to the Contractors lens with it picked. */ onContractor?: (company: string) => void }) {
   const [tab, setTab] = useState<Tab>(start);
@@ -91,6 +108,7 @@ export default function Settings({ onClose, units, start = 'contractors', onCont
             {sum && tab === 'procedures' && <Procedures list={sum.procedures} onSaved={load} />}
             {sum && tab === 'items' && <div className="hl-set-sec first" data-testid="items"><PunchImport open /></div>}
             {sum && tab === 'fixers' && <Fixers />}
+            {sum && tab === 'people' && <PeopleTab />}
             {sum?.property && sum.demoParked && <DemoBack name={sum.property.name} />}
             {sum?.property && <StartOver name={sum.property.name} />}
           </div>

@@ -1,0 +1,20 @@
+/* Setup, People: a strip of role lanes with faces in them. Neutral ink only: a role is not a state. */
+.hl-people-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--hl-s-100); margin-top: var(--hl-s-150); }
+.hl-people-lane { min-height: 132px; padding: var(--hl-s-100); border: 1px solid var(--hl-border); border-radius: 6px; background: var(--hl-surface); }
+.hl-people-lane.target { border-style: dashed; border-color: var(--hl-border-bold); }
+.hl-people-head { display: flex; align-items: center; gap: var(--hl-s-050); width: 100%; min-height: 32px; margin: 0 0 var(--hl-s-100); padding: 0 var(--hl-s-050); border: 0; border-radius: 3px; background: none; color: var(--hl-subtle); font: inherit; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; text-align: left; }
+button.hl-people-head { color: var(--hl-text); background: var(--hl-selected); cursor: pointer; }
+button.hl-people-head:hover { background: var(--hl-hover); }
+.hl-people-lane ul { display: flex; flex-direction: column; gap: var(--hl-s-050); margin: 0; padding: 0; list-style: none; }
+.hl-face { display: flex; align-items: center; gap: var(--hl-s-100); width: 100%; min-height: 44px; padding: var(--hl-s-050); border: 1px solid transparent; border-radius: 6px; background: var(--hl-raised); color: var(--hl-text); font: inherit; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); text-align: left; cursor: grab; }
+.hl-face:hover { border-color: var(--hl-border); }
+.hl-face[aria-pressed='true'] { border-color: var(--hl-text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); }
+.hl-face:focus-visible, button.hl-people-head:focus-visible { outline: 2px solid var(--hl-accent); outline-offset: 2px; }
+.hl-face-dot { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--hl-sunken); color: var(--hl-text); font-size: var(--hl-fs-micro); font-weight: 700; }
+.hl-face-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl-people-find { display: flex; gap: var(--hl-s-100); max-width: 420px; margin-top: var(--hl-s-150); }
+.hl-people-find .hl-input { flex: 1; }
+@media (max-width: 720px) {
+  .hl-people-strip { grid-template-columns: 1fr; }
+  .hl-people-lane { min-height: 0; }
+}

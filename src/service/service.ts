@@ -1044,8 +1044,8 @@ export class HandoverService {
         const keys = waitAt.get(st.stepNo) ?? [];
         return { n: st.stepNo, name: st.name, atStep: keys.length, cameBack: groups.filter((g) => g.stepNo === st.stepNo).reduce((n, g) => n + g.comebacks.length, 0), ...(keys[0] ? { first: keys[0] } : {}) };
       });
-      const vpLink = await this.deps.towerUrl?.('tab=vp').catch(() => undefined);
-      return ok<ProcedurePageView>({ procedure: { title: proc.title, version: proc.version, procedureId: proc.procedureId }, items, comebacks: back.size, pending, steps, ...(vpLink ? { vpLink } : {}) });
+      const [vpLink, changeLink] = await Promise.all([this.deps.towerUrl?.('tab=vp').catch(() => undefined), pending ? this.deps.towerUrl?.(`tab=site&change=${encodeURIComponent(proc.procedureId)}`).catch(() => undefined) : undefined]);
+      return ok<ProcedurePageView>({ procedure: { title: proc.title, version: proc.version, procedureId: proc.procedureId }, items, comebacks: back.size, pending, steps, ...(vpLink ? { vpLink } : {}), ...(changeLink ? { changeLink } : {}) });
     });
   }
 
@@ -5306,7 +5306,15 @@ export class HandoverService {
   }
 
   // ---------- setup and seed ----------
-  async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools: boolean; demoToolsAllowed: boolean; items: number; demoItems: number }>> {
+  /** Setup's role strip: the admin first, then everyone with a role, named. A name that does not resolve keeps its id. */
+  private async rolePeople(me: string, s: Settings): Promise<RolePerson[]> {
+    const map = s.roleMap ?? {};
+    const ids = [me, ...Object.keys(map).filter((id) => id !== me)];
+    const names = (await this.deps.people?.names(ids).catch(() => undefined)) ?? {};
+    return ids.map((id) => ({ accountId: id, name: names[id] ?? id, ...(map[id] ? { role: map[id] } : {}), ...(id === me ? { you: true as const } : {}) }));
+  }
+
+  async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools: boolean; demoToolsAllowed: boolean; items: number; demoItems: number; people: RolePerson[] }>> {
     return this.safe(async () => {
       // The admin check and the settings read together; nothing is shown before the check passes.
       const [denied, s0] = await Promise.all([this.requireAdmin(caller), this.store.getSettings()]);
@@ -5338,7 +5346,7 @@ export class HandoverService {
       // items: the punch items here now (after deletes in Jira), the same items the tower and Teamwork Graph count.
       // demoItems: the demo's own items among them, what Reset the demo puts back.
       const here = new Set(snags.map((x) => x.issueKey));
-      return ok({ settings: s, checks, demoTools: allowed && s.demoTools === true, demoToolsAllowed: allowed, items: snags.length, demoItems: (s.seedKeys ?? []).filter((k) => here.has(k)).length });
+      return ok({ settings: s, checks, demoTools: allowed && s.demoTools === true, demoToolsAllowed: allowed, items: snags.length, demoItems: (s.seedKeys ?? []).filter((k) => here.has(k)).length, people: await this.rolePeople(caller.accountId, s) });
     });
   }
 
@@ -5361,6 +5369,8 @@ export class HandoverService {
       if (p.demoMode !== undefined) next.demoMode = !!p.demoMode;
       if (p.demoTools !== undefined) next.demoTools = p.demoTools === true;
       if (p.roleMap !== undefined && typeof p.roleMap === 'object') next.roleMap = readRoleMap(p.roleMap);
+      // With demo mode off only the role map lets anyone in: the admin who switches it off keeps a way back.
+      if (next.demoMode === false && (s.demoMode !== false || p.roleMap !== undefined) && !next.roleMap?.[caller.accountId]) return fail('VALIDATION', 'Give yourself a role under People first, or nobody can open SmartSnagFix.');
       if (p.rulesPack !== undefined) {
         if (!(String(p.rulesPack) in RULES)) return fail('VALIDATION', `Rules must be one of ${Object.keys(RULES).join(', ')}.`);
         next.rulesPack = String(p.rulesPack);
@@ -6408,7 +6418,7 @@ export type ProcedureStepCell = { n: number; name: string; atStep: number; cameB
 export type ProcedurePageView = {
   procedure: { title: string; version: number; procedureId: string } | null;
   items: { issueKey: string; unitId: string; state: string; done: boolean; cameBack: boolean; link?: string }[];
-  comebacks: number; pending: number; steps: ProcedureStepCell[]; vpLink?: string;
+  comebacks: number; pending: number; steps: ProcedureStepCell[]; vpLink?: string; /** The waiting change's card on the tower (Site list), when one waits. */ changeLink?: string;
 };
 export type PortalView = {
   issueKey: string; unitId: string; room: string; company: string; done: number; total: number; waitingOnWitness: number[];
@@ -6536,6 +6546,7 @@ export function waitingWords(w: string): string {
 }
 /** The crew's hand-back still open: "Not our work" until a contractor is picked, "Need access" until the item is done. */
 export const HANDBACK = 'handback:';
+export type RolePerson = { accountId: string; name: string; role?: Role; you?: true };
 export function handBackOf(s: Snag, handedBack: boolean): 'notOurs' | 'access' | undefined {
   if (DONE_STATES.includes(s.state)) return undefined;
   if (handedBack && !s.woId) return 'notOurs';

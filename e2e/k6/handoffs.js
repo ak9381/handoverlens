@@ -61,6 +61,36 @@ async function handBack() {
   }
 }
 
+/** F1. A Jira admin gives roles on a strip of faces: tap a face, tap its lane; the role is saved on the server. */
+async function roles() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="sheet-sentence"]', { name: 'people' });
+  try {
+    const seed = await call(page, 'saveSetup', { roleMap: { 'dana-lee': 'approver', 'omar-diaz': 'contractor' } });
+    ok(seed.ok, `roles: the admin can save a role map (${seed.ok ? '' : seed.error.message})`);
+    await page.locator('[data-testid="open-settings"]').waitFor({ timeout: 15000 });
+    await page.getByTestId('open-settings').click();
+    await page.getByTestId('tab-people').click();
+    ok(await seen(page, '[data-testid="people-lane-approver"] [data-testid="face-dana-lee"]'), 'roles: Dana Lee sits in the Approver lane');
+    await page.getByTestId('face-dana-lee').click();
+    ok((await page.getByTestId('face-dana-lee').getAttribute('aria-pressed')) === 'true', 'roles: tapping a face picks it');
+    await page.getByTestId('people-to-qa').click();
+    ok(await seen(page, '[data-testid="people-lane-qa"] [data-testid="face-dana-lee"]'), 'roles: Dana Lee moves to the Site engineer lane');
+    const st = await call(page, 'getSetup', {});
+    ok(st.ok && st.data.settings.roleMap['dana-lee'] === 'qa', 'roles: the server keeps the new role');
+    await shot(page, '1-people');
+    // Turning demo mode off with no role of your own is refused, so nobody is locked out.
+    const off = await call(page, 'saveSetup', { demoMode: false });
+    ok(!off.ok && /Give yourself a role/.test(off.error.message), 'roles: demo mode stays on until the admin has a role');
+    await page.setViewportSize({ width: 390, height: 844 });
+    const side = await sideways(page);
+    ok(side.scroll <= 0, `roles: no sideways scroll at 390 px (${side.scroll})`);
+    const e = await errors();
+    ok(e.length === 0, `roles: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  await runGroups({ jiraKey, handBack });
+  await runGroups({ jiraKey, handBack, roles });
 }
