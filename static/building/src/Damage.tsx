@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { DISCIPLINES, type Discipline, type Role } from '@app/core/types';
 import { guessDiscipline, TRADE_NAMES } from '@app/core/scope';
 import type { SnagChain } from '@app/service/service';
-import { call } from './api';
+import { call, openItem } from './api';
+import { HoldTag } from './ui';
 import { preparePhoto } from './photo';
 import { Icon } from './icons';
 import './styles/walk.css';
@@ -19,8 +20,8 @@ export function DamageLinks({ data }: { data: SnagChain }) {
   if (!snag.causedBy && !snag.damaged?.length) return null;
   return (
     <>
-      {snag.causedBy && <p className="hl-linked" data-testid="damage-from"><Icon name="wrench" size={14} />Damaged during the repair of {snag.causedBy.issueKey}</p>}
-      {!!snag.damaged?.length && <p className="hl-linked" data-testid="damage-to"><Icon name="warning" size={14} />Its repair damaged something else: {snag.damaged.join(', ')}</p>}
+      {snag.causedBy && <p className="hl-linked" data-testid="damage-from"><Icon name="wrench" size={14} /><span>Damaged during the repair of <HoldTag issueKey={snag.causedBy.issueKey} onOpen={openItem} /></span></p>}
+      {!!snag.damaged?.length && <p className="hl-linked" data-testid="damage-to"><Icon name="warning" size={14} /><span>Its repair damaged something else: {snag.damaged.map((k) => <HoldTag key={k} issueKey={k} onOpen={openItem} />)}</span></p>}
     </>
   );
 }

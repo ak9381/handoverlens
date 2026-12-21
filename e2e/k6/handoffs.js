@@ -115,6 +115,44 @@ async function changeCard() {
   }
 }
 
+/** F13. Where the plan is approved, the step that keeps coming back carries a red cell with its count. */
+async function planBack() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=approver&view=panel&issue=HL-17', '[data-testid="chain"]', { name: 'plan' });
+  try {
+    const c = await call(page, 'getSnagChain', { issueKey: 'HL-17' });
+    const pageId = c.ok && c.data.plan ? c.data.plan.pageId : '';
+    ok(c.ok && c.data.plan && c.data.plan.status === 'proposed', `planBack: HL-17's plan waits on the approver (${c.ok && c.data.plan && c.data.plan.status})`);
+    const pp = await call(page, 'procedurePage', { pageId });
+    const want = pp.ok ? pp.data.steps.filter((x) => x.cameBack > 0).map((x) => `${x.n}:${x.cameBack}`) : [];
+    ok(await seen(page, '[data-testid="decide-back-8"]'), 'planBack: the steps to sign show the comeback cells');
+    const got = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="decide-back-"]')].map((e) => e.textContent.trim()));
+    ok(want.length > 0 && got.length === want.length, `planBack: the approval card marks each step that came back with a red cell (want ${want.join(', ')}, got ${got.join(', ')})`);
+    await page.evaluate(() => document.querySelector('[data-testid="decide-plan-steps"]').scrollIntoView({ block: 'center' }));
+    await shot(page, '13-plan-back');
+    const e = await errors();
+    ok(e.length === 0, `planBack: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** F11. A pay app line names its punch item as a link to it (damage links are checked in damage-dispute.js). */
+async function lineKeys() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=approver&tab=bills&lines', '[data-testid="ra-lines"]', { name: 'lines' });
+  try {
+    const n = await count(page, '[data-testid^="ra-line-"] [data-testid^="jira-link-"]');
+    ok(n > 0, `lineKeys: lines drawn from a punch item link to it (${n})`);
+    const no = await page.evaluate(() => document.querySelector('[data-testid^="ra-line-"] [data-testid^="jira-link-"]').closest('li').dataset.testid.slice(8));
+    await page.evaluate((x) => { document.querySelector(`[data-testid="ra-fold-${x}"]`).open = true; }, no);
+    await page.evaluate((x) => document.querySelector(`[data-testid="ra-line-${x}"]`).scrollIntoView({ block: 'center' }), no);
+    await shot(page, '11-line-key');
+    const e = await errors();
+    ok(e.length === 0, `lineKeys: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  await runGroups({ jiraKey, handBack, roles, changeCard });
+  await runGroups({ jiraKey, handBack, roles, changeCard, planBack, lineKeys });
 }

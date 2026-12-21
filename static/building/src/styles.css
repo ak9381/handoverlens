@@ -875,7 +875,8 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
    Plain in lists: no fill, a 1 px rule, ink key, only the lock or the check carries color.
    Big in heads: filled amber while held, green once proven. Refused: red, while the band is refused. */
 .hl-holdtag { font-family: var(--hl-mono); font-variant-numeric: tabular-nums; vertical-align: middle; }
-.hl-holdtag-link { display: inline-flex; align-items: center; gap: 4px; color: var(--hl-link, var(--ds-link, #0C66E4)); text-decoration: none; border-radius: 3px; }
+.hl-holdtag-link { display: inline; color: var(--hl-link, var(--ds-link, #0C66E4)); text-decoration: none; border-radius: 3px; }
+.hl-holdtag-link > .hl-ic { margin-left: 4px; vertical-align: middle; }
 .hl-holdtag-link:hover .hl-holdtag, .hl-holdtag-link:focus-visible .hl-holdtag { text-decoration: underline; text-underline-offset: 3px; }
 .hl-holdtag-link:focus-visible { outline: 2px solid var(--ds-border-focused, #388BFF); outline-offset: 2px; }
 .hl-holdtag.big { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; }
