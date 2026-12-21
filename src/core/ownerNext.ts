@@ -32,6 +32,8 @@ export function askFixer(steps: Pick<Step, 'stepNo' | 'name' | 'kind' | 'beforeC
 export type RightMark = {
   /** Day or year count on the line. */
   at: number;
+  /** One or two words under the mark on the line; the full words open on a tap. */
+  short: string;
   words: string;
   cite: string;
   url?: string;
@@ -45,6 +47,16 @@ export type Rights = { state: string; due: { at: number; words: string }; days: 
 export type RulesFacts = Pick<RulesPack, 'label' | 'dueDays' | 'dueLabel' | 'coverYears' | 'coverLabel' | 'clocks' | 'footer'>;
 
 const KIND_WORD: Record<string, string> = { workmanship: 'Workmanship', systems: 'Systems', structural: 'Structure' };
+
+/** The few words under a day mark, from the rules pack's own label: what happens by that day. */
+export function shortOf(label: string): string {
+  if (/acknowledge/i.test(label)) return 'Reply';
+  if (/answer/i.test(label)) return 'You answer';
+  if (/offer/i.test(label)) return 'Offer';
+  if (/inspect/i.test(label)) return 'Inspect';
+  if (/finish|repair/i.test(label)) return 'Repairs done';
+  return label.split(/[ ,(]/)[0];
+}
 export const RIGHTS_NOTE = 'Information only, not legal advice.';
 
 /**
@@ -53,10 +65,10 @@ export const RIGHTS_NOTE = 'Information only, not legal advice.';
  * the site's own due date count (tenantView.fixDays), the pack's by default.
  */
 export function rightsOf(pack: RulesFacts, cover?: { kind: string; years: number; ends?: string }, fixDays = pack.dueDays): Rights {
-  const days: RightMark[] = pack.clocks.map((c) => ({ at: c.atDay ?? c.days, words: c.label, cite: c.source, ...(c.url ? { url: c.url } : {}), from: c.afterAcceptance ? 'acceptance' : c.afterOffer ? 'offer' : 'claim' }));
+  const days: RightMark[] = pack.clocks.map((c) => ({ at: c.atDay ?? c.days, short: shortOf(c.label), words: c.label, cite: c.source, ...(c.url ? { url: c.url } : {}), from: c.afterAcceptance ? 'acceptance' : c.afterOffer ? 'offer' : 'claim' }));
   const years: RightMark[] = [
-    ...(cover ? [{ at: cover.years, words: `${KIND_WORD[cover.kind] ?? cover.kind} warranty from your builder`, cite: "Your builder's warranty", from: 'handover' as const, ...(cover.ends ? { ends: cover.ends } : {}) }] : []),
-    { at: pack.coverYears, words: 'Limit to sue', cite: pack.coverLabel, from: 'handover' },
+    ...(cover ? [{ at: cover.years, short: `${KIND_WORD[cover.kind] ?? cover.kind} warranty`, words: `${KIND_WORD[cover.kind] ?? cover.kind} warranty from your builder`, cite: "Your builder's warranty", from: 'handover' as const, ...(cover.ends ? { ends: cover.ends } : {}) }] : []),
+    { at: pack.coverYears, short: 'Limit to sue', words: 'Limit to sue', cite: pack.coverLabel, from: 'handover' },
   ];
   return { state: pack.label, due: { at: fixDays, words: pack.dueLabel }, days, years: years.sort((a, b) => a.at - b.at), footer: pack.footer };
 }

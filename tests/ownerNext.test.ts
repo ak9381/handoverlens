@@ -40,7 +40,9 @@ describe('rightsOf', () => {
     expect(rightsOf(RULES['US-TX'], undefined, 45).due.at).toBe(45);
     expect(r.days.map((d) => [d.at, d.from])).toEqual([[35, 'claim'], [60, 'claim'], [25, 'offer'], [60, 'acceptance']]);
     for (const d of r.days) expect(d.cite).toMatch(/§27\.004/);
-    expect(r.years).toEqual([{ at: 10, words: 'Limit to sue', cite: RULES['US-TX'].coverLabel, from: 'handover' }]);
+    expect(r.years).toEqual([{ at: 10, short: 'Limit to sue', words: 'Limit to sue', cite: RULES['US-TX'].coverLabel, from: 'handover' }]);
+    expect(r.days.map((d) => d.short)).toEqual(['Inspect', 'Offer', 'You answer', 'Repairs done']);
+    expect(rightsOf(RULES['US-CA']).days.map((d) => d.short)).toEqual(['Reply', 'Inspect', 'Offer', 'Repairs done']);
     expect(r.footer).toMatch(/^Information only, not legal advice/);
     expect(RIGHTS_NOTE).toBe('Information only, not legal advice.');
   });

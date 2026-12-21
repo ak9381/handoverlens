@@ -101,3 +101,33 @@ p, h1, h2, ul { margin: 0; }
 .shutter.on::after { inset: 18px; background: #B3261E; }
 .tip { position: absolute; left: 0; top: 0; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; border: 3px solid #B3261E; outline: 2px solid #F3F5F6; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) { .tip { transition: transform 120ms ease-out; } }
+
+/* after the fixers: your rights here (a line of days, a line of years, marks open their citation) and the steps to ask for */
+.part { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; }
+.strong { font-weight: 800; }
+.rl { display: grid; grid-template-columns: 44px 1fr; align-items: start; gap: 4px 8px; }
+.rl-cap { padding-top: 10px; font-size: 12px; line-height: 16px; color: var(--subtle); }
+.rl-track { position: relative; height: 60px; margin-right: 40px; }
+.rl-track::before { content: ''; position: absolute; left: 0; right: 0; top: 17px; height: 2px; background: var(--border); }
+.rl-track::after { content: ''; position: absolute; left: 0; top: 8px; height: 20px; border-left: 2px solid var(--ink); }
+.rl-mark { position: absolute; top: 0; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.rl-mark .n { display: grid; place-items: center; min-width: 36px; height: 36px; padding: 0 4px; border: 2px solid var(--ink); background: var(--raised); font: 700 14px/1 var(--mono); }
+.rl-mark .s { font-size: 12px; line-height: 16px; color: var(--subtle); white-space: nowrap; }
+.rl-mark[aria-expanded='true'] .n { background: var(--ink); color: var(--on-ink); }
+.rl-later { list-style: none; padding: 0 0 0 52px; display: flex; flex-direction: column; gap: 4px; }
+.rl-seg { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 8px; border: 1px solid var(--border); background: none; text-align: left; cursor: pointer; }
+.rl-seg .bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--sunken); }
+.rl-seg b, .rl-seg .small { position: relative; }
+.rl-seg[aria-expanded='true'] { border-color: var(--ink); }
+.rl-cite, .ask-proof { padding: 12px; background: var(--sunken); font-size: 14px; line-height: 20px; display: flex; flex-direction: column; gap: 4px; }
+.rl-more summary { cursor: pointer; font-size: 14px; color: var(--subtle); min-height: 44px; display: flex; align-items: center; }
+.ask-rail { list-style: none; padding: 0 0 4px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(84px, 1fr); overflow-x: auto; scroll-snap-type: x proximity; }
+.ask-rail li { position: relative; scroll-snap-align: start; }
+.ask-rail li + li::before { content: ''; position: absolute; left: 0; right: 50%; top: 22px; height: 2px; background: var(--border); }
+.ask-rail li:not(:last-child)::after { content: ''; position: absolute; left: 50%; right: 0; top: 22px; height: 2px; background: var(--border); }
+.ask-step { position: relative; z-index: 1; display: grid; justify-items: center; gap: 8px; width: 100%; padding: 0 4px 8px; border: 0; background: none; color: var(--ink); text-align: center; cursor: pointer; }
+.ask-step .dot { display: grid; place-items: center; width: 44px; height: 44px; border: 2px solid var(--ink); background: var(--raised); }
+.ask-step .dot svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.ask-step.critical .dot { outline: 2px solid var(--ink); outline-offset: 3px; }
+.ask-step .w { font-size: 12px; line-height: 16px; }
+.ask-step[aria-expanded='true'] .dot { background: var(--ink); color: var(--on-ink); }

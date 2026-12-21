@@ -45,6 +45,10 @@ async function run(width) {
     await go(page, '?mock&persona=tenant&unit=A-12-1204');
     const own = await call(page, 'tenantRaiseSnag', { room: 'Master bedroom', description: 'Damp patch on the bedroom ceiling after rain', dataUrl: dataUrl(PHOTO.problem) });
     const item = own.ok ? own.data.ref : '';
+    // What happens next for that homeowner (Lane E): from rules and the procedure library, never a model.
+    const nx = own.ok ? own.data.next : undefined;
+    await chk(page, !!nx && nx.ref === item && nx.rights && nx.rights.days.every((d) => !!d.cite) && /not legal advice/.test(nx.rights.footer), `public ${w} next: the report returns the state's rules, each cited, information only`);
+    await chk(page, !!nx && typeof nx.trade === 'string' && Array.isArray(nx.procedure ? nx.procedure.steps : []), `public ${w} next: the trade and the steps to ask for come with it (${nx && nx.trade}, ${nx && nx.procedure ? nx.procedure.steps.length : 0} steps)`);
     const sent = await call(page, 'sendFixerRequest', { trade: 'roofer', zip: '78701', defect: 'Damp patch on the bedroom ceiling after rain', area: 'Upstairs bedroom ceiling', photoRead: 'A brown damp stain on a ceiling near the wall.', issueKey: item });
     const names = sent.ok && sent.data.sent ? sent.data.sentTo.map((x) => x.fixer) : [];
     await chk(page, !!item && names.includes(JOIN.name), `public ${w} job: the homeowner's job reaches ${JOIN.name} among the nearest roofers (${names.join(', ') || (sent.ok ? sent.data.message : sent.error.message)})`);

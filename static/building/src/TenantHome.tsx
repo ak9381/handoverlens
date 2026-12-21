@@ -2,8 +2,9 @@
 // Demo-mode persona inside the app; a real tenant portal (JSM or external) is post-hackathon.
 // The proof leads: the unit plan with a pin per problem, then each problem's photos (what was reported against the
 // latest repair photo, on one slider) with its status in one sentence. The words and the history are behind a tap.
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { TenantView, TenantSnag } from '@app/service/service';
+import type { OwnerNext as Next } from '@app/core/ownerNext';
 import { fmtDate } from '@app/core/rera';
 import { unitWords } from '@app/core/property';
 import { call, useAfterWrite } from './api';
@@ -15,6 +16,10 @@ import { MiniRail, railKinds } from './viz';
 import { pinOnImage, usePlanImage } from './PlanImage';
 import { ReplayButton } from './Replay';
 import { AiLine, CompareSlider, usePhotoUrl } from './BeforeAfter';
+
+// What happens next after a report, and the rights picture, load in their own chunk (the shell is near its size budget).
+const OwnerNext = lazy(() => import('./OwnerNext'));
+const HomeRights = lazy(() => import('./OwnerNext').then((m) => ({ default: m.HomeRights })));
 
 const isOpen = (s: TenantSnag) => s.status.tone === 'open' || s.status.tone === 'fixing';
 // Open problems first, then anything else, then the fixed ones. The service already sorts each group newest first.
@@ -57,6 +62,7 @@ export default function TenantHome() {
   const [err, setErr] = useState<string | null>(null);
   const [reporting, setReporting] = useState(() => new URLSearchParams(location.search).has('report'));
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
+  const [next, setNext] = useState<Next | null>(null);
   const openBtn = useRef<HTMLButtonElement>(null);
   const top = useRef<HTMLElement>(null);
   const wasReporting = useRef(reporting);
@@ -119,20 +125,22 @@ export default function TenantHome() {
           {v.drawing && <UnitPins drawing={v.drawing} snags={snags} />}
           {!reporting && (
             <div className="hl-home-bar">
-              <button ref={openBtn} className="hl-btn primary hl-tenant-cta" data-variant="primary" data-testid="tenant-report-open" onClick={() => { setMsg(null); setTapped(true); setReporting(true); }}><Icon name="plus" size={18} />Report a problem</button>
+              <button ref={openBtn} className="hl-btn primary hl-tenant-cta" data-variant="primary" data-testid="tenant-report-open" onClick={() => { setMsg(null); setNext(null); setTapped(true); setReporting(true); }}><Icon name="plus" size={18} />Report a problem</button>
             </div>
           )}
         </header>
         {msg && <div className={`hl-msg ${msg.kind}`} role="status"><Icon name="check" size={14} />{msg.text}</div>}
         {err && <ErrorMsg message={err} />}
+        {next && <Suspense fallback={null}><OwnerNext next={next} rules={v.rules} onClose={() => setNext(null)} /></Suspense>}
         {reporting && (
           <ReportForm
             rooms={v.unit.rooms}
             reveal={tapped}
             onCancel={() => setReporting(false)}
-            onDone={async (ref) => {
+            onDone={async (ref, after) => {
               setReporting(false);
               setMsg({ kind: 'success', text: `Thank you, we logged it as ${ref}. The site team will look at it.` });
+              if (after) setNext(after);
               await load();
             }}
           />
@@ -193,7 +201,7 @@ function OnePhoto({ photo }: { photo: NonNullable<TenantSnag['photo']> }) {
 }
 
 /** rules: dates are the property's calendar days (its rules pack's zone), not the reader's. */
-function TenantSnagCard({ s, rules, ask, onAnswered }: { s: TenantSnag; rules?: TenantView['rules']; ask?: boolean; onAnswered?: () => void }) {
+export function TenantSnagCard({ s, rules, ask, onAnswered }: { s: TenantSnag; rules?: TenantView['rules']; ask?: boolean; onAnswered?: () => void }) {
   const [openHist, setOpenHist] = useState(false);
   const histId = useId();
   // The chip says the state word staff see; the service's plain sentence under it says what that means here.
@@ -262,7 +270,7 @@ function TenantSnagCard({ s, rules, ask, onAnswered }: { s: TenantSnag; rules?: 
   );
 }
 
-function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reveal: boolean; onCancel: () => void; onDone: (ref: string) => void }) {
+function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reveal: boolean; onCancel: () => void; onDone: (ref: string, next?: Next) => void }) {
   const [room, setRoom] = useState('');
   const [text, setText] = useState('');
   const [photo, setPhoto] = useState<{ dataUrl: string; sha: string; capturedAt: string; name: string } | null>(null);
@@ -323,9 +331,9 @@ function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reve
         <button className="hl-btn primary" data-variant="primary" data-testid="tenant-report-submit" disabled={busy || !room || short} aria-describedby={why ? 't-report-why' : undefined} onClick={async () => {
           setBusy(true);
           setErr(null);
-          const r = await call<{ ref: string }>('tenantRaiseSnag', { room, description: text, ...(danger ? { urgent: true } : {}), ...(photo ? { dataUrl: photo.dataUrl, sha: photo.sha, capturedAt: photo.capturedAt } : {}) });
+          const r = await call<{ ref: string; next?: Next }>('tenantRaiseSnag', { room, description: text, ...(danger ? { urgent: true } : {}), ...(photo ? { dataUrl: photo.dataUrl, sha: photo.sha, capturedAt: photo.capturedAt } : {}) });
           setBusy(false);
-          if (r.ok) onDone(r.data.ref);
+          if (r.ok) onDone(r.data.ref, r.data.next);
           else setErr(r.error.message);
         }}>Send report</button>
         <button className="hl-btn subtle" type="button" onClick={onCancel}>Cancel</button>
@@ -458,7 +466,8 @@ function Cover({ v, kind }: { v: TenantView; kind?: string }) {
         )}
         <p>{v.possessionDate ? `Counted from ${v.rules.handoverWord} on ${f(v.possessionDate)}.` : ''}{v.liabilityEnds ? ` Limit to sue ends ${f(v.liabilityEnds)}.` : ''}</p>
         <p>The limit to sue is {v.rules.coverLabel}. Repair dates on this page come from the same rules pack.</p>
-        <p>{v.rules.footer}</p>
+        {/* The state's rules as a line of days (the site's fix days) and years, each citation behind a tap. */}
+        <Suspense fallback={null}><HomeRights rules={v.rules} fixDays={v.fixDays} cover={lead ? { kind: lead.kind, years: lead.years, ends: lead.ends } : undefined} /></Suspense>
         <small>From the {v.rules.label} rules pack, for information only.</small>
       </details>
     </section>
