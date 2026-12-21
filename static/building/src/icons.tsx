@@ -10,6 +10,7 @@ const PATHS = {
   phone: <><path d="M6 2.5h8v15H6z" /><path d="M9 14.5h2" /></>,
   lock: <><path d="M6.5 9V5.5L8 4h4l1.5 1.5V9" /><path d="M4 9h12v8.5H4z" /><path d="M10 12v2.5" /></>,
   check: <path d="M4 10.5l4 4 8-9" />,
+  bell: <><path d="M5 13.5V9a5 5 0 0 1 10 0v4.5l1.5 1.5h-13z" /><path d="M8.5 17h3" /></>,
   clock: <><circle cx="10" cy="10" r="7.25" /><path d="M10 5.5V10h3.5" /></>,
   crew: <><circle cx="7.5" cy="6.5" r="2.5" /><path d="M2.5 17v-3l2-2h6l2 2v3" /><circle cx="14" cy="7" r="2" /><path d="M14.5 12h1l2 2v3" /></>,
   ruler: <><path d="M2 7h16v6H2z" /><path d="M5 7v2.5M8 7v3.5M11 7v2.5M14 7v3.5" /></>,

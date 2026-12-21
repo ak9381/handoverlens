@@ -269,7 +269,7 @@ describe('Field cases around the re-check', () => {
     expect(r.ok && r.data.askedOwner).toBe(true);
     expect(jira.comments.filter((c) => c.key === 'DCP-7').map((c) => c.body).join(' ')).toMatch(/could not get in/);
     const t = await svc.getItemThread(me, { issueKey: 'HL-8' });
-    expect(t.ok && t.data.rows.at(-1)?.words).toBe('Tried to re-check: no access');
+    expect(t.ok && t.data.rows.filter((r) => r.action !== 'owner_told').at(-1)?.words).toBe('Tried to re-check: no access');
     expect((await store.getSnag('HL-8'))!.state).toBe('closed');
   });
 

@@ -23,6 +23,7 @@ import { parseSpoken, spokenNumber } from '@app/core/spoken';
 import type { PhotoLook } from '@app/core/look';
 import { ErrorMsg, HoldTag, Skeleton, Spinner, Stepper, WhyDisabled } from './ui';
 import ContractorActions from './ContractorActions';
+import VisitClock from './VisitClock';
 import NextJob from './NextJob';
 import { PortalPayer } from './Dispute';
 import { Icon } from './icons';
@@ -553,6 +554,7 @@ function ContractorStep() {
           return r.ok;
         }} />
       )}
+      {v.visit && <div className="hl-notice" data-testid="portal-visit"><VisitClock at={v.visit.at} when={v.visit.when} hours={v.workHours} reply={v.visit.reply} showReply /></div>}
       {v.charge && <p className="hl-portal-charge" data-testid="portal-charge"><Icon name="clock" size={14} /> <span>{v.charge}</span></p>}
       {v.laborAsks && <LaborAsks asks={v.laborAsks} timeZone={zone} onSent={load} send={(_a, body) => call('portalLaborEvidence', { requestKey: requestParam(), ...body })} />}
       {quick && v.waitingOnWitness.length > 0 && <div className="hl-helper">The site engineer checks it next.</div>}
@@ -569,7 +571,8 @@ function ContractorStep() {
         <ContractorActions
           busy={busy}
           onDispute={async (reason) => { const r = await call('portalDispute', { reason, requestKey: requestParam() }); setMsg(r.ok ? { kind: 'success', text: 'Sent back to the site team to re-route.' } : { kind: 'error', text: r.error.message }); }}
-          onAccess={async (when) => { const r = await call<{ askedOwner: boolean }>('portalNeedAccess', { when, requestKey: requestParam() }); setMsg(r.ok ? { kind: 'success', text: r.data.askedOwner ? 'The owner has been asked.' : 'The site team has been told.' } : { kind: 'error', text: r.error.message }); }}
+          hours={v.workHours}
+          onAccess={async (when, at) => { const r = await call<{ askedOwner: boolean }>('portalNeedAccess', { when, at, requestKey: requestParam() }); setMsg(r.ok ? { kind: 'success', text: r.data.askedOwner ? 'The owner has been asked.' : 'The site team has been told.' } : { kind: 'error', text: r.error.message }); if (r.ok) await load(); }}
         />
       </div>
       <ReplayButton requestKey={requestParam() ?? ''} />

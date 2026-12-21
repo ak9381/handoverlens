@@ -41,6 +41,8 @@ import { LoopDesk } from './loop';
 import { RecheckDesk } from './recheck';
 import { WalkDesk } from './qaWalk';
 import { DisputeDesk } from './dispute';
+import { APP_ACTOR } from '../core/thread';
+import { validVisit, visitKey, visitWords, type VisitAnswer, type VisitMeta } from '../core/visitTime';
 import { SendListDesk } from './sendList';
 import { isHazard } from '../core/hazard';
 import { parseSeverity, parseWalk, severityOf, suggestsQuickFix, SEVERITY_WORDS, WITHDRAWN_LABEL, CAPTURE_PROPERTY, type Severity } from '../core/severity';
@@ -254,7 +256,8 @@ export class HandoverService {
     const st = await this.ownerStatus(sn);
     if (st.label === sn.ownerNotified) return;
     await this.deps.jira.commentOnRequest(sn.ownerRequestKey, `${st.label}. ${st.detail}`);
-    await this.store.atomically([{ kind: 'snag', value: { ...sn, ownerNotified: st.label } }]);
+    // Each notice is a row on the item's trail (the bell mark), not only the last label.
+    await this.store.atomically([{ kind: 'snag', value: { ...sn, ownerNotified: st.label } }, { kind: 'audit', value: await this.audit(sn.issueKey, APP_ACTOR, 'owner_told', { line: st.label }) }]);
   }
 
   private async ownerStatus(sn: Snag): Promise<{ label: string; detail: string }> {
@@ -1800,6 +1803,9 @@ export class HandoverService {
         ...(comeback ? { comeback } : {}),
         ...(c.snag.cameBackAs ? { cameBackAs: c.snag.cameBackAs } : {}),
         ...door,
+        // The proposed visit and the owner's answer; the site's work hours for the clock face (the crew, or a visit to set against).
+        ...(await this.visitFor(c.snag)),
+        ...(crewView || c.snag.accessRequest ? await this.workHours() : {}),
         // The site walk's answers, as suggestions for QA triage (the site team only).
         ...(walk ? { walk } : {}),
         // The photo read (Gemma on Workers AI, stored on the item): a suggestion for the site team, never a decision.
@@ -2624,25 +2630,55 @@ export class HandoverService {
   }
 
   /** "Need access": after handover the owner is asked on their portal request; before, the site lead (QA) sees it. */
-  async needAccess(caller: Caller, p: { issueKey: string; when: string }): Promise<Result<{ askedOwner: boolean }>> {
+  async needAccess(caller: Caller, p: { issueKey: string; when: string; at?: unknown }): Promise<Result<{ askedOwner: boolean }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       return this.needAccessFor(v, p);
     });
   }
-  private async needAccessFor(v: Viewer, p: { issueKey: string; when: string }): Promise<Result<{ askedOwner: boolean }>> {
+  private async needAccessFor(v: Viewer, p: { issueKey: string; when: string; at?: unknown }): Promise<Result<{ askedOwner: boolean }>> {
     if (v.role !== 'contractor') return fail('FORBIDDEN_ROLE', 'The contractor asks for access.');
     const sn = await this.store.getSnag(String(p?.issueKey));
     if (!sn) return fail('NOT_FOUND', 'Unknown punch item');
     const blocked = await this.guard(v, sn);
     if (blocked) return blocked;
-    const when = String(p.when ?? '').trim().slice(0, 120);
+    // A picked day and time (the time picker) is kept as it was picked; the words follow from it when none were typed.
+    const at = validVisit(p.at) ? p.at : undefined;
+    const typed = String(p.when ?? '').trim().slice(0, 120);
+    const when = typed.length >= 3 ? typed : at ? visitWords(at) : typed;
     if (when.length < 3) return fail('VALIDATION', 'Suggest a day and time.');
     const askedOwner = !!sn.ownerRequestKey;
     if (sn.ownerRequestKey) await this.deps.jira.commentOnRequest(sn.ownerRequestKey, `The repair crew needs to get into your home for this. They suggest: ${when}. Reply here if that doesn't suit you.`).catch(() => undefined);
     await this.commit([{ kind: 'snag', value: { ...sn, accessRequest: `${when} (asked ${siteDay(this.now(), this.rulesOf(await this.store.getSettings()).timeZone)})` } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'access_requested', { when, askedOwner }) }]);
+    // A new proposal clears the owner's earlier answer.
+    await this.store.putMeta(visitKey(sn.issueKey), at ? { at } : null);
     return ok({ askedOwner });
+  }
+
+  /** The proposed visit with its picked time and the owner's answer; one read, only while a visit is proposed. */
+  private async visitFor(sn: Snag): Promise<{ visit?: Visit }> {
+    if (!sn.accessRequest || DONE_STATES.includes(sn.state)) return {};
+    return visitOf(sn, (await this.store.getMeta<VisitMeta>(visitKey(sn.issueKey))) ?? undefined);
+  }
+
+  /** The owner answers the crew's proposed visit: it suits them, or another time. The crew's request hears it too. */
+  async answerVisit(caller: Caller, p: { ref?: unknown; answer?: unknown }): Promise<Result<{ answer: VisitAnswer }>> {
+    return this.safe(async () => {
+      const tv = await this.tenantViewer(caller);
+      if ('ok' in tv) return tv;
+      const sn = await this.store.getSnag(String(p?.ref ?? '').trim().toUpperCase());
+      if (!sn || sn.unitId !== tv.unitId) return fail('NOT_FOUND', 'That item is not in your home.');
+      if (p?.answer !== 'suits' && p?.answer !== 'another') return fail('VALIDATION', 'answer is suits or another.');
+      if (!sn.accessRequest || DONE_STATES.includes(sn.state)) return fail('INVALID_STATE', 'No visit is proposed for this item.');
+      const answer: VisitAnswer = p.answer;
+      const m = (await this.store.getMeta<VisitMeta>(visitKey(sn.issueKey))) ?? {};
+      if (m.reply?.answer === answer) return ok({ answer });
+      await this.store.putMeta(visitKey(sn.issueKey), { ...m, reply: { answer, at: this.now() } });
+      await this.commit([{ kind: 'audit', value: await this.audit(sn.issueKey, TENANT_ACTOR(sn.unitId), 'visit_answered', { answer }) }]);
+      if (sn.portalRequestKey) await this.deps.jira.commentOnRequest(sn.portalRequestKey, answer === 'suits' ? 'The owner says the visit time suits them.' : 'The owner asks for another visit time. Propose a new one.').catch(() => undefined);
+      return ok({ answer });
+    });
   }
 
   /**
@@ -3050,7 +3086,7 @@ export class HandoverService {
       // Read again: the comments take a second or so, and QA may have signed the item meanwhile (never write the old copy).
       const cur = await this.store.getSnag(sn.issueKey);
       if (!cur || DONE_STATES.includes(cur.state)) continue;
-      await this.store.atomically([{ kind: 'snag', value: { ...cur, nudgedOn: today } }]);
+      await this.store.atomically([{ kind: 'snag', value: { ...cur, nudgedOn: today } }, ...(sn.ownerRequestKey ? [{ kind: 'audit' as const, value: await this.audit(sn.issueKey, APP_ACTOR, 'owner_nudged') }] : [])]);
       nudged++;
       // Belle's hop on the Agents lens: the reminder she sent today (one per item, the newest).
       const c = await this.loadChain(sn.issueKey).catch(() => undefined);
@@ -3195,6 +3231,8 @@ export class HandoverService {
         ...(await this.portalCharge(c, pc.v)),
         ...(c.payer ? { payer: { payer: c.payer.payer, explanation: c.payer.explanation, status: c.payer.status, ...(c.payer.dispute ? { dispute: { reason: c.payer.dispute.reason, decision: c.payer.dispute.decision, decisionReason: c.payer.dispute.decisionReason, to: c.payer.dispute.to } } : {}) } } : {}),
         ...(await this.doorView(c.snag.unitId, pc.v.demoMode, pc.v.accountId)),
+        ...(await this.visitFor(c.snag)),
+        ...(await this.workHours()),
       });
     });
   }
@@ -3222,11 +3260,11 @@ export class HandoverService {
       return this.disputeFor(pc.v, { issueKey: pc.key, reason: p.reason });
     });
   }
-  async portalNeedAccess(caller: Caller, p: { requestKey: string; when: string }): Promise<Result<{ askedOwner: boolean }>> {
+  async portalNeedAccess(caller: Caller, p: { requestKey: string; when: string; at?: unknown }): Promise<Result<{ askedOwner: boolean }>> {
     return this.safe(async () => {
       const pc = await this.portalContractor(caller, p?.requestKey);
       if ('ok' in pc) return pc;
-      return this.needAccessFor(pc.v, { issueKey: pc.key, when: p.when });
+      return this.needAccessFor(pc.v, { issueKey: pc.key, when: p.when, at: p.at });
     });
   }
 
@@ -4136,6 +4174,8 @@ export class HandoverService {
   sendFixerRequest(caller: Caller, p: Record<string, unknown>) { return this.fixers.sendFixerRequest(caller, p); }
   fixerReplies(caller: Caller, p: { jobId?: string }) { return this.fixers.fixerReplies(caller, p); }
   pickFixer(caller: Caller, p: { jobId?: string; fixer?: string }) { return this.fixers.pickFixer(caller, p); }
+  sendItemJob(caller: Caller, p: { issueKey?: unknown; fixer?: unknown }) { return this.fixers.sendItemJob(caller, p); }
+  itemFixerJob(caller: Caller, p: { issueKey?: unknown }) { return this.fixers.itemFixerJob(caller, p); }
   vpBrief(caller: Caller, p: { contractor?: string } = {}) { return this.vp.vpBrief(caller, p); }
   writeVpReport(caller: Caller) { return this.vp.writeVpReport(caller); }
   contractorScorecard(caller: Caller, p: Parameters<BillingDesk['contractorScorecard']>[1] = {}) { return this.billing.contractorScorecard(caller, p); }
@@ -4828,7 +4868,7 @@ export class HandoverService {
       ...(sn.ownerConfirmedAt ? { confirmedAt: sn.ownerConfirmedAt } : {}),
       ...(comebacks.has(sn.issueKey) ? { cameBack: true } : {}),
       // The crew's next visit, when they asked for access (needAccess, the same words the owner got on the portal).
-      ...(sn.accessRequest && !DONE_STATES.includes(sn.state) ? { nextVisit: sn.accessRequest.replace(/\s*\(asked [^)]*\)$/, '') } : {}),
+      ...(await this.visitFor(sn).then(({ visit }) => (visit ? { nextVisit: visit.when, ...(visit.at ? { visitAt: visit.at } : {}), ...(visit.reply ? { visitReply: visit.reply } : {}) } : {}))),
     };
   }
 
@@ -6565,6 +6605,8 @@ export type PortalView = {
   planApproved: boolean; rules: RulesSummary;
   /** Who pays as drafted from the confirmed cause, and the crew's dispute of it (C1). */
   payer?: { payer: string; explanation: string; status: PayerDraft['status']; dispute?: Pick<NonNullable<PayerDraft['dispute']>, 'reason' | 'decision' | 'decisionReason' | 'to'> };
+  /** The crew's proposed visit and the owner's answer (lane H F14), and the site's work hours for the clock face (F15). */
+  visit?: Visit; workHours?: TenantView['workHours'];
   /** The contractor's own claims over the allowance, waiting on the engineer (contractor portal only). */
   claims?: { seq: number; reason: string }[];
   /** Days this item was worked with workers not seen on site: "2 workers not seen on site on Dec 8. Show who worked." */
@@ -6611,7 +6653,7 @@ export type TenantAck = { unitId: string; at: string; name: string; openAtSignOf
 /** canConfirm: the owner can answer "Is it fixed?" (fixed, not answered, not reopened). cameBack: they said no and it was reopened. */
 /** The owner's raise against final: two photos, plain labels, and the AI check when it is about them. */
 export type OwnerBeforeAfter = { before: Phase; after: Phase; compare?: PhotoCompare };
-export type TenantSnag = { beforeAfter?: OwnerBeforeAfter; /** The item's one photo, when there is no second one to set it against. */ photo?: Phase; ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string; /** A repair step's number in the plan. */ step?: number }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true; /** The crew's suggested visit (their access request), while the repair is open. */ nextVisit?: string };
+export type TenantSnag = { beforeAfter?: OwnerBeforeAfter; /** The item's one photo, when there is no second one to set it against. */ photo?: Phase; ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string; /** A repair step's number in the plan. */ step?: number }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true; /** The crew's suggested visit (their access request), while the repair is open. */ nextVisit?: string; /** Its picked day and time, and the owner's answer. */ visitAt?: string; visitReply?: VisitAnswer };
 /** Fixed and proven, not yet answered, and not already reopened as a comeback. */
 export const canOwnerConfirm = (sn: Snag, comebacks: Set<string>) => DONE_STATES.includes(sn.state) && sn.state !== 'no_defect' && !sn.ownerConfirmedAt && !comebacks.has(sn.issueKey);
 /** Trades a state licenses (plumber, electrician, HVAC contractor): only a work order for that trade takes the work. */
@@ -6682,6 +6724,12 @@ export function waitingWords(w: string): string {
 /** The crew's hand-back still open: "Not our work" until a contractor is picked, "Need access" until the item is done. */
 export const HANDBACK = 'handback:';
 export type RolePerson = { accountId: string; name: string; role?: Role; you?: true };
+/** The proposed visit as the crew and the site team see it: the words, the picked time and the owner's answer. */
+export type Visit = { when: string; at?: string; reply?: VisitAnswer };
+export function visitOf(s: Snag, m: VisitMeta | undefined): { visit?: Visit } {
+  if (!s.accessRequest || DONE_STATES.includes(s.state)) return {};
+  return { visit: { when: s.accessRequest.replace(/\s*\(asked [^)]*\)$/, ''), ...(m?.at ? { at: m.at } : {}), ...(m?.reply ? { reply: m.reply.answer } : {}) } };
+}
 export function handBackOf(s: Snag, handedBack: boolean): 'notOurs' | 'access' | undefined {
   if (DONE_STATES.includes(s.state)) return undefined;
   if (handedBack && !s.woId) return 'notOurs';
@@ -6698,6 +6746,8 @@ export type PlanView = { tower: string; property?: import('../core/property').Pr
 export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string; /** The crew by source (claim, muster, confirmation); site staff and contractors only. */ crew?: CrewSources; /** A procedure change added this step after this many comebacks. */ addedAfter?: number; /** A procedure change tightened one of this step's limits, from what to what, after this many comebacks. */ tightened?: { kind: import('../core/comebacks').LimitKind; from: string; to: string; after: number }; /** A claim waiting on an engineer: what accepting it releases on the open pay app (engineers who see money only). */ claimRelease?: { amount: number; currency: string; label: string; /** Crew not seen on site: stays held after Accept, until crew evidence is accepted. */ held?: number } };
 export type SnagChain = {
   snag: Snag; unit?: Unit; workorder?: WorkOrder; workorders: WorkOrder[]; rca?: Rca; plan?: FixPlan; procedure?: Procedure; pageChanged: boolean;
+  /** The crew's proposed visit (lane H F14) and the site's work hours for its clock face (F15). */
+  visit?: Visit; workHours?: TenantView['workHours'];
   stages: ChainStage[]; gate: GateResult; payer?: PayerDraft; /** The back-charge ledger row (site team and contractors only). */ ledger?: import('../core/ledger').LedgerRow; audit: AuditEntry[]; viewer: { role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string; ownProperty?: boolean } | null;
   names: Record<string, string>; stateLabel: string; waitingOn: string; due: import('../core/rera').Due; rules: RulesSummary;
   /** Quick fix lane: the latest after photo record. */

@@ -198,6 +198,7 @@ resolver.define('issueCharge', async (req: Req) => service().issueCharge(caller(
 resolver.define('suggestChecker', async (req: Req) => service().suggestChecker(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('disputeItem', async (req: Req) => service().disputeItem(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('needAccess', async (req: Req) => service().needAccess(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('answerVisit', async (req: Req) => service().answerVisit(caller(req), req.payload ?? {}));
 // Fixer network: the fixer's own request in the portal (join form, job reply), and QA's check of who joined.
 resolver.define('fixerPortalView', async (req: Req) => service('app').fixerPortalView(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('fixerJoinSave', async (req: Req) => service('app').fixerJoinSave(caller(req), { ...(req.payload ?? {}), requestKey: portalRequestKey(req) }));
@@ -233,6 +234,8 @@ resolver.define('nearbyContractors', async (req: Req) => service().nearbyContrac
 resolver.define('sendFixerRequest', async (req: Req) => service().sendFixerRequest(caller(req), (req.payload ?? {}) as Record<string, unknown>));
 resolver.define('fixerReplies', async (req: Req) => service().fixerReplies(caller(req), { jobId: String(req.payload?.jobId ?? '') }));
 resolver.define('pickFixer', async (req: Req) => service().pickFixer(caller(req), { jobId: String(req.payload?.jobId ?? ''), fixer: String(req.payload?.fixer ?? '') }));
+resolver.define('sendItemJob', async (req: Req) => service().sendItemJob(caller(req), { issueKey: issueKeyOf(req), fixer: req.payload?.fixer }));
+resolver.define('itemFixerJob', async (req: Req) => service().itemFixerJob(caller(req), { issueKey: issueKeyOf(req) }));
 // Materials for this repair: the card reads the draft; only a person pressing "Send to purchasing" creates the Jira item.
 resolver.define('getMaterials', async (req: Req) => service().getMaterials(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('sendMaterialRequest', async (req: Req) => service().sendMaterialRequest(caller(req), { issueKey: issueKeyOf(req), items: req.payload?.items }));

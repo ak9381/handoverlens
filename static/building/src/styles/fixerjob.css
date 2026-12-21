@@ -1,0 +1,7 @@
+/* The fixer job on the punch item (ItemFixerJob.tsx): the offers row as the owner sees it, price and day as chips. */
+.hl-item-fixer { display: grid; gap: var(--hl-s-100); margin-top: var(--hl-s-100); }
+.hl-fixer-chips { display: inline-flex; flex-wrap: wrap; gap: var(--hl-s-050); }
+.hl-fixer-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 var(--hl-s-075, 6px); border-radius: var(--hl-r-pill, 999px); background: var(--hl-neutral-soft); font-variant-numeric: tabular-nums; font-size: var(--hl-fs-small); color: var(--hl-text); }
+.hl-fixer-slot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); margin: 0; min-height: 44px; padding: 0 var(--hl-s-100); border: 1px solid var(--hl-verified); border-radius: var(--hl-r-sm); }
+.hl-fixer-slot .face { display: grid; place-items: center; width: 32px; height: 32px; background: var(--hl-verified-soft); color: var(--hl-verified-text); }
+.hl-fixer-price { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: var(--hl-r-xs); background: var(--hl-verified-soft); color: var(--hl-verified-text); font-weight: 600; font-variant-numeric: tabular-nums; }

@@ -33,11 +33,13 @@ import { MoneyRow, SeeOnTower } from './viz';
 import WallSection from './WallSection';
 import PlanRail from './PlanRail';
 import ContractorActions from './ContractorActions';
+import VisitClock from './VisitClock';
 import { illustrationUrl, isSeedPhoto, seedSampleUrl } from '@app/seed/illustrations';
 import { PlanThumb, pinOnImage } from './PlanImage';
 import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
 import { CheckVideo, FrameStrip, RecordVideo, panelVideo } from './Inspection';
+const ItemFixerJob = lazy(() => import('./ItemFixerJob'));
 import { markLine, rejectReason } from '@app/core/inspection';
 import { provenTitle, signedLine, tidyName } from './words';
 // The room scan sits in the fold: its code arrives beside the panel's, not inside it (the panel chunk's size budget).
@@ -852,14 +854,15 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
           {snag.triage === 'pending' && <TriageBox key={`${snag.room}|${snag.discipline}|${!!snag.urgent}|${data.look?.status ?? ''}${data.look?.round ?? ''}`} data={data} role={role} busy={busy} act={act} />}
           {!contractor && !proofFirst && detailRow}
           {!contractor && !proofFirst && context}
-          {snag.accessRequest && !done && <div className="hl-notice">Access requested: {snag.accessRequest}</div>}
+          {/* The crew's proposed visit on a clock face against the work hours, and the owner's answer as a cell. */}
+          {data.visit && !done && <div className="hl-notice" data-testid="visit-notice"><VisitClock at={data.visit.at} when={`Access requested: ${data.visit.when}`} hours={data.workHours} reply={data.visit.reply} showReply /></div>}
           {data.pageChanged && <div className="hl-msg warning">The procedure page changed since this plan was approved.</div>}
           {!done && (snag.state === 'chain_complete' || pending.length > 0) && <Checkers issueKey={snag.issueKey} />}
           {!recording && stepList}
           <ReplayButton key={snag.issueKey} issueKey={snag.issueKey} />
           {materials && matTop && materials}
           {contractor && !done && snag.woId && snag.state !== 'chain_complete' && (
-            <ContractorActions busy={busy} onDispute={(reason) => act('disputeItem', { reason }, 'Sent back to the site team to re-route.')} onAccess={(when) => act('needAccess', { when }, 'Your access request is sent.')} />
+            <ContractorActions busy={busy} onDispute={(reason) => act('disputeItem', { reason }, 'Sent back to the site team to re-route.')} onAccess={(when, at) => act('needAccess', { when, at }, 'Your access request is sent.')} hours={data.workHours} />
           )}
           {(contractor || proofFirst) && context}
           {(contractor || proofFirst) && detailRow}
@@ -2373,6 +2376,8 @@ function AssignBox({ data, role, busy, act }: TabProps) {
               </div>
             )}
           </WhoCanFix>
+          {/* The fixer job for this item: send it to a pick with no work order; the replies and the pick, as the owner sees them. */}
+          <Suspense fallback={null}><ItemFixerJob key={pick} issueKey={issueKey} pick={pick && !pickWo ? pick : undefined} fixer={ranked.find((r) => r.name === pick)?.fixer} /></Suspense>
           {listOnly ? fallback : unranked.length > 0 && (
             <details className="hl-assign-other">
               <summary>Not listed above? Pick from the work order list</summary>
