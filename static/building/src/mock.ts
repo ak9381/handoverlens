@@ -329,6 +329,9 @@ export async function createMock() {
   if (q.has('phonestep') && !(await store.listRecords('HL-3')).some((r) => r.channel === 'phone')) await phoneSteps(svc, store, jira);
   // ?portal (mock only): the site has the contractor portal, so a contractor's list can be sent and opened there.
   if (q.has('portal') && !(await store.getSettings()).portal) await store.putSettings({ ...(await store.getSettings()), portal: PREVIEW_PORTAL });
+  // A seeded preview plays the site that setup made: HL on the gated scheme (the validator on Done), so Setup's check
+  // reads it. ?novalidator keeps the site without it.
+  if ((await store.getSettings()).seededAt && !q.has('novalidator')) jiraAdmin.projects.get('HL')!.scheme = 'HL: SmartSnagFix gated';
   // ?demotools: Demo tools turned on in Setup for this load only (a later load without it shows none).
   const st = await store.getSettings();
   if (!!st.demoTools !== q.has('demotools')) await store.putSettings({ ...st, demoTools: q.has('demotools') || undefined });

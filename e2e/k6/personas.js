@@ -82,7 +82,8 @@ async function toTower(page) {
 
 /** 1. Admin: the setup page, the demo seeded, the Teamwork Graph line, reset the demo. */
 async function admin() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&view=admin', '[data-testid="admin"]', { name: 'admin' });
+  // &portal: the site has the contractor portal, as setup makes it with Jira Service Management (Setup checks it).
+  const { context, page, errors } = await openPage(browser, '?mock&reset&portal&view=admin', '[data-testid="admin"]', { name: 'admin' });
   try {
     await chk(page, (await text(page, '#adm-demo-h')) === 'Skyline is set up', `admin: the setup page says the demo is set up ("${await text(page, '#adm-demo-h')}")`);
     const made = await page.evaluate(() => [...document.querySelectorAll('.hl-adm-checks li')].map((l) => l.className));
@@ -167,7 +168,7 @@ async function qa() {
     await chk(page, /^HL-\d+$/.test(key), `qa: the phone capture lands (${cap.ok ? key : cap.error.message})`);
     await timed('qa-look-open', () => go(page, `?mock&role=qa&view=panel&issue=${key}`), visible(page, '[data-testid="look-card"]'));
     const card = await text(page, '[data-testid="look-card"]');
-    await chk(page, /Photo read \(a suggestion\)/.test(card), `qa: the photo read answer card shows, labelled a suggestion ("${card.slice(0, 120)}")`);
+    await chk(page, /Iris, photo read \(a suggestion\)/.test(card), `qa: the photo read answer card shows, labelled a suggestion ("${card.slice(0, 120)}")`);
     const q = await text(page, '[data-testid="look-question"]');
     await chk(page, /Asked on the phone: .+\?$/.test(q), `qa: the read asks one follow-up question ("${q}")`);
     const ans = await call(page, 'lookAnswer', { issueKey: key, answer: 'yes, damp to the touch' });

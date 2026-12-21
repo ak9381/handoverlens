@@ -55,12 +55,14 @@ async function damage() {
     const key = /HL-\d+/.exec(msg)[0];
     const orig = await chain(page, 'HL-8');
     ok(orig.snag.state === 'closed' && (orig.snag.damaged || []).includes(key) && !orig.cameBackAs, 'damage: HL-8 stays Proven (it was fixed) and links the new item');
-    ok(/Its repair damaged something else: HL-\d+/.test(await text(page, '[data-testid="damage-to"]')), 'damage: HL-8\'s panel shows the link');
+    // The key tag is a pair (tower button, small Jira icon): innerText breaks the line before it, the screen does not.
+    ok(/Its repair damaged something else: HL-\d+/.test((await text(page, '[data-testid="damage-to"]')).replace(/\s+/g, ' ')), 'damage: HL-8\'s panel shows the link');
+    ok((await count(page, `[data-testid="damage-to"] [data-testid="tag-open-${key}"]`)) === 1 && (await count(page, `[data-testid="damage-to"] [data-testid="jira-link-${key}"]`)) === 1, 'damage: the link opens the tower, with a small Jira link beside it');
     const c = await chain(page, key);
     ok(c.snag.causedBy && c.snag.causedBy.issueKey === 'HL-8' && c.snag.causedBy.woId === 'WO-121' && c.snag.lane === 'proven' && c.snag.room === 'Living', `damage: ${key} carries the link and the full procedure`);
     ok(c.plan && c.plan.proposedCause === 'other_trade', `damage: the plan's cause draft is other trade (${c.plan ? c.plan.proposedCause : 'no plan'})`);
     await panel(page, `?mock&role=qa&view=panel&issue=${key}`);
-    ok(/Damaged during the repair of HL-8/.test(await text(page, '[data-testid="damage-from"]')), 'damage: the new item\'s panel shows the link back');
+    ok(/Damaged during the repair of HL-8/.test((await text(page, '[data-testid="damage-from"]')).replace(/\s+/g, ' ')), 'damage: the new item\'s panel shows the link back');
     const th = await call(page, 'getItemThread', { issueKey: key });
     ok(th.ok && th.data.rows.some((r) => r.words === 'Damaged during the repair of HL-8'), 'damage: the trail row on the new item');
     // The plumber records other trade without picking a work order: the repairing one is the draft; QA confirms; who pays is a back charge.

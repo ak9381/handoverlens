@@ -486,8 +486,9 @@ export async function activity() {
     ok(/^Confirmed by/.test(await text(page, '[data-testid="activity-checkpoint"]')), `activity: a draft row shows the human checkpoint chip (${await text(page, '[data-testid="activity-checkpoint"]')})`);
     // The agent explains why HL-3 cannot close (the same action Rovo calls), then reads the property book.
     await call(page, 'explainBlock', { issueKey: 'HL-3' });
-    await page.getByTestId('dash-tab-site').click();
-    await page.getByTestId('dash-tab-agent').click();
+    // Lane J: the agent's call moves the page to HL-3 on the tower with its named cursor; back to the list after it plays.
+    await page.waitForFunction(() => document.querySelector('[data-testid="dashboard"][data-leader="A-12-1204"]') && !document.querySelector('.hl-acursor'), { timeout: 10000 });
+    await page.goto(BASE + '?mock&tab=agent', { waitUntil: 'load' });
     await page.getByTestId('activity-row').first().waitFor();
     await page.evaluate(() => document.querySelectorAll('[data-testid="activity-row"] details:not([open]) > summary').forEach((x) => x.click()));
     const after = await rowsNow(page);

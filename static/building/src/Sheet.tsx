@@ -720,9 +720,10 @@ export default function Sheet(p: SheetProps) {
               )}
             </div>
           ) : moneyOn ? (
-            <Suspense fallback={null}>
+            // The approver lands on Money: the start tip leads here too, as on Items.
+            <>{p.tip}<Suspense fallback={null}>
               <MoneyBlock refreshKey={p.refreshKey} units={units} role={role} tap={moneyTap} grid={p.flat ? gridSlot : null} onPaint={setMoneyPaint} onOpenSnag={p.onOpenSnag} onReview={p.onReview} onLines={p.onLines} lists={seeAll} />
-            </Suspense>
+            </Suspense></>
           ) : lens === 'rules' && p.legal ? (
             <>
               <Suspense fallback={null}>
