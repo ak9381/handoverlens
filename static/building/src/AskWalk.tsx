@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { askAgent } from './api';
+import { Mark } from './agentMarks';
 
 /** Hands a just-raised punch item to the SmartSnagFix agent in Rovo, which reads its photo and asks the follow-ups. */
 export default function AskWalk({ issueKey }: { issueKey: string }) {
@@ -11,7 +12,7 @@ export default function AskWalk({ issueKey }: { issueKey: string }) {
   };
   return (
     <span className="hl-ask-walk">
-      <button className="hl-btn" data-testid="ask-walk" onClick={ask}>Ask SmartSnagFix about {issueKey}</button>
+      <button className="hl-btn" data-testid="ask-walk" onClick={ask}><Mark id="penn" size={16} />Ask Penn about {issueKey}</button>
       {note && <span className="hl-msg info" role="status" data-testid="ask-walk-note">{note}</span>}
     </span>
   );

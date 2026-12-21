@@ -9,6 +9,7 @@ import { Icon } from './icons';
 import { Notice } from './ui';
 import { Why } from './viz';
 import PlanRail from './PlanRail';
+import { Mark } from './agentMarks';
 import type { Step } from '@app/core/types';
 
 export type View = Extract<Awaited<ReturnType<HandoverService['getProcedureChanges']>>, { ok: true }>['data'];
@@ -94,7 +95,7 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, 
               <>
                 {shots}
                 <div className={`hl-pc-draft ${change.status}`}>
-                  <span className="hl-agent-label rovo">{change.status === 'approved' ? 'Rovo draft, approved' : 'Rovo draft'}</span>
+                  <span className="hl-agent-label rovo"><Mark id="vera" size={16} />{change.status === 'approved' ? "Vera's draft, approved" : "Vera's draft"}</span>
                   {change.kind === 'tighten-limit' && change.tighten ? (
                     <p className={`hl-pc-step ${change.status}`} data-testid="proposed-limit" title={change.step.name}>
                       <span className="hl-pc-no">{change.status === 'approved' ? <Icon name="check" size={14} /> : <Icon name="sliders" size={14} />} Step {change.stepNo}</span>
@@ -131,7 +132,7 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, 
             ) : (
               // Nothing drafted yet, so nothing waits on anyone: the photos stay one tap away.
               <>
-                <p className="hl-pc-wait">Ask Rovo why they keep coming back.</p>
+                <p className="hl-pc-wait hl-agent-label rovo"><Mark id="vera" size={16} />Ask Vera why they keep coming back.</p>
                 <details className="hl-pc-fold">
                   <summary>See the photos</summary>
                   {shots}

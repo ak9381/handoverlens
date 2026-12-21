@@ -116,7 +116,7 @@ export function causeOf(s: Pick<VpSummary, 'contractors' | 'numbers' | 'discrepa
   const step = `step ${g.stepNo}, ${g.stepName[0].toLowerCase()}${g.stepName.slice(1)}`;
   const text = g.keys.length * 2 > n ? `Most comebacks fail at ${step} (${share}).` : `${share} comebacks fail at ${step}.`;
   const rule = s.discrepancies.find((d) => d.rule === 'comebacks_at_step' && d.sources.join() === g.keys.join());
-  return { text, ask: rule?.ask ?? `Why did ${g.procedureId} step ${g.stepNo} come back on ${g.keys.join(', ')}? Cite the decisions.`, button: `Ask Rovo now: why does step ${g.stepNo} come back?`, ...(g.evidence ? { proof: proofWords(g.evidence, !!g.photoOnly) } : {}) };
+  return { text, ask: rule?.ask ?? `Why did ${g.procedureId} step ${g.stepNo} come back on ${g.keys.join(', ')}? Cite the decisions.`, button: `Ask Vera now: why does step ${g.stepNo} come back?`, ...(g.evidence ? { proof: proofWords(g.evidence, !!g.photoOnly) } : {}) };
 }
 
 
