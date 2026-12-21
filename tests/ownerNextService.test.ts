@@ -42,7 +42,7 @@ describe('tenantRaiseSnag: what happens next', () => {
     expect(r.data.next).toMatchObject({ hazard: 'none', safety: '', trade: 'electrical', assigned: 'VoltLine Electric' });
     expect(r.data.next?.procedure?.title).toMatch(/MS-EL-02/);
   });
-  it('a fixer QA approved in Settings is ranked in Who can fix this; a pending one is not', async () => {
+  it('a fixer the site engineer approved in Settings is ranked in Who can fix this; a pending one is not', async () => {
     const { svc, store } = await asOwner();
     const f = { trades: ['plumber'], baseZip: '78702', radiusMiles: 20, licence: 'M-4410', licenceState: 'TX', contact: '512-555-0177' };
     await store.putMeta('fixer:f-1', { ...f, id: 'f-1', name: 'Eastside Leak Repair', status: 'approved' });

@@ -118,7 +118,7 @@ describe('waiting property', () => {
     expect(await prop(ctx)).toMatchObject({ waitingOn: 'witness', who: [] });
   });
 
-  it('an owner report waits on QA triage; accepting the triage deletes it', async () => {
+  it('an owner report waits on the site engineer\'s review; accepting the triage deletes it', async () => {
     const ctx = makeService();
     await ctx.svc.seedDemo(admin, {});
     await ctx.store.putSettings({ ...(await ctx.store.getSettings()), roleMap: { qa2: 'qa' } });
@@ -163,7 +163,7 @@ describe('waitingFor: the decision that waits on the caller, from the existing c
     expect(next.ok && next.data).toEqual({ decision: 'record', step: 6, mine: false });
   });
 
-  it("a pending triage is QA's; an unknown item and a caller with no role are refused", async () => {
+  it("a pending triage is the site engineer's; an unknown item and a caller with no role are refused", async () => {
     const ctx = makeService();
     await ctx.svc.seedDemo(admin, {});
     await ctx.svc.setPersonaView(admin, { persona: 'tenant', unitId: 'A-13-1302' });

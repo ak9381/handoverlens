@@ -44,7 +44,7 @@ export function AckFlag({ flag, onDone, floors }: { flag: FlagView; onDone: () =
   return (
     <>
       <LegalFlagCard flag={flag} onAck={ack} floors={floors} />
-      {kept && <button type="button" className="hl-btn" data-testid="legal-ack-demo" disabled={busy} onClick={() => void demo()}>Acknowledge as a second person (one-person mode)</button>}
+      {kept && <button type="button" className="hl-btn" data-testid="legal-ack-demo" disabled={busy} onClick={() => void demo()}>Acknowledge as a second person (you hold both roles)</button>}
       {err && <ErrorMsg message={err} />}
     </>
   );
@@ -135,7 +135,7 @@ export default function Rates() {
     if (!r.ok && (r.error.details as Refusal | undefined)?.needsReason) return setRefusal(r);
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
     setRefusal(null);
-    setMsg({ kind: 'success', text: `Rates saved for ${w.contractor}, ${woLabel(w)}. The bill check uses them now.` });
+    setMsg({ kind: 'success', text: `Rates saved for ${w.contractor}, ${woLabel(w)}. The pay app check uses them now.` });
     setEdit(null);
     load();
   };

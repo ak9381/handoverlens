@@ -19,11 +19,11 @@ export const DEMO_POLICY: PolicyDraft = {
   ],
   approvals: [
     ['material request', '500', 'Costing engineer (approver)', 'none'],
-    ['material request', 'no limit', 'Costing engineer (approver)', 'QA lead (qa)'],
+    ['material request', 'no limit', 'Costing engineer (approver)', 'Site engineer (qa)'],
     ['extra PO', '200', 'Costing engineer (approver)', 'none'],
-    ['extra PO', 'no limit', 'Costing engineer (approver)', 'QA lead (qa)'],
+    ['extra PO', 'no limit', 'Costing engineer (approver)', 'Site engineer (qa)'],
     ['back-charge', '250', 'Costing engineer (approver)', 'none'],
-    ['back-charge', 'no limit', 'Costing engineer (approver)', 'QA lead (qa)'],
+    ['back-charge', 'no limit', 'Costing engineer (approver)', 'Site engineer (qa)'],
   ],
   wastage: [
     ['Membrane', '10', '20'],

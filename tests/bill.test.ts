@@ -47,7 +47,7 @@ describe('bill statement', () => {
     await m.svc.setActingRole(me, { role: 'qa' });
     expect((await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: 'Extra hand needed to carry tiles' })).ok).toBe(true);
     const s = (await statement(m)).statements[0];
-    expect(row(s, VARIANCE, 6)).toMatchObject({ crewClaimed: 5, crewAccepted: 5, crewOver: 0, status: 'accepted', reason: 'Extra hand needed to carry tiles', reviewer: 'QA' });
+    expect(row(s, VARIANCE, 6)).toMatchObject({ crewClaimed: 5, crewAccepted: 5, crewOver: 0, status: 'accepted', reason: 'Extra hand needed to carry tiles', reviewer: 'the site engineer' });
     expect(s.counts).toMatchObject({ waiting: 0, accepted: 1 });
     expect(s.totals.crewOver).toBe(0);
   });

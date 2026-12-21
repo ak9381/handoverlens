@@ -412,7 +412,7 @@ export default function Sheet(p: SheetProps) {
     if (ids[0] && ids.length === 1) action = { word: `Open Unit ${flatOf(ids[0])}`, go: () => p.onOpenUnit(ids[0]), unit: ids[0] };
     else if (ids[0]) action = { word: `Open Unit ${flatOf(ids[0])}`, go: () => p.onOpenUnit(ids[0]) };
   } else if (lens === 'crew') {
-    sentence = crew ? crew.sentence : 'Reading the crew claims on the bill.';
+    sentence = crew ? crew.sentence : 'Reading the crew claims on the pay app.';
     const over = crew ? Object.values(crew.paint).filter((t) => t === 'many').length : 0;
     support = crew ? <>{over} of {new Set(crewRows!.map((r) => r.unitId)).size} units on the bill {over === 1 ? 'has' : 'have'} a claim over what the step allows.</> : null;
     const first = crew && Object.entries(crew.paint).find(([, t]) => t === 'many')?.[0];

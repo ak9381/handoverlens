@@ -286,11 +286,11 @@ export class MaterialsDesk {
       : by === 'contractor'
         ? `The contractor supplies these${wo ? ` on ${wo.woId}` : ''}, so nothing goes to purchasing.`
         : request?.recon
-          ? reconLines.some((l) => l.status === 'open' || l.status === 'waiting_second') ? 'Reconciled at sign-off. An excess is waiting for a decision on the bill check.' : 'Reconciled at sign-off.'
+          ? reconLines.some((l) => l.status === 'open' || l.status === 'waiting_second') ? 'Reconciled at sign-off. An excess is waiting for a decision on the pay app check.' : 'Reconciled at sign-off.'
           : !request || sentBack
             ? open
-              ? `${sentBack ? `Sent back: ${request!.approval!.sentBack!.reason}. ` : ''}A person (QA or the approver) sends it from the SmartSnagFix panel. Nothing is requested until then.`
-              : `${key} is closed, so nothing more is requested for it.`
+              ? `${sentBack ? `Sent back: ${request!.approval!.sentBack!.reason}. ` : ''}A person (the site engineer or the approver) sends it from the SmartSnagFix panel. Nothing is requested until then.`
+              : `${key} is signed off, so nothing more is requested for it.`
             : approval?.blocked
               ? approval.blocked
               : waitingOn
@@ -397,7 +397,7 @@ export class MaterialsDesk {
       place: `Unit ${c.snag.unitId.split('-').pop()}, ${c.snag.room}`,
       items,
       lines: x.lines,
-      askedBy: `${v.role === 'qa' ? 'QA' : 'The approving engineer'} (the reporter of this work item)`,
+      askedBy: `${v.role === 'qa' ? 'The site engineer' : 'The approver'} (the reporter of this work item)`,
       ...(wo ? { workOrder: `${wo.woId} (${wo.contractorName})` } : {}),
       more: [
         ...(extra ? [`Extra request, for this reason: ${reasonLabel(extra.reason)}${extra.note ? `. ${extra.note}` : ''}`] : []),
@@ -442,12 +442,12 @@ export class MaterialsDesk {
       const { v, wo, key } = x;
       const site = await this.h.deps.jira.siteUrl().catch(() => '');
       const withUrl = (r: MaterialsRequest) => ({ ...r, ...(site ? { url: `${site}/browse/${r.issueKey}` } : {}) });
-      if (!x.staff) return fail('FORBIDDEN_ROLE', 'QA or the approver sends a materials request. A contractor cannot.');
+      if (!x.staff) return fail('FORBIDDEN_ROLE', 'The site engineer or the approver sends a materials request. A contractor cannot.');
       const sentBack = approvalStatus(x.request?.approval) === 'sent_back';
       if (x.request && !sentBack) return ok({ request: withUrl(x.request), existing: true });
       if (x.lines.length === 0) return fail('INVALID_STATE', 'The approved steps carry no material allowance, so there is nothing to request.');
       if (x.builder.length === 0) return fail('INVALID_STATE', `The contractor supplies the materials${wo ? ` on ${wo.woId}` : ''}, so there is nothing to send to purchasing.`);
-      if (!x.open) return fail('INVALID_STATE', `${key} is closed, so nothing more is requested for it.`);
+      if (!x.open) return fail('INVALID_STATE', `${key} is signed off, so nothing more is requested for it.`);
       const checked = checkItems(x.builder, p?.items);
       if (!checked.ok) return fail('VALIDATION', checked.message);
       const raised = await this.raise(x, checked.items);
@@ -466,8 +466,8 @@ export class MaterialsDesk {
     return this.h.safe(async () => {
       const x = await this.ctx(caller, p?.issueKey);
       if ('stop' in x) return x.stop;
-      if (!x.staff) return fail('FORBIDDEN_ROLE', 'QA or the approver asks for extra materials. A contractor cannot.');
-      if (!x.open) return fail('INVALID_STATE', `${x.key} is closed, so nothing more is requested for it.`);
+      if (!x.staff) return fail('FORBIDDEN_ROLE', 'The site engineer or the approver asks for extra materials. A contractor cannot.');
+      if (!x.open) return fail('INVALID_STATE', `${x.key} is signed off, so nothing more is requested for it.`);
       if (approvalStatus(x.request?.approval) !== 'approved' || !x.request) return fail('INVALID_STATE', 'An extra request comes after the first materials request is approved.');
       const reason = reasonCode(p?.reason);
       if (!reason) return fail('VALIDATION', `Pick the reason for the extra: ${REASON_CODES.map((r) => r.label).join(', ')}.`);
@@ -555,7 +555,7 @@ export class MaterialsDesk {
   private async storeStaff(caller: Caller, what: string): Promise<Viewer | Result<never>> {
     const v = await this.h.viewer(caller);
     if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-    if (v.persona !== 'developer' || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', `Site staff (QA or the approver) ${what}.`);
+    if (v.persona !== 'developer' || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', `Site staff (the site engineer or the approver) ${what}.`);
     return v;
   }
 
@@ -577,8 +577,8 @@ export class MaterialsDesk {
     return this.h.safe(async () => {
       const x = await this.ctx(caller, p?.issueKey);
       if ('stop' in x) return x.stop;
-      if (!x.staff) return fail('FORBIDDEN_ROLE', 'Site staff (QA or the approver) record an issue slip. A contractor cannot.');
-      if (!x.open) return fail('INVALID_STATE', `${x.key} is closed, so nothing more is issued for it.`);
+      if (!x.staff) return fail('FORBIDDEN_ROLE', 'Site staff (the site engineer or the approver) record an issue slip. A contractor cannot.');
+      if (!x.open) return fail('INVALID_STATE', `${x.key} is signed off, so nothing more is issued for it.`);
       if (!x.wo) return fail('INVALID_STATE', `${x.key} has no work order, so there is no contractor to issue to.`);
       const checked = checkIssue(x.request, p);
       if (!checked.ok) return fail(x.request ? 'VALIDATION' : 'INVALID_STATE', checked.message);
@@ -622,7 +622,7 @@ export class MaterialsDesk {
     return this.h.safe(async () => {
       const x = await this.ctx(caller, p?.issueKey);
       if ('stop' in x) return x.stop;
-      if (!x.staff) return fail('FORBIDDEN_ROLE', 'Site staff (QA or the approver) record a return. A contractor cannot.');
+      if (!x.staff) return fail('FORBIDDEN_ROLE', 'Site staff (the site engineer or the approver) record a return. A contractor cannot.');
       const checked = checkReturn(x.request, p);
       if (!checked.ok) return fail('VALIDATION', checked.message);
       const item = checked.item;

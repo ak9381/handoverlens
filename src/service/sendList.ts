@@ -57,8 +57,8 @@ export class SendListDesk {
   /** QA or the billing engineer (an approver), or a Jira admin, on the developer side. */
   private async sender(caller: Caller): Promise<Viewer | Result<never>> {
     const v = await this.h.viewer(caller);
-    if (!v || v.persona !== 'developer' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', 'QA or the approver sends a contractor their list.');
-    if (v.role !== 'qa' && v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'QA or the approver sends the list. Switch to QA or Approver.');
+    if (!v || v.persona !== 'developer' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', 'The site engineer or the approver sends a contractor their list.');
+    if (v.role !== 'qa' && v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'The site engineer or the approver sends the list. Switch to Site engineer or Approver.');
     return v;
   }
 

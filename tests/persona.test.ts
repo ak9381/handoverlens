@@ -65,7 +65,7 @@ describe('due dates and cover', () => {
 });
 
 describe('personas are views; roles stay the permissions', () => {
-  it('cross-persona loop: tenant reports, QA triages, contractor fixes, witness signs, tenant sees it fixed, dashboard and flat report update', async () => {
+  it('cross-persona loop: tenant reports, The site engineer reviews, contractor fixes, witness signs, tenant sees it fixed, dashboard and flat report update', async () => {
     const { svc, persona, as, confluence, store } = await setup();
     // developer baseline
     await persona('developer');
@@ -104,8 +104,8 @@ describe('personas are views; roles stay the permissions', () => {
     await persona('developer');
     await as('qa');
     const early = await svc.proposeFromProcedure(me, { issueKey: key });
-    expect(!early.ok && early.error.message).toContain('triage');
-    expect((await svc.getDashboard(me)).ok && (await svc.getDashboard(me) as any).data.approvals.some((a: any) => a.issueKey === key && a.what.includes('Triage'))).toBe(true);
+    expect(!early.ok && early.error.message).toContain('review');
+    expect((await svc.getDashboard(me)).ok && (await svc.getDashboard(me) as any).data.approvals.some((a: any) => a.issueKey === key && a.what.includes('Review'))).toBe(true);
     const tri = await svc.triageSnag(me, { issueKey: key, decision: 'accept', discipline: 'plumbing' });
     expect(tri.ok && tri.data.woId).toBe('WO-113');
     // Rovo-style proposal (same action path the agent uses)
@@ -222,7 +222,7 @@ describe('personas are views; roles stay the permissions', () => {
     expect(tv.data.liabilityEnds!.slice(0, 4)).toBe(String(Number(closing.slice(0, 4)) + 10));
   });
 
-  it('QA can reject an owner report with a reason the owner sees', async () => {
+  it('The site engineer can reject an owner report with a reason the owner sees', async () => {
     const { svc, persona, as } = await setup();
     await persona('tenant', { unitId: 'A-05-0504' });
     const r = await svc.tenantRaiseSnag(me, { room: 'Living', description: 'Small scuff on the wall paint near the window' });
@@ -263,8 +263,8 @@ describe('UI wording bugs found in the end-to-end run', () => {
   it('contractor queue says who it is waiting on in a full sentence', async () => {
     const { waitingWords } = await import('../src/service/service');
     expect(waitingWords('witness: sign')).toBe('Waiting on the witness to sign');
-    expect(waitingWords('QA: confirm cause')).toBe('Waiting on QA to confirm cause');
-    expect(waitingWords('QA: fix plan proposal')).toBe('Waiting on QA to propose a fix plan');
+    expect(waitingWords('QA: confirm cause')).toBe('Waiting on the site engineer to confirm cause');
+    expect(waitingWords('QA: fix plan proposal')).toBe('Waiting on the site engineer to propose a fix plan');
     const { svc, persona } = await setup();
     await persona('contractor', { company: 'AquaSeal Contractors' });
     const q = await svc.contractorQueue(me);
@@ -360,7 +360,7 @@ describe('the name shown for the viewer', () => {
     const demo: Viewer = { accountId: 'me', role: 'qa', actorId: 'me:qa', demoMode: true, persona: 'developer' };
     expect(svc.nameOf('me:contractor', demo)).toBe('Ray Kim (contractor)');
     expect(svc.nameOf('me:witness', demo)).toBe('Aaron Price (site engineer)');
-    expect(svc.nameOf('me:qa', demo)).toBe('Paula Nash (QA)');
+    expect(svc.nameOf('me:qa', demo)).toBe('Paula Nash (site engineer)');
     expect(svc.nameOf('me:approver', demo)).toBe('Megan Shaw (approver)');
     // Someone else on a demo site is still a teammate, never a persona.
     expect(svc.nameOf('other:qa', demo)).toBe('Teammate \u2026ther (qa)');

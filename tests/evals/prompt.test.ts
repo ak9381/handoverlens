@@ -95,7 +95,7 @@ describe('claims name the unit and room; links carry the page title', () => {
 describe('resident requests: list the triage queue first, never guess a key', () => {
   const m = job('M');
   const brief = action('resident-brief');
-  it('resident-brief takes an optional issue key; blank lists the owner reports waiting for QA triage (GET)', () => {
+  it('resident-brief takes an optional issue key; blank lists the owner reports waiting for the site engineer\'s review (GET)', () => {
     expect(brief.actionVerb).toBe('GET');
     expect(brief.inputs.issueKey.required).toBe(false);
     expect(brief.description).toMatch(/No issue key lists the owner reports waiting for QA triage/);
@@ -183,7 +183,7 @@ describe('site walk: read the raise photo, ask up to 4 questions one at a time, 
     expect(a.inputs.trade.required).toBe(false);
     expect(a.inputs.sameAs.required).toBe(false);
   });
-  it('the skill no longer says a triaged item saves nothing: the walk saves to the trail on any item not done', () => {
+  it('the skill no longer says a reviewed item saves nothing: the walk saves to the trail on any item not done', () => {
     const walk = readFileSync('skills/site-walk/SKILL.md', 'utf8');
     expect(walk).not.toMatch(/already triaged/);
     expect(walk).toMatch(/on any item that is not done/);

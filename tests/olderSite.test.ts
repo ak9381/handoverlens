@@ -51,7 +51,7 @@ async function story(m: Awaited<ReturnType<typeof site>>) {
 }
 
 describe('Reset the demo on a site an older seed loaded', () => {
-  it('gives what a fresh site gives: crew count on, the evidence waiting on QA, the bill trail, the graph count', async () => {
+  it('gives what a fresh site gives: crew count on, the evidence waiting on the site engineer, the bill trail, the graph count', async () => {
     const fresh = await site(false);
     expect(await resetInBatches(fresh.run)).toBeNull();
     const want = await story(fresh);

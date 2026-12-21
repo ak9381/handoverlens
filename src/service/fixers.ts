@@ -67,7 +67,7 @@ export type FixerPortalView =
 /** In the demo with no help center, a join request raised in the local preview uses this type (mock only). */
 export const PREVIEW_JOIN_TYPE = 'fixer-join';
 const REPLIES_NOTE = 'Prices and dates come from the fixers. SmartSnagFix has not checked them or their license.';
-const STAFF_ONLY = 'QA or a Jira admin checks fixers. Ask a Jira admin to add you in SmartSnagFix setup.';
+const STAFF_ONLY = 'The site engineer or a Jira admin checks fixers. Ask a Jira admin to add you in SmartSnagFix setup.';
 const clean = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const row = (f: Fixer): FixerRow => ({ id: f.id, name: f.name, trades: f.trades.map((t) => fixerTrade(t) ?? t), tradeKeys: f.trades, baseZip: f.baseZip, radiusMiles: f.radiusMiles, licence: f.licence, licenceState: f.licenceState, licenseUrl: fixerLicenseUrl(f), contact: f.contact, status: f.status, ...(f.publish ? { publish: true as const } : {}), ...(f.fictional ? { fictional: true as const } : {}), ...(f.joinRequestKey ? { joinRequestKey: f.joinRequestKey } : {}) });
 
@@ -238,7 +238,7 @@ export class FixerDesk {
       // Two taps at once: only the first records; the second answers with the job.
       if (!(await this.h.store.claimMeta(`fixerdone:${key}`, at))) return this.fixerPortalView(caller, { requestKey: key });
       await this.h.store.putPhoto(photoKey!, dataUrl);
-      const said = `${j.fixer.name} finished the work and added a photo of it.${j.job.issueKey ? ` QA checks ${j.job.issueKey} and signs.` : ''}`;
+      const said = `${j.fixer.name} finished the work and added a photo of it.${j.job.issueKey ? ` The site engineer checks ${j.job.issueKey} and signs.` : ''}`;
       // A Done after QA's Not done is a new look: the old one is cleared, so the Check tile comes back.
       const { check: _looked, ...rest } = j.job;
       await this.h.store.putMeta(`fixerjob:${j.job.jobId}`, { ...rest, offers: j.job.offers.map((o) => (o.fixerId === r.offer.fixerId ? r.offer : o)), trail: [...j.job.trail, { at, text: said }] });

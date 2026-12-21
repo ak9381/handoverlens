@@ -121,7 +121,7 @@ describe('video story: HL-10 from raise to bill', () => {
     expect((await m.svc.validateClose(HL10)).errorMessage).toContain(`Can't close ${HL10}: 6 of 8 steps left.`);
   });
 
-  it('3. All steps in, claim waiting: claimed 5, allowance 2, muster 3, QA 3, RA-2 imported; Done refused on the claim', async () => {
+  it('3. All steps in, claim waiting: claimed 5, allowance 2, muster 3, the site engineer 3, RA-2 imported; Done refused on the claim', async () => {
     const m = await seeded();
     await story(m, 'two_steps');
     await story(m, 'claim');

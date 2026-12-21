@@ -49,7 +49,7 @@ describe('buildReplay', () => {
     records: [{ key: 'r', issueKey: 'X-1', seq: 5, attempt: 1, stepId: 'P#5', pinRoom: 'Bath', reading: 0, readingUnit: 'psi drop', recordedBy: 'c:contractor', recordedAt: '2026-01-01T03:00:00Z', pass: true, crew: 2, photoKey: 'ph' }],
     steps: [{ stepId: 'P#5', stepNo: 5, name: 'Pressure test', limit: { op: '<=', value: 1.5, unit: 'psi drop' } }],
   };
-  const names: Record<string, string> = { 'q:qa': 'Paula Nash (QA)', 'c:contractor': 'Ray Kim (contractor)', 'a:approver': 'Megan Shaw (approver)', 'w:witness': 'Aaron Price (witness)' };
+  const names: Record<string, string> = { 'q:qa': 'Paula Nash (the site engineer)', 'c:contractor': 'Ray Kim (contractor)', 'a:approver': 'Megan Shaw (approver)', 'w:witness': 'Aaron Price (witness)' };
   it('sorts by time, leaves notices out and words a step as the caption says it', () => {
     const r = buildReplay('X-1', [item], { owner: false, nameOf: (a) => names[a] });
     expect(r.events.map((e) => [e.kind, e.state])).toEqual([['reported', 'open'], ['plan_approved', 'fixing'], ['step_recorded', 'fixing'], ['signed', 'proven']]);
@@ -63,7 +63,7 @@ describe('buildReplay', () => {
     for (const n of ['Paula', 'Ray', 'Megan', 'Aaron', 'Pressure test', 'psi']) expect(text).not.toContain(n);
     expect(r.events.every((e) => e.crew === undefined && e.name === undefined && e.reading === undefined)).toBe(true);
     expect(r.events[2].label).toBe('The contractor recorded repair step 5 with a photo.');
-    expect(r.events[3].label).toBe('QA signed it off as proven.');
+    expect(r.events[3].label).toBe('The site engineer signed it off as proven.');
   });
 });
 
@@ -139,10 +139,10 @@ describe('the unit model data', () => {
       records: [],
       steps: [],
     };
-    const staff = buildReplay('X-2', [it0], { owner: false, nameOf: () => 'Paula Nash (QA)' });
+    const staff = buildReplay('X-2', [it0], { owner: false, nameOf: () => 'Paula Nash (the site engineer)' });
     expect(staff.events.map((e) => [e.kind, e.photoKey])).toEqual([['reported', 'raise-ph'], ['rechecked', 'recheck-ph']]);
     expect(staff.events[1].label).toBe('Paula Nash checked it again and found it fixed.');
-    expect(buildReplay('X-2', [it0], { owner: true, nameOf: () => 'Paula Nash (QA)' }).events[1].label).toBe('QA checked it again and found it fixed.');
+    expect(buildReplay('X-2', [it0], { owner: true, nameOf: () => 'Paula Nash (the site engineer)' }).events[1].label).toBe('The site engineer checked it again and found it fixed.');
   });
 
   it('a pin dropped on the drawing comes back to the same spot in its room', () => {

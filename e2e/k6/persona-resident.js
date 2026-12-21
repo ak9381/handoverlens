@@ -144,7 +144,7 @@ async function day() {
     await page.getByTestId('tfixed-no-HL-8').click();
     await page.locator('[data-testid="tfixed-HL-8"] textarea').fill('The outlet still sparks when the TV is plugged in');
     await timed('owner-not-fixed', () => page.getByTestId('tfixed-no-send-HL-8').click(), visible(page, '[data-testid="tfixed-back-HL-8"]'));
-    await chk(page, /reopened it/.test(await text(page, '[data-testid="tfixed-back-HL-8"]')) && (await text(page, '[data-testid="tsnag-HL-8"] .hl-ps-head .hl-tag')).trim() === 'Reopened', 'owner not fixed: HL-8 reads Reopened, and every step is checked again');
+    await chk(page, /back on the list/.test(await text(page, '[data-testid="tfixed-back-HL-8"]')) && (await text(page, '[data-testid="tsnag-HL-8"] .hl-ps-head .hl-tag')).trim() === 'Came back', 'owner not fixed: HL-8 reads Reopened, and every step is checked again');
     const c8 = await asRole(page, 'HL-8', 'qa', 'getSnagChain', {});
     await chk(page, c8.ok && !!c8.data.cameBackAs, `owner not fixed: the site team sees HL-8 came back as ${c8.ok ? c8.data.cameBackAs : '?'}`);
     await go(page, '?mock&persona=tenant&unit=A-05-0504');
@@ -196,7 +196,7 @@ async function shortScreen() {
       const m = await at(page, 'HL-3');
       await chk(page, m.y === 0 && m.step <= m.vh && m.due <= m.vh, `owner ${w} x ${h}: "2 of 8 steps done" and the target date are on the first screen (step ${m.step}, date ${m.due} of ${m.vh})`);
       await chk(page, m.beside && Math.abs(m.ratio - 1.33) <= 0.02 && m.photoW >= 200 && m.ring === 1 && m.sideways <= 0, `owner ${w} x ${h}: the photo sits beside the words, still 4:3 with the ring (${JSON.stringify(m)})`);
-      await chk(page, /^(We aim to fix it by|Due by|Overdue: ).*\d{4}/.test((await text(page, '[data-testid="tdue-HL-3"]')).replace(/\s+/g, ' ').trim()), `owner ${w} x ${h}: the date line reads as before`);
+      await chk(page, /^(We aim to fix it by|Due by|Late: ).*\d{4}/.test((await text(page, '[data-testid="tdue-HL-3"]')).replace(/\s+/g, ' ').trim()), `owner ${w} x ${h}: the date line reads as before`);
       // What happened opens under the photo and the words, full width.
       await page.getByTestId('tmore-HL-3').click();
       const hist = await page.evaluate(() => { const t = document.querySelector('[data-testid="tsnag-HL-3"] .hl-timeline').getBoundingClientRect(); const f = document.querySelector('[data-testid="tfixed-slider-HL-3"] .hl-ba-frame').getBoundingClientRect(); return t.top >= f.bottom && t.width > f.width * 1.5; });
@@ -259,7 +259,7 @@ async function phone() {
     // screen, and the slider opens near the middle so both the reported photo and the work in progress show.
     const due = (await text(page, '[data-testid="tdue-HL-3"]')).replace(/\s+/g, ' ').trim();
     const dueAt = await page.evaluate(() => { const d = document.querySelector('[data-testid="tdue-HL-3"]').getBoundingClientRect(); const st = document.querySelector('[data-testid="tstep-HL-3"]').getBoundingClientRect(); return { top: Math.round(d.top), bottom: Math.round(d.bottom), under: d.top >= st.bottom - 1 }; });
-    await chk(page, /^(We aim to fix it by|Due by|Overdue: ).*\d{4}/.test(due) && dueAt.under && dueAt.bottom < 844 - 64, `owner 390: the date is under the step bar on the first screen ("${due}", ${JSON.stringify(dueAt)})`);
+    await chk(page, /^(We aim to fix it by|Due by|Late: ).*\d{4}/.test(due) && dueAt.under && dueAt.bottom < 844 - 64, `owner 390: the date is under the step bar on the first screen ("${due}", ${JSON.stringify(dueAt)})`);
     // Near the middle, only as far right as the ringed defect needs (at most 70), so work in progress keeps 30% or more.
     const mid = Number(await page.locator('[data-testid="tfixed-slider-HL-3"]').getAttribute('data-split'));
     await chk(page, mid >= 50 && mid <= 70 && (await count(page, '[data-testid="tfixed-slider-HL-3"] .hl-ba-ring')) === 1, `owner 390: the slider opens near the middle with the defect ringed (${mid})`);

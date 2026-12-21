@@ -37,7 +37,7 @@ describe('the Materials policy page', () => {
     const p = demo();
     expect(p).toMatchObject({ company: 'Skyline', currency: 'USD', contractType: 'lump sum' });
     expect(p.supply[0]).toEqual({ category: 'Membrane', suppliedBy: 'builder', source: 'approved vendor', receives: 'Site engineer (qa)' });
-    expect(p.approvals[1]).toEqual({ document: 'material request', approver: { title: 'Costing engineer', role: 'approver' }, second: { title: 'QA lead', role: 'qa' } });
+    expect(p.approvals[1]).toEqual({ document: 'material request', approver: { title: 'Costing engineer', role: 'approver' }, second: { title: 'Site engineer', role: 'qa' } });
     expect(p.recovery[0]).toEqual({ material: 'Membrane', rate: 45, unit: 'gal', multiplier: 1, recoverFrom: 'pay application', noticeDays: 7 });
     expect(p.recovery[1].rate).toBeUndefined();
   });
@@ -123,13 +123,13 @@ describe('what the approved policy says', () => {
     expect(approvalFor(p, 'material request', 67.5)).toMatchObject({ role: 'approver', title: 'Costing engineer', limit: 500, fromPolicy: true });
     expect(approvalFor(p, 'material request', 67.5)).not.toHaveProperty('second');
     expect(approvalFor(p, 'material request', 500)).not.toHaveProperty('second');
-    expect(approvalFor(p, 'material request', 500.01)).toMatchObject({ role: 'approver', second: { title: 'QA lead', role: 'qa' } });
+    expect(approvalFor(p, 'material request', 500.01)).toMatchObject({ role: 'approver', second: { title: 'Site engineer', role: 'qa' } });
     expect(approvalFor(p, 'extra PO', 250)).toMatchObject({ second: { role: 'qa' } });
     expect(approvalFor(p, 'back-charge', 250)).not.toHaveProperty('second');
   });
 
   it('over the top limit: the top row and its second approver, and a refusal when the policy names none', () => {
-    const capped = parsePolicyPage(page(edit((d) => (d.approvals = [['material request', '500', 'approver', 'QA lead (qa)']]))));
+    const capped = parsePolicyPage(page(edit((d) => (d.approvals = [['material request', '500', 'approver', 'Site engineer (qa)']]))));
     expect(capped.ok && approvalFor(capped.policy, 'material request', 900)).toMatchObject({ role: 'approver', second: { role: 'qa' }, limit: 500 });
     const alone = parsePolicyPage(page(edit((d) => (d.approvals = [['material request', '500', 'approver', 'none']]))));
     const r = alone.ok ? approvalFor(alone.policy, 'material request', 900) : undefined;
@@ -151,7 +151,7 @@ describe('what the approved policy says', () => {
 });
 
 const NEED = { doc: 'material request' as const, role: 'approver' as const, title: 'Costing engineer', fromPolicy: true, why: 'w' };
-const NEED2 = { ...NEED, second: { title: 'QA lead', role: 'qa' as const } };
+const NEED2 = { ...NEED, second: { title: 'Site engineer', role: 'qa' as const } };
 const sign = (by: string) => ({ by, at: '2026-12-09T00:00:00.000Z' });
 const line = (name: string, max: number, unit: string, steps = [6]): MaterialLine => ({ name, unit, max, steps, procedureId: 'MS-X-01', url: 'https://x', citations: [] });
 

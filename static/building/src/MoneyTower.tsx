@@ -125,7 +125,7 @@ function pieceWords(s: Seg, m: (n: number) => string, flat: string): [string, st
       return [`${m(s.amount)} is proven${on}.`, p.issueKey ? `${p.issueKey} ${step} has its photo.` : ''];
     case 'not_seen':
       return [`${m(s.amount)} is held${on}: ${n} crew claimed${p.day ? ` on ${shortDay(p.day)}` : ''} ${n === 1 ? 'was' : 'were'} not counted on site.`,
-        p.evidence === 'waiting' ? "The contractor's crew evidence waits on QA's review." : p.evidence === 'rejected' ? 'QA rejected the crew evidence, so the contractor can send more.' : 'The contractor has sent no crew evidence yet.'];
+        p.evidence === 'waiting' ? "The contractor's crew evidence waits on the site engineer's review." : p.evidence === 'rejected' ? 'The site engineer rejected the crew evidence, so the contractor can send more.' : 'The contractor has sent no crew evidence yet.'];
     case 'over_allowance':
       return [`${m(s.amount)} is held${on}: ${n ? `${n} crew` : 'some crew'} claimed on ${step} ${n === 1 ? 'is' : 'are'} over the allowance.`, 'An engineer accepts it or sends it back.'];
     case 'came_back':

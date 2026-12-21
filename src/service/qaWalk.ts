@@ -37,8 +37,8 @@ export class WalkDesk {
   private async open(caller: Caller, unitId: unknown, write: boolean) {
     const v = await this.h.viewer(caller);
     if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-    if (v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The QA walk is for the site team.');
-    if (write && v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA walks a unit. Switch to QA.');
+    if (v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The site walk is for the site team.');
+    if (write && v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer walks a unit. Switch to Site engineer.');
     const unit = await this.h.store.getUnit(String(unitId ?? ''));
     if (!unit) return fail('NOT_FOUND', 'Unknown unit');
     const rec: WalkRecord = (await this.h.store.getMeta<WalkRecord>(KEY(unit.unitId))) ?? { unitId: unit.unitId, marks: {}, walks: [] };
@@ -135,10 +135,10 @@ export class WalkDesk {
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const blocked = await this.h.guard(v, c.snag);
       if (blocked) return blocked;
-      if (v.persona !== 'developer' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA raises the damage. Switch to QA.');
+      if (v.persona !== 'developer' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer raises the damage. Switch to Site engineer.');
       const sn = c.snag;
       if (!sn.woId) return fail('INVALID_STATE', `${sn.issueKey} has no contractor, so no repair to link the damage to.`);
-      if (sn.state === 'no_defect') return fail('INVALID_STATE', `${sn.issueKey} was closed without a repair.`);
+      if (sn.state === 'no_defect') return fail('INVALID_STATE', `${sn.issueKey} was signed off without a repair.`);
       if (!c.records.length && !DONE_STATES.includes(sn.state) && sn.state !== 'signed') return fail('INVALID_STATE', `No repair work is recorded on ${sn.issueKey} yet.`);
       const said = clean(p?.words, 1000);
       if (said.length < 5) return fail('VALIDATION', 'Say what got damaged (5 to 1000 characters).');

@@ -208,14 +208,14 @@ export function linesFromCsv(rows: string[][], mapping: RaMapping): { lines: RaL
       ...(part && BOQ_CODE.test(code) ? { boqCode: code } : {}),
     });
   });
-  if (lines.length > RA_MAX_LINES) problems.push(`A bill can have at most ${RA_MAX_LINES} lines; this one has ${lines.length}.`);
+  if (lines.length > RA_MAX_LINES) problems.push(`A pay app can have at most ${RA_MAX_LINES} lines; this one has ${lines.length}.`);
   return { lines, problems };
 }
 
 /** Server side: the lines the browser parsed are checked again, field by field. Never trusted as sent. */
 export function checkLines(raw: unknown): { ok: true; lines: RaLine[] } | { ok: false; message: string } {
-  if (!Array.isArray(raw) || !raw.length) return { ok: false, message: 'The bill has no lines.' };
-  if (raw.length > RA_MAX_LINES) return { ok: false, message: `A bill can have at most ${RA_MAX_LINES} lines.` };
+  if (!Array.isArray(raw) || !raw.length) return { ok: false, message: 'The pay app has no lines.' };
+  if (raw.length > RA_MAX_LINES) return { ok: false, message: `A pay app can have at most ${RA_MAX_LINES} lines.` };
   const lines: RaLine[] = [];
   for (const [i, x] of (raw as Record<string, unknown>[]).entries()) {
     const n = i + 1;
@@ -509,7 +509,7 @@ export function applyOverrides(lines: ReconLine[], raw: unknown, by?: string): {
   const out = lines.map((l) => ({ ...l }));
   for (const o of list.slice(0, RA_MAX_LINES)) {
     const line = out.find((l) => l.no === Number(o?.no));
-    if (!line) return { ok: false, message: `There is no line ${String(o?.no)} on this bill.` };
+    if (!line) return { ok: false, message: `There is no line ${String(o?.no)} on this pay app.` };
     const q = typeof o.quantity === 'number' ? o.quantity : parseNumber(o.quantity);
     if (q === undefined || q < 0 || q > line.quantity) return { ok: false, message: `Line ${line.no}: certify from 0 up to the ${trimNum(line.quantity)} billed.` };
     const quantity = round2(q);

@@ -13,7 +13,7 @@ const base = {
 describe('handover record certificate', () => {
   it('opens with the proven headline, how many steps were proven and who signed, with a readable time', () => {
     const html = buildHandoverReport({ ...base, snag: { ...base.snag, signedBy: 'priya', signedAt: '2026-12-09T21:30:00Z' }, records: [rec(1, 'ravi'), rec(2, 'ravi')] });
-    expect(html).toContain('<strong>Proven and closed, Dec 9, 2026.</strong> 2 of 2 steps proven. Signed by Paula Nash, who recorded none of them, Dec 9, 2026, 3:30 PM.');
+    expect(html).toContain('<strong>Proven and signed, Dec 9, 2026.</strong> 2 of 2 steps proven. Signed by Paula Nash, who recorded none of them, Dec 9, 2026, 3:30 PM.');
     expect(html).not.toMatch(/T\d\d:\d\d:\d\dZ/);
   });
   it('a phone capture: the questions asked at the photo and the answers are on the record; an item with none has no such section', () => {

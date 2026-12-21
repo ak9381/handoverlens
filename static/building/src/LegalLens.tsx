@@ -33,7 +33,7 @@ export default function LegalLens({ plan, units, unitFlags = {}, floors, sentenc
   return (
     <div className="hl-legal-lens">
       {levels.length > 0 && (
-        <div className="hl-legal-grid" role="group" aria-label="Units by floor in the Rules lens" style={{ gridTemplateColumns: `24px repeat(${cols}, minmax(0, 1fr))` }}>
+        <div className="hl-legal-grid" role="group" aria-label="Units by floor under Rules" style={{ gridTemplateColumns: `24px repeat(${cols}, minmax(0, 1fr))` }}>
           {levels.map((f) => (
             <div key={f} style={{ display: 'contents' }}>
               <span className="hl-legal-floor" aria-hidden="true">{f}</span>

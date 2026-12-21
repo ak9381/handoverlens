@@ -14,7 +14,7 @@ async function world() {
 }
 const propose = (w: Awaited<ReturnType<typeof world>>, p: Record<string, unknown>, who = admin) => w.svc.proposeTriageChange(who, { issueKey: w.key, ...p } as never);
 
-describe('resident brief: Rovo proposes, QA accepts', () => {
+describe('resident brief: Rovo proposes, the site engineer accepts', () => {
   it('the brief changes nothing and says what the rules did not catch', async () => {
     const w = await world();
     const before = await w.store.getSnag(w.key);
@@ -64,7 +64,7 @@ describe('resident brief: Rovo proposes, QA accepts', () => {
     expect(brief.ok && brief.data.draft[0].proposedBy).toBe('akash');
   });
 
-  it('the proposer cannot accept it; another QA can; reject keeps the item as it was; then the item is triaged as usual', async () => {
+  it('the proposer cannot accept it; another the site engineer can; reject keeps the item as it was; then the item is reviewed as usual', async () => {
     const w = await world();
     await w.store.putSettings({ ...(await w.store.getSettings()), demoMode: false, roleMap: { akash: 'qa', 'qa-2': 'qa' } });
     await propose(w, { field: 'urgent', value: 'yes', reason: 'Water is dripping from a light fitting.' });
@@ -83,13 +83,13 @@ describe('resident brief: Rovo proposes, QA accepts', () => {
     const audit = (await w.store.listAudit(w.key)).map((a) => a.action);
     expect(audit).toEqual(expect.arrayContaining(['triage_change_proposed_by_agent', 'triage_change_accepted', 'triage_change_rejected']));
     const brief = await w.svc.residentBrief(qa2, { issueKey: w.key });
-    expect(brief.ok && brief.data.suggestion.urgent).toMatchObject({ value: true, reason: expect.stringMatching(/QA accepted a proposed change: Water is dripping/) });
+    expect(brief.ok && brief.data.suggestion.urgent).toMatchObject({ value: true, reason: expect.stringMatching(/The site engineer accepted a proposed change: Water is dripping/) });
     // Only QA decides, and only while the request waits for triage.
     expect((await w.svc.triageSnag(qa2, { issueKey: w.key, decision: 'accept', discipline: 'electrical', room: 'Kitchen' })).ok).toBe(true);
     expect(await propose(w, { field: 'urgent', value: 'no', reason: 'Fixed' })).toMatchObject({ ok: false, error: { code: 'INVALID_STATE' } });
   });
 
-  it('demo mode: one person playing QA twice gets the refusal first, then a logged override', async () => {
+  it('demo mode: one person playing the site engineer twice gets the refusal first, then a logged override', async () => {
     const w = await world();
     await propose(w, { field: 'trade', value: 'electrical', reason: 'A light fitting' });
     const r = await w.svc.reviewTriageChange(admin, { issueKey: w.key, field: 'trade', decision: 'accept' });
@@ -102,7 +102,7 @@ describe('resident brief: Rovo proposes, QA accepts', () => {
     expect(await w.svc.reviewTriageChange(admin, { issueKey: w.key, field: 'room', decision: 'reject' })).toMatchObject({ ok: true });
   });
 
-  it('only QA accepts; the room is checked again at accept', async () => {
+  it('only the site engineer accepts; the room is checked again at accept', async () => {
     const w = await world();
     await propose(w, { field: 'room', value: 'Kitchen', reason: 'Light over the sink' }, qa2);
     await w.svc.setActingRole(admin, { role: 'approver' });

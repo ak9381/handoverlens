@@ -82,7 +82,7 @@ describe('crew muster (service)', () => {
     expect(after).toMatchObject({ claimed: 5, seen: 3, certified: 3, notSeen: 2, overAllowance: 0, withheldAmount: 2 * 320 });
   });
 
-  it('QA records today\'s crew count; one per work order per day, an edit keeps the earlier value and an audit entry', async () => {
+  it('The site engineer records today\'s crew count; one per work order per day, an edit keeps the earlier value and an audit entry', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'qa' });
     const today = await m.svc.musterToday(me);
@@ -101,7 +101,7 @@ describe('crew muster (service)', () => {
     expect(sneaky.ok && sneaky.data.muster.day).toBe(a.ok && a.data.muster.day);
   });
 
-  it('a contractor can never record a muster; an approver is told QA does it; bad input is refused', async () => {
+  it('a contractor can never record a muster; an approver is told the site engineer does it; bad input is refused', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'contractor', company: 'AquaSeal Contractors' });
     const c = await m.svc.recordMuster(me, { woId: 'WO-113', headcount: 9 });

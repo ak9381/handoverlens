@@ -89,8 +89,8 @@ export function addEvidence(m: Muster, ev: LaborEvidence): Muster {
  * that day, never the sender. Undefined when allowed.
  */
 export function reviewProblem(v: { actorId: string; role: string; persona: string }, recorders: string[], ev: Pick<LaborEvidence, 'by'>): string | undefined {
-  if (v.persona === 'contractor' || v.role === 'contractor') return "A contractor can't review crew evidence. The site engineer (QA) reviews it.";
-  if (v.persona !== 'developer' || v.role !== 'qa') return 'The site engineer (QA) reviews crew evidence. Switch to QA.';
+  if (v.persona === 'contractor' || v.role === 'contractor') return "A contractor can't review crew evidence. The site engineer reviews it.";
+  if (v.persona !== 'developer' || v.role !== 'qa') return 'The site engineer reviews crew evidence. Switch to Site engineer.';
   if (ev.by === v.actorId) return 'You sent this evidence, so someone else reviews it.';
   if (recorders.includes(v.actorId)) return 'You recorded a step with crew that day, so someone else reviews it.';
   return undefined;
@@ -171,12 +171,12 @@ export function evidenceLine(d: Pick<LabourDay, 'day' | 'notSeen' | 'evidence'>)
   const list = d.evidence ?? [];
   const last = list[list.length - 1];
   const acc = list.filter((e) => e.status === 'accepted');
-  const accepted = acc.length ? `QA accepted ${workers(acc.reduce((n, e) => n + (e.review?.accepted ?? 0), 0))} on the crew evidence (${acc.map((e) => e.review?.reason).join('; ')}).` : '';
+  const accepted = acc.length ? `The site engineer accepted ${workers(acc.reduce((n, e) => n + (e.review?.accepted ?? 0), 0))} on the crew evidence (${acc.map((e) => e.review?.reason).join('; ')}).` : '';
   if (!d.notSeen) return accepted;
   const now = !last || last.status === 'accepted'
     ? `${workers(d.notSeen)} not seen on site on ${shortDay(d.day)}; no evidence from the contractor yet (photos of the crew at work that day and the crew's names), so it stays held.`
     : last.status === 'waiting'
-      ? `${workers(d.notSeen)} not seen on site on ${shortDay(d.day)}; the contractor's evidence is waiting on QA's review.`
-      : `${workers(d.notSeen)} not seen on site on ${shortDay(d.day)}; QA rejected the evidence: ${last.review?.reason}. It stays held until the contractor sends more.`;
+      ? `${workers(d.notSeen)} not seen on site on ${shortDay(d.day)}; the contractor's evidence is waiting on the site engineer's review.`
+      : `${workers(d.notSeen)} not seen on site on ${shortDay(d.day)}; the site engineer rejected the evidence: ${last.review?.reason}. It stays held until the contractor sends more.`;
   return [accepted, now].filter(Boolean).join(' ');
 }

@@ -157,7 +157,7 @@ export function HeldClaim({ row, onDecided }: { row: BillRow; onDecided: () => v
         {err && (
           <div className="hl-msg error" role="alert" data-testid={`claim-err-${key}`}>
             {err.text}
-            {err.demo && <> <button type="button" className="hl-btn" disabled={busy} onClick={() => send(true)} data-testid={`claim-demo-${key}`}>Continue as this role (one-person mode)</button></>}
+            {err.demo && <> <button type="button" className="hl-btn" disabled={busy} onClick={() => send(true)} data-testid={`claim-demo-${key}`}>Continue as this role (you hold both roles)</button></>}
           </div>
         )}
       </div>

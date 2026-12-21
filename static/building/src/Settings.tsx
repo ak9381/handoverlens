@@ -499,7 +499,7 @@ function LegalSettings() {
     <>
       <SiteRules pins={pins} onDraft={draft} onPin={(id) => pin(id)} />
       <div className="hl-set-actions">
-        {demoPin && <button type="button" className="hl-btn" data-testid="site-rules-pin-demo" onClick={() => void pin(demoPin, true).catch((e: Error) => setMsg({ kind: 'error', text: e.message }))}>Pin as a second person (one-person mode)</button>}
+        {demoPin && <button type="button" className="hl-btn" data-testid="site-rules-pin-demo" onClick={() => void pin(demoPin, true).catch((e: Error) => setMsg({ kind: 'error', text: e.message }))}>Pin as a second person (you hold both roles)</button>}
         <button type="button" className="hl-btn" data-testid="legal-register" disabled={reg === 'working'} onClick={() => void write()}><Icon name="doc" size={14} />{reg === 'working' ? 'Writing' : 'Write the legal register'}</button>
         {reg && reg !== 'working' && <a className="hl-link" href={reg.url} target="_blank" rel="noreferrer" data-testid="legal-register-link">Open the legal register</a>}
       </div>

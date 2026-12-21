@@ -105,10 +105,10 @@ export const markedFixedStillVisible = (state: string, c: PhotoCompare | undefin
 /** The check in one line, for Rovo and the Auditor: always labelled a suggestion, and the person decides. */
 export function compareLine(issueKey: string, c: PhotoCompare): string {
   if (c.status === 'pending') return `${issueKey}: the AI before and after check is running.`;
-  if (c.status === 'error' || !c.verdict) return `${issueKey}: the AI before and after check could not run. QA compares the photos.`;
+  if (c.status === 'error' || !c.verdict) return `${issueKey}: the AI before and after check could not run. The site engineer compares the photos.`;
   const who = c.sample ? 'Photo check (no model ran)' : 'Photo check';
   const tell = c.verdict === 'cannot_tell' ? 'The AI cannot tell from these photos.' : `${verdictWords(c.verdict)}.`;
-  return `${who} on ${issueKey}, raise photo against the latest repair photo: ${tell} ${c.sentence ?? ''} A person decides; the gate and sign-off do not change.`.replace(/\s{2,}/g, ' ').trim();
+  return `${who} on ${issueKey}, raise photo against the latest repair photo: ${tell} ${c.sentence ?? ''} A person decides; the Done check and sign-off do not change.`.replace(/\s{2,}/g, ' ').trim();
 }
 
 /** Zoom used to line two photos up by their spots: room to move each spot without a bare edge. */

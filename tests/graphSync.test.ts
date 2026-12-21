@@ -64,7 +64,7 @@ describe('graph mapping', () => {
     expect(o.associations.set).toEqual([{ associationType: 'issueIdOrKeys', values: ['HL-19', 'HL-14'] }]);
     expect(o['atlassian:document'].type.category).toBe('PAGE');
     expect(o['atlassian:document'].labels).toEqual(expect.arrayContaining(['contractor:aquaseal-contractors', 'trade:plumbing', 'building:a', 'comeback', 'procedure:ms-wp-03']));
-    expect(o['atlassian:document'].content.text).toMatch(/QA marked the failed step: step 8 Flood test\./);
+    expect(o['atlassian:document'].content.text).toMatch(/The site engineer marked the failed step: step 8 Flood test\./);
     expect(o.permissions).toEqual([{ accessControls: [{ principals: [{ type: 'ATLASSIAN_WORKSPACE' }] }] }]);
     expect(o.updateSequenceNumber).toBe(Date.parse(NOW));
   });
@@ -109,11 +109,11 @@ describe('graph mapping', () => {
     expect(g).toHaveLength(1);
     expect(g[0]).toMatchObject({ contractor: 'AquaSeal Contractors', trade: 'Plumbing', buildings: ['A', 'B', 'C'], items: 3 });
     expect(g[0].comebacks.map((c) => c.issueKey)).toEqual(['HL-3', 'HL-4']);
-    expect(g[0].line).toBe('AquaSeal Contractors, Plumbing: 2 comebacks in 2 of 3 buildings, 3 items.');
+    expect(g[0].line).toBe('AquaSeal Contractors, Plumbing: 2 items came back in 2 of 3 buildings, 3 items.');
     // Ready-made lines: summary, then one per failed step with the citation and each comeback's original.
     expect(g[0].lines).toEqual([
-      'AquaSeal Contractors, Plumbing: 2 comebacks in 2 of 3 buildings, 3 items.',
-      'Step 8, Flood test (MS-WP-03, step 8): 2 comebacks (HL-3 from HL-2, HL-4 from HL-1).',
+      'AquaSeal Contractors, Plumbing: 2 items came back in 2 of 3 buildings, 3 items.',
+      'Step 8, Flood test (MS-WP-03, step 8): 2 items came back (HL-3 from HL-2, HL-4 from HL-1).',
       'Done with a step not proven: HL-6.',
     ]);
     expect(crossBuilding(facts, { contractor: 'voltline' }).map((x) => x.contractor)).toEqual(['VoltLine Electric']);
@@ -144,13 +144,13 @@ describe('graph mapping: decisions and money (owner, 15 Dec)', () => {
     expect(text).toContain('Step 8 rejected at the video check by Aaron Price on 2026-12-03.');
     expect(text).toContain('Close refused for Paula Nash on 2026-12-03: missing step 8 Flood test.');
     expect(text).toContain('Step 8 claim accepted by Megan Shaw on 2026-12-03.');
-    expect(text).toContain('QA signed off by Aaron Price on 2026-12-04.');
+    expect(text).toContain('Signed off by Aaron Price on 2026-12-04.');
     expect(text).toContain('Re-check by Paula Nash on 2026-12-09 found it not fixed, comeback HL-9 raised.');
     expect(o['atlassian:document'].labels).toEqual(expect.arrayContaining(['approved-by:megan-shaw', 'signed-by:aaron-price', 'step-approved-by:aaron-price', 'refused:close', 'refused:recheck', 'step-8-failed']));
     expect(o.permissions).toEqual(WORKSPACE_ACL);
   });
 
-  it('approval lines: plans that came back, steps refused most, QA time to sign', () => {
+  it('approval lines: plans that came back, steps refused most, the site engineer time to sign', () => {
     expect(approvalLines([decided])).toEqual([
       'Megan Shaw approved 1 fix plan; 1 came back (HL-1 as HL-9).',
       'Step 8, Flood test (MS-WP-03, step 8): refused 2 times (HL-1).',
@@ -175,7 +175,7 @@ describe('graph mapping: decisions and money (owner, 15 Dec)', () => {
     expect(o.permissions).toEqual([{ accessControls: [{ principals: [{ type: 'GROUP', id: BILLING_GROUP }] }] }]);
     expect(o.parentKey).toEqual({ type: 'atlassian:document', value: { entityId: graphIds.workOrder('WO-113') } });
     const text: string = o['atlassian:document'].content.text;
-    expect(text).toBe('AquaSeal Contractors, WO-113, Pay app #1 (certified by Megan Shaw on 2026-12-10): billed $2,760, certified $1,720, held $1,040. Held for crew not seen $640 (1 line); over allowance $100 (1 line); proof missing $200 (1 line); billed above the agreed price $100 (1 line). Crew evidence waiting for QA on 1 day.');
+    expect(text).toBe('AquaSeal Contractors, WO-113, Pay app #1 (certified by Megan Shaw on 2026-12-10): billed $2,760, certified $1,720, held $1,040. Held for crew not seen $640 (1 line); over allowance $100 (1 line); proof missing $200 (1 line); billed above the agreed price $100 (1 line). Crew evidence waiting for the site engineer on 1 day.');
     expect(JSON.stringify(o)).not.toMatch(/\$480|\$320\.00|per person-day|your rate|per lot/);
     expect(o['atlassian:document'].labels).toEqual(expect.arrayContaining(['money', 'certified', 'withheld:crew-not-seen', 'withheld:over-allowance', 'evidence-waiting']));
   });
@@ -224,7 +224,7 @@ describe('graph sync', () => {
     expect(st.ok && st.data.contractors).toBeGreaterThan(1);
     // The seeded comebacks carry QA's failed step.
     const cb = snags.find((s) => s.comebackOf)!;
-    expect((graph.objects.get(graphIds.item(cb.issueKey)) as any)['atlassian:document'].content.text).toMatch(/QA marked the failed step: step \d+/);
+    expect((graph.objects.get(graphIds.item(cb.issueKey)) as any)['atlassian:document'].content.text).toMatch(/The site engineer marked the failed step: step \d+/);
   });
 
   it('a chain write pushes that item again with its new state', async () => {
@@ -331,7 +331,7 @@ describe('graph sync', () => {
     await (svc as any).graph.workOrderChanged('WO-113');
     expect(graph.calls.length).toBe(before + 1);
     expect(graph.objects.has(graphIds.money('WO-113', 'RA-1'))).toBe(true);
-    expect((graph.objects.get(graphIds.workOrder('WO-113')) as any)['atlassian:document'].content.text).toMatch(/Crew evidence for \d{4}-\d\d-\d\d waiting for QA\./);
+    expect((graph.objects.get(graphIds.workOrder('WO-113')) as any)['atlassian:document'].content.text).toMatch(/Crew evidence for \d{4}-\d\d-\d\d waiting for the site engineer\./);
   });
 
   it('Sync now runs in batches across calls (Forge stops a call at 25 s), and the connection push leaves the rest for the daily retry (audit #5)', async () => {

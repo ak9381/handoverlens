@@ -12,7 +12,7 @@ import Thread, { OWNER_NOTICE, scrollThreadTo } from './Thread';
 import { ReplayButton } from './Replay';
 import { PAYER_WORDS, causeWord, money, trailLayout, type TrailNode } from './vpMath';
 
-const OPENED: Record<TrailItem['opened']['kind'], string> = { qa: 'QA walk', owner: 'Owner report', field: 'Phone capture', comeback: 'Comeback' };
+const OPENED: Record<TrailItem['opened']['kind'], string> = { qa: 'Site walk', owner: 'Owner report', field: 'Phone capture', comeback: 'Comeback' };
 const TONE: Record<StatusShape, string> = { open: 'var(--hl-open)', fixing: 'var(--hl-fixing-edge)', ready: 'var(--hl-fixing-edge)', verified: 'var(--hl-verified)', none: 'var(--hl-subtle)' };
 const WORD: Record<StatusShape, string> = { open: 'open', fixing: 'being fixed', ready: 'ready to sign', verified: 'proven', none: 'no defect' };
 const unitWord = (unitId: string) => {
@@ -28,7 +28,7 @@ const fit = (s: string, w: number, px = 6.6) => {
 
 /** Each column's lines for one item, the same words the list and the screen reader get. */
 function facts(it: TrailItem, currency: string, tz?: string): string[][] {
-  const opened = [...(it.opened.kind === 'comeback' ? ['Comeback of', it.opened.of ?? 'an earlier item'] : [OPENED[it.opened.kind]]), short(it.opened.at, tz), ...(it.opened.by ? [it.opened.by] : [])];
+  const opened = [...(it.opened.kind === 'comeback' ? ['Came back from', it.opened.of ?? 'an earlier item'] : [OPENED[it.opened.kind]]), short(it.opened.at, tz), ...(it.opened.by ? [it.opened.by] : [])];
   const proc = it.procedure ? [`${it.procedure.procedureId} v${it.procedure.version}`, `${it.procedure.proven} of ${it.procedure.total} proven`] : ['no fix plan yet'];
   const item = [`${unitWord(it.unitId)}, ${it.room}`, ...proc];
   if (it.missingOriginal) opened.splice(2, 0, 'first visit not found');
@@ -119,7 +119,7 @@ export default function Trail({ data, picked, timeZone, onPick, onOpenSnag }: { 
             <li key={it.issueKey} className={picked === it.issueKey ? 'picked' : undefined}>
               <span className="head"><b>{it.issueKey}</b> {WORD[statusShape(it.state as SnagState)]}</span>
               <span className="st">{lines.get(it.issueKey)![1].join(', ')}</span>
-              <span>{opened.join(', ').replace('Comeback of, ', 'Comeback of ')}</span>
+              <span>{opened.join(', ').replace('Came back from, ', 'Came back from ')}</span>
               <span>{happened.join(', ')}</span>
               <span>{m.join(', ')}</span>
             </li>
@@ -135,7 +135,7 @@ export default function Trail({ data, picked, timeZone, onPick, onOpenSnag }: { 
           ))}
           {onOpenSnag && <button type="button" className="hl-link" onClick={() => onOpenSnag(data.focus)}>Open {data.focus}</button>}
         </span>
-        <span className="total" data-testid="trail-total">Total held on this chain: <b>{data.held.text}</b></span>
+        <span className="total" data-testid="trail-total">Total held on this item: <b>{data.held.text}</b></span>
       </figcaption>
     </figure>
   );

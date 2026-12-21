@@ -285,7 +285,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
   /** A tap on a room or on the drawing starts a new punch item there (QA only; demo mode offers to play QA). */
   const startAt = (at: Draft) => {
     if (role !== 'qa') {
-      if (!onActAsQa) return setHint('Only QA raises punch items.');
+      if (!onActAsQa) return setHint('Only the site engineer raises punch items.');
       return void onActAsQa().then(() => { setHint(null); setDraft(at); });
     }
     setHint(null);
@@ -316,7 +316,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
         <h1>{title}</h1>
         {where && <p className="meta">{where}</p>}
         <p className="hl-plan-counts">{unit.openSnags} open, {unit.fixingSnags} being fixed, {unit.verifiedSnags} proven</p>
-        {walked && <p className="hl-plan-walked" data-testid="unit-walked">QA walked it {new Date(walked.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, {walked.byName}: {walked.pass} passed, {walked.fail} failed.</p>}
+        {walked && <p className="hl-plan-walked" data-testid="unit-walked">The site engineer walked it {new Date(walked.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, {walked.byName}: {walked.pass} passed, {walked.fail} failed.</p>}
         {onModel && <button type="button" className="hl-btn hl-plan-3d" onClick={onModel} data-testid="plan-3d">3D view</button>}
         <button type="button" className="close" onClick={onClose} aria-label="Close"><Icon name="x" size={16} /></button>
       </header>
@@ -441,7 +441,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
             if (d.look) setWatch(d.issueKey);
             onCreated(d.issueKey);
           }} />
-          {watch && <LookWatch key={watch} read={readLook(watch)} answer={(a) => call<{ look: PhotoLook }>('answerPhotoRead', { issueKey: watch, answer: a })} failText="The photo could not be read. Triage it from the words." />}
+          {watch && <LookWatch key={watch} read={readLook(watch)} answer={(a) => call<{ look: PhotoLook }>('answerPhotoRead', { issueKey: watch, answer: a })} failText="The photo could not be read. Review it from the words." />}
           {draft ? (
             <section ref={raiseCard} tabIndex={-1} className="hl-card-box hl-plan-raise" aria-label="New punch item" data-testid="new-snag">
               <div className="hl-plan-raise-head">

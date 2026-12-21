@@ -30,7 +30,7 @@ const stepWords = (s: string) => s.replace(/\bstage\b/g, 'step').replace(/\bStag
 
 /** The queue card's one button: "Record step 3", "Redo step 5", "Record the cause". Null when it's not the contractor's move. */
 function goLabel(next: string): string | null {
-  const m = /^(Record|Redo) stage (\d+)/.exec(next);
+  const m = /^(Record|Redo) (?:stage|step) (\d+)/.exec(next);
   if (m) return `${m[1]} step ${m[2]}`;
   if (/record the cause|returned the cause/i.test(next)) return 'Record the cause';
   if (/^Waiting on the contractor to after photo/.test(next)) return 'Take the after photo';
@@ -177,7 +177,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
         {openAsks.some((a) => !askJob(a)) && <QueueLaborAsks asks={openAsks.filter((a) => !askJob(a))} onSent={labor.reload} />}
       </div>
       {open && (
-        <aside className="hl-drawer hl-cq-drawer" aria-label="Fix chain">
+        <aside className="hl-drawer hl-cq-drawer" aria-label="Repair steps">
           <div className="hl-cq-back">
             <button className="hl-btn subtle" onClick={() => setOpen(null)} data-testid="back-to-queue">Back to queue</button>
           </div>

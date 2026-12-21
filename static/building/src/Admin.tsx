@@ -26,11 +26,11 @@ const STORY_INDEX = SEED_SNAGS.findIndex((x) => x.claim?.seen !== undefined);
 /** The setup checklist in this page's own words; the server sends which lines are done. */
 const CHECKS: Record<string, { label: string; done: (st: any, items?: number) => string; todo: (st: any) => string }> = {
   project: { label: 'Jira project', done: (st) => `${st.projectKey} is in place.`, todo: () => 'Set up Skyline makes it.' },
-  company: { label: 'Gate on Done', done: () => 'Jira can refuse Done until the repair is proven.', todo: () => 'Needs a company-managed project. The panel still holds the item.' },
+  company: { label: 'Jira blocks Done until proven', done: () => 'Jira can refuse Done until the repair is proven.', todo: () => 'Needs a company-managed project. The panel still holds the item.' },
   issuetype: { label: 'Work type', done: (st) => `Punch items use the ${st.issueTypeName || 'Task'} work type.`, todo: (st) => `The project has no ${st.issueTypeName || 'Task'} work type yet.` },
   space: { label: 'Confluence space', done: () => 'The space for the repair procedures is ready.', todo: () => 'Install SmartSnagFix in Confluence too.' },
   procedures: { label: 'Repair procedures', done: () => 'The procedure pages are in place.', todo: () => 'Set up Skyline adds two pages.' },
-  seed: { label: 'Skyline', done: (_st, items = SEED_SNAGS.length) => `${items} punch ${items === 1 ? 'item' : 'items'} here now.`, todo: (st) => (st.seededAt || st.seedDraft ? 'Not finished: some punch items have no fix chain yet. Press Run setup again to finish.' : 'Not loaded yet.') },
+  seed: { label: 'Skyline', done: (_st, items = SEED_SNAGS.length) => `${items} punch ${items === 1 ? 'item' : 'items'} here now.`, todo: (st) => (st.seededAt || st.seedDraft ? 'Not finished: some punch items have no repair steps yet. Press Run setup again to finish.' : 'Not loaded yet.') },
 };
 
 /** The Local rules rows the legal check names, in plain words. */
@@ -116,7 +116,7 @@ export default function Admin() {
     setBusy(true);
     setMsg({ kind: 'info', text: 'Putting the Skyline items back to their starting state.' });
     let removed = 0;
-    const e = await resetDemoInBatches((d, t) => setMsg({ kind: 'info', text: d >= t ? 'Resetting: the bills and the property book.' : `Resetting: ${d} of ${t} punch items.` }), undefined, (n) => (removed += n));
+    const e = await resetDemoInBatches((d, t) => setMsg({ kind: 'info', text: d >= t ? 'Resetting: the pay apps and the property book.' : `Resetting: ${d} of ${t} punch items.` }), undefined, (n) => (removed += n));
     setBusy(false);
     // A reset demo is a new run: the dashboard's start tip shows again in this browser.
     if (!e) startTipAgain();
@@ -250,7 +250,7 @@ export default function Admin() {
         </div>
         <Notice msg={rulesMsg}>
           {rulesMsg?.url && <> <a href={rulesMsg.url} target="_blank" rel="noreferrer">Open the page</a></>}
-          {rulesMsg?.override && <div className="hl-msg-override"><button type="button" className="hl-btn" onClick={() => approveRules(true)}>Continue as the approver (one-person mode)</button></div>}
+          {rulesMsg?.override && <div className="hl-msg-override"><button type="button" className="hl-btn" onClick={() => approveRules(true)}>Continue as the approver (you hold both roles)</button></div>}
         </Notice>
       </section>
 
@@ -297,10 +297,10 @@ export default function Admin() {
       </details>
 
       {s.demoTools && st.demoMode !== false && st.seededAt && (
-        <details className="hl-adm-sec hl-adm-fold" data-testid="video-story" open>
+        <details className="hl-adm-sec hl-adm-fold" data-testid="video-story">
           <summary><h2>Walkthrough tools</h2></summary>
           <h3 className="hl-adm-sub">Video story ({st.seedKeys?.[STORY_INDEX] ?? 'HL-10'})</h3>
-          <p className="hl-adm-lead" id="story-help">For recording the walkthrough. Each button puts only this item, its bills and its crew counts into one state.</p>
+          <p className="hl-adm-lead" id="story-help">Each button puts only this item, its pay apps and its crew counts into one state of the walkthrough.</p>
           <div className="hl-adm-story" role="group" aria-describedby="story-help">
             {STORY.map((x) => <button key={x.id} type="button" className="hl-btn" data-testid={`video-story-${x.id}`} disabled={busy} onClick={() => videoStory(x.id)}>{x.label}</button>)}
           </div>

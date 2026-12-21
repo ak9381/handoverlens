@@ -74,7 +74,7 @@ async function day() {
     await page.getByTestId('money-reason-over_allowance').click();
     await chk(page, /\$320 is held on Unit 1401: 1 crew claimed on step 6 is over the allowance\./.test(await detail(page)), `costing piece: over allowance on unit 1401 ("${(await detail(page)).slice(0, 120)}")`);
     await page.getByTestId('money-piece-1401-not_seen').click();
-    await chk(page, /\$640 is held on Unit 1401/.test(await detail(page)) && /waits on QA's review/.test(await detail(page)), 'costing piece: workers not seen says the crew evidence waits on QA');
+    await chk(page, /\$640 is held on Unit 1401/.test(await detail(page)) && /waits on the site engineer's review/.test(await detail(page)), 'costing piece: workers not seen says the crew evidence waits on QA');
     await chk(page, (await count(page, '[data-testid="money-review"]')) === 0, 'costing piece: the billing role reads the evidence and cannot review it');
     // The labor trail: what the crew sent for the day.
     await timed('cost-trail', () => page.getByTestId('money-trail').click(), () => until(page, () => document.querySelectorAll('[data-testid="money-detail"] [data-testid="labor-trail-photo"]').length > 0));
@@ -176,7 +176,7 @@ async function day() {
     if (!(await count(page, '[data-testid="ra-fold-1"]'))) await page.locator('[data-testid="ra-lines-folded"] button').click();
     await page.locator('[data-testid="ra-fold-1"] summary').click();
     await page.locator(`[data-testid="ra-trail-${d.day}"]`).click();
-    await chk(page, await until(page, () => /QA accepted 2 crew/.test(document.querySelector('[data-testid="ra-lines"] [data-testid="labor-trail-line"]')?.innerText ?? '')), `costing release: line 1's trail says QA accepted 2 workers ("${await text(page, '[data-testid="ra-lines"] [data-testid="labor-trail-line"]')}")`);
+    await chk(page, await until(page, () => /The site engineer accepted 2 crew/.test(document.querySelector('[data-testid="ra-lines"] [data-testid="labor-trail-line"]')?.innerText ?? '')), `costing release: line 1's trail says QA accepted 2 workers ("${await text(page, '[data-testid="ra-lines"] [data-testid="labor-trail-line"]')}")`);
 
     // 6. Certify: the proven amount only, once (on the tower when it shows WO-113, else on Lines).
     const certify = onTower ? CERTIFY : '[data-testid="ra-certify"]';

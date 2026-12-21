@@ -118,7 +118,7 @@ export default function RaiseCard({ units, onRaised, onTower }: { units: string[
         if (d.look) setLook(d.issueKey);
         onRaised(d.issueKey, unitId);
       }} />
-      {look && <LookWatch key={look} read={readLook(look)} answer={(a) => call<{ look: PhotoLook }>('answerPhotoRead', { issueKey: look, answer: a })} failText="The photo could not be read. Triage it from the words." />}
+      {look && <LookWatch key={look} read={readLook(look)} answer={(a) => call<{ look: PhotoLook }>('answerPhotoRead', { issueKey: look, answer: a })} failText="The photo could not be read. Review it from the words." />}
       {raised && <AskWalk issueKey={raised} />}
     </div>
   );

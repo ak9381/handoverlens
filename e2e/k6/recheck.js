@@ -128,7 +128,7 @@ async function duplicate() {
     await panel(page, key, 'qa');
     await page.getByTestId('same-open').click();
     await page.getByTestId('same-of').fill('HL-3');
-    await timed('same-send', () => page.getByTestId('same-send').click(), () => until(page, () => /Closed as the same as HL-3/.test(document.body.innerText)));
+    await timed('same-send', () => page.getByTestId('same-send').click(), () => until(page, () => /Marked as the same as HL-3/.test(document.body.innerText)));
     const c = await chain(page, key);
     ok(c.snag.duplicateOf === 'HL-3' && c.snag.state === 'no_defect' && c.snag.triageNote === 'Same as HL-3', `dup: ${key} closes as the same as HL-3`);
     const t = await call(page, 'getItemThread', { issueKey: 'HL-3' });

@@ -33,7 +33,7 @@ describe('the list builder', () => {
   });
 
   it('writes one line per item with the due date, held money and link, and a CSV of the same', () => {
-    expect(dueWords('2026-11-25', '2026-12-06')).toBe('overdue since Nov 25');
+    expect(dueWords('2026-11-25', '2026-12-06')).toBe('late since Nov 25');
     expect(dueWords('2026-12-27', '2026-12-06')).toBe('due Dec 27');
     expect(itemLine(item({ held: 650, heldWhy: '$650 waits for the step 6 photo.' }), '2026-12-06', 'https://x/DCP-1')).toBe('HL-3, Unit 1204, Master bath: Water at the baseboard. Next: Step 3 of 8, open up, due Dec 27. $650 waits for the step 6 photo.\nhttps://x/DCP-1');
     const msg = listMessage(CO, [item(), item({ issueKey: 'HL-19' })], { day: '2026-12-06', link: (i) => `https://x/${i.issueKey}`, listUrl: 'https://x/DCP-9' });
@@ -154,7 +154,7 @@ describe('sending AquaSeal their list', () => {
     expect(!notList.ok && notList.error.code).toBe('NOT_FOUND');
   });
 
-  it('only QA or the approver sends; with no portal the CSV still works and Send is refused', async () => {
+  it('only the site engineer or the approver sends; with no portal the CSV still works and Send is refused', async () => {
     const m = await demo(false);
     const p = await m.svc.getContractorList(me, { company: CO });
     if (!p.ok) throw new Error('preview');

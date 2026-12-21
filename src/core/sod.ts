@@ -36,6 +36,6 @@ export function signerConflicts(signer: string, parties: { raisedBy?: string; rc
   const out: string[] = [];
   if (sameActor(signer, parties.rcaRecordedBy)) out.push('you recorded the root cause');
   if (sameActor(signer, parties.planApprovedBy)) out.push('you approved the fix plan');
-  if (parties.stageRecorders.some((r) => sameActor(signer, r))) out.push('you recorded a stage');
+  if (parties.stageRecorders.some((r) => sameActor(signer, r))) out.push('you recorded a step');
   return out;
 }

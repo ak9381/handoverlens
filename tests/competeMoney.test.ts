@@ -37,7 +37,7 @@ describe('1. each crew step shows the dollars on the open pay app', () => {
     // The words on the job and on the step.
     // The demo's seeded ask for this photo is late (compete review B: one demo clock, red when late).
     expect(jobLine(jobs['HL-19'])).toBe('$650 waits for the step 6 photo, late, was due Dec 2.');
-    expect(jobLine(jobs['HL-10'])).toBe('$640 waits for QA to check your crew photos, and $320 more.');
+    expect(jobLine(jobs['HL-10'])).toBe('$640 waits for the site engineer to check your crew photos, and $320 more.');
     expect(jobLine(jobs['HL-14'])).toBe('$450 waits for HL-19 to be proven.');
     expect(stepLine(jobs['HL-19'], 6)).toBe('$650 of Pay app #1 waits for this photo and the sign-off.');
     expect(stepLine(jobs['HL-19'], 7)).toBe('No money on this step.');
@@ -101,7 +101,7 @@ describe('2. held money ends in an ask for the proof', () => {
     expect(next.ok && next.data.sent).toBe(true);
   });
 
-  it('QA can ask; a contractor or owner cannot; the piece comes from the sheet, never the payload', async () => {
+  it('The site engineer can ask; a contractor or owner cannot; the piece comes from the sheet, never the payload', async () => {
     const m = await demo();
     await m.svc.setActingRole(me, { role: 'qa' });
     expect((await m.svc.askForProof(me, { woId: 'WO-113', billNo: 'RA-1', issueKey: 'HL-19', seq: 6 })).ok).toBe(true);

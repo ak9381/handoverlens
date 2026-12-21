@@ -45,7 +45,7 @@ async function journey() {
     await timed('walk-fail-raise', () => page.getByTestId('walk-fail-raise').click(), () => until(page, () => !!document.querySelector('[data-testid="point-light-key"]')));
     const key = await text(page, '[data-testid="point-light-key"]');
     const c = await call(page, 'getSnagChain', { issueKey: key });
-    ok(c.ok && c.data.snag.unitId === 'A-12-1204' && c.data.snag.room === 'Balcony' && c.data.snag.discipline === 'electrical' && /^Light fixture in Balcony failed the QA walk: Cover is cracked$/.test(c.data.snag.rawText) && !!c.data.snag.photoKey, `journey: the fail raised ${key} prefilled with unit, room, point and the photo`);
+    ok(c.ok && c.data.snag.unitId === 'A-12-1204' && c.data.snag.room === 'Balcony' && c.data.snag.discipline === 'electrical' && /^Light fixture in Balcony failed the site walk: Cover is cracked$/.test(c.data.snag.rawText) && !!c.data.snag.photoKey, `journey: the fail raised ${key} prefilled with unit, room, point and the photo`);
     ok(/sent to VoltLine Electric/.test(await text(page, '[data-testid="walk-msg"]')), 'journey: the line says where the item went');
     ok((await count(page, '[data-testid="walk-plan-mini"] .hl-walkroom.at.failed')) === 1, 'journey: the small plan marks this room as failed');
     await page.getByTestId('walk-next').click();
@@ -61,7 +61,7 @@ async function journey() {
     ok(w && w.last && w.last.failed.includes(key) && w.rooms.every((r) => r.checked === 0), 'journey: the walk is saved on the unit and the next one starts clean');
     await page.getByTestId('walk-close').click();
     await page.getByTestId('unit-walked').waitFor();
-    ok(/QA walked it/.test(await text(page, '[data-testid="unit-walked"]')), 'journey: the unit details say it was walked');
+    ok(/The site engineer walked it/.test(await text(page, '[data-testid="unit-walked"]')), 'journey: the unit details say it was walked');
     // The owner's rule: the tower colour is the items' colour. The walk itself adds none (the raised item counts as open).
     const towerAfter = await call(page, 'getPlanView', {});
     const u0 = towerBefore.data.units.find((u) => u.unitId === 'A-12-1203');

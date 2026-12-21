@@ -262,7 +262,7 @@ describe('running bill (service)', () => {
     expect(after.ok && after.data.sheet.lines.find((l) => l.no === 1)).toMatchObject({ certifiable: 3, reasons: ['2 not seen on site'] });
   });
 
-  it('the approver imports a bill; a contractor, QA and owners cannot; bad lines and numbers are refused', async () => {
+  it('the approver imports a bill; a contractor, the site engineer and owners cannot; bad lines and numbers are refused', async () => {
     const m = await seeded();
     m.jira.admins = new Set();
     await m.svc.setActingRole(me, { role: 'contractor', company: 'AquaSeal Contractors' });
@@ -442,7 +442,7 @@ describe('running bill (service)', () => {
     // Someone imports RA-1 again after the engineer read the sheet: certifying what they read is refused.
     expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-1', lines: ra2 })).ok).toBe(true);
     const stale = await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1', importedAt: seen.data.importedAt });
-    expect(!stale.ok && stale.error).toMatchObject({ code: 'CONFLICT', message: 'This bill changed, reload.' });
+    expect(!stale.ok && stale.error).toMatchObject({ code: 'CONFLICT', message: 'This pay app changed, reload.' });
     // A re-import while the certification is being worked out: the write is refused, the new import stands.
     const parts = m.store.listBillParts.bind(m.store);
     let once = true;
@@ -454,7 +454,7 @@ describe('running bill (service)', () => {
       return parts(woId);
     };
     const raced = await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' });
-    expect(!raced.ok && raced.error).toMatchObject({ code: 'CONFLICT', message: 'This bill changed, reload.' });
+    expect(!raced.ok && raced.error).toMatchObject({ code: 'CONFLICT', message: 'This pay app changed, reload.' });
     expect(await m.store.getRunningBill('WO-113#RA-1')).toMatchObject({ status: 'imported', lines: [expect.objectContaining({ description: 'Labour, membrane crew' })] });
     expect((await m.store.getRunningBill('WO-113#RA-1'))?.lines).toHaveLength(1);
     m.store.listBillParts = parts;
@@ -471,7 +471,7 @@ describe('running bill (service)', () => {
     };
     const late = await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-1', lines: ra2 });
     m.store.getRunningBill = get;
-    expect(!late.ok && late.error).toMatchObject({ code: 'CONFLICT', message: 'This bill changed, reload.' });
+    expect(!late.ok && late.error).toMatchObject({ code: 'CONFLICT', message: 'This pay app changed, reload.' });
     expect((await m.store.getRunningBill('WO-113#RA-1'))?.status).toBe('certified');
   });
 

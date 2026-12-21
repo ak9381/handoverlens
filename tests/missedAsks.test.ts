@@ -37,11 +37,11 @@ describe('check points per room', () => {
     expect(rooms[1]).toMatchObject({ checked: 0, failed: 0 });
     const all = checkPointsFor('Living').length + checkPointsFor('Kitchen').length;
     expect(walkCounts(rooms)).toEqual({ pass: 1, fail: 1, none: all - 2 });
-    expect(failWords('Kitchen', checkPointsFor('Kitchen')[0], '  door   rubs ')).toBe('Cabinets and doors in Kitchen failed the QA walk: door rubs');
+    expect(failWords('Kitchen', checkPointsFor('Kitchen')[0], '  door   rubs ')).toBe('Cabinets and doors in Kitchen failed the site walk: door rubs');
   });
 });
 
-describe('QA walk of a unit (M1)', () => {
+describe('Site walk of a unit (M1)', () => {
   it('walks room by room: pass, fail raises a prefilled item with its photo, finish records who and when', async () => {
     const { svc, store, as } = await setup();
     await as('qa');
@@ -56,7 +56,7 @@ describe('QA walk of a unit (M1)', () => {
     const f = await svc.walkFail(me, { unitId: UNIT, room: 'Kitchen', point: 'faucet', words: 'Drips at the base', dataUrl: jpeg('walk-faucet') });
     if (!f.ok) throw new Error(JSON.stringify(f));
     const sn = (await store.getSnag(f.data.issueKey))!;
-    expect(sn).toMatchObject({ unitId: UNIT, room: 'Kitchen', discipline: 'plumbing', rawText: 'Sink and faucet in Kitchen failed the QA walk: Drips at the base', raisedBy: 'akash:qa' });
+    expect(sn).toMatchObject({ unitId: UNIT, room: 'Kitchen', discipline: 'plumbing', rawText: 'Sink and faucet in Kitchen failed the site walk: Drips at the base', raisedBy: 'akash:qa' });
     expect(sn.photoKey).toBeTruthy();
     expect(f.data.walk.rooms.find((r) => r.room === 'Kitchen')).toMatchObject({ checked: 2, failed: 1 });
     // A raised point cannot be raised twice or quietly flipped to Pass.
@@ -68,7 +68,7 @@ describe('QA walk of a unit (M1)', () => {
     expect(done.data.rooms.every((r) => r.checked === 0)).toBe(true);
   });
 
-  it('refuses a bad room or point, an empty finish and anyone but QA', async () => {
+  it('refuses a bad room or point, an empty finish and anyone but the site engineer', async () => {
     const { svc, as, persona } = await setup();
     await as('qa');
     expect((await svc.markWalkPoint(me, { unitId: UNIT, room: 'Garage', point: 'walls', mark: 'pass' })).ok).toBe(false);
@@ -111,7 +111,7 @@ describe('Something else got damaged (R4)', () => {
     expect(payer.ok && payer.data).toMatchObject({ payerKind: 'back_charge', payerWoId: 'WO-121', status: 'draft' });
   });
 
-  it('refuses before any repair work, without a photo or words, and for anyone but QA', async () => {
+  it('refuses before any repair work, without a photo or words, and for anyone but the site engineer', async () => {
     const { svc, as } = await setup();
     await as('qa');
     expect((await svc.raiseDamage(me, { issueKey: 'HL-4', room: 'Master bedroom', discipline: 'architectural', words: 'Scuffed wall', dataUrl: jpeg('x') })).ok).toBe(false);
@@ -160,7 +160,7 @@ describe('Who pays dispute (C1)', () => {
     expect((await svc.disputePayer(me, { issueKey: 'HL-1', reason: 'One more time please' })).ok).toBe(false);
   });
 
-  it('uphold keeps the draft and confirms it; QA cannot decide', async () => {
+  it('uphold keeps the draft and confirms it; the site engineer cannot decide', async () => {
     const { svc, store, as, persona } = await setup();
     const before = (await store.getPayer('HL-16'))!;
     await persona('contractor', 'AquaSeal Contractors');

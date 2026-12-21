@@ -84,7 +84,7 @@ describe('importPunchItems', () => {
     const { svc, jira } = await mapleCourt();
     await svc.setActingRole(qa, { role: 'contractor' });
     const r = await svc.importPunchItems(qa, { csv: THREE_ROWS });
-    expect(!r.ok && r.error).toMatchObject({ code: 'FORBIDDEN_ROLE', message: 'Only QA raises punch items. Switch to QA.' });
+    expect(!r.ok && r.error).toMatchObject({ code: 'FORBIDDEN_ROLE', message: 'Only the site engineer raises punch items. Switch to Site engineer.' });
     expect(jira.issues.size).toBe(0);
   });
 
@@ -148,7 +148,7 @@ describe('importPunchItems', () => {
     expect(made.sort()).toEqual([2, 3, 4]);
   });
 
-  it('a row refused for its role is not held: after switching to QA the same file raises it', async () => {
+  it('a row refused for its role is not held: after switching to the site engineer the same file raises it', async () => {
     const { svc, jira } = await mapleCourt();
     await svc.setActingRole(qa, { role: 'contractor' });
     expect((await svc.importPunchItems(qa, { csv: THREE_ROWS })).ok).toBe(false);

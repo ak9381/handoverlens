@@ -11,7 +11,7 @@ describe('keeperVerdict', () => {
   it('three comebacks on one step make it need review, and the comment names the step and keys', () => {
     const v = keeperVerdict({ ...base, groups: [{ stepNo: 8, stepName: 'Lay the mortar bed', common: true, keys: ['HL-61', 'HL-62', 'HL-63'] }, { stepNo: 3, stepName: 'Open up', common: false, keys: ['HL-70'] }], pendingChange: true });
     expect(v.status).toBe('review');
-    expect(v.comment).toBe('Step 8 Lay the mortar bed failed on HL-61, HL-62, HL-63: 3 comebacks in 90 days, the rule is 3. A change is proposed and waits on the approver in SmartSnagFix.');
+    expect(v.comment).toBe('Step 8 Lay the mortar bed failed on HL-61, HL-62, HL-63: 3 came back in 90 days, the rule is 3. A change is proposed and waits on the approver in SmartSnagFix.');
     expect(v.property.failingSteps).toEqual([8]);
   });
   it('an unused procedure is left alone', () => {

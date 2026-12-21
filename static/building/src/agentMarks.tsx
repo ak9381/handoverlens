@@ -21,11 +21,11 @@ type Agent = { glyph: string; name: string; tag: string; never: string; is: stri
 const SIGN = 'approve, sign or close';
 export const AGENTS: Record<AgentId, Agent> = {
   iris: { glyph: 'loupe', name: 'Iris', tag: 'photo check', never: SIGN, is: 'Iris reads the photos.' },
-  janus: { glyph: 'gate', name: 'Janus', tag: 'Done gate', never: 'open without proof', is: 'Janus keeps Done shut until the proof is in.' },
+  janus: { glyph: 'gate', name: 'Janus', tag: 'Done check', never: 'open without proof', is: 'Janus keeps Done shut until the proof is in.' },
   portia: { glyph: 'codebook', name: 'Portia', tag: 'legal check', never: 'waive a rule', is: 'Portia checks each step against the code.' },
   penn: { glyph: 'scribe', name: 'Penn', tag: 'Rovo agent', never: SIGN, is: 'Penn writes and explains, in Rovo.' },
   vera: { glyph: 'page', name: 'Vera', tag: 'procedure keeper', never: 'edit a step', is: 'Vera marks a procedure page Needs review when repairs keep failing one step.' },
-  tally: { glyph: 'tape', name: 'Tally', tag: 'Rovo auditor', never: SIGN, is: 'Tally counts what the chain is missing.' },
+  tally: { glyph: 'tape', name: 'Tally', tag: 'Rovo auditor', never: SIGN, is: 'Tally counts which repair steps are missing.' },
   carter: { glyph: 'dispatch', name: 'Carter', tag: 'Jira trigger', never: SIGN, is: 'Carter carries in what the phone sends.' },
   belle: { glyph: 'bell', name: 'Belle', tag: 'daily nudge', never: SIGN, is: 'Belle rings once a day for late work.' },
   hermes: { glyph: 'radio', name: 'Hermes', tag: 'WhatsApp', never: SIGN, is: "Hermes carries the crew's WhatsApp messages." },

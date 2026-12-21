@@ -787,7 +787,7 @@ if (!ONLY || ONLY === 'loop') {
   check(/Signed and closed/.test(signed), 'the site engineer signs and the gate allows the close');
   check(/Jira moved to Done/.test(signed), 'Jira issue moved to Done through the validator');
   const sealed = await page.getByTestId('closed-sentence').innerText().catch(() => '');
-  check(/^Signed by Paula Nash \(QA\)\. 8 of 8 steps proven\./.test(sealed) && !/recorded no step/.test(sealed) && /^Proven and closed, /.test(await text(page, '[data-testid="gate"] h3')), `the closed card says what was proven and who signed, in one true sentence (${sealed})`);
+  check(/^Signed by Paula Nash \(site engineer\)\. 8 of 8 steps proven\./.test(sealed) && !/recorded no step/.test(sealed) && /^Proven and signed, /.test(await text(page, '[data-testid="gate"] h3')), `the closed card says what was proven and who signed, in one true sentence (${sealed})`);
   check(!/\bby You\b|You \((qa|contractor|approver|witness)\)/.test(signed), 'the closed punch item names the demo personas (Ray Kim recorded, Paula Nash signed), never "You"');
   // The step photos are the demo's AI sample photos where one suits the step, each with its label in the picture.
   await page.waitForFunction(() => document.querySelectorAll('.hl-drawer [data-testid="steps"] .hl-tile-pic img').length === 8, null, { timeout: 6000 }).catch(() => {});
@@ -1297,7 +1297,7 @@ if (!ONLY || ONLY === 'views') {
   // The stage opens on the next step to record: an empty frame that says what it needs and who records it.
   const stageEmpty = await text(page, '.hl-stage-empty');
   const stageBox = await page.locator('.hl-stage-empty').boundingBox();
-  check(stageEmpty.trim() === 'Needs a photo.' && !!stageBox && stageBox.height <= 56 && (await page.locator('.hl-who-row').count()) === 0 && /^AquaSeal Contractors owes the next step: record step 3\.$/.test(await text(page, '[data-testid="next-step"]')) && (await page.locator('.hl-gate-next').count()) === 0, `a step with no photo yet is one line, "Needs a photo."; the first line names who records it, once (${stageEmpty.replace(/\s+/g, ' ')})`);
+  check(stageEmpty.trim() === 'Needs a photo.' && !!stageBox && stageBox.height <= 56 && (await page.locator('.hl-who-row').count()) === 0 && /^AquaSeal Contractors' move: ep: record step 3\.$/.test(await text(page, '[data-testid="next-step"]')) && (await page.locator('.hl-gate-next').count()) === 0, `a step with no photo yet is one line, "Needs a photo."; the first line names who records it, once (${stageEmpty.replace(/\s+/g, ' ')})`);
   check((await page.locator('[data-testid="step-detail"] .hl-cite-tag').count()) === 0 && (await page.locator('[data-testid="step-detail"] .hl-loz').count()) === 0 && (await page.locator('[data-testid="details"] [data-testid="lane"]').count()) === 1 && !/AquaSeal/.test(await text(page, '[data-testid="meta"]')), 'the stage repeats no citation or status; the lane sits in Details and the meta line says only where');
   const heldRatios = await bandContrast(page);
   check(readable(heldRatios), `held band: every line is readable, 4.5 to 1 or better (${JSON.stringify(heldRatios)})`);
@@ -1333,7 +1333,7 @@ if (!ONLY || ONLY === 'views') {
   await page.goto(BASE + '?mock&view=admin&demotools');
   await page.getByTestId('video-story').waitFor();
   const storyText = await text(page, '[data-testid="video-story"]');
-  check(/For recording the demo video/.test(storyText) && !/stage|snag|[\u2013\u2014]/i.test(storyText), 'admin: the video story is labelled for recording, in plain words');
+  check(/one state of the walkthrough/.test(storyText) && !/stage|snag|[\u2013\u2014]/i.test(storyText), 'admin: the video story is labelled for recording, in plain words');
   for (const [id, said] of [['raised', 'HL-10 is raised and sent to AquaSeal WO-113. Film next'], ['two_steps', 'HL-10 has an approved plan and 2 of 8 steps in. Film next']]) {
     await page.getByTestId(`video-story-${id}`).click();
     check(await page.getByTestId('video-story-msg').filter({ hasText: said }).waitFor().then(() => true, () => false), `admin: video story ${id} says what to film next`);
@@ -1551,7 +1551,7 @@ if (!ONLY || ONLY === 'materials') {
   // In the demo one person plays the store and the crew: the real refusal first, then the labelled demo-only path.
   await receipt.click();
   const demoBtn = page.getByTestId(`portal-receipt-demo-${slipId}`);
-  check((await demoBtn.waitFor().then(() => true, () => false)) && (await demoBtn.innerText()) === 'Continue as the crew (one-person mode)' && /different person/i.test(await text(page, '[data-testid="portal-receipts"]')), 'portal: the person who issued the material cannot confirm it; the demo offers a labelled demo-only path');
+  check((await demoBtn.waitFor().then(() => true, () => false)) && (await demoBtn.innerText()) === 'Continue as the crew (you hold both roles)' && /different person/i.test(await text(page, '[data-testid="portal-receipts"]')), 'portal: the person who issued the material cannot confirm it; the demo offers a labelled demo-only path');
   await demoBtn.click();
   await page.getByTestId('portal-receipts').waitFor({ state: 'detached' }).catch(() => {});
   check((await page.getByTestId('portal-receipts').count()) === 0 && /Receipt confirmed: 1 gal Membrane\./.test(await page.getByTestId('portal-step').innerText()), 'portal: once confirmed the receipt is gone and the page says so');

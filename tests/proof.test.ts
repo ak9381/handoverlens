@@ -227,15 +227,15 @@ describe('crew seen on site', () => {
 });
 
 describe('one crew number per step and day, each labelled by its source', () => {
-  it('HL-10 step 6: the contractor claimed 5, the muster counted 3, QA confirmed 3; nothing typed by the contractor is called seen', async () => {
+  it('HL-10 step 6: the contractor claimed 5, the muster counted 3, the site engineer confirmed 3; nothing typed by the contractor is called seen', async () => {
     const m = makeService();
     await m.svc.seedDemo(me, {});
     await m.svc.setActingRole(me, { role: 'approver' });
     const c = await m.svc.getSnagChain(me, { issueKey: 'HL-10' });
     if (!c.ok) throw new Error(JSON.stringify(c));
     const six = c.data.stages.find((s) => s.seq === 6)!;
-    expect(six.crew).toEqual({ claimed: 5, muster: 3, confirmed: 3, confirmedBy: 'QA' });
-    expect(crewLine(six.crew!)).toBe('claimed 5, crew count 3, confirmed by QA 3');
+    expect(six.crew).toEqual({ claimed: 5, muster: 3, confirmed: 3, confirmedBy: 'the site engineer' });
+    expect(crewLine(six.crew!)).toBe('claimed 5, crew count 3, confirmed by the site engineer 3');
     // A step with a claim and nobody's confirmation, on a day with no muster: said plainly, never a guess.
     expect(crewLine({ claimed: 2, muster: null })).toBe('claimed 2, no crew count, not confirmed');
     expect(crewLine({ claimed: 2 })).toBe('claimed 2, not confirmed');

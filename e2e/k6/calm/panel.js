@@ -209,15 +209,15 @@ async function comebacks() {
 const STATES = [
   { name: 'triage', key: 'HL-27', role: 'qa', line: null, action: '[data-testid="decide-triage-accept"]' },
   { name: 'plan approval', key: 'HL-17', role: 'approver', line: null, action: '[data-testid="decide-plan"]' },
-  { name: 'recording', key: 'HL-3', role: 'contractor', line: /^You owe the next step: record step 3\.$/, action: '[data-testid="record-form"]' },
+  { name: 'recording', key: 'HL-3', role: 'contractor', line: /^Your move: record step 3\.$/, action: '[data-testid="record-form"]' },
   { name: 'claim check', key: 'HL-10', role: 'qa', line: null, action: '[data-testid="decide-claim"]' },
   { name: 'witness', key: 'HL-3', role: 'qa', line: null, action: '[data-testid="decide-witness"]', setup: (page) => toHold(page) },
   { name: 'ready to sign', key: 'HL-10', role: 'qa', line: null, action: '[data-testid="decide-sign"]', setup: (page) => asRole(page, 'HL-10', 'approver', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra area opened behind the tub' }) },
-  { name: 'closed', key: 'HL-1', role: 'qa', line: /^Proven and signed, so nothing is owed\.$/, action: '.hl-handover button, .hl-handover a' },
-  { name: 'comeback', key: 'HL-19', role: 'qa', line: /^AquaSeal Contractors owes the next step: record step 6\.$/, keeps: '[data-testid="comeback-mark"]' },
+  { name: 'closed', key: 'HL-1', role: 'qa', line: /^Proven and signed, so nothing is left to do\.$/, action: '.hl-handover button, .hl-handover a' },
+  { name: 'comeback', key: 'HL-19', role: 'qa', line: /^AquaSeal Contractors' move: record step 6\.$/, keeps: '[data-testid="comeback-mark"]' },
   // Someone else's turn: the line names who, and no action is offered to the reader.
-  { name: 'claim seen by the crew', key: 'HL-10', role: 'contractor', line: /^The site engineer owes the next step: check the claim on step 6\.$/ },
-  { name: 'no plan yet', key: 'HL-4', role: 'approver', line: /^The site engineer owes the next step: propose a fix plan\.$/ },
+  { name: 'claim seen by the crew', key: 'HL-10', role: 'contractor', line: /^The site engineer's move: check the claim on step 6\.$/ },
+  { name: 'no plan yet', key: 'HL-4', role: 'approver', line: /^The site engineer's move: propose a fix plan\.$/ },
 ];
 async function oneScreen() {
   for (const st of STATES) {

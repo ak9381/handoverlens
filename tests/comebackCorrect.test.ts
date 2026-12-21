@@ -22,7 +22,7 @@ const groups = async (ctx: Awaited<ReturnType<typeof setup>>) => {
   return pat.data.procedures[0].groups.map((g) => [g.stepNo, g.comebacks.map((c) => c.issueKey), g.common]);
 };
 
-describe('QA corrects a failed-step mark after triage', () => {
+describe('The site engineer corrects a failed-step mark after triage', () => {
   it('HL-25 moves from step 3 to step 8: the old mark stays in history and the audit, the groups follow, nothing else moves', async () => {
     const ctx = await setup();
     const { svc, store, jira, as } = ctx;
@@ -55,7 +55,7 @@ describe('QA corrects a failed-step mark after triage', () => {
     expect([twice.stepId, ...twice.was.map((w) => w.stepId)]).toEqual(['MS-WP-03#7', 'MS-WP-03#3', 'MS-WP-03#8']);
   });
 
-  it('refuses: not QA, a comeback still waiting for triage, the same step, no reason, a step of another procedure, not a comeback', async () => {
+  it('refuses: not the site engineer, a comeback still waiting for triage, the same step, no reason, a step of another procedure, not a comeback', async () => {
     const ctx = await setup();
     const { svc, store, as } = ctx;
     const msg = async (p: object) => {
@@ -64,7 +64,7 @@ describe('QA corrects a failed-step mark after triage', () => {
     };
     for (const role of ['contractor', 'approver'] as Role[]) {
       await as(role, 'HL-25');
-      expect(await msg({})).toBe('FORBIDDEN_ROLE: QA corrects the failed step on a comeback. Switch to QA.');
+      expect(await msg({})).toBe('FORBIDDEN_ROLE: The site engineer corrects the failed step on a comeback. Switch to Site engineer.');
     }
     await as('qa');
     expect(await msg({ failedStep: '3' })).toBe('VALIDATION: Step 3 is already the marked step. Pick a different one.');
@@ -74,12 +74,12 @@ describe('QA corrects a failed-step mark after triage', () => {
     // A comeback still waiting: QA marks it at triage instead.
     const key = await cameBack(ctx, 'A-05-0504', 'HL-8', 'The outlet is dead again');
     await as('qa');
-    expect(await msg({ issueKey: key, failedStep: '4' })).toBe('INVALID_STATE: Mark the failed step when you triage it.');
+    expect(await msg({ issueKey: key, failedStep: '4' })).toBe('INVALID_STATE: Mark the failed step when you review it.');
     // Nothing changed by any refusal.
     expect((await store.getMeta<Record<string, { stepId: string }>>('comebackSteps'))!['HL-25'].stepId).toBe('MS-WP-03#3');
   });
 
-  it('a draft that cites a comeback QA moved since can no longer be approved', async () => {
+  it('a draft that cites a comeback the site engineer moved since can no longer be approved', async () => {
     const ctx = await setup();
     const { svc, as } = ctx;
     await as('qa');
@@ -87,7 +87,7 @@ describe('QA corrects a failed-step mark after triage', () => {
     if (!d.ok) throw new Error(JSON.stringify(d));
     expect((await svc.correctComebackStep(me, { issueKey: 'HL-23', failedStep: '7', reason: 'The ponding test was cut short' })).ok).toBe(true);
     const r = await svc.decideProcedureChange(other, { id: d.data.id, decision: 'approve' });
-    expect(!r.ok && r.error).toMatchObject({ code: 'CONFLICT', message: 'QA corrected the failed step on HL-23 since this draft, so it no longer cites one group. Reject this one and ask again; nothing changed.' });
+    expect(!r.ok && r.error).toMatchObject({ code: 'CONFLICT', message: 'The site engineer corrected the failed step on HL-23 since this draft, so it no longer cites one group. Reject this one and ask again; nothing changed.' });
     expect((await svc.decideProcedureChange(other, { id: d.data.id, decision: 'reject' })).ok).toBe(true);
   });
 });

@@ -93,7 +93,7 @@ export function tenantStatus(input: { state: SnagState; triage?: string; stepsDo
   const f = (iso?: string) => fmtDate(iso, pack);
   // Owners get plain words, never a statute's name for the deadline.
   const label = due.basis === 'handover' ? 'Due by' : 'We aim to fix it by';
-  const dueWords_ = due.overdue ? `Overdue: ${label.toLowerCase()} ${f(due.dueAt)}. The builder has been flagged.` : `${label} ${f(due.dueAt)}.`;
+  const dueWords_ = due.overdue ? `Late: ${label.toLowerCase()} ${f(due.dueAt)}. The builder has been flagged.` : `${label} ${f(due.dueAt)}.`;
   if (triage === 'pending') return { label: 'Reported', tone: 'open', detail: `The site team will inspect it. ${dueWords_}` };
   // The same defect someone else reported: never "not a defect"; it is fixed on the other item.
   if (input.sameAs) return { label: 'Already reported', tone: 'neutral', detail: `Someone reported the same problem as ${input.sameAs}, so it is fixed there.` };

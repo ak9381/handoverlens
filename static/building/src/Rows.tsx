@@ -19,7 +19,7 @@ export function byDecision<A extends { what: string }>(approvals: A[]): { word: 
 }
 
 /** "1 day overdue", "12 days overdue": one format for every list (never "12d"). */
-export const overdueWords = (days: number) => `${days} ${days === 1 ? 'day' : 'days'} overdue`;
+export const overdueWords = (days: number) => `${days} ${days === 1 ? 'day' : 'days'} late`;
 
 /** What a key shows: a stored photo (read from the server), or for seeded demo evidence its AI sample or drawing. */
 export function seedPicture(p: RowPhoto): { src: string; sample: boolean; alt: string } | null {

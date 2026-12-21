@@ -349,10 +349,10 @@ export function LaborReview({ refreshKey, timeZone }: { refreshKey?: number; tim
 // ---------- the billing engineer: the trail on the bill's labor day ----------
 const verdict = (e: EvidenceView, timeZone?: string) =>
   e.status === 'waiting' || !e.review
-    ? "Waiting on QA's review."
+    ? "Waiting on the site engineer's review."
     : e.status === 'accepted'
-      ? `QA accepted ${workers(e.review.accepted ?? 0)}, ${dayTime(e.review.at, timeZone)}: ${e.review.reason}`
-      : `QA rejected it, ${dayTime(e.review.at, timeZone)}: ${e.review.reason}`;
+      ? `The site engineer accepted ${workers(e.review.accepted ?? 0)}, ${dayTime(e.review.at, timeZone)}: ${e.review.reason}`
+      : `The site engineer rejected it, ${dayTime(e.review.at, timeZone)}: ${e.review.reason}`;
 
 /** testid: the pay application's labor line names its own, so the labor day's stays one of a kind on the page. */
 export function LaborTrail({ d, timeZone, testid = `labor-trail-${d.day}` }: { d: Pick<LabourDay, 'day' | 'notSeen' | 'evidence'>; timeZone?: string; testid?: string }) {

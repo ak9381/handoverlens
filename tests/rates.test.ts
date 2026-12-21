@@ -94,7 +94,7 @@ describe('rates in the bill check (service)', () => {
     expect(lines.some((l) => /,USD,,,,no rate for /.test(l))).toBe(true);
   });
 
-  it('an approver or a Jira admin sets rates; QA, contractors and owners cannot; bad numbers are refused', async () => {
+  it('an approver or a Jira admin sets rates; the site engineer, contractors and owners cannot; bad numbers are refused', async () => {
     const m = await seeded();
     m.jira.admins = new Set();
     await m.svc.setActingRole(me, { role: 'qa' });

@@ -89,7 +89,7 @@ export function milesBetween(a: Point, b: Point): number {
 }
 
 export function proofLine(provenFirstTime: number, closed: number): string {
-  if (!closed) return 'No closed work here yet';
+  if (!closed) return 'No proven work here yet';
   return closed < SMALL_N ? `${provenFirstTime} of ${closed} proven first time` : `${Math.round((100 * provenFirstTime) / closed)}% proven first time`;
 }
 

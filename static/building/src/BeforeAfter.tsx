@@ -126,7 +126,7 @@ export function CompareSlider({ before, after, read, testid = 'ba-slider', middl
 
 /** The AI check above the slider: always labelled a suggestion; "cannot tell" is said as it is. */
 /** Who checked, in one sentence: said under the line, or behind the panel's photos fold (brief). */
-export const aiSource = (compare?: PhotoCompare) => (compare?.status !== 'ready' ? '' : compare.sample || compare.model.startsWith('sample') ? 'The decision is yours.' : 'Gemma 4 compared the two photos, and the decision is yours.');
+export const aiSource = (compare?: PhotoCompare) => (compare?.status !== 'ready' ? '' : compare.sample || compare.model.startsWith('sample') ? 'No photo comparison ran, so the decision is yours.' : 'Gemma 4 compared the two photos, and the decision is yours.');
 
 export function AiLine({ compare, onCheck, busy, error, brief }: { compare?: PhotoCompare; onCheck?: () => void; busy?: boolean; error?: string | null; /** The label and the sentence only: the caller shows aiSource elsewhere. */ brief?: boolean }) {
   const sample = !!compare && (compare.sample || compare.model.startsWith('sample'));

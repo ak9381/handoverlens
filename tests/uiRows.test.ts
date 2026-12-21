@@ -98,8 +98,8 @@ const html = (el: unknown) => renderToStaticMarkup(el);
 describe('waiting rows: decision words and groups', () => {
   it('each job reads as one decision word', async () => {
     const { decisionOf } = await rows();
-    expect(decisionOf('Triage the owner report')).toBe('Triage');
-    expect(decisionOf('Triage the phone capture')).toBe('Triage');
+    expect(decisionOf('Review the owner report')).toBe('Review');
+    expect(decisionOf('Review the phone capture')).toBe('Review');
     expect(decisionOf('Check the video of step 5: Pressure test')).toBe('Video check');
     expect(decisionOf('Check the claim on step 6')).toBe('Check');
     expect(decisionOf('Confirm the crew on step 2')).toBe('Check');
@@ -111,22 +111,22 @@ describe('waiting rows: decision words and groups', () => {
   });
   it('groups keep the decision order, drop empty ones and keep each item once', async () => {
     const { byDecision } = await rows();
-    const a = [{ what: 'Sign and close' }, { what: 'Ask SmartSnagFix for a fix plan' }, { what: 'Triage the owner report' }, { what: 'Check the claim on step 6' }, { what: 'Triage the phone capture' }];
+    const a = [{ what: 'Sign and close' }, { what: 'Ask SmartSnagFix for a fix plan' }, { what: 'Review the owner report' }, { what: 'Check the claim on step 6' }, { what: 'Review the phone capture' }];
     const g = byDecision(a);
-    expect(g.map((x) => x.word)).toEqual(['Triage', 'Check', 'Sign', 'Fix plan']);
+    expect(g.map((x) => x.word)).toEqual(['Review', 'Check', 'Sign', 'Fix plan']);
     expect(g.reduce((n, x) => n + x.items.length, 0)).toBe(a.length);
     expect(g[0].items).toHaveLength(2);
   });
   it('a phone capture is labelled from the source, or from the words before the server sends it', async () => {
     const { fromPhone } = await rows();
-    expect(fromPhone({ what: 'Triage the owner report', source: 'field' })).toBe(true);
-    expect(fromPhone({ what: 'Triage the phone capture' })).toBe(true);
-    expect(fromPhone({ what: 'Triage the owner report', source: 'tenant' })).toBe(false);
+    expect(fromPhone({ what: 'Review the owner report', source: 'field' })).toBe(true);
+    expect(fromPhone({ what: 'Review the phone capture' })).toBe(true);
+    expect(fromPhone({ what: 'Review the owner report', source: 'tenant' })).toBe(false);
   });
   it('overdue reads in days, singular for one', async () => {
     const { overdueWords } = await rows();
-    expect(overdueWords(1)).toBe('1 day overdue');
-    expect(overdueWords(12)).toBe('12 days overdue');
+    expect(overdueWords(1)).toBe('1 day late');
+    expect(overdueWords(12)).toBe('12 days late');
   });
 });
 

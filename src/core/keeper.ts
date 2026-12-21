@@ -50,7 +50,7 @@ export function keeperVerdict(p: KeeperInput): KeeperVerdict {
   const status: KeeperStatus = !p.items ? 'unused' : failing.length ? 'review' : 'proven';
   const comment = failing.length
     ? failing
-        .map((g) => `Step ${g.stepNo} ${g.stepName} failed on ${g.keys.join(', ')}: ${g.keys.length} comebacks in ${WINDOW_DAYS} days, the rule is ${COMMON_AT}.`)
+        .map((g) => `Step ${g.stepNo} ${g.stepName} failed on ${g.keys.join(', ')}: ${g.keys.length} came back in ${WINDOW_DAYS} days, the rule is ${COMMON_AT}.`)
         .join(' ') + (p.pendingChange ? ' A change is proposed and waits on the approver in SmartSnagFix.' : ' The approver can propose a change in SmartSnagFix.')
     : null;
   return { status, comment, property: { status, items: p.items, done: p.done, failingSteps: failing.map((g) => g.stepNo), checkedVersion: p.version } };

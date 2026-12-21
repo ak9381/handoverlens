@@ -98,13 +98,13 @@ export type RunningBillSheet = { /** An outside fixer's price on an item, as quo
 const SHEET_NOTE = 'SmartSnagFix recommends what is ready to certify from the daily crew count, the procedure allowances and the punch item states. The approver certifies; a line certified above the recommendation carries a reason. Labor and material are priced at the rates on the work order (none: no rate, left out of the totals); the contractor\'s billed amount is shown for comparison. What another certified pay application of this work order already certified is held.';
 const SCORE_NOTE = 'Counted from punch items and claims stored in SmartSnagFix. A comeback counts against the contractor who fixed the original item. Under five closed items the comeback rate is a count, not a percentage. Held uses only rates entered on the work order.';
 const MUSTER_PHOTO_MAX = 230_000;
-const BOQ_NOTE = 'Done counts quantities on verified steps only; where the site engineer measured the quantity, the measure wins. Labor seen is the daily crew count on the days the item was worked. Justified is the quantity done over your norm, times your tolerance; SmartSnagFix certifies labor in half person-days, rounded down. Amounts use your schedule of values rates and the work order labor rate only. The approver certifies.';
+const BOQ_NOTE = 'Done counts quantities on proven steps only; where the site engineer measured the quantity, the measure wins. Labor seen is the daily crew count on the days the item was worked. Justified is the quantity done over your norm, times your tolerance; SmartSnagFix certifies labor in half person-days, rounded down. Amounts use your schedule of values rates and the work order labor rate only. The approver certifies.';
 
 
 /** The reviewer's role for the gate snapshot, which outside agents read: never a person's name. */
 export function reviewerRole(actor: string, s: Settings): string {
   const role = roleOf(actor) ?? s.roleMap?.[actor];
-  return role === 'qa' ? 'QA' : role === 'approver' ? 'the approver' : 'an engineer';
+  return role === 'qa' ? 'the site engineer' : role === 'approver' ? 'the approver' : 'an engineer';
 }
 
 export const musterOn = (s: Settings) => s.crewMusters !== false;
@@ -147,7 +147,7 @@ const withoutCrew = ({ crew: _crew, roster: _roster, ...w }: WorkOrder): WorkOrd
 type ProofAsks = Record<string, { day: string; by: string }>;
 const proofAsksKey = (bill: RaBill) => `proofAsks:${bill.key}`;
 const billMark = (b: RaBill | undefined) => (b ? `${b.status}|${b.importedAt}|${b.certifiedAt ?? ''}|${b.lines.length}` : 'none');
-const CHANGED = 'This bill changed, reload.';
+const CHANGED = 'This pay app changed, reload.';
 
 export class BillingDesk {
   constructor(private h: BillingHost) {}
@@ -163,7 +163,7 @@ export class BillingDesk {
     if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', `${what} is for the site team only.`);
     // The demo's VP reads the money; every write here asks for an approver or a Jira admin, and the VP is neither.
     const staff = v.role === 'qa' || v.role === 'approver' || v.role === 'vp';
-    if (!staff && v.persona !== 'contractor' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', `An engineer (QA or approver) or a Jira admin sees ${what.toLowerCase()}. Switch to QA.`);
+    if (!staff && v.persona !== 'contractor' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', `An engineer (the site engineer or approver) or a Jira admin sees ${what.toLowerCase()}. Switch to Site engineer.`);
     return v;
   }
 
@@ -463,8 +463,8 @@ export class BillingDesk {
     const v = await this.h.viewer(caller);
     if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
     if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The daily crew count is for the site team only.');
-    if (v.persona === 'contractor' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', "A contractor can't record the daily crew count. The site engineer (QA) counts the crew on site.");
-    if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer (QA) records the daily crew count. Switch to QA.');
+    if (v.persona === 'contractor' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', "A contractor can't record the daily crew count. The site engineer counts the crew on site.");
+    if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer records the daily crew count. Switch to Site engineer.');
     return v;
   }
 
@@ -721,7 +721,7 @@ export class BillingDesk {
     const v = await this.h.viewer(caller);
     if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
     if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'Pay applications are for the site team only.');
-    if (v.persona === 'contractor' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', `A contractor can't ${what} their own bill. The approver does.`);
+    if (v.persona === 'contractor' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', `A contractor can't ${what} their own pay app. The approver does.`);
     if (v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', `The approver or a Jira admin can ${what} a pay application. Switch to Approver.`);
     return v;
   }
@@ -901,7 +901,7 @@ export class BillingDesk {
       if (clash) return fail('CONFLICT', `${billLabel(clash.billNo)} is already on ${wo.woId}; it is the same pay application as ${billLabel(billNo)}.`);
       const range = billRange(p?.from, p?.to);
       if (!range) return fail('VALIDATION', 'Dates must look like 2026-12-31.');
-      if (range.from && range.to && range.from > range.to) return fail('VALIDATION', 'The bill period ends before it starts.');
+      if (range.from && range.to && range.from > range.to) return fail('VALIDATION', 'The pay app period ends before it starts.');
       const checked = checkLines(p?.lines);
       if (!checked.ok) return fail('VALIDATION', checked.message);
       const before = await this.store.getRunningBill(raKey(wo.woId, billNo));
@@ -1069,8 +1069,8 @@ export class BillingDesk {
   async askForProof(caller: Caller, p: { woId?: unknown; billNo?: unknown; issueKey?: unknown; seq?: unknown }): Promise<Result<{ askedOn: string; sent: boolean; channel?: 'portal' | 'jira' }>> {
     return this.h.safe(async () => {
       const v = await this.h.viewer(caller);
-      if (!v || v.persona !== 'developer' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', 'The approver or QA asks the contractor for proof.');
-      if (v.role !== 'qa' && v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'The approver or QA asks for proof. Switch to QA or Approver.');
+      if (!v || v.persona !== 'developer' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', 'The approver or the site engineer asks the contractor for proof.');
+      if (v.role !== 'qa' && v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'The approver or the site engineer asks for proof. Switch to Site engineer or Approver.');
       const wo = await this.seeWorkOrder(v, p?.woId);
       if ('ok' in wo) return wo;
       const bill = await this.findBill(wo.woId, p?.billNo);
@@ -1147,7 +1147,7 @@ export class BillingDesk {
   private async writePage(bill: RaBill, v: Viewer): Promise<{ pageUrl?: string; pageError?: string }> {
     const s = await this.store.getSettings();
     if (!s.spaceKey) return { pageError: 'Set a Confluence space key on the setup page to write the certification page.' };
-    if (!bill.sheet) return { pageError: 'Certify the bill first.' };
+    if (!bill.sheet) return { pageError: 'Certify the pay app first.' };
     try {
       const title = certPageTitle(bill.sheet);
       const link = await this.h.deps.towerUrl?.('tab=bills').catch(() => undefined);
@@ -1185,7 +1185,7 @@ export class BillingDesk {
       const wo = await this.seeWorkOrder(v, p?.woId);
       if ('ok' in wo) return wo;
       const bill = await this.findBill(wo.woId, p?.billNo);
-      if (!bill || bill.status !== 'certified') return fail('INVALID_STATE', 'Certify the bill first.');
+      if (!bill || bill.status !== 'certified') return fail('INVALID_STATE', 'Certify the pay app first.');
       return ok(await this.writePage(bill, v));
     });
   }

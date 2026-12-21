@@ -63,7 +63,7 @@ export function itemLine(i: ListItem, day: string, link?: string): string {
 }
 
 /** "due Dec 23", or "overdue since Nov 25" once the site day is past it. */
-export const dueWords = (due: string | undefined, day: string) => (!due ? '' : due < day ? `overdue since ${shortDay(due)}` : `due ${shortDay(due)}`);
+export const dueWords = (due: string | undefined, day: string) => (!due ? '' : due < day ? `late since ${shortDay(due)}` : `due ${shortDay(due)}`);
 
 /** The whole message, exactly as the comment goes out. link: an item's portal request URL; listUrl: the list's own. */
 export function listMessage(company: string, items: ListItem[], o: { day: string; link: (i: ListItem) => string | undefined; listUrl?: string }): string {

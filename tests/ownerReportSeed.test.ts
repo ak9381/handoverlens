@@ -12,7 +12,7 @@ const IDX = SEED_SNAGS.findIndex((s) => s.ownerReport);
 const WORDS = 'Water on the floor in front of the vanity in the hall bath every morning. The bottom of the cabinet is swollen and peeling.';
 
 describe('the seeded owner report', () => {
-  it('is the last seed item: from the owner app, waiting for QA triage, with the owner photo, with no fictional label in Jira', async () => {
+  it('is the last seed item: from the owner app, waiting for the site engineer\'s review, with the owner photo, with no fictional label in Jira', async () => {
     expect(IDX).toBe(SEED_SNAGS.length - 1);
     const m = makeService();
     expect((await m.svc.seedDemo(admin, {})).ok).toBe(true);
@@ -24,7 +24,7 @@ describe('the seeded owner report', () => {
     expect(existsSync('static/building/public/seed/resident-vanity.jpg')).toBe(true);
     const issue = m.jira.issues.get(key)!;
     expect(issue.summary).toMatch(/^\[Owner report\] /);
-    expect(issue.description).toMatch(/^Reported by the homeowner through SmartSnagFix\. Needs QA triage\.\n\n/);
+    expect(issue.description).toMatch(/^Reported by the homeowner through SmartSnagFix\. Needs the site engineer's review\.\n\n/);
     expect(issue.description).not.toMatch(/fictional|AI sample/i);
     expect((await m.store.listAudit(key)).find((a) => a.action === 'raised')).toMatchObject({ actor: 'tenant:A-07-0704', detail: { seeded: true, source: 'tenant', unitId: 'A-07-0704', room: 'Hall bath' } });
     // Waiting on QA, not on a contractor.
@@ -45,7 +45,7 @@ describe('the seeded owner report', () => {
     expect(r.data.suggestion.trade.value).toBe('plumbing');
   });
 
-  it('Reset puts it back to waiting for QA triage after QA accepted it', async () => {
+  it('Reset puts it back to waiting for the site engineer\'s review after the site engineer accepted it', async () => {
     const m = makeService();
     expect((await m.svc.seedDemo(admin, {})).ok).toBe(true);
     const key = (await m.store.getSettings()).seedKeys![IDX];

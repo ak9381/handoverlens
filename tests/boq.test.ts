@@ -237,7 +237,7 @@ describe('quantities on the record path (server side, with separation of duties)
     expect(!own.ok && own.error.message).toMatch(/site engineer measures/);
   });
 
-  it('the witness measures at the hold point; QA measures later; never the person who recorded the step', async () => {
+  it('the witness measures at the hold point; the site engineer measures later; never the person who recorded the step', async () => {
     const m = await toMembrane();
     expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 6, photoKey: await photo(m.svc, me, 'HL-3', 'w6'), crew: 2, materialQty: 1, qty: 30 })).ok).toBe(true);
     expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 7, photoKey: await photo(m.svc, me, 'HL-3', 'w7'), reading: 0.02 })).ok).toBe(true);
@@ -267,7 +267,7 @@ describe('quantities on the record path (server side, with separation of duties)
 });
 
 describe('BOQ items and status (service)', () => {
-  it('an approver or a Jira admin sets the BOQ; QA, contractors and owners cannot; bad items are refused', async () => {
+  it('an approver or a Jira admin sets the BOQ; the site engineer, contractors and owners cannot; bad items are refused', async () => {
     const m = await seeded();
     m.jira.admins = new Set();
     const items = [{ code: 'WP-02', description: 'Waterproofing membrane', unit: 'sq ft', contractQty: 150, rate: 7, procedureId: 'MS-WP-03', norm: { qty: 50, unit: 'sq ft' } }];

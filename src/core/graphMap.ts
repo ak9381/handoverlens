@@ -96,7 +96,7 @@ export function itemText(f: ItemFact): string {
   ];
   if (f.procedure) lines.push(`Procedure: ${f.procedure.title} (${f.procedure.id}) ${f.procedure.url}`);
   for (const s of f.steps) lines.push(`Step ${s.no} ${s.name}: ${s.proven ? 'proven' : 'not proven'}.`);
-  if (f.comebackOf) lines.push(`Comeback: the owner said ${f.comebackOf} was not fixed.${f.failedStep ? ` QA marked the failed step: ${f.failedStep.no ? `step ${f.failedStep.no} ` : ''}${f.failedStep.name ?? ''}`.trimEnd() + '.' : ''}`);
+  if (f.comebackOf) lines.push(`Comeback: the owner said ${f.comebackOf} was not fixed.${f.failedStep ? ` The site engineer marked the failed step: ${f.failedStep.no ? `step ${f.failedStep.no} ` : ''}${f.failedStep.name ?? ''}`.trimEnd() + '.' : ''}`);
   if (f.cameBackAs) lines.push(`Came back as ${f.cameBackAs}.`);
   for (const d of f.decisions ?? []) lines.push(decisionLine(d));
   lines.push(`Jira: ${f.link}`);
@@ -114,7 +114,7 @@ const READ: [Decision['kind'], RegExp, boolean][] = [
   ['step_witnessed', new RegExp(`^Step (\\d+) approved by (.+) on ${D}\\.$`), true],
   ['claim_accepted', new RegExp(`^Step (\\d+) claim accepted by (.+) on ${D}\\.$`), true],
   ['claim_sent_back', new RegExp(`^Step (\\d+) claim sent back by (.+) on ${D}\\.$`), true],
-  ['signed', new RegExp(`^QA signed off by (.+) on ${D}\\.$`), false],
+  ['signed', new RegExp(`^(?:QA s|S)igned off by (.+) on ${D}\\.$`), false],
   ['close_refused', new RegExp(`^Close refused for (.+) on ${D}: `), false],
   ['recheck_comeback', new RegExp(`^Re-check by (.+) on ${D} found it not fixed`), false],
   ['legal_flag', new RegExp(`^Legal flag raised by (.+) on ${D}:`), false],
@@ -158,7 +158,7 @@ export function decisionLine(d: Decision): string {
     case 'step_witness_rejected': return `${s} rejected at the video check by ${d.by} on ${day(d.at)}.`;
     case 'claim_accepted': return `${s} claim accepted by ${d.by} on ${day(d.at)}.`;
     case 'claim_sent_back': return `${s} claim sent back by ${d.by} on ${day(d.at)}.`;
-    case 'signed': return `QA signed off by ${d.by} on ${day(d.at)}.`;
+    case 'signed': return `Signed off by ${d.by} on ${day(d.at)}.`;
     case 'close_refused': return `Close refused for ${d.by} on ${day(d.at)}: ${d.missing?.length ? `missing ${stepsText(d.missing)}` : `${d.missingCount ?? 0} things missing`}.`;
     case 'recheck_comeback': return `Re-check by ${d.by} on ${day(d.at)} found it not fixed${d.comeback ? `, comeback ${d.comeback} raised` : ''}.`;
     case 'legal_flag': return `Legal flag raised by ${d.by} on ${day(d.at)}: ${d.line ?? ''}`.trimEnd();
@@ -245,7 +245,7 @@ export function workOrderObject(wo: Pick<WorkOrder, 'woId' | 'contractorName' | 
   const comebacks = items.filter((i) => i.comebackOf).length;
   const text = [
     `${wo.woId}: ${wo.contractorName}, ${wo.scope ?? wo.trade}, building ${wo.tower} floors ${wo.floorFrom} to ${wo.floorTo}. ${items.length} punch items, ${items.filter((i) => i.done).length} done, ${comebacks} comebacks.`,
-    ...crew.map((c) => (c.status === 'waiting' ? `Crew evidence for ${c.day} waiting for QA.` : `Crew evidence for ${c.day} ${c.status} by ${c.by} on ${day(c.at)}.`)),
+    ...crew.map((c) => (c.status === 'waiting' ? `Crew evidence for ${c.day} waiting for the site engineer.` : `Crew evidence for ${c.day} ${c.status} by ${c.by} on ${day(c.at)}.`)),
     ...legal,
   ].join('\n');
   return document(
@@ -333,7 +333,7 @@ export function crossBuilding(facts: ItemFact[], filter: { trade?: string; contr
       const cbBuildings = new Set(cbs.map((x) => x.building)).size;
       const own = fs.filter((f) => !f.comebackOf);
       const unproven = own.filter((f) => f.done && f.steps.some((s) => !s.proven)).map((f) => f.issueKey);
-      const line = `${contractor}, ${trade}: ${plural(cbs.length, 'comeback')} in ${cbBuildings} of ${plural(buildings.length, 'building')}, ${plural(own.length, 'item')}.`;
+      const line = `${contractor}, ${trade}: ${plural(cbs.length, 'item')} came back in ${cbBuildings} of ${plural(buildings.length, 'building')}, ${plural(own.length, 'item')}.`;
       return {
         contractor,
         trade,
@@ -346,7 +346,7 @@ export function crossBuilding(facts: ItemFact[], filter: { trade?: string; contr
           line,
           ...[...bySteps.entries()]
             .sort((a, b) => b[1].length - a[1].length)
-            .map(([step, xs]) => `${step}: ${plural(xs.length, 'comeback')} (${xs.map((f) => `${f.issueKey} from ${f.comebackOf}`).join(', ')}).`),
+            .map(([step, xs]) => `${step}: ${plural(xs.length, 'item')} came back (${xs.map((f) => `${f.issueKey} from ${f.comebackOf}`).join(', ')}).`),
           ...(unproven.length ? [`Done with a step not proven: ${unproven.join(', ')}.`] : []),
         ],
       };
@@ -461,7 +461,7 @@ export function moneyLine(m: MoneyFact): string {
   const billed = sumOf(m.lines.map((l) => l.amount));
   const status = m.certified ? `certified${m.certifiedBy ? ` by ${m.certifiedBy}` : ''}${m.certifiedAt ? ` on ${day(m.certifiedAt)}` : ''}` : 'not certified yet';
   const why = [...holdsByWhy(m.lines)].map(([w, g]) => `${w} ${money(g.amount, m.currency)} (${plural(g.lines, 'line')})`);
-  return `${m.contractor}, ${m.woId}, ${m.label} (${status}): billed ${money(billed, m.currency)}, ${m.certified ? 'certified' : 'ready to certify'} ${money(round2(billed - held), m.currency)}, held ${money(held, m.currency)}.${why.length ? ` Held for ${why.join('; ')}.` : ''}${m.evidenceWaiting ? ` Crew evidence waiting for QA on ${plural(m.evidenceWaiting, 'day')}.` : ''}`;
+  return `${m.contractor}, ${m.woId}, ${m.label} (${status}): billed ${money(billed, m.currency)}, ${m.certified ? 'certified' : 'ready to certify'} ${money(round2(billed - held), m.currency)}, held ${money(held, m.currency)}.${why.length ? ` Held for ${why.join('; ')}.` : ''}${m.evidenceWaiting ? ` Crew evidence waiting for the site engineer on ${plural(m.evidenceWaiting, 'day')}.` : ''}`;
 }
 
 export function moneyLabels(m: MoneyFact): string[] {

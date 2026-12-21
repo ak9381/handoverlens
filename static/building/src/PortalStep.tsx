@@ -437,7 +437,7 @@ function ContractorStep() {
                 </span>
               </button>
               {slipErr?.slipId === sl.slipId && <ErrorMsg message={slipErr.text} />}
-              {slipErr?.slipId === sl.slipId && slipErr.demo && <button type="button" className="hl-btn" data-testid={`portal-receipt-demo-${sl.slipId}`} disabled={slipBusy === sl.slipId} onClick={() => received(sl, true)}>Continue as the crew (one-person mode)</button>}
+              {slipErr?.slipId === sl.slipId && slipErr.demo && <button type="button" className="hl-btn" data-testid={`portal-receipt-demo-${sl.slipId}`} disabled={slipBusy === sl.slipId} onClick={() => received(sl, true)}>Continue as the crew (you hold both roles)</button>}
             </div>
           ))}
         </section>
@@ -476,7 +476,7 @@ function ContractorStep() {
           {v.cameBackFrom ? (
             <p className="hl-portal-lead" data-testid="portal-cameback">This came back from {v.cameBackFrom.of}.{v.cameBackFrom.stepNo ? ` Step ${v.cameBackFrom.stepNo} failed.` : ''}</p>
           ) : (
-            <p className="hl-portal-lead">The repair plan isn't approved yet. You'll get the steps here once it is.</p>
+            <p className="hl-portal-lead">The fix plan isn't approved yet. You'll get the steps here once it is.</p>
           )}
           {v.nextJob && <NextJob job={v.nextJob} />}
         </>

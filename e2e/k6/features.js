@@ -170,7 +170,7 @@ export async function csvRetry() {
     ok(swap.ok, `csv retry: the preview can act as the approver (${swap.ok ? 'ok' : swap.error.message})`);
     await page.getByTestId('punch-import-go').click();
     const stopped = await page.getByTestId('punch-import-retry').waitFor({ timeout: 5000 }).then(() => true, () => false);
-    ok(stopped && /Only QA raises punch items/.test(await text(page, '[data-testid="punch-import"] .hl-msg.error')), `csv retry: a failed batch says why and offers Try the rest again ("${await text(page, '[data-testid="punch-import"] .hl-msg.error')}")`);
+    ok(stopped && /Only the site engineer raises punch items/.test(await text(page, '[data-testid="punch-import"] .hl-msg.error')), `csv retry: a failed batch says why and offers Try the rest again ("${await text(page, '[data-testid="punch-import"] .hl-msg.error')}")`);
     await call(page, 'setActingRole', { role: 'qa' });
     if (stopped) await timed('csv-retry', () => page.getByTestId('punch-import-retry').click(), visible(page, '[data-testid="punch-result"]', 20000));
     ok((await text(page, '[data-testid="punch-result"]')).trim() === '3 punch items added.', `csv retry: the rest go in after the retry (${await text(page, '[data-testid="punch-result"]')})`);
@@ -217,11 +217,11 @@ export async function brief() {
     ok(/^Urgent\s*No/.test(await text(page, '[data-testid="brief-urgent"]')), 'brief: the rules did not mark it urgent');
     await timed('brief-ask', () => page.getByTestId('ask-resident').click(), visible(page, '[data-testid="draft-urgent"]'));
     ok(/Urgent: Yes/.test(await text(page, '[data-testid="draft-urgent"]')) && /^Urgent\s*No/.test(await text(page, '[data-testid="brief-urgent"]')), 'brief: the proposed change waits; nothing changes until a person accepts');
-    await timed('brief-accept-refused', () => page.getByTestId('draft-accept-urgent').click(), () => until(page, () => /a different QA has to accept it/.test(document.querySelector('.hl-drawer')?.innerText ?? '')));
-    ok(/a different QA has to accept it/.test(await text(page, '.hl-drawer')), 'brief: the person who asked Rovo cannot accept its proposal');
+    await timed('brief-accept-refused', () => page.getByTestId('draft-accept-urgent').click(), () => until(page, () => /a different site engineer has to accept it/.test(document.querySelector('.hl-drawer')?.innerText ?? '')));
+    ok(/a different site engineer has to accept it/.test(await text(page, '.hl-drawer')), 'brief: the person who asked Rovo cannot accept its proposal');
     // Mock mode is one person: the labelled demo override plays the second QA, as e2e/shots.mjs does.
     await timed('brief-accept-override', () => page.getByTestId('demo-override').click(), () => until(page, () => /^Urgent\s*Yes/.test(document.querySelector('[data-testid="brief-urgent"]')?.innerText ?? '')));
-    ok(/^Urgent\s*Yes[\s\S]*QA accepted a proposed change/.test(await text(page, '[data-testid="brief-urgent"]')) && /accepted/.test(await text(page, '[data-testid="draft-urgent"]')), `brief: another QA accepts; the row says why it changed (${(await text(page, '[data-testid="brief-urgent"]')).replace(/\s+/g, ' ')})`);
+    ok(/^Urgent\s*Yes[\s\S]*The site engineer accepted a proposed change/.test(await text(page, '[data-testid="brief-urgent"]')) && /accepted/.test(await text(page, '[data-testid="draft-urgent"]')), `brief: another QA accepts; the row says why it changed (${(await text(page, '[data-testid="brief-urgent"]')).replace(/\s+/g, ' ')})`);
     await page.locator('.hl-drawer').getByRole('button', { name: 'Accept', exact: true }).click();
     ok(await until(page, () => !document.querySelector('[data-testid="triage"]'), null, 5000), 'brief: QA accepts the report and the triage box goes');
     const errs = await errors();
@@ -315,7 +315,7 @@ export async function procedureStep() {
     // Compete review B: the VP headline now says the MS-WP-03 comebacks closed before the procedure was tightened.
     await page.goto(BASE + '?mock&role=vp&tab=vp', { waitUntil: 'load' });
     const split = await page.locator('[data-testid="vp-gate-split"]').waitFor().then(() => text(page, '[data-testid="vp-gate-split"]'), () => '');
-    ok(/^4 closed before MS-WP-03 was tightened on \w{3} \d+, \d{4} and 1 with every step proven\.$/.test(split), `procedure: the VP headline splits the comebacks at the change (${split})`);
+    ok(/^4 signed off before MS-WP-03 was tightened on \w{3} \d+, \d{4} and 1 with every step proven\.$/.test(split), `procedure: the VP headline splits the comebacks at the change (${split})`);
 
     // A new item's plan must carry the new step; an older item keeps the 8 steps of the version it pinned.
     await page.goto(BASE + '?mock&role=qa', { waitUntil: 'load' });
@@ -669,7 +669,7 @@ export async function demoLoad() {
     const lines = [...seen];
     ok(lines[0] === 'Creating the Jira project', `demo load: the first line names the first part ("${lines[0]}")`);
     ok(lines.includes('Creating 27 punch items: 10 of 27') && lines.includes('Creating 27 punch items: 20 of 27'), `demo load: the punch items are counted as they are made (${lines.filter((l) => /punch items/.test(l)).join(' | ')})`);
-    ok(lines.some((l) => /^Building the fix chains: \d+ of 27$/.test(l)), `demo load: the fix chains are counted (${lines.filter((l) => /chains/.test(l)).join(' | ')})`);
+    ok(lines.some((l) => /^Building the repair steps: \d+ of 27$/.test(l)), `demo load: the fix chains are counted (${lines.filter((l) => /chains/.test(l)).join(' | ')})`);
     ok((await count(page, '[data-testid="dashboard"]')) === 1, 'demo load: it lands on the dashboard');
     const chain = await call(page, 'getSnagChain', { issueKey: 'HL-3' });
     ok(chain.ok && /^Can't close HL-3: 6 of 8 steps left\./.test(chain.data.gate.explanationText), `demo load: HL-3 is held by its steps (${chain.ok ? chain.data.gate.explanationText.split('\n')[0] : chain.error.message})`);
@@ -695,7 +695,7 @@ export async function checkers() {
     await page.goto(BASE + '?mock&view=panel&issue=HL-10', { waitUntil: 'load' });
     const shown = await page.getByTestId('checkers').waitFor({ timeout: 10000 }).then(() => true, () => false);
     const said = shown ? await text(page, '[data-testid="checkers"]') : '';
-    ok(/Dana Lee \(QA\)/.test(said) && !/bot|Omar/i.test(said), `checkers: only the QA is offered, no bot and no one without a role ("${said}")`);
+    ok(/Dana Lee \(Site engineer/.test(said) && !/bot|Omar/i.test(said), `checkers: only the QA is offered, no bot and no one without a role ("${said}")`);
     const errs = await errors();
     ok(errs.length === 0, `checkers: no console errors (${errs.join(' | ')})`);
   } finally {
@@ -720,7 +720,7 @@ export async function vp() {
     // The headline (wave 2B): the reopen rate with its n and the rework dollars per trade, one sentence, the first thing on the page.
     const head = (await text(page, '[data-testid="vp-headline"]')).replace(/\s+/g, ' ').trim();
     const api = await call(page, 'getVpSummary', {});
-    ok(head === '5 of 8 closed items came back so far. All 5 were closed with every step proven. Rework cost $1,100 in Plumbing.', `vp headline: under 30 closed the reopen rate is a count, said "so far", the gate at close from the items' history, the rework dollars by trade (${head})`);
+    ok(head === '5 of 8 proven items came back so far. All 5 were signed off with every step proven. Rework cost $1,100 in Plumbing.', `vp headline: under 30 closed the reopen rate is a count, said "so far", the gate at close from the items' history, the rework dollars by trade (${head})`);
     ok(api.ok && api.data.rework.gate.full.join() === 'HL-9,HL-14,HL-16,HL-21,HL-22' && !api.data.rework.gate.weak.length, `vp headline: the five that came back all closed with every step proven, from their own history (${api.ok ? JSON.stringify(api.data.rework.gate) : ''})`);
     // One demo clock: "as of" is today in the site's zone, the same day the asks, the headcount and the bills use.
     const asOf = (await text(page, '.hl-vp .asof, [data-testid="vp-view"] .asof')).trim();
@@ -749,7 +749,7 @@ export async function vp() {
     await page.getByTestId('drawer-close').click();
     const first = await text(page, '[data-testid="vp-num-provenFirstTime"]');
     const held = await text(page, '[data-testid="vp-num-held"]');
-    ok(/3 of 8/.test(first) && /\$4,340/.test(held) && /recommended/.test(held), `vp: the strip reads "3 of 8" proven first time and $4,340 held, recommended (${first.replace(/\s+/g, ' ')} | ${held.replace(/\s+/g, ' ')})`);
+    ok(/3 of 8/.test(first) && /\$4,340/.test(held) && /not yet certified/.test(held), `vp: the strip reads "3 of 8" proven first time and $4,340 held, recommended (${first.replace(/\s+/g, ' ')} | ${held.replace(/\s+/g, ' ')})`);
     const rules = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="vp-disc-"]')].map((l) => l.dataset.testid.slice(8)));
     ok(rules.filter((r) => r !== 'waiting_review').join(',') === 'comebacks_at_step,held_grew,crew_above_headcount', `vp: the rules find comebacks at one step, held money grew and crew above headcount, in rule order (${rules.join(', ')})`);
     await timed('vp-num-open', () => page.getByTestId('vp-num-provenFirstTime').click(), visible(page, '[data-testid="vp-num-items"] [data-testid="vp-key-HL-18"]'));
@@ -873,7 +873,7 @@ export async function walkAccepted() {
     const first = await call(page, 'walkAnswers', WALK);
     const n = (await walkRows(page)).length;
     const again = await call(page, 'walkAnswers', WALK);
-    ok(first.ok && first.data.status === 'saved' && first.data.message === "Make it safe first. Saved to HL-27's trail. QA already accepted it, so the trade and urgency stay as QA set them.", `walk accepted: saved to the trail, hazard line first (${first.ok ? first.data.message : first.error.message})`);
+    ok(first.ok && first.data.status === 'saved' && first.data.message === "Make it safe first. Saved to HL-27's trail. The site engineer already accepted it, so the trade and urgency stay as the site engineer set them.", `walk accepted: saved to the trail, hazard line first (${first.ok ? first.data.message : first.error.message})`);
     ok(again.ok && again.data.status === 'already-saved' && (await walkRows(page)).length === n, `walk accepted: a double confirm saves once (${again.ok ? again.data.status : again.error.message}, ${n} rows)`);
     const rows = (await walkRows(page)).map((x) => x.action);
     ok(['walk_photo_read', 'walk_answer', 'walk_confirmed'].every((a) => rows.includes(a)), `walk accepted: the thread has the walk rows (${rows.join(', ')})`);

@@ -96,7 +96,7 @@ async function heldPiece() {
     await page.getByTestId('money-reason-not_seen').click();
     await page.locator(DETAIL).waitFor();
     const crew = await detailWords(page);
-    ok(/\$640 is held on Unit 1401: 2 crew claimed on \w+ \d+ were not counted on site\./.test(crew) && /crew evidence waits on QA's review/.test(crew), `piece: workers not seen says the crew evidence waits on QA (${crew})`);
+    ok(/\$640 is held on Unit 1401: 2 crew claimed on \w+ \d+ were not counted on site\./.test(crew) && /crew evidence waits on the site engineer's review/.test(crew), `piece: workers not seen says the crew evidence waits on QA (${crew})`);
     ok((await count(page, '[data-testid="money-trail"]')) === 1 && (await count(page, '[data-testid="money-review"]')) === 0, 'piece: the billing role reads the crew evidence trail and cannot review it');
     await page.getByTestId('money-trail').click();
     ok(await until(page, () => document.querySelectorAll('[data-testid="money-detail"] [data-testid="labor-trail-photo"]').length > 0), 'piece: the trail opens the crew photos the contractor sent');
@@ -401,7 +401,7 @@ async function owed() {
     const lines = await page.evaluate(() => [...document.querySelectorAll('[data-testid="money-owed"] li')].map((l) => l.innerText.replace(/\s+/g, ' ').trim()));
     ok(lines.length === 4, `owed: one line per held piece (${lines.length})`);
     ok(lines.some((l) => /^\$650: HL-19 step 6 photo, AquaSeal, due [A-Z][a-z]{2} \d{1,2}\.$/.test(l)), `owed: the step photo line names AquaSeal and the ask's due day (${lines.join(' | ')})`);
-    ok(lines.some((l) => /^\$450: HL-19 proven, AquaSeal\.$/.test(l)) && lines.some((l) => /^\$640: crew evidence for [A-Z][a-z]{2} \d{1,2}, QA reviews it\.$/.test(l)) && lines.some((l) => /^\$320: HL-10 step 6 over the allowance/.test(l)), `owed: came back, crew evidence and over allowance each say who frees them (${lines.join(' | ')})`);
+    ok(lines.some((l) => /^\$450: HL-19 proven, AquaSeal\.$/.test(l)) && lines.some((l) => /^\$640: crew evidence for [A-Z][a-z]{2} \d{1,2}, the site engineer reviews it\.$/.test(l)) && lines.some((l) => /^\$320: HL-10 step 6 over the allowance/.test(l)), `owed: came back, crew evidence and over allowance each say who frees them (${lines.join(' | ')})`);
     ok(lines.reduce((n, l) => n + usd(l.split(':')[0]), 0) === 2060, 'owed: the lines sum to the $2,060 still held');
   } finally {
     await context.close();

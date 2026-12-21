@@ -68,7 +68,7 @@ describe('money on the tower', () => {
     expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' })).ok).toBe(false);
   });
 
-  it('splits a hold by the quantities in its reasons, cents to the last, and says when crew evidence waits on QA', () => {
+  it('splits a hold by the quantities in its reasons, cents to the last, and says when crew evidence waits on the site engineer', () => {
     expect(reasonOf('2 not seen on site')).toEqual({ reason: 'not_seen', qty: 2 });
     expect(reasonOf('1 came back as HL-19, held until it is proven')).toEqual({ reason: 'came_back', qty: 1, opens: 'HL-19' });
     expect(reasonOf('billed at $350 per person-day, your rate is $320')).toEqual({ reason: 'other', qty: 0 });

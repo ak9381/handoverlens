@@ -243,12 +243,12 @@ describe('approval against the policy limits', () => {
   it('over the limit the second approver signs too, and is neither the requester nor the first approver', async () => {
     const ctx = await site((d) => {
       d.approvals[0][1] = '50';
-      d.approvals[1][3] = 'QA lead (qa)';
+      d.approvals[1][3] = 'Site engineer (qa)';
     });
     await send(ctx);
-    expect((await view(ctx)).approval).toMatchObject({ needs: 'Costing engineer', second: 'QA lead' });
+    expect((await view(ctx)).approval).toMatchObject({ needs: 'Costing engineer', second: 'Site engineer' });
     expect(code(await approve(ctx, quinn))).toBe('FORBIDDEN_ROLE'); // the second approver cannot go first
-    expect(must(await approve(ctx))).toEqual({ status: 'waiting_second', waitingFor: 'QA lead' });
+    expect(must(await approve(ctx))).toEqual({ status: 'waiting_second', waitingFor: 'Site engineer' });
     expect(code(await issue(ctx, 1))).toBe('VALIDATION');
     expect(code(await approve(ctx, omar))).toBe('FORBIDDEN_ROLE');
     expect(code(await approve(ctx, priya))).toBe('SOD_VIOLATION'); // the requester
@@ -587,7 +587,7 @@ describe('reconciliation at sign-off and the recovery line', () => {
     const ctx = await site((d) => (d.approvals[4][1] = '50'));
     await overIssued(ctx);
     const decide = (who: { accountId: string }, action: string, reason: string) => ctx.svc.decideRecovery(who, { issueKey: ITEM, ...MEMBRANE, action, reason });
-    expect(must(await decide(meera, 'recover', 'waste_over_allowance'))).toEqual({ status: 'waiting_second', waitingFor: 'QA lead' });
+    expect(must(await decide(meera, 'recover', 'waste_over_allowance'))).toEqual({ status: 'waiting_second', waitingFor: 'Site engineer' });
     expect(must(await ctx.svc.billStatement(meera, { woId: 'WO-113' })).statements[0].recovery).toMatchObject({ open: 1, toRecover: 0 });
     expect(code(await decide(omar, 'recover', 'waste_over_allowance'))).toBe('FORBIDDEN_ROLE');
     expect(code(await decide(priya, 'recover', 'waste_over_allowance'))).toBe('SOD_VIOLATION'); // requested and issued

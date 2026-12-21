@@ -18,7 +18,7 @@ const DID: Record<string, string> = {
   'get-snag': 'Read the item',
   'find-contractors': 'Looked for contractors',
   'list-claims': 'Listed the claims to check',
-  'bill-statement': 'Read the bill',
+  'bill-statement': 'Read the pay app',
   'contractor-scorecard': 'Read the contractor records',
   'draft-local-rules': 'Drafted the local rules',
   'propose-layouts': 'Drafted the unit layouts',
@@ -37,7 +37,7 @@ const DID: Record<string, string> = {
   'photo-look': 'Read the photo',
   'resident-brief': 'Read the resident requests',
   'propose-procedure-change': 'Proposed a procedure change',
-  'propose-triage-change': 'Proposed a triage change',
+  'propose-triage-change': 'Proposed a change at review',
   'vp-brief': 'Wrote the weekly brief',
   'walk-answers': 'Saved the site walk answers',
 };

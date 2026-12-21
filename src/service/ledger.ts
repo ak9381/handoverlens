@@ -123,7 +123,7 @@ export class LedgerDesk {
   private async staff(caller: Caller, what: string): Promise<Viewer | Result<never>> {
     const v = await this.h.viewer(caller);
     if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-    if (v.persona !== 'developer' || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', `QA or the approver ${what}. Switch to QA.`);
+    if (v.persona !== 'developer' || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', `The site engineer or the approver ${what}. Switch to Site engineer.`);
     return v;
   }
 

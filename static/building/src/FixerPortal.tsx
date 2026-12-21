@@ -134,7 +134,7 @@ function FinishJob({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'job' 
         <button type="button" className={`hl-btn big${photo ? '' : ' primary'}`} data-variant={(photo) ? undefined : 'primary'} disabled={busy} data-testid="job-finished-add" onClick={() => file.current?.click()}>{photo ? 'Take another photo' : 'Add a photo of the finished work'}</button>
         <button type="button" className={`hl-btn big${photo ? ' primary' : ''}`} data-variant={(photo) ? 'primary' : undefined} disabled={busy} data-testid="job-done" onClick={done}>{busy ? 'Sending...' : 'Done'}</button>
       </div>
-      <p className="hl-fixer-note">{v.issueKey ? `QA checks ${v.issueKey} and signs. You do not close it.` : 'The person sees your photo.'}</p>
+      <p className="hl-fixer-note">{v.issueKey ? `The site engineer checks ${v.issueKey} and signs. You do not close it.` : 'The person sees your photo.'}</p>
       {err && <ErrorMsg message={err} />}
     </div>
   );
@@ -172,7 +172,7 @@ function JobReply({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'job' }
           <JobPhoto key={v.doneAt} which="finished" alt="Your photo: the site team says it is not done" testId="job-finished-photo" not />
         </div>
       ) : v.photo && <JobPhoto which="defect" alt="The problem, from the person's report" testId="job-photo" />}
-      {v.status !== 'sent' && <p className="hl-portal-lead" role="status" data-testid="job-status">{v.check === 'not' ? 'The site team says the work is not done. Fix it, then add a new photo and tap Done.' : v.status === 'done' && v.issueKey ? `Done. QA checks ${v.issueKey} and signs.` : STATUS_WORDS[v.status]}{v.price !== undefined ? ` $${v.price}, from ${v.earliest}.` : ''}</p>}
+      {v.status !== 'sent' && <p className="hl-portal-lead" role="status" data-testid="job-status">{v.check === 'not' ? 'The site team says the work is not done. Fix it, then add a new photo and tap Done.' : v.status === 'done' && v.issueKey ? `Done. The site engineer checks ${v.issueKey} and signs.` : STATUS_WORDS[v.status]}{v.price !== undefined ? ` $${v.price}, from ${v.earliest}.` : ''}</p>}
       {v.status === 'chosen' && <FinishJob v={v} onChange={onChange} />}
       {v.finishedPhoto && v.check !== 'not' && <JobPhoto key={v.doneAt} which="finished" alt="Your photo of the finished work" testId="job-finished-photo" />}
       {v.status === 'sent' && (

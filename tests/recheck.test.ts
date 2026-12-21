@@ -85,7 +85,7 @@ describe('Re-check on a Proven item opens a linked comeback', () => {
     expect((await store.listSnags()).filter((x) => x.comebackOf === 'HL-8')).toHaveLength(1);
   });
 
-  it('no step picked: the comeback waits for QA triage; the original signer is mentioned and the contractor told', async () => {
+  it('no step picked: the comeback waits for the site engineer\'s review; the original signer is mentioned and the contractor told', async () => {
     const ctx = await setup();
     const { svc, store, jira, as } = ctx;
     // A signer with an Atlassian account and a portal request on the original.
@@ -290,7 +290,7 @@ describe('Field cases around the re-check', () => {
     expect(!twice.ok && twice.error.code).toBe('INVALID_STATE');
   });
 
-  it('Wrong unit: moved at triage and re-routed; refused once a step is recorded', async () => {
+  it('Wrong unit: moved at review and re-routed; refused once a step is recorded', async () => {
     const ctx = await setup();
     const { svc, store, jira, as } = ctx;
     const { key } = await phone(ctx, { unitId: 'A-12-1204', room: 'Master bath', text: 'Cracked tile by the tub' }, 'akash', 'move-shot');

@@ -147,7 +147,7 @@ export function BoqEditor({ woId, trade, setMsg }: { woId: string; trade?: strin
     <div className="hl-boq-editor" data-testid="boq-editor">
       <h4 className="hl-boq-for">{d.contractor}, {trade ? woLabel({ woId: d.woId, trade }) : d.woId}</h4>
       <div className="hl-onboard-note">
-        Your own list of priced work items. <Why>Each item names the procedure that proves it; steps with a quantity on that procedure count toward it once they are verified. Your norm is the quantity one person does in a day; labor above what the quantity needs, times your tolerance, is held. Blank rate means no rate.</Why>
+        Your own list of priced work items. <Why>Each item names the procedure that proves it; steps with a quantity on that procedure count toward it once they are proven. Your norm is the quantity one person does in a day; labor above what the quantity needs, times your tolerance, is held. Blank rate means no rate.</Why>
       </div>
       {rows.length === 0 && <p className="hl-empty hl-boq-empty" data-testid="boq-empty">No items yet. {ro ? 'An approver or a Jira admin adds them.' : 'Add the first item to check pay applications against it.'}</p>}
       <table className="hl-flats" data-testid="boq-table" hidden={rows.length === 0}>

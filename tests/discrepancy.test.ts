@@ -85,7 +85,7 @@ describe('discrepancy rules', () => {
     const cb = (k: string) => facts(snag(k, { comebackOf: 'X', raisedAt: daysAgo(10) }), { failed: { stepId: 'MS-EL-02#5', note: 'patch' } });
     const all = run([...closedSet(6, 3, 6, 1), cb('HL-7'), cb('HL-8'), cb('HL-9')], {
       headcount: [{ issueKey: 'HL-10', seq: 6, claimed: 5, seen: 3 }],
-      waiting: [{ issueKey: 'HL-11', what: 'report waits on QA triage', since: daysAgo(5) }],
+      waiting: [{ issueKey: 'HL-11', what: 'report waits on the site engineer\'s review', since: daysAgo(5) }],
     });
     expect(rules(all)).toEqual(['comebacks_at_step', 'first_time_dropped', 'crew_above_headcount', 'waiting_review']);
     for (const d of all) {

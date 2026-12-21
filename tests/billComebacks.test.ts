@@ -43,7 +43,7 @@ describe('the bill sees comebacks across work orders', () => {
     expect(r.data.sheet.lines[0].reasons.join(' ')).not.toMatch(/came back/);
   });
 
-  it('once the comeback is rejected at triage (not a defect) nothing is held', async () => {
+  it('once the comeback is rejected at review (not a defect) nothing is held', async () => {
     const m = makeService();
     await m.svc.seedDemo(me, {});
     const key = await cameBack(m, 'A-03-0302', 'HL-1', 'Water at the threshold again');

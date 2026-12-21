@@ -49,7 +49,7 @@ export class RoomScanDesk extends HandoverService {
     if (!sn) return fail('NOT_FOUND', 'Unknown punch item.');
     const denied = await this.guard(v, sn);
     if (denied) return denied;
-    if (edit && !canEditScan(v!)) return fail('FORBIDDEN_ROLE', 'QA or the approver adds the room in 3D.');
+    if (edit && !canEditScan(v!)) return fail('FORBIDDEN_ROLE', 'The site engineer or the approver adds the room in 3D.');
     return { v: v!, sn };
   }
 
