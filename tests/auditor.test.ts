@@ -8,8 +8,8 @@ const snap: GateSnapshot = {
   allowed: false,
   headline: "Can't close HL-3: 6 of 8 steps left.",
   missing: [
-    { code: 'STEP_NOT_RECORDED', step: 3, name: 'Open up and photograph the leak source', why: 'before closing: not recorded', citation: { page: 'DemoDev MS-WP-03', step: 3, url: 'https://x/wiki/p/1' } },
-    { code: 'STEP_NOT_RECORDED', step: 5, name: 'Pressure test the repaired line', why: 'before closing: not recorded', citation: { page: 'DemoDev MS-WP-03', step: 5, url: 'https://x/wiki/p/1#5' } },
+    { code: 'STEP_NOT_RECORDED', step: 3, name: 'Open up and photograph the leak source', why: 'before closing: not recorded', citation: { page: 'MS-WP-03', step: 3, url: 'https://x/wiki/p/1' } },
+    { code: 'STEP_NOT_RECORDED', step: 5, name: 'Pressure test the repaired line', why: 'before closing: not recorded', citation: { page: 'MS-WP-03', step: 5, url: 'https://x/wiki/p/1#5' } },
   ],
   waitingOn: 'contractor: record step 3',
   chainVersion: 4,
@@ -27,7 +27,7 @@ describe('Chain Auditor', () => {
   it('answers plainly with cited steps, the snapshot time, and that Jira has the final word', () => {
     const a = plainAnswer('HL-3', snap);
     expect(a).toContain(snap.headline);
-    expect(a).toContain('[DemoDev MS-WP-03, step 3](https://x/wiki/p/1)');
+    expect(a).toContain('[MS-WP-03, step 3](https://x/wiki/p/1)');
     expect(a).toContain('2026-12-08 02:00 UTC');
     expect(a).toMatch(/final word on HL-3/);
     expect(a).toMatch(/can't close, sign or skip/);
@@ -49,9 +49,9 @@ describe('Chain Auditor', () => {
   });
 
   it('adds one line per claim, waiting or decided, and older snapshots without claims still work', () => {
-    const cite = { page: 'DemoDev MS-WP-03', step: 6, url: 'https://x/wiki/p/1#6' };
+    const cite = { page: 'MS-WP-03', step: 6, url: 'https://x/wiki/p/1#6' };
     expect(claimLine({ step: 6, claimed: 'claimed 5 crew, allowance 2', status: 'waiting', by: null, citation: cite })).toBe(
-      'Step 6: claimed 5 crew, allowance 2, waiting on QA ([DemoDev MS-WP-03, step 6](https://x/wiki/p/1#6))',
+      'Step 6: claimed 5 crew, allowance 2, waiting on QA ([MS-WP-03, step 6](https://x/wiki/p/1#6))',
     );
     expect(claimLine({ step: 6, claimed: 'claimed 5 crew, allowance 2', status: 'accepted', by: 'QA', citation: null })).toBe(
       'Step 6: claimed 5 crew, allowance 2, accepted by QA',
@@ -62,7 +62,7 @@ describe('Chain Auditor', () => {
     // A closed-able item still reports the accepted variance.
     const done: GateSnapshot = { ...snap, allowed: true, headline: 'HL-10 can close: all 8 steps are proven.', missing: [], claims: [{ step: 6, claimed: 'claimed 5 crew, allowance 2', status: 'accepted', by: 'QA', citation: cite }] };
     const a = plainAnswer('HL-10', done);
-    expect(a).toContain('- Step 6: claimed 5 crew, allowance 2, accepted by QA ([DemoDev MS-WP-03, step 6](https://x/wiki/p/1#6))');
+    expect(a).toContain('- Step 6: claimed 5 crew, allowance 2, accepted by QA ([MS-WP-03, step 6](https://x/wiki/p/1#6))');
     expect(plainAnswer('HL-3', snap)).not.toMatch(/claimed/);
   });
 

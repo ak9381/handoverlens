@@ -42,7 +42,7 @@ describe('itemThread', () => {
   it('the notification, the approval, a demo override and an unknown action', () => {
     expect(rows[4]).toMatchObject({ words: 'Notified Aaron Price (site engineer)', role: 'app', actor: 'SmartSnagFix' });
     expect(rows[5].words).toBe('Approved step 5');
-    expect(rows[6]).toMatchObject({ demo: true, words: 'Demo: one person played both roles (sign work you checked)', role: 'qa' });
+    expect(rows[6]).toMatchObject({ demo: true, words: 'One person played both roles (sign work you checked)', role: 'qa' });
     expect(rows[7].words).toBe('Something new here');
   });
   it('a step with no stored record has no evidence invented', () => {

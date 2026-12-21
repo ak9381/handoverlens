@@ -17,7 +17,7 @@ describe('find-contractors', () => {
     expect(r.ok && r.data.matched).toBe(true);
     if (!r.ok) return;
     expect(r.data.procedure?.title).toContain('MS-WP-03');
-    expect(r.data.procedure?.firstStep?.citation).toMatch(/^\[DemoDev MS-WP-03 .*, step 1\]\(.+\)$/);
+    expect(r.data.procedure?.firstStep?.citation).toMatch(/^\[MS-WP-03 .*, step 1\]\(.+\)$/);
     expect(r.data.contractors.map((c) => c.name)).toEqual(['AquaSeal Contractors']);
     expect(r.data.fictional).toBeUndefined();
     expect(r.data.suggestion).toContain('not a diagnosis');

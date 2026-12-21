@@ -10,14 +10,14 @@ const step = (stepNo: number, material?: Step['material']): Step => ({
   stepId: `MS-X-01#${stepNo}`, stepNo, name: `Step ${stepNo}`, trade: 'Waterproofing', kind: 'work', required: true, beforeClosing: false, witness: false, evidence: 'Photo', limit: null,
   ...(material ? { material } : {}),
 });
-const PROC = { procedureId: 'MS-X-01', title: 'DemoDev MS-X-01 Sample repair', url: 'https://x/wiki/MS-X-01' };
+const PROC = { procedureId: 'MS-X-01', title: 'MS-X-01 Sample repair', url: 'https://x/wiki/MS-X-01' };
 
 describe('materialLines (pure)', () => {
   it('adds up the same material across steps and cites every step', () => {
     const lines = materialLines([step(2, { name: 'Membrane', max: 1.5, unit: 'gal' }), step(4, { name: 'membrane ', max: 0.75, unit: 'gal' })], PROC);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ name: 'Membrane', unit: 'gal', max: 2.25, steps: [2, 4], procedureId: 'MS-X-01', url: PROC.url });
-    expect(lines[0].citations).toEqual(['[DemoDev MS-X-01 Sample repair, step 2](https://x/wiki/MS-X-01)', '[DemoDev MS-X-01 Sample repair, step 4](https://x/wiki/MS-X-01)']);
+    expect(lines[0].citations).toEqual(['[MS-X-01 Sample repair, step 2](https://x/wiki/MS-X-01)', '[MS-X-01 Sample repair, step 4](https://x/wiki/MS-X-01)']);
   });
 
   it('keeps different units apart', () => {
@@ -76,7 +76,7 @@ describe('request words (pure)', () => {
   it('the description has the lines, citations, place and who asked, and no price words or long dashes', () => {
     const d = requestDescription({ punchKey: 'HL-10', place: 'Unit 1401, Hall bath', items, lines, askedBy: 'Paula Nash (QA)', workOrder: 'WO-113 (AquaSeal Contractors)' });
     expect(d).toContain('Membrane: 1.5 gal');
-    expect(d).toContain('[DemoDev MS-X-01 Sample repair, step 6](https://x/wiki/MS-X-01)');
+    expect(d).toContain('[MS-X-01 Sample repair, step 6](https://x/wiki/MS-X-01)');
     expect(d).toContain('SOV WP-02');
     expect(d).toContain('Unit 1401, Hall bath');
     expect(d).toContain('Paula Nash (QA)');
@@ -124,7 +124,7 @@ describe('materials for this repair (service)', () => {
     const r = await svc.draftMaterialRequest(me, { issueKey: BUILDER });
     if (!r.ok) throw new Error(JSON.stringify(r));
     expect(r.data.lines.map((l) => `${l.name} ${l.max} ${l.unit} ${l.boqCode ?? ''}`.trim())).toEqual(['Membrane 1.5 gal WP-02', 'Thinset 1 bag WP-02']);
-    expect(r.data.lines[0].citations[0]).toMatch(/^\[DemoDev MS-WP-03 .*, step 6\]\(.+\)$/);
+    expect(r.data.lines[0].citations[0]).toMatch(/^\[MS-WP-03 .*, step 6\]\(.+\)$/);
     expect(r.data).toMatchObject({ issueKey: BUILDER, suppliedBy: 'builder', canSend: true, note: 'Upper limits from your procedure, not a quote.' });
     expect(r.data.sendLink).toContain(`/browse/${BUILDER}`);
     expect(r.data.next).toContain('SmartSnagFix panel');

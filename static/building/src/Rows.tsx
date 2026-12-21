@@ -25,7 +25,7 @@ export const overdueWords = (days: number) => `${days} ${days === 1 ? 'day' : 'd
 export function seedPicture(p: RowPhoto): { src: string; sample: boolean; alt: string } | null {
   if (!isSeedPhoto(p.key)) return null;
   const sample = seedSampleUrl(p.key, p.hint);
-  return { src: sample ?? illustrationUrl(p.hint), sample: !!sample, alt: `${sample ? 'Photo' : 'Illustration'}: ${p.hint}` };
+  return { src: sample ?? illustrationUrl(p.hint), sample: !!sample, alt: `${sample ? 'Photo' : 'Drawing'}: ${p.hint}` };
 }
 
 const PHONE = '(max-width: 760px)';

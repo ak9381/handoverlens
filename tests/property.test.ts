@@ -251,10 +251,10 @@ describe('the demo put away by an own property', () => {
     await ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'home', rooms: ['Bath'] } });
     const gate = await svc.validateClose(key);
     expect(gate.result).toBe(false);
-    expect(gate.errorMessage).toMatch(/demo item/);
-    expect(gate.errorMessage).toMatch(/Bring the demo back/);
+    expect(gate.errorMessage).toMatch(/Skyline item/);
+    expect(gate.errorMessage).toMatch(/Bring Skyline back/);
     const panel = await svc.getSnagChain(admin, { issueKey: key });
-    expect(!panel.ok && panel.error.message).toMatch(/Bring the demo back/);
+    expect(!panel.ok && panel.error.message).toMatch(/Bring Skyline back/);
     expect(!panel.ok && (panel.error.details as { notInHoldpoint?: boolean } | undefined)?.notInHoldpoint).toBeFalsy();
     const s = await ps.summary(admin);
     expect(s.ok && s.data.demoParked).toBe(true);

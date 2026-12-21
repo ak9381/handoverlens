@@ -193,7 +193,7 @@ describe('Try the demo on a brand new, slow site', () => {
     const view = await m.svc.getPlanView(admin);
     expect(view.ok && view.data.demoUnfinished).toBe(true);
     const keys = (await m.store.getSettings()).seedKeys!;
-    expect((await m.svc.validateClose(keys[26])).errorMessage).toBe('SmartSnagFix is still building this demo item. Open Apps, SmartSnagFix and press Try the demo to finish loading it.');
+    expect((await m.svc.validateClose(keys[26])).errorMessage).toBe('SmartSnagFix is still building this Skyline item. Open Apps, SmartSnagFix and press Set up Skyline to finish loading it.');
     const again = await loadDemo(m.call, () => undefined);
     expect(again.error).toBeUndefined();
     await demoComplete(m);
@@ -297,7 +297,7 @@ describe('the demo pins its site rules and keeps one acknowledged flag', () => {
     }
     expect(l.data.flags).toHaveLength(1);
     const [f] = l.data.flags;
-    expect(f).toMatchObject({ scope: { kind: 'wo', woId: 'WO-121' }, to: 5, from: 10, cite: 'DemoDev subcontract terms, clause 7.2', reason: 'Short job, owner agreed in writing', gate: true, ack: { by: SEED_ACTORS.approver } });
+    expect(f).toMatchObject({ scope: { kind: 'wo', woId: 'WO-121' }, to: 5, from: 10, cite: 'Skyline subcontract terms, clause 7.2', reason: 'Short job, owner agreed in writing', gate: true, ack: { by: SEED_ACTORS.approver } });
     expect(f.closed).toBeUndefined();
     expect(f.ackName).toBe(SEED_NAMES[SEED_ACTORS.approver]);
     expect(f.by).not.toBe(SEED_ACTORS.approver);

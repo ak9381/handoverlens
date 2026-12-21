@@ -14,9 +14,9 @@ const step = (procedureId: string, stepNo: number, patch: Partial<Step> = {}): S
   return { ...s, stepId: `${procedureId}#${stepNo}`, ...patch };
 };
 
-const page = { pageId: '901', title: 'DemoDev subcontract terms', version: 3, clause: '9.1', url: 'https://example.atlassian.net/wiki/x/901' };
+const page = { pageId: '901', title: 'Skyline subcontract terms', version: 3, clause: '9.1', url: 'https://example.atlassian.net/wiki/x/901' };
 const pinned = (patch: Partial<LegalRule>): LegalRule => ({
-  id: 'site-901-9.1', jurisdiction: 'site', layer: 'private', source: 'DemoDev subcontract terms', page, summary: 'Cure notice of at least 5 working days.',
+  id: 'site-901-9.1', jurisdiction: 'site', layer: 'private', source: 'Skyline subcontract terms', page, summary: 'Cure notice of at least 5 working days.',
   target: { kind: 'setting', key: 'cureDays' }, bound: { op: '>=', value: 5, unit: 'working days' }, force: 'must', binds: 'contractor', checked: true, ...patch,
 });
 const pin = (rules: LegalRule[]): PinnedRules => ({ pageId: '901', url: page.url, title: page.title, version: 3, kind: 'subcontract', rules, by: 'u9', at: '2026-12-17T10:00:00Z' });
@@ -75,7 +75,7 @@ describe('checkSetting', () => {
     const rules = legalRules(RULES['US-TX'], [pin([pinned({})])]);
     const fs = checkSetting('cureDays', 2, rules, {});
     expect(fs).toHaveLength(1);
-    expect(fs[0]).toMatchObject({ status: 'deviates', gate: true, cite: 'DemoDev subcontract terms, clause 9.1' });
+    expect(fs[0]).toMatchObject({ status: 'deviates', gate: true, cite: 'Skyline subcontract terms, clause 9.1' });
   });
 
   it('a pinned retainage clause gates beside the §53.101 info', () => {
@@ -83,7 +83,7 @@ describe('checkSetting', () => {
     const fs = checkSetting('retainagePct', 0, rules, {});
     const dev = fs.filter((x) => x.status === 'deviates');
     expect(dev).toHaveLength(1);
-    expect(dev[0]).toMatchObject({ gate: true, cite: 'DemoDev subcontract terms, clause 4.2' });
+    expect(dev[0]).toMatchObject({ gate: true, cite: 'Skyline subcontract terms, clause 4.2' });
     expect(fs.some((x) => x.rule.id === 'tx-53.101-retainage' && x.status === 'info')).toBe(true);
     expect(gateOf(fs)).toBe(dev[0]);
   });
@@ -160,7 +160,7 @@ describe('checkStep', () => {
 });
 
 describe('checkHours', () => {
-  const hoa = pinned({ id: 'site-902-2', target: { kind: 'step', match: {}, on: 'hours' }, bound: undefined, hours: { from: '08:00', to: '18:00', days: [1, 2, 3, 4, 5] }, force: 'default', page: { ...page, title: 'DemoDev Skyline HOA rules', clause: '2' } });
+  const hoa = pinned({ id: 'site-902-2', target: { kind: 'step', match: {}, on: 'hours' }, bound: undefined, hours: { from: '08:00', to: '18:00', days: [1, 2, 3, 4, 5] }, force: 'default', page: { ...page, title: 'Skyline HOA rules', clause: '2' } });
   const s = step('MS-WP-03', 2);
   it('records outside work hours deviate, never gate', () => {
     // 15 Dec 2026 is a Tuesday; Chicago is UTC-6 in December.
@@ -235,7 +235,7 @@ describe('rule sets', () => {
   });
 
   it('citeOf', () => {
-    expect(citeOf(pinned({}))).toBe('DemoDev subcontract terms, clause 9.1');
+    expect(citeOf(pinned({}))).toBe('Skyline subcontract terms, clause 9.1');
     expect(citeOf(LEGAL_LIBRARY.find((r) => r.id === 'tx-53.101-retainage')!)).toBe('Tex. Prop. Code §53.101(a)');
   });
 });

@@ -6,6 +6,8 @@ import { renderProcedurePage } from '../src/core/procedure';
 import { renderPolicyPage } from '../src/core/materialsPolicy';
 import { STARTER_PROCEDURES } from '../src/seed/starter';
 import { DEMO_POLICY, DEMO_POLICY_TITLE } from '../src/seed/materialsPolicy';
+import { PROCEDURES } from '../src/seed/demodev';
+import { DEMO_HOA_TITLE, DEMO_SUBCONTRACT_TITLE } from '../src/seed/legalPages';
 
 const me = { accountId: 'akash' };
 
@@ -72,6 +74,12 @@ describe('Reset gives the same take every time', () => {
     const rulesId = (rules as { pageId: string }).pageId;
     const policy = await c.findPageByTitle(space, DEMO_POLICY_TITLE);
     c.pages.get(policy!.pageId)!.body = '<p>Sample policy for the fictional DemoDev demo</p>';
+    // Before 21 Dec the space and the seeded pages carried the made-up company name: Reset gives them Skyline's.
+    c.spaceNames.set(space, 'DemoDev Skyline');
+    const renamed = [...PROCEDURES.map((d) => d.title), DEMO_HOA_TITLE, DEMO_SUBCONTRACT_TITLE, DEMO_POLICY_TITLE];
+    const ids = await Promise.all(renamed.map(async (t) => ((await c.findPageByTitle(space, t)) ?? (await c.createPage(space, t, '<p>Old text.</p>', 'handoverlens-legal')) as { pageId: string }).pageId));
+    ids.forEach((id, i) => (c.pages.get(id)!.title = `DemoDev ${renamed[i].replace(/^Skyline /, '')}`));
+    await m.store.putSettings({ ...(await m.store.getSettings()), materialsPolicy: { ...(await m.store.getMaterialsPolicy())!, title: 'DemoDev Materials policy' } });
     let calls = 0;
     let from: number | undefined = 0;
     const keys = (await m.store.getSettings()).seedKeys!.length;
@@ -86,7 +94,15 @@ describe('Reset gives the same take every time', () => {
     }
     const body = (id: string) => c.pages.get(id)!.body;
     expect(body(homeId)).toContain('ac:name="children"');
-    expect(body(homeId)).toContain('Repair procedures, handover records and pay apps for DemoDev Skyline, kept by SmartSnagFix.');
+    expect(body(homeId)).toContain('Repair procedures, handover records and pay apps for Skyline, kept by SmartSnagFix.');
+    expect(c.spaceNames.get(space)).toBe('Skyline');
+    expect(ids.map((id) => c.pages.get(id)!.title)).toEqual(renamed);
+    expect(c.pages.get(rulesId)!.title).toBe('Skyline local rules: Texas');
+    expect((await m.store.getMaterialsPolicy())?.title).toBe(DEMO_POLICY_TITLE);
+    // Renamed in place: one page per title, none made beside an old one.
+    const titles = [...c.pages.values()].filter((p) => p.space === space).map((p) => p.title);
+    expect(titles.length).toBe(new Set(titles).size);
+    expect(titles.filter((t) => /DemoDev/.test(t))).toEqual([]);
     for (const d of STARTER_PROCEDURES) expect(body((await c.findPageByTitle(space, d.title))!.pageId)).toBe(renderProcedurePage(d));
     expect(body(rulesId)).toContain('Status: Approved.');
     expect(body(policy!.pageId)).toContain(renderPolicyPage(DEMO_POLICY, 'Approved', ''));

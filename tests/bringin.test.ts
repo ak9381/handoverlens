@@ -38,7 +38,7 @@ describe('validateClose on an issue with no SmartSnagFix chain', () => {
     const m = await withJiraIssue();
     const keys = (await m.store.getSettings()).seedKeys!;
     await m.store.removeSnag(keys[0]);
-    expect((await m.svc.validateClose(keys[0])).errorMessage).toMatch(/still building this demo item/);
+    expect((await m.svc.validateClose(keys[0])).errorMessage).toMatch(/still building this Skyline item/);
   });
 });
 

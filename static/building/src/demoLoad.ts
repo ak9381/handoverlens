@@ -77,7 +77,7 @@ export async function setupInParts(run: Run, resolver: string, onProgress: (text
     const r: Res<SetupPart> = await run(resolver, { ...payload, phase: part, deferChains: true });
     if (!r.ok) return { error: r.error.message, steps, chainsPending };
     steps.push(...(r.data.steps ?? []));
-    const bad = r.data.steps?.find((x) => !x.ok && x.label === 'Demo data');
+    const bad = r.data.steps?.find((x) => !x.ok && x.label === 'Skyline');
     if (bad) return { error: bad.detail, steps, chainsPending };
     if (r.data.progress) onProgress(`Creating ${r.data.progress.total} punch items: ${r.data.progress.done} of ${r.data.progress.total}`);
     chainsPending ||= !!r.data.chainsPending;

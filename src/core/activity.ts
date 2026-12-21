@@ -113,7 +113,7 @@ export function activityTotals(rows: ActivityEntry[], item: (issueKey: string) =
 export function totalsLine(t: ActivityTotals): string {
   if (!t.calls) return '';
   const day = t.since ? new Date(t.since).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
-  const samples = t.samples === t.calls ? ' (all written by the demo reset)' : t.samples ? ` (${t.samples} of them written by the demo reset)` : '';
+  const samples = t.samples === t.calls ? ' (all written when Skyline was set up)' : t.samples ? ` (${t.samples} of them written when Skyline was set up)` : '';
   const trade = t.trade.of ? ` QA kept the suggested trade ${t.trade.kept} of ${t.trade.of}.` : '';
   return `${t.calls} ${t.calls === 1 ? 'call' : 'calls'}${day ? ` since ${day}` : ''}, ${(t.ms / 1000).toFixed(1)} s in all, ${costWords(t.neurons)}${samples}.${trade}`;
 }

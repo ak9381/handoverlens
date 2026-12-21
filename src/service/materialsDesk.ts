@@ -22,6 +22,7 @@ import { DEMO_POLICY, DEMO_POLICY_TITLE } from '../seed/materialsPolicy';
 import { SEED_ACTORS } from '../seed/demodev';
 import type { AtomicOp, Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
+import { findPage } from './pageTitles';
 
 type Chain = GateInput & { plan?: FixPlan };
 
@@ -761,7 +762,7 @@ export class MaterialsDesk {
       const s = await this.store.getSettings();
       if (!s.spaceKey) return fail('VALIDATION', 'Set the Confluence space first.');
       const title = this.policyTitle(s);
-      const existing = await this.h.deps.confluence.findPageByTitle(s.spaceKey, title);
+      const existing = await findPage(this.h.deps.confluence, s.spaceKey, title);
       let page: { pageId: string; url: string };
       let body: string;
       if (existing) {
@@ -822,8 +823,8 @@ export class MaterialsDesk {
     const c = this.h.deps.confluence;
     const page = await c.getPage(pinned.pageId);
     const body = renderPolicyPage(DEMO_POLICY, 'Approved', '') + link;
-    if (!page || page.body === body) return;
-    await c.updatePage(page.pageId, page.title, body);
+    if (!page || (page.body === body && page.title === DEMO_POLICY_TITLE)) return;
+    await c.updatePage(page.pageId, DEMO_POLICY_TITLE, body);
     for (const key of ['content-appearance-published', 'content-appearance-draft']) await c.setPageProperty(page.pageId, key, 'full-width').catch(() => undefined);
     const now = await c.getPage(page.pageId);
     const parsed = parsePolicyPage(body);
@@ -837,13 +838,15 @@ export class MaterialsDesk {
   async demoPolicy(s: Settings, resetStock = false, link = ''): Promise<Pick<Settings, 'materialsPolicy'>> {
     if (resetStock) await this.store.putMeta(STOCK_KEY, { items: {}, moves: [] } satisfies Ledger);
     await this.openingStock();
-    if (await this.store.getMaterialsPolicy()) return {};
+    const pinned = await this.store.getMaterialsPolicy();
+    // A seeded pin from before 21 Dec carries the old title: it takes the page's new one.
+    if (pinned) return pinned.seeded && pinned.title !== DEMO_POLICY_TITLE ? { materialsPolicy: { ...pinned, title: DEMO_POLICY_TITLE } } : {};
     // link: the line back to the tower, written now so Reset's page refresh finds nothing to change.
     const body = renderPolicyPage(DEMO_POLICY, 'Approved', '') + link;
     let page: { pageId: string; url: string; version: number; body: string } = { pageId: 'local-materials-policy', url: '', version: 1, body };
     if (s.spaceKey) {
       try {
-        const existing = await this.h.deps.confluence.findPageByTitle(s.spaceKey, DEMO_POLICY_TITLE);
+        const existing = await findPage(this.h.deps.confluence, s.spaceKey, DEMO_POLICY_TITLE);
         const made = existing ?? (await this.h.deps.confluence.createPage(s.spaceKey, DEMO_POLICY_TITLE, body, POLICY_LABEL));
         if (!('conflict' in made)) {
           const full = existing ? await this.h.deps.confluence.getPage(existing.pageId) : undefined;

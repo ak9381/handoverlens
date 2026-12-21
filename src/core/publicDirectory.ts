@@ -48,7 +48,7 @@ export function checkSnapshot(b: unknown): { ok: true; fixers: PublishedFixer[] 
   for (const x of list) {
     const f = (x ?? {}) as Record<string, unknown>;
     if (Object.keys(f).some((k) => !FIELDS.has(k))) return { ok: false, problem: 'A fixer carries a field that is not published.' };
-    if (f.fictional !== undefined) return { ok: false, problem: 'Fictional fixers are not pushed.' };
+    if (f.fictional !== undefined) return { ok: false, problem: 'Fixers that come with Skyline are not pushed.' };
     const str = (v: unknown, n: number) => typeof v === 'string' && v.length > 0 && v.length <= n;
     if (!str(f.name, 80) || !str(f.licence, 40) || !str(f.licenceState, 2) || !validZip(String(f.baseZip ?? ''))) return { ok: false, problem: 'A fixer is missing its name, license or ZIP.' };
     if (!Array.isArray(f.trades) || !f.trades.length || f.trades.some((t) => !FIXER_TRADES.includes(String(t)))) return { ok: false, problem: 'A fixer has an unknown trade.' };

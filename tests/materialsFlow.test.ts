@@ -174,7 +174,7 @@ describe('who supplies, from the policy or the work order', () => {
     expect(v.policy).toMatchObject({ cite: 'Materials policy v1', version: 1 });
     expect(v.policyNote).toBe('Follows Materials policy v1.');
     expect(v.taxNote).toBe('Contract type for tax: lump sum. SmartSnagFix shows this only and never works out tax.');
-    expect(v.supply[0]).toMatchObject({ name: 'Membrane', by: 'builder', from: 'policy', source: 'approved vendor', vendor: 'DemoDev Supply Co', wastagePct: 10, allowed: 1.65, cite: 'Materials policy v1, Membrane' });
+    expect(v.supply[0]).toMatchObject({ name: 'Membrane', by: 'builder', from: 'policy', source: 'approved vendor', vendor: 'Approved supplier', wastagePct: 10, allowed: 1.65, cite: 'Materials policy v1, Membrane' });
     expect(v.supply[1]).toMatchObject({ name: 'Thinset', by: 'builder', source: 'own yard or factory', wastagePct: 5, allowed: 1.05 });
     expect(v.reasonCodes).toHaveLength(5);
   });
@@ -641,7 +641,7 @@ describe('Rovo explains and reads; it decides nothing', () => {
     const e = must(await ctx.svc.explainMaterials(meera, { issueKey: ITEM }));
     const text = e.lines.join('\n');
     expect(text).toContain('Follows Materials policy v1.');
-    expect(text).toContain('Membrane: supplied by the builder (approved vendor: DemoDev Supply Co), from Materials policy v1, Membrane.');
+    expect(text).toContain('Membrane: supplied by the builder (approved vendor: Approved supplier), from Materials policy v1, Membrane.');
     expect(text).toContain('(MS-WP-03, step 6), plus 10% wastage is 1.65.');
     expect(text).toContain('1.35 gal over the allowance.');
     expect(text).toContain('(Materials policy v1, Membrane; MS-WP-03, step 6). Costing engineer decides.');
@@ -682,7 +682,7 @@ describe('a property of the builder', () => {
     const d = must(await ctx.svc.draftMaterialsPolicy(admin));
     expect(d).toMatchObject({ title: 'Maple Court Materials policy', created: true });
     expect(d.problems.join(' ')).toContain('not set');
-    expect(ctx.confluence.pages.get(d.pageId)!.body).not.toContain('DemoDev Supply Co');
+    expect(ctx.confluence.pages.get(d.pageId)!.body).not.toContain('Approved supplier');
   });
 
   it('a policy the company approved stays when the property is set up again', async () => {

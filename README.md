@@ -23,15 +23,14 @@ contractor who fixed it, and the procedure page in Confluence says which step ke
 
 | Jira refuses Done | Rovo says why, cited | Every agent call is logged |
 |---|---|---|
-| ![Live on a Jira Cloud site, production install: Jira's transition fails on HL-30 (the HL-3 demo item) with "Can't close HL-30: 6 of 8 steps left", next to the SmartSnagFix panel showing two proven steps and six locked](docs/screenshots/live-jira-refuses.jpg) | ![Live on a Jira Cloud site, production install: asked "Why can't HL-30 close?", the SmartSnagFix agent in Rovo lists each missing step with a link to the Confluence procedure and ends "Waiting on AquaSeal Contractors: record step 3."](docs/screenshots/live-rovo-explains.jpg) | ![Live on a Jira Cloud site, production install: the Agent activity tab on the SmartSnagFix app page lists each Rovo call, here explain-block on HL-30 with the procedure step it cited](docs/screenshots/live-agent-activity.jpg) |
+| ![Live on a Jira Cloud site, production install: Jira's transition fails on HL-30 (the HL-3 Skyline item) with "Can't close HL-30: 6 of 8 steps left", next to the SmartSnagFix panel showing two proven steps and six locked](docs/screenshots/live-jira-refuses.jpg) | ![Live on a Jira Cloud site, production install: asked "Why can't HL-30 close?", the SmartSnagFix agent in Rovo lists each missing step with a link to the Confluence procedure and ends "Waiting on AquaSeal Contractors: record step 3."](docs/screenshots/live-rovo-explains.jpg) | ![Live on a Jira Cloud site, production install: the Agent activity tab on the SmartSnagFix app page lists each Rovo call, here explain-block on HL-30 with the procedure step it cited](docs/screenshots/live-agent-activity.jpg) |
 
-![Live on a Jira Cloud site, production install: the SmartSnagFix panel on HL-37 (the HL-10 demo item) says "Can't close HL-37: 1 claim to check." above one photo per step, then step 6 with its stamped photo and three bars: Claimed 5 crew (3 over), Seen on site 3 crew (confirmed by QA), Allowed 2 crew](docs/screenshots/live-claim-bars.jpg)
+![Live on a Jira Cloud site, production install: the SmartSnagFix panel on HL-37 (the HL-10 Skyline item) says "Can't close HL-37: 1 claim to check." above one photo per step, then step 6 with its stamped photo and three bars: Claimed 5 crew (3 over), Seen on site 3 crew (confirmed by QA), Allowed 2 crew](docs/screenshots/live-claim-bars.jpg)
 
-<sub>From a live Jira Cloud site with the production install. Demo keys there start at HL-30, so HL-30 is the HL-3 item
-and HL-37 is the HL-10 item in the steps below. All data is made-up demo data, and demo photos are AI-generated (the
-app carries no labels for this; this README is where it is said).</sub>
+<sub>From a live Jira Cloud site with the production install. Skyline's keys there start at HL-30, so HL-30 is the HL-3
+item and HL-37 is the HL-10 item in the steps below.</sub>
 
-### What to look at in the demo
+### What to look at in Skyline
 
 - **HL-3** (bathroom leak, Unit 1204): move it to Done. Jira refuses: "Can't close HL-3: 6 of 8 steps left."
 - **SmartSnagFix Janus** in Rovo, with the SmartSnagFix page open beside it: ask why HL-3 can't close. The answer cites
@@ -142,13 +141,13 @@ Teamwork Graph scopes (Codegeist judge sites have Rovo). Step 1 and the refusals
 every Rovo answer needs Rovo, and the Confluence parts (procedure links, property book) need Confluence. Jira Service
 Management is optional (without it, contractors and owners need a Jira seat).
 
-1. Install from the install link (in the submission). In the install dialog, **tick Confluence** as well as Jira. A brand new site first shows Atlassian's own welcome screens (a welcome dialog, a cookie banner, "What kind of work do you do?"); they are Jira's, not the app's, so answer or close them. Open **Apps**, then **SmartSnagFix**, and press **Try the demo**: a 20-floor tower in Austin, Texas, with 27 punch items, the gate on Done and a contractor portal. While it loads, the line under the button says what it is doing; on a brand new site that takes a few minutes. If anything fails, press **Try the demo** again: it carries on where it stopped and never makes an item twice. You can also open **Jira settings → Apps → SmartSnagFix setup** and press **Run setup again**.
+1. Install from the install link (in the submission). In the install dialog, **tick Confluence** as well as Jira. A brand new site first shows Atlassian's own welcome screens (a welcome dialog, a cookie banner, "What kind of work do you do?"); they are Jira's, not the app's, so answer or close them. Open **Apps**, then **SmartSnagFix**, and press **Set up Skyline**: a 20-floor tower in Austin, Texas, with 27 punch items, the gate on Done and a contractor portal. While it loads, the line under the button says what it is doing; on a brand new site that takes a few minutes. If anything fails, press **Set up Skyline** again: it carries on where it stopped and never makes an item twice. You can also open **Jira settings → Apps → SmartSnagFix setup** and press **Run setup again**.
 2. Open the Jira work item **HL-3** and try to move it to **Done**. Jira refuses: "Can't close HL-3: 6 of 8 steps left." To see why, open **SmartSnagFix** in the right column under Details, then press **Ask SmartSnagFix**: Rovo lists each missing step, linked to the Confluence procedure page.
-3. Open **HL-10**. Every step has a photo, but step 6 claims **5 crew against an allowance of 2**, so Jira refuses Done again. In **Ask Rovo**, pick **SmartSnagFix Penn** and ask "Which claims are waiting for a check?", then accept the claim with a reason in the panel. On the demo you act as QA from the start. (The "Demo: acting as" menu lets one person play every role; on your own property each person acts in their own role.) The item can now be signed.
+3. Open **HL-10**. Every step has a photo, but step 6 claims **5 crew against an allowance of 2**, so Jira refuses Done again. In **Ask Rovo**, pick **SmartSnagFix Penn** and ask "Which claims are waiting for a check?", then accept the claim with a reason in the panel. On Skyline you act as QA from the start. (The "Acting as" menu lets one person play every role; on your own property each person acts in their own role.) The item can now be signed.
 4. On HL-3, press the **Agents** button on the work item, search "SmartSnagFix Tally", press **Enable** if Jira asks: it lists what the chain is missing, by fixed rules with no AI model, and can't close anything. (Agents in Jira needs a paid Jira plan with Rovo.)
 5. In **Rovo**, pick **SmartSnagFix Penn**, attach a photo of something in your room and ask "Who fixes this?".
-6. **Set up my own property** (link at the bottom of the demo sidebar). Pick **A building**, type a name, **Next**, **Use sample drawings**, **Next** to see the rooms placed, and **Create**. Your property gets its own Confluence space. In **Rovo** pick **SmartSnagFix Penn** and ask "What rooms does unit 101 have?". To import a punch list, open **Settings → Punch items**, press **Download a sample file**, then **Pick a CSV file** and **Import**. **Bring the demo back** in **Settings** loads the demo again.
-7. **The owner's view.** On the demo, open the **Demo: acting as** menu and pick the owner of **Unit 0504**: before and after photos, the steps done, and **Is it fixed?**.
+6. **Set up my own property** (link at the bottom of the Skyline sidebar). Pick **A building**, type a name, **Next**, **Use the Skyline drawings**, **Next** to see the rooms placed, and **Create**. Your property gets its own Confluence space. In **Rovo** pick **SmartSnagFix Penn** and ask "What rooms does unit 101 have?". To import a punch list, open **Settings → Punch items**, press **Download an example file**, then **Pick a CSV file** and **Import**. **Bring Skyline back** in **Settings** loads Skyline again.
+7. **The owner's view.** On Skyline, open the **Acting as** menu and pick the owner of **Unit 0504**: before and after photos, the steps done, and **Is it fixed?**.
 8. **The VP's Rework lens.** As the VP, the line under the headline names the step most comebacks fail at. The same numbers come as a Jira dashboard gadget, **SmartSnagFix for the VP**.
 9. **The phone pages.** A homeowner's page needs no account: open https://handoverlens-auditor.told-you-so.workers.dev on a phone, point at a problem, hold the button and say what is wrong, then type a ZIP code to see fixers near it. The crew's Android app (SmartSnagFix Capture) is in `android/` and signs in with the person's Atlassian account.
 10. **The agents by name.** In Rovo's agent list: **SmartSnagFix Penn**, **SmartSnagFix Janus**, **SmartSnagFix Iris**, **SmartSnagFix Portia**, **SmartSnagFix Vera** and **SmartSnagFix Tally** (see the table above). Each can open the matching screen on the SmartSnagFix page you have open.
@@ -163,7 +162,7 @@ Management is optional (without it, contractors and owners need a Jira seat).
 - `npm run e2e:k6` runs the k6 browser journeys and edge cases against the local preview, one suite per persona and
   feature.
 
-**What these numbers are not.** They test the app's own rules on made-up demo data. They do not measure time or money
+**What these numbers are not.** They test the app's own rules on made-up data. They do not measure time or money
 saved on a real site, and SmartSnagFix claims none.
 
 ## Permissions, trust and privacy
@@ -197,7 +196,7 @@ The photo read needs nothing from a site admin: the Worker uses the app owner's 
 npm install && npm --prefix static/building install
 npm test           # 1,885 unit tests, action evals included
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
-npm run e2e        # with dev:ui running: the demo journey, light and dark
+npm run e2e        # with dev:ui running: the Skyline journey, light and dark
 npm run e2e:room3d      # Room in 3D: sample room, pin, upload, a filmed scan, contractor view
 node e2e/book.mjs       # your own building from sample drawings, property book, CSV import, the gate
 node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, rates, quick fix, verify
@@ -208,11 +207,11 @@ Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/di
 
 ## Limitations
 
-- All demo data is made up: the DemoDev property, people, contractors, fixers, bills, rates and numbers. Demo photos are AI-generated. Procedures name public codes only (ANSI A118.10, ASTM D5957, NFPA 70, the International Plumbing Code); no code text is copied, and limits are illustrative.
+- All data is made up (the Skyline property, people, contractors, fixers, bills, rates and numbers), and the photos are AI-generated. Procedures name public codes only (ANSI A118.10, ASTM D5957, NFPA 70, the International Plumbing Code); no code text is copied, and limits are illustrative.
 - Rule numbers come from statute mirrors (texas.public.law, california.public.law); the official legislature pages did not load for us. Information only, not legal advice.
 - The photo read is a suggestion, never a diagnosis; a person confirms the trade. It uses Google's open Gemma 4 vision model (Apache 2.0) on Cloudflare Workers AI, with Mistral Small 3.1 (Apache 2.0) if Gemma is busy. No Claude or OpenAI model runs in the product. Rovo agents use the reading with Jira history; Rovo itself does not see the image.
 - Setup can't create the owner request type through the API (it needs rights the app doesn't ask for); setup says how to add "Report a problem in my home" by hand in one minute.
-- Crew and material allowances in the demo procedures are illustrative, not industry figures.
+- Crew and material allowances in the Skyline procedures are illustrative, not industry figures.
 - Scale: the bill check reads one precomputed snapshot per work order, kept current on every write. A load test on made-up data (500 punch items, 300 schedule of values lines, a 150-line pay application, 90 days of headcounts) keeps each bill request under 20 store reads.
 - SmartSnagFix claims no savings. Amounts come only from rates the customer enters; withheld is the amount an engineer has not accepted yet. Contractor records are counts from stored items. "Who can fix this" orders contractors by those counts and by distance; a person picks.
 - Two people acting on the same step of the same item in the same second: the last write wins, both are kept in the audit trail, and the gate still checks the full chain before anything closes.

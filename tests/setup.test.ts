@@ -22,18 +22,18 @@ describe('Set up DemoDev', () => {
     const first = await svc.setupDemoDev(admin, { projectKey: 'SKY', spaceKey: 'SKYD' });
     expect(first.ok, JSON.stringify(first)).toBe(true);
     if (!first.ok) return;
-    expect(first.data.steps.map((x) => [x.label, x.ok])).toEqual([['Jira project', true], ['Confluence space', true], ['Validator on Done', true], ['Contractor portal', true], ['Billing group', true], ['Demo data', true], ['Property book', true], ['Phone app units', true]]);
+    expect(first.data.steps.map((x) => [x.label, x.ok])).toEqual([['Jira project', true], ['Confluence space', true], ['Validator on Done', true], ['Contractor portal', true], ['Billing group', true], ['Skyline', true], ['Property book', true], ['Phone app units', true]]);
     expect(jiraAdmin.calls).toContain('createProject SKY');
     // Money status (Rovo, and Teamwork Graph when on) is for this Jira group (owner, 15 Dec).
     expect(jiraAdmin.calls).toContain('ensureGroup smartsnagfix-billing');
     expect(jiraAdmin.calls.some((c) => c.startsWith('switchScheme'))).toBe(true);
     expect((await store.getSettings()).projectKey).toBe('SKY');
     // Setup says where things live on the site, never that something is kept in a browser.
-    expect(first.data.steps[0].detail).toBe('Punch items are issues in the new Jira project SKY (DemoDev Skyline punch list)');
+    expect(first.data.steps[0].detail).toBe('Punch items are issues in the new Jira project SKY (Skyline punch list)');
     expect(first.data.steps[1].detail).toBe('Procedures and handover records are pages in the Confluence space SKYD, which was already here');
     const again = await svc.setupDemoDev(admin, { projectKey: 'SKY', spaceKey: 'SKYD' });
     expect(again.ok && again.data.steps.find((x) => x.label === 'Validator on Done')?.detail).toBe('already attached');
-    expect(again.ok && again.data.steps.find((x) => x.label === 'Demo data')?.detail).toBe('already loaded');
+    expect(again.ok && again.data.steps.find((x) => x.label === 'Skyline')?.detail).toBe('already loaded');
     expect(again.ok && again.data.steps[0].detail).toBe('Punch items are issues in the Jira project SKY, which was already here');
   });
 
@@ -44,7 +44,7 @@ describe('Set up DemoDev', () => {
     const v = r.ok ? r.data.steps.find((x) => x.label === 'Validator on Done') : undefined;
     expect(v?.ok).toBe(false);
     expect(v?.detail).toContain('Fix chain complete and signed');
-    expect(r.ok && r.data.steps.find((x) => x.label === 'Demo data')?.ok).toBe(true);
+    expect(r.ok && r.data.steps.find((x) => x.label === 'Skyline')?.ok).toBe(true);
   });
 
   it('no other action touches the Jira configuration port', async () => {
@@ -133,7 +133,7 @@ describe('a demo build that stopped part way', () => {
     const m = await interrupted();
     const keys = (await m.store.getSettings()).seedKeys!;
     expect(await m.store.getSnag(keys[0])).toBeUndefined();
-    expect(await m.svc.validateClose(keys[0])).toEqual({ result: false, errorMessage: 'SmartSnagFix is still building this demo item. Open Apps, SmartSnagFix and press Try the demo to finish loading it.' });
+    expect(await m.svc.validateClose(keys[0])).toEqual({ result: false, errorMessage: 'SmartSnagFix is still building this Skyline item. Open Apps, SmartSnagFix and press Set up Skyline to finish loading it.' });
     // Issues SmartSnagFix never seeded still pass.
     expect((await m.svc.validateClose('OTHER-1')).result).toBe(true);
   });
@@ -199,7 +199,7 @@ describe('a site loaded with the older 20-item seed', () => {
   it('Run setup again adds exactly the 7 new items, in batches, and leaves the 20 alone', async () => {
     const m = await oldSite();
     const r = await m.svc.setupDemoDev(admin, { deferChains: true });
-    expect(r.ok && r.data.steps.find((x) => x.label === 'Demo data')?.detail).toBe('added 7 new demo items');
+    expect(r.ok && r.data.steps.find((x) => x.label === 'Skyline')?.detail).toBe('added 7 new Skyline items');
     expect(r.ok && r.data).toMatchObject({ chainsPending: true, addFrom: 20 });
     await addInBatches(m, 20);
     const keys = (await m.store.getSettings()).seedKeys!;
@@ -219,7 +219,7 @@ describe('a site loaded with the older 20-item seed', () => {
     expect(direct.ok && direct.data).toMatchObject({ alreadySeeded: false, added: 7 });
     expect(m.jira.issues.size).toBe(27);
     const again = await m.svc.setupDemoDev(admin, { deferChains: true });
-    expect(again.ok && again.data.steps.find((x) => x.label === 'Demo data')?.detail).toBe('already loaded');
+    expect(again.ok && again.data.steps.find((x) => x.label === 'Skyline')?.detail).toBe('already loaded');
     // A stray add batch never rewrites an item that is already built.
     const keys = (await m.store.getSettings()).seedKeys!;
     const before = JSON.stringify(await Promise.all(keys.map((k) => m.store.getSnag(k))));
@@ -292,7 +292,7 @@ describe('a demo put away while it had the older 20-item seed', () => {
     const m = await parkedOld();
     expect((await m.ps.clearProperty(admin, { confirmName: 'Maple Court' })).ok).toBe(true);
     const r = await m.svc.setupDemoDev(admin, { deferChains: true });
-    expect(r.ok && r.data.steps.find((x) => x.label === 'Demo data')?.ok).toBe(true);
+    expect(r.ok && r.data.steps.find((x) => x.label === 'Skyline')?.ok).toBe(true);
     expect(r.ok && r.data.chainsPending).toBe(true);
     let next: number | undefined = r.ok ? (r.data.addFrom ?? 0) : 0;
     while (next !== undefined) {

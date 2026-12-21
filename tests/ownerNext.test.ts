@@ -64,7 +64,7 @@ describe('packForZip', () => {
 });
 
 describe('ownerNext', () => {
-  const proc = { title: 'DemoDev MS-WP-03 Bathroom waterproofing repair', url: 'https://x/wiki/1', steps: WP.map((s) => ({ ...s, stepId: `MS-WP-03#${s.stepNo}` })) };
+  const proc = { title: 'MS-WP-03 Bathroom waterproofing repair', url: 'https://x/wiki/1', steps: WP.map((s) => ({ ...s, stepId: `MS-WP-03#${s.stepNo}` })) };
   it('a dangerous leak inside the warranty: the water line, the builder sends its contractor, the steps to ask for', () => {
     const n = ownerNext({ ref: 'HL-40', link: 'https://site/browse/HL-40', hazard: 'water', trade: 'plumbing', pack: RULES['US-TX'], cover: { kind: 'systems', years: 2, ends: '2028-09-22T00:00:00.000Z', inside: true }, assigned: 'AquaSeal Contractors', procedure: proc });
     expect(n.safety).toBe('Make it safe first. Turn off the water at the main valve.');

@@ -44,7 +44,7 @@ export function AckFlag({ flag, onDone, floors }: { flag: FlagView; onDone: () =
   return (
     <>
       <LegalFlagCard flag={flag} onAck={ack} floors={floors} />
-      {kept && <button type="button" className="hl-btn" data-testid="legal-ack-demo" disabled={busy} onClick={() => void demo()}>Demo only: acknowledge as a second person</button>}
+      {kept && <button type="button" className="hl-btn" data-testid="legal-ack-demo" disabled={busy} onClick={() => void demo()}>Acknowledge as a second person (one-person mode)</button>}
       {err && <ErrorMsg message={err} />}
     </>
   );

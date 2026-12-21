@@ -303,7 +303,7 @@ function Contractors({ list, musters, buildings, units, onSaved, onTower }: { li
 function Layouts({ layouts, plans, onSaved }: { layouts?: Layout[]; plans: Record<string, string>; onSaved: () => void }) {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState<(NonNullable<Msg> & { id: string }) | null>(null);
-  if (!layouts) return <section className="hl-set-sec first" data-testid="layouts"><h3>Layouts</h3><p className="hl-field-help">The demo's Type A units walk on a drawn plan. Set up your own property to add your plans.</p></section>;
+  if (!layouts) return <section className="hl-set-sec first" data-testid="layouts"><h3>Layouts</h3><p className="hl-field-help">Skyline's Type A units walk on a drawn plan. Set up your own property to add your plans.</p></section>;
   const add = async (l: Layout, f?: File) => {
     if (!f) return;
     if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) return setMsg({ id: l.id, kind: 'warning', text: 'That is a PDF. Open it, export page 1 as a PNG or JPEG, then add that image.' });
@@ -481,7 +481,7 @@ function LegalSettings() {
     <>
       <SiteRules pins={pins} onDraft={draft} onPin={(id) => pin(id)} />
       <div className="hl-set-actions">
-        {demoPin && <button type="button" className="hl-btn" data-testid="site-rules-pin-demo" onClick={() => void pin(demoPin, true).catch((e: Error) => setMsg({ kind: 'error', text: e.message }))}>Demo only: pin as a second person</button>}
+        {demoPin && <button type="button" className="hl-btn" data-testid="site-rules-pin-demo" onClick={() => void pin(demoPin, true).catch((e: Error) => setMsg({ kind: 'error', text: e.message }))}>Pin as a second person (one-person mode)</button>}
         <button type="button" className="hl-btn" data-testid="legal-register" disabled={reg === 'working'} onClick={() => void write()}><Icon name="doc" size={14} />{reg === 'working' ? 'Writing' : 'Write the legal register'}</button>
         {reg && reg !== 'working' && <a className="hl-link" href={reg.url} target="_blank" rel="noreferrer" data-testid="legal-register-link">Open the legal register</a>}
       </div>
@@ -518,18 +518,18 @@ export function DemoBack({ name }: { name: string }) {
     setBusy(true);
     const e = await bringDemoBack(name, (text) => setMsg({ kind: 'info', text: `${text}.` }));
     setBusy(false);
-    if (e) return setMsg({ kind: 'error', text: `${e} Open SmartSnagFix again and press Try the demo: it carries on where it stopped.` });
+    if (e) return setMsg({ kind: 'error', text: `${e} Open SmartSnagFix again and press Set up Skyline: it carries on where it stopped.` });
     location.reload();
   };
   return (
     <section className="hl-startover" aria-labelledby="demo-back-h" data-testid="demo-back">
-      <h3 id="demo-back-h">Bring the demo back</h3>
-      <p className="hl-field-help">The demo's punch items are put away while {name} is set up. Bringing it back forgets {name}; Jira issues stay.</p>
+      <h3 id="demo-back-h">Bring Skyline back</h3>
+      <p className="hl-field-help">Skyline's punch items are put away while {name} is set up. Bringing it back forgets {name}; Jira issues stay.</p>
       {!open ? (
-        <button type="button" className="hl-btn" data-testid="demo-back-open" onClick={() => setOpen(true)}>Bring the demo back…</button>
+        <button type="button" className="hl-btn" data-testid="demo-back-open" onClick={() => setOpen(true)}>Bring Skyline back…</button>
       ) : (
         <div className="hl-row">
-          <button type="button" className="hl-btn primary" data-variant="primary" data-testid="demo-back-go" disabled={busy} onClick={go}>{busy ? 'Loading the demo…' : `Forget ${name}, bring the demo back`}</button>
+          <button type="button" className="hl-btn primary" data-variant="primary" data-testid="demo-back-go" disabled={busy} onClick={go}>{busy ? 'Loading Skyline…' : `Forget ${name}, bring Skyline back`}</button>
           <button type="button" className="hl-btn" disabled={busy} onClick={() => setOpen(false)}>Keep {name}</button>
         </div>
       )}

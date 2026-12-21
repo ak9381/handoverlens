@@ -35,7 +35,7 @@ describe('the Materials policy page', () => {
     expect(r.ok && r.draft).toEqual(DEMO_POLICY);
     expect(r.ok && draftFromPolicy(r.policy)).toEqual(DEMO_POLICY);
     const p = demo();
-    expect(p).toMatchObject({ company: 'DemoDev', currency: 'USD', contractType: 'lump sum' });
+    expect(p).toMatchObject({ company: 'Skyline', currency: 'USD', contractType: 'lump sum' });
     expect(p.supply[0]).toEqual({ category: 'Membrane', suppliedBy: 'builder', source: 'approved vendor', receives: 'Site engineer (qa)' });
     expect(p.approvals[1]).toEqual({ document: 'material request', approver: { title: 'Costing engineer', role: 'approver' }, second: { title: 'QA lead', role: 'qa' } });
     expect(p.recovery[0]).toEqual({ material: 'Membrane', rate: 45, unit: 'gal', multiplier: 1, recoverFrom: 'pay application', noticeDays: 7 });
@@ -96,7 +96,7 @@ describe('the Materials policy page', () => {
 describe('what the approved policy says', () => {
   it('who supplies: the policy row, else the work order, else the contractor', () => {
     const p = demo();
-    expect(supplyOf(p, 'membrane', { materialsBy: 'contractor' })).toMatchObject({ by: 'builder', from: 'policy', source: 'approved vendor', vendor: { vendors: 'DemoDev Supply Co' } });
+    expect(supplyOf(p, 'membrane', { materialsBy: 'contractor' })).toMatchObject({ by: 'builder', from: 'policy', source: 'approved vendor', vendor: { vendors: 'Approved supplier' } });
     expect(supplyOf(p, 'Conduit', { materialsBy: 'builder' })).toMatchObject({ by: 'contractor', from: 'policy' });
     expect(supplyOf(p, 'Copper pipe', { materialsBy: 'builder' })).toEqual({ by: 'builder', from: 'work order' });
     expect(supplyOf(undefined, 'Membrane', undefined)).toEqual({ by: 'contractor', from: 'work order' });

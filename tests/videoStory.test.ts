@@ -192,7 +192,7 @@ describe('video story: HL-10 from raise to bill', () => {
     const off = await m.svc.getSetup(admin);
     expect(off.ok && off.data.demoTools).toBe(false);
     const r = await m.svc.videoStory(admin, { story: 'raised' });
-    expect(!r.ok && r.error.message).toBe('Turn on Demo tools in SmartSnagFix setup first.');
+    expect(!r.ok && r.error.message).toBe('Turn on Walkthrough tools in SmartSnagFix setup first.');
     expect((await m.svc.saveSetup({ accountId: 'mallory' }, { demoTools: true })).ok).toBe(false);
     expect((await m.svc.saveSetup(admin, { demoTools: true })).ok).toBe(true);
     const on = await m.svc.getSetup(admin);
@@ -209,10 +209,10 @@ describe('video story: HL-10 from raise to bill', () => {
     const m = await seeded();
     await m.store.putSettings({ ...(await m.store.getSettings()), demoMode: false });
     const r = await m.svc.videoStory(admin, { story: 'raised' });
-    expect(!r.ok && r.error.message).toBe('The video story only works in demo mode.');
+    expect(!r.ok && r.error.message).toBe('The walkthrough buttons only work in one-person mode.');
     const fresh = makeService();
     const n = await fresh.svc.videoStory(admin, { story: 'raised' });
-    expect(!n.ok && n.error.message).toBe('Load the demo data first.');
+    expect(!n.ok && n.error.message).toBe('Set up Skyline first.');
     const bad = await (await seeded()).svc.videoStory(admin, { story: 'nope' as VideoStory });
     expect(!bad.ok && bad.error.code).toBe('VALIDATION');
   });

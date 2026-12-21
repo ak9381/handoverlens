@@ -267,7 +267,7 @@ public class SelfCheck extends Instrumentation {
             run++; check(Public.ranks("The best plumber") && Public.ranks("Recommended") && Public.ranks("top rated fixers") && !Public.ranks("Stop the leak"), "the ranking check catches ranking words");
             Public.Fixer fictional = new Public.Fixer("Leakwise Plumbing", "plumber", 3.2, "SAMPLE-PLU-0301", "TX", null, "512-555-0110", null, null, true);
             Public.Fixer joined = new Public.Fixer("Austin Pipe Co", "plumber", -1, "M-1", "TX", null, null, "a@b.example", "2026-12", false);
-            run++; check("plumber, 3.2 miles".equals(fictional.line("plumber")) && "Fictional, for the demo.".equals(fictional.sinceLine())
+            run++; check("plumber, 3.2 miles".equals(fictional.line("plumber")) && "Comes with Skyline.".equals(fictional.sinceLine())
                     && "plumber".equals(joined.line("plumber")) && "On SmartSnagFix since Dec 2026".equals(joined.sinceLine()), "fixer row lines");
             String body = Public.mailBody("Leakwise Plumbing", "Stain on the ceiling", rd, qa, "78701");
             run++; check(body.contains("What we see (a suggestion): A stain.") && body.contains("Is it still dripping? Yes") && body.contains("78701") && !Public.ranks(body), "the email carries the read, labelled a suggestion");

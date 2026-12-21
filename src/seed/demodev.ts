@@ -50,12 +50,12 @@ const gal = (name: string, max: number) => ({ name, max, unit: 'gal' });
 export const PROCEDURES: ProcedureDef[] = [
   {
     procedureId: 'MS-WP-03',
-    title: 'DemoDev MS-WP-03 Bathroom waterproofing repair',
+    title: 'MS-WP-03 Bathroom waterproofing repair',
     discipline: 'plumbing',
     defectTypes: ['wet-area leak', 'bathroom seepage', 'ceiling stain below bathroom', 'shower leak', 'water stain'],
     version: '3.2',
     intro:
-      'Procedure for repairing a leak in a wet area (bathroom, shower, balcony drain) in DemoDev Skyline. Find and fix the source before any tile goes back. Critical steps need a video check by the site engineer.',
+      'Procedure for repairing a leak in a wet area (bathroom, shower, balcony drain) in Skyline. Find and fix the source before any tile goes back. Critical steps need a video check by the site engineer.',
     references: [
       'ANSI A118.10, waterproof membranes for thin-set tile installations',
       'ASTM D5957, guide for flood testing horizontal waterproofing installations',
@@ -75,12 +75,12 @@ export const PROCEDURES: ProcedureDef[] = [
   },
   {
     procedureId: 'MS-EL-02',
-    title: 'DemoDev MS-EL-02 Electrical point relocation',
+    title: 'MS-EL-02 Electrical point relocation',
     discipline: 'electrical',
     defectTypes: ['outlet position', 'outlet relocation', 'switch position', 'outlet wrong wall', 'light box position'],
     version: '1.4',
     intro:
-      'Procedure for moving an outlet, switch or light box to match the current drawing revision in DemoDev Skyline. Work with the power off, test before patching, cover the old box.',
+      'Procedure for moving an outlet, switch or light box to match the current drawing revision in Skyline. Work with the power off, test before patching, cover the old box.',
     references: [
       'NFPA 70, National Electrical Code (as adopted locally)',
     ],

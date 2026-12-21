@@ -415,7 +415,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (sample) return; // a demo screen keeps its staged unit and room
                 catalog = cat;
-                catalogNote = cat.fromJira ? "" : "No SmartSnagFix project found: using the built-in demo list.";
+                catalogNote = cat.fromJira ? "" : "No SmartSnagFix project found: using the built-in Skyline list.";
                 refreshPlace();
                 refreshWaiting();
                 refreshWaitingEntry();
@@ -2532,7 +2532,7 @@ public class MainActivity extends Activity {
         Ui.mono(text(row, "License " + f.licenceState + " " + f.licence, Ui.CAPTION, Ui.SUBTLE)).setPadding(0, dp(2), 0, 0);
         String since = f.sinceLine();
         // Say "fictional" once: skip the row's line when the list's note already says it.
-        if (f.fictional && fixerList.note != null && fixerList.note.toLowerCase(java.util.Locale.US).contains("fictional")) since = "";
+        if (f.fictional && fixerList.note != null && fixerList.note.toLowerCase(java.util.Locale.US).contains("skyline")) since = "";
         if (!since.isEmpty()) text(row, since, Ui.SMALL, Ui.SUBTLE).setPadding(0, dp(2), 0, 0);
         LinearLayout acts = new LinearLayout(this);
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2);

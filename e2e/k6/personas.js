@@ -84,7 +84,7 @@ async function toTower(page) {
 async function admin() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&view=admin', '[data-testid="admin"]', { name: 'admin' });
   try {
-    await chk(page, (await text(page, '#adm-demo-h')) === 'The demo is set up', `admin: the setup page says the demo is set up ("${await text(page, '#adm-demo-h')}")`);
+    await chk(page, (await text(page, '#adm-demo-h')) === 'Skyline is set up', `admin: the setup page says the demo is set up ("${await text(page, '#adm-demo-h')}")`);
     const made = await page.evaluate(() => [...document.querySelectorAll('.hl-adm-checks li')].map((l) => l.className));
     await chk(page, made.length > 0 && made.every((c) => c === 'ok'), `admin: every setup part is ready (${made.join(',')})`);
     const graph = (await text(page, '[data-testid="graph-counts"]')).trim();
@@ -98,9 +98,9 @@ async function admin() {
     await chk(page, rec.ok, `admin: HL-3 step 3 recorded before the reset (${rec.ok ? 'ok' : rec.error.message})`);
     await page.getByTestId('reset-btn').click();
     await page.getByTestId('reset-confirm').waitFor();
-    await timed('admin-reset', () => page.getByTestId('reset-yes').click(), () => until(page, () => /The demo is reset/.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? ''), null, 20000));
+    await timed('admin-reset', () => page.getByTestId('reset-yes').click(), () => until(page, () => /Skyline is back to its start/.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? ''), null, 20000));
     const said = await text(page, '[data-testid="setup-demodev"] .hl-msg');
-    await chk(page, /^The demo is reset: HL-3 is back to steps 1 and 2 recorded\. To film "Is it fixed\?", switch the demo to the owner of Unit 0504\.$/.test(said.trim()), `admin: the reset says what it did ("${said}")`);
+    await chk(page, /^Skyline is back to its start: HL-3 is back to steps 1 and 2 recorded\. To see "Is it fixed\?", switch View as to the owner of Unit 0504\.$/.test(said.trim()), `admin: the reset says what it did ("${said}")`);
     const c = await chain(page, 'HL-3');
     await chk(page, c && c.stages.find((s) => s.seq === 3).status === 'open' && c.stages.filter((s) => s.status === 'verified').length === 2, 'admin: HL-3 is back to steps 1 and 2 recorded');
     await clean(page, errors, 'admin');
@@ -346,7 +346,7 @@ async function approver() {
     // Lane D (D4): the plan is the rail at large size: a proof glyph per cell (video checks on 5 and 7), the wall beside it, all hollow.
     const rail = await page.evaluate(() => ({ video: [...document.querySelectorAll('[data-testid="decide-plan-steps"] li')].filter((li) => /video check/.test(li.getAttribute('aria-label') ?? '')).length, wall: !!document.querySelector('[data-testid="decide"] [data-testid="wall-section"]') }));
     await chk(page, rail.video >= 1 && rail.wall, `approver: the plan is drawn as a rail with the wall beside it (${JSON.stringify(rail)})`);
-    await timed('approver-plan', () => page.getByTestId('decide-plan').click(), () => until(page, () => /The plan is approved|demo override|yourself/i.test(document.body.innerText)));
+    await timed('approver-plan', () => page.getByTestId('decide-plan').click(), () => until(page, () => /The plan is approved|one-person mode|yourself/i.test(document.body.innerText)));
     if (await page.getByTestId('demo-override').count()) await page.getByTestId('demo-override').click();
     const c = await chain(page, 'HL-17');
     await chk(page, c && c.plan.status === 'approved' && c.stages[0].status === 'open', `approver: the plan is approved and step 1 opens for the crew (${c ? c.plan.status : '?'})`);
@@ -682,7 +682,7 @@ async function tipBack() {
     await page.getByTestId('reset-btn').click();
     await page.getByTestId('reset-confirm').waitFor();
     await page.getByTestId('reset-yes').click();
-    await until(page, () => /The demo is reset/.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? ''), null, 20000);
+    await until(page, () => /Skyline is back to its start/.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? ''), null, 20000);
     await go(page, '?mock&role=qa');
     await page.getByTestId('building').waitFor();
     await chk(page, await tip(), 'tip: after a demo reset the start tip shows again');
@@ -969,9 +969,9 @@ async function oldSeed() {
     await page.getByTestId('reset-btn').waitFor();
     await page.getByTestId('reset-btn').click();
     await page.getByTestId('reset-confirm').waitFor();
-    await timed('admin-reset', () => page.getByTestId('reset-yes').click(), () => until(page, () => /The demo is reset/.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? ''), null, 20000));
+    await timed('admin-reset', () => page.getByTestId('reset-yes').click(), () => until(page, () => /Skyline is back to its start/.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? ''), null, 20000));
     const said = (await text(page, '[data-testid="setup-demodev"] .hl-msg')).trim();
-    await chk(page, said === 'Removed 5 items deleted in Jira. The demo is reset: HL-3 is back to steps 1 and 2 recorded. To film "Is it fixed?", switch the demo to the owner of Unit 0504.', `oldseed: the reset says how many items deleted in Jira it removed ("${said}")`);
+    await chk(page, said === 'Removed 5 items deleted in Jira. Skyline is back to its start: HL-3 is back to steps 1 and 2 recorded. To see "Is it fixed?", switch View as to the owner of Unit 0504.', `oldseed: the reset says how many items deleted in Jira it removed ("${said}")`);
     await chk(page, await until(page, () => /^In Teamwork Graph: 28 items/.test(document.querySelector('[data-testid="graph-counts"]')?.innerText ?? '')), `oldseed: the graph line counts the 27 demo items and the kept comeback ("${await text(page, '[data-testid="graph-counts"]')}")`);
     await chk(page, (await count(page, '.hl-adm-wait')) === 0, `oldseed: nothing waits to retry ("${await text(page, '[data-testid="graph-line"]')}")`);
     await chk(page, await until(page, () => /28 punch items here now\./.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? '')), `oldseed: after the reset the Demo data line says 28 items here now, as the graph line does ("${await demoDataLine(page)}")`);
@@ -1174,7 +1174,7 @@ async function ledger() {
 }
 
 /** The Demo data line on the setup page's checklist. */
-const demoDataLine = (page) => page.evaluate(() => [...document.querySelectorAll('.hl-adm-checks li')].find((l) => /Demo data/.test(l.innerText))?.querySelector('.hint')?.innerText.trim() ?? '');
+const demoDataLine = (page) => page.evaluate(() => [...document.querySelectorAll('.hl-adm-checks li')].find((l) => l.querySelector('b')?.innerText === 'Skyline')?.querySelector('.hint')?.innerText.trim() ?? '');
 
 /**
  * Live 16 Dec: the setup page showed a spinner for 10 to 13 s, then everything at once. With getSetup made slow

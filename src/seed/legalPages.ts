@@ -1,8 +1,8 @@
 // Fictional DemoDev site rules pages, seeded and pinned for the demo. No real HOA, builder or contract text.
 import type { SiteRulesDraft } from '../core/legalPage';
 
-export const DEMO_HOA_TITLE = 'DemoDev Skyline HOA rules';
-export const DEMO_SUBCONTRACT_TITLE = 'DemoDev subcontract terms';
+export const DEMO_HOA_TITLE = 'Skyline HOA rules';
+export const DEMO_SUBCONTRACT_TITLE = 'Skyline subcontract terms';
 
 export const DEMO_HOA: SiteRulesDraft = {
   kind: 'hoa',

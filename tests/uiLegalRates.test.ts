@@ -24,13 +24,13 @@ const render = async (props: Record<string, unknown>) => {
 };
 
 const CLAUSE: LegalRule = {
-  id: 'site-77-7.2', jurisdiction: 'site', layer: 'private', source: 'DemoDev subcontract terms', summary: 'The builder holds at least 10% retainage on each pay application.',
-  page: { pageId: '77', title: 'DemoDev subcontract terms', version: 1, clause: '7.2', url: 'https://wiki.example.test/77' },
+  id: 'site-77-7.2', jurisdiction: 'site', layer: 'private', source: 'Skyline subcontract terms', summary: 'The builder holds at least 10% retainage on each pay application.',
+  page: { pageId: '77', title: 'Skyline subcontract terms', version: 1, clause: '7.2', url: 'https://wiki.example.test/77' },
   target: { kind: 'setting', key: 'retainagePct' }, bound: { op: '>=', value: 10, unit: '%' }, force: 'must', binds: 'builder', checked: true,
 };
-const LINE = 'Below DemoDev subcontract terms, clause 7.2: at least 10%. This is 0%.';
-const BELOW: Finding = { rule: CLAUSE, status: 'deviates', value: 0, cite: 'DemoDev subcontract terms, clause 7.2', line: LINE, gate: true, options: [] };
-const MEETS: Finding = { ...BELOW, status: 'meets', value: 10, line: 'Meets DemoDev subcontract terms, clause 7.2: at least 10%. This is 10%.', gate: false };
+const LINE = 'Below Skyline subcontract terms, clause 7.2: at least 10%. This is 0%.';
+const BELOW: Finding = { rule: CLAUSE, status: 'deviates', value: 0, cite: 'Skyline subcontract terms, clause 7.2', line: LINE, gate: true, options: [] };
+const MEETS: Finding = { ...BELOW, status: 'meets', value: 10, line: 'Meets Skyline subcontract terms, clause 7.2: at least 10%. This is 10%.', gate: false };
 const REFUSED = { ok: false, error: { code: 'VALIDATION', message: `${LINE} Give a reason.`, details: { needsReason: true, legal: [BELOW] } } };
 
 describe('Rates save row', () => {

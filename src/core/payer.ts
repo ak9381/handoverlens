@@ -44,7 +44,7 @@ function fromTable(input: Parameters<typeof draftPayer>[0]): { ok: true; draft: 
         },
       };
     case 'design':
-      return { ok: true, draft: { ...base, payerKind: 'paid_variation', payer: 'Owner (DemoDev)', explanation: 'Design cause: the owner pays it as a variation.' } };
+      return { ok: true, draft: { ...base, payerKind: 'paid_variation', payer: 'Owner', explanation: 'Design cause: the owner pays it as a variation.' } };
     case 'material':
       return { ok: true, draft: { ...base, payerKind: 'supplier_claim', payer: 'Material supplier', explanation: 'Material defect: claim against the supplier.' } };
     case 'no_defect':

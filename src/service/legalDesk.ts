@@ -12,6 +12,7 @@ import { sameActor } from '../core/sod';
 import { SEED_ACTORS, SEED_NAMES } from '../seed/demodev';
 import type { Caller, ConfluencePage, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
+import { findPage } from './pageTitles';
 
 /** What the desk needs from HandoverService, handed over in one place so the service's helpers stay private. */
 export type LegalHost = {
@@ -348,8 +349,8 @@ export class LegalDesk {
       if (!(kind in KINDS)) return fail('VALIDATION', 'Pick HOA rules, subcontract terms or owner rules.');
       const s = await this.store.getSettings();
       if (!s.spaceKey) return fail('VALIDATION', 'Set the Confluence space first.');
-      const title = `${s.property?.name ?? 'DemoDev'} ${KINDS[kind]}`;
-      const existing = await this.h.deps.confluence.findPageByTitle(s.spaceKey, title);
+      const title = `${s.property?.name ?? 'Skyline'} ${KINDS[kind]}`;
+      const existing = await findPage(this.h.deps.confluence, s.spaceKey, title);
       let page: { pageId: string; url: string };
       let body: string;
       if (existing) {

@@ -43,7 +43,7 @@ const WAIT_WORDS: Record<WaitingOn, string> = { witness: 'check of the video', h
 export function notifyText(p: { actorName: string; company?: string; issueKey: string; place: string; what: string; evidence?: string; waitingOn: WaitingOn; role: Role; mentioned: number; more: number; demo?: boolean }): string {
   const who = ROLE_WORDS[p.role];
   return [
-    p.demo ? 'Demo: one person plays every role, so the signed-in person is told about their own work.' : '',
+    p.demo ? 'One person plays every role here, so the signed-in person is told about their own work.' : '',
     `${p.actorName}${p.company ? ` (${p.company})` : ''} ${p.what} on ${p.issueKey}, ${p.place}${p.evidence ? `: ${p.evidence}` : ''}.`,
     `It waits on ${p.mentioned ? 'your' : 'a'} ${WAIT_WORDS[p.waitingOn]}.`,
     p.mentioned ? '' : `No one else with the ${who} role to notify.`,

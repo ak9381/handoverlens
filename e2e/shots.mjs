@@ -868,7 +868,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.getByTestId('unit-flat-plan').click();
   const planImg = page.getByTestId('plan-image');
   await planImg.waitFor();
-  check(/>Illustration of the DemoDev Type A plan/.test(decodeURIComponent((await planImg.getAttribute('src')) ?? '')) && (await page.getByTestId('pin-HL-5').isVisible()), 'a Type A unit walks on the drawn plan (labelled Illustration), with its punch item pinned on it');
+  check(/>Skyline Type A plan, sizes in feet/.test(decodeURIComponent((await planImg.getAttribute('src')) ?? '')) && (await page.getByTestId('pin-HL-5').isVisible()), 'a Type A unit walks on the drawn plan (labelled Illustration), with its punch item pinned on it');
   const pbox = await planImg.boundingBox();
   await page.mouse.click(pbox.x + pbox.width * 0.25, pbox.y + pbox.height * 0.75);
   await page.getByTestId('plan-rooms').waitFor();
@@ -1116,7 +1116,7 @@ if (!ONLY || ONLY === 'views') {
   await shot(page, '05-fix-chain');
   // The person who signs (the site engineer) tries to close: the button is there but refused, with the cited reason.
   // The sidebar is gone (slice 1): the switcher is the one demo menu, and nothing else on the page says "acting as".
-  check((await page.getByText(/acting as/i).count()) === 1 && /Demo: acting as Site engineer/.test(await page.getByTestId('demo-pill').innerText()), 'the demo role switcher is a small "Demo: acting as Site engineer" menu, said once on the page');
+  check((await page.getByText(/^Acting as/).count()) === 1 && /Acting as Site engineer/.test(await page.getByTestId('demo-pill').innerText()), 'the demo role switcher is a small "Demo: acting as Site engineer" menu, said once on the page');
   const gateText = await page.getByTestId('gate').innerText();
   check(/Can't close HL-3/.test(gateText) && /MS-WP-03/.test(gateText) && (await page.getByTestId('close-snag').isDisabled()), 'close is disabled; the gate gives the reason, cited, under "Why"');
   await page.getByTestId('close-snag').hover({ force: true });
@@ -1326,7 +1326,7 @@ if (!ONLY || ONLY === 'views') {
   // Reset the demo asks first, in place, and says what will be removed.
   await page.getByTestId('reset-btn').click();
   const ask = await text(page, '[data-testid="reset-confirm"]');
-  check(/Reset the demo\? The \d+ demo punch items go back to their starting state\./.test(ask) && (await page.getByTestId('reset-yes').evaluate((b) => b === document.activeElement)) && (await page.getByTestId('reset-btn').getAttribute('aria-expanded')) === 'true', `admin: Reset the demo asks first and focus lands on the confirm button (${ask.replace(/\s+/g, ' ').slice(0, 90)})`);
+  check(/Start over\? The \d+ Skyline punch items go back to their starting state\./.test(ask) && (await page.getByTestId('reset-yes').evaluate((b) => b === document.activeElement)) && (await page.getByTestId('reset-btn').getAttribute('aria-expanded')) === 'true', `admin: Reset the demo asks first and focus lands on the confirm button (${ask.replace(/\s+/g, ' ').slice(0, 90)})`);
   await page.getByTestId('reset-confirm').getByRole('button', { name: 'Keep it as it is' }).click();
   check((await page.getByTestId('reset-confirm').count()) === 0 && (await page.getByTestId('reset-btn').isVisible()), 'admin: "Keep it as it is" closes the question and nothing is reset');
   // Video story (demo mode, HL_DEMO_TOOLS on; ?demotools in the mock): 1. Just raised, then 2. Plan approved, 2 steps in; HL-10's Done is then refused 6 of 8.
@@ -1551,7 +1551,7 @@ if (!ONLY || ONLY === 'materials') {
   // In the demo one person plays the store and the crew: the real refusal first, then the labelled demo-only path.
   await receipt.click();
   const demoBtn = page.getByTestId(`portal-receipt-demo-${slipId}`);
-  check((await demoBtn.waitFor().then(() => true, () => false)) && (await demoBtn.innerText()) === 'Demo only: continue as the crew' && /different person/i.test(await text(page, '[data-testid="portal-receipts"]')), 'portal: the person who issued the material cannot confirm it; the demo offers a labelled demo-only path');
+  check((await demoBtn.waitFor().then(() => true, () => false)) && (await demoBtn.innerText()) === 'Continue as the crew (one-person mode)' && /different person/i.test(await text(page, '[data-testid="portal-receipts"]')), 'portal: the person who issued the material cannot confirm it; the demo offers a labelled demo-only path');
   await demoBtn.click();
   await page.getByTestId('portal-receipts').waitFor({ state: 'detached' }).catch(() => {});
   check((await page.getByTestId('portal-receipts').count()) === 0 && /Receipt confirmed: 1 gal Membrane\./.test(await page.getByTestId('portal-step').innerText()), 'portal: once confirmed the receipt is gone and the page says so');
