@@ -1,0 +1,192 @@
+// "What happens next" after a homeowner reports a problem, drawn rather than written: the safety line as one icon and
+// one sentence, the state's rules as a line of days and a line of years (each citation behind a tap), who comes to fix
+// it (the builder's contractor while the warranty covers it, else the fixers near the home on distance rings), and the
+// procedure's steps to ask the fixer for as a rail of icons. Every word comes from the service, which reads fixed
+// rules (src/core/ownerNext.ts); nothing here is written by a model. Its own chunk and stylesheet (shell budget).
+import { useEffect, useId, useState } from 'react';
+import type { OwnerNext as Next, RightMark, Rights, AskStep } from '@app/core/ownerNext';
+import { rightsOf, RIGHTS_NOTE } from '@app/core/ownerNext';
+import type { NearbyContractor } from '@app/core/nearby';
+import type { RulesSummary } from '@app/service/service';
+import { fmtDate } from '@app/core/rera';
+import { call, isForge, openUrl } from './api';
+import { Icon, type IconName } from './icons';
+import { ErrorMsg } from './ui';
+import WhoCanFix from './WhoCanFix';
+import './styles/owner.css';
+
+type Dates = Pick<RulesSummary, 'locale' | 'timeZone'>;
+const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', mechanical: 'Heating and cooling', architectural: 'Finishes', structural: 'Structure' };
+const tradeWord = (t: string) => TRADE[t] ?? t;
+
+export default function OwnerNext({ next, rules, portal, onClose }: { next: Next; rules?: Dates; portal?: boolean; onClose?: () => void }) {
+  const head = useId();
+  return (
+    <section className="hl-next" data-testid="owner-next" aria-labelledby={head}>
+      <h2 id={head} className="hl-next-h">What happens next</h2>
+      {next.safety && (
+        <p className={`hl-next-safe ${next.hazard}`} role="alert" data-testid="next-safe">
+          <span className="ic" aria-hidden="true"><Icon name="warning" size={22} /></span>
+          <span>{next.safety}</span>
+        </p>
+      )}
+      {next.rights && <RightsPicture rights={next.rights} rules={rules} />}
+      <WhoComes next={next} portal={portal} />
+      {next.procedure && next.procedure.steps.length > 0 && <AskRail steps={next.procedure.steps} title={next.procedure.title} url={next.procedure.url} />}
+      <footer className="hl-next-foot">
+        {next.link && (
+          <a className="hl-next-staff" href={next.link} target="_blank" rel="noopener" data-testid="next-jira" onClick={isForge ? (e) => { e.preventDefault(); void openUrl(next.link!); } : undefined}>
+            <Icon name="doc" size={14} />For staff: {next.ref} in Jira
+          </a>
+        )}
+        {onClose && <button type="button" className="hl-btn" data-testid="next-close" onClick={onClose}>Back to my home</button>}
+      </footer>
+    </section>
+  );
+}
+
+/** The owner home's rights picture, from the rules pack summary, the site's fix days and the open item's cover. */
+export function HomeRights({ rules, fixDays, cover }: { rules: RulesSummary; fixDays: number; cover?: { kind: string; years: number; ends?: string } }) {
+  return <RightsPicture rights={rightsOf(rules, cover, fixDays)} rules={rules} tid="home-rights" />;
+}
+
+const FROM: Record<RightMark['from'], string> = { claim: 'after your written claim', offer: 'after the builder offers', acceptance: 'after you accept', handover: 'from handover' };
+
+/** One line of days from the claim, one short line for each count that starts later, and one line of years. */
+function RightsPicture({ rights, rules, tid = 'rights' }: { rights: Rights; rules?: Dates; tid?: string }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const claim = rights.days.filter((d) => d.from === 'claim');
+  const later = rights.days.filter((d) => d.from !== 'claim');
+  const maxDay = Math.max(rights.due.at, ...claim.map((d) => d.at), 1);
+  const maxYear = Math.max(...rights.years.map((y) => y.at), 1);
+  const picked = [...rights.days, ...rights.years].find((m, i) => keyOf(m, i < rights.days.length ? 'd' : 'y') === open);
+  const pickedKind = picked && rights.years.includes(picked) ? 'year' : 'day';
+  const mark = (m: RightMark, kind: 'd' | 'y', max: number) => {
+    const k = keyOf(m, kind);
+    const unit = kind === 'd' ? (m.at === 1 ? 'day' : 'days') : m.at === 1 ? 'year' : 'years';
+    return (
+      <button key={k} type="button" className={`hl-rl-mark${open === k ? ' on' : ''}`} style={{ left: `${(m.at / max) * 100}%` }} aria-expanded={open === k} aria-label={`${m.at} ${unit}: ${m.words}`} data-testid={`${tid}-${k}`} onClick={() => setOpen(open === k ? null : k)}>
+        <span className="n">{m.at}</span>
+        <span className="s" aria-hidden="true">{m.short}</span>
+      </button>
+    );
+  };
+  return (
+    <section className="hl-next-part hl-rights" data-testid={`${tid}`} aria-label="Your rights here">
+      <h3><Icon name="scale" size={18} />Your rights here<span className="where">{rights.state}</span></h3>
+      <div className="hl-rl" data-testid={`${tid}-days`}>
+        <span className="hl-rl-cap">Days</span>
+        <div className="hl-rl-track">
+          <span className="hl-rl-due" style={{ left: `${(rights.due.at / maxDay) * 100}%` }} aria-hidden="true" />
+          {claim.map((m) => mark(m, 'd', maxDay))}
+        </div>
+        <span className="hl-rl-end" data-testid={`${tid}-due`}><Icon name="clock" size={14} />{rights.due.words}: day {rights.due.at}</span>
+      </div>
+      {later.length > 0 && (
+        <ul className="hl-rl-later">
+          {later.map((m) => {
+            const k = keyOf(m, 'd');
+            return (
+              <li key={k}>
+                <button type="button" className={`hl-rl-seg${open === k ? ' on' : ''}`} aria-expanded={open === k} data-testid={`${tid}-${k}`} onClick={() => setOpen(open === k ? null : k)}>
+                  <span className="bar" style={{ width: `${Math.min(100, (m.at / maxDay) * 100)}%` }} aria-hidden="true" />
+                  <span className="n">+{m.at}</span>
+                  <span className="w">{FROM[m.from]}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="hl-rl years" data-testid={`${tid}-years`}>
+        <span className="hl-rl-cap">Years</span>
+        <div className="hl-rl-track">{rights.years.map((m) => mark(m, 'y', maxYear))}</div>
+      </div>
+      {picked && (
+        <div className="hl-rl-cite" data-testid={`${tid}-cite`}>
+          <p>{pickedKind === 'year' ? `${picked.at} ${picked.at === 1 ? 'year' : 'years'}` : `${picked.at} days ${FROM[picked.from]}`}: {picked.words}{picked.ends ? `, to ${fmtDate(picked.ends, rules)}` : ''}.</p>
+          {picked.url ? <a href={picked.url} target="_blank" rel="noopener">{picked.cite}</a> : <span className="cite">{picked.cite}</span>}
+        </div>
+      )}
+      <details className="hl-rl-more">
+        <summary>{RIGHTS_NOTE}</summary>
+        <p>{rights.footer}</p>
+      </details>
+    </section>
+  );
+}
+const keyOf = (m: RightMark, kind: 'd' | 'y') => `${kind}${m.at}-${m.from}`;
+
+/** Covered: the builder's contractor, first and alone; other fixers behind a tap. Not covered: the fixers near the home. */
+function WhoComes({ next, portal }: { next: Next; portal?: boolean }) {
+  const covered = next.covered !== false && !!next.assigned;
+  const [more, setMore] = useState(!covered);
+  return (
+    <section className="hl-next-part" data-testid="who-comes" aria-label="Who comes to fix it">
+      <h3><Icon name="crew" size={18} />Who comes</h3>
+      {covered && (
+        <p className="hl-next-who" data-testid="who-assigned">
+          <span className="hl-tag verified">Covered by your warranty</span>
+          <b>{next.assigned}</b>
+          <span className="sub">Your builder sends them for {tradeWord(next.trade).toLowerCase()}.</span>
+        </p>
+      )}
+      {next.covered === false && <p className="hl-next-who" data-testid="who-outside"><span className="hl-tag fixing">Outside your warranty</span><span className="sub">You pick a fixer near your home.</span></p>}
+      {/* The portal owner has no SmartSnagFix role, so the ranked list stays in the app. */}
+      {!portal && (covered && !more ? (
+        <button type="button" className="hl-btn subtle" data-testid="who-more" onClick={() => setMore(true)}><Icon name="pin" size={14} />Other fixers near you</button>
+      ) : more ? <NearFixers next={next} /> : null)}
+    </section>
+  );
+}
+
+function NearFixers({ next }: { next: Next }) {
+  const [items, setItems] = useState<NearbyContractor[] | null>(null);
+  const [zip, setZip] = useState<string | undefined>();
+  const [err, setErr] = useState<string | undefined>();
+  const [pick, setPick] = useState<string | undefined>();
+  const load = () => {
+    setErr(undefined);
+    setItems(null);
+    void call<{ nearby: NearbyContractor[]; homeZip?: string }>('nearbyContractors', { trade: next.trade, issueKey: next.ref }).then((r) => {
+      if (r.ok) {
+        setItems(r.data.nearby);
+        setZip(r.data.homeZip);
+      } else setErr(r.error.message);
+    });
+  };
+  useEffect(load, [next.trade, next.ref]);
+  return (
+    <WhoCanFix trade={tradeWord(next.trade)} homeZip={zip} items={items} value={pick} onPick={setPick} error={err} onRetry={load} />
+  );
+}
+
+const STEP_ICON: Record<AskStep['icon'], IconName> = { camera: 'camera', ruler: 'ruler', wrench: 'wrench' };
+
+/** The procedure's steps to ask for, as a rail of icons; what counts as proof is behind a tap on each. */
+function AskRail({ steps, title, url }: { steps: AskStep[]; title: string; url: string }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const shown = steps.find((s) => s.stepNo === open);
+  return (
+    <section className="hl-next-part" data-testid="ask-fixer" aria-label="Ask the fixer for these">
+      <h3><Icon name="list" size={18} />Ask the fixer for these</h3>
+      <p className="sub">So you are not charged for a step nobody did.</p>
+      <ol className="hl-ask-rail">
+        {steps.map((s) => (
+          <li key={s.stepNo}>
+            <button type="button" className={`hl-ask-step${s.critical ? ' critical' : ''}${open === s.stepNo ? ' on' : ''}`} aria-expanded={open === s.stepNo} data-testid={`ask-step-${s.stepNo}`} onClick={() => setOpen(open === s.stepNo ? null : s.stepNo)}>
+              <span className="dot" aria-hidden="true"><Icon name={STEP_ICON[s.icon]} size={18} /></span>
+              <span className="w">{s.words}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      {shown && (
+        <p className="hl-ask-proof" data-testid="ask-proof">
+          <Icon name="camera" size={14} />
+          <span>{shown.proof}{shown.critical ? '. The fixer films this step.' : '.'} <a href={url} target="_blank" rel="noopener" onClick={isForge ? (e) => { e.preventDefault(); void openUrl(url); } : undefined}>{title}, step {shown.stepNo}</a></span>
+        </p>
+      )}
+    </section>
+  );
+}

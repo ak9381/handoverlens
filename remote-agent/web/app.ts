@@ -7,7 +7,10 @@ import { encodeUnder, fitSize, lookPayload, mailBody, markLine, markRadius, MAX_
 
 type Read = { seen: string; trade: string; tradeLabel: string; hazard: string; safety: string; question?: string; choices?: string[] };
 type FixerRow = { name: string; trades: string[]; miles?: number; licence: string; licenceState: string; licenseUrl?: string; phone?: string; email?: string; since?: string; fictional?: true };
-type Fixers = { zip: string; trade: string; tradeLabel: string; fixers: FixerRow[]; note: string; mapsUrl?: string; licenceUrl?: string };
+type Mark = { at: number; short: string; words: string; cite: string; url?: string; from: 'claim' | 'offer' | 'acceptance' | 'handover' };
+type Rights = { state: string; due: { at: number; words: string }; days: Mark[]; years: Mark[]; footer: string };
+type AskStep = { stepNo: number; words: string; proof: string; icon: 'camera' | 'ruler' | 'wrench'; critical: boolean };
+type Fixers = { zip: string; trade: string; tradeLabel: string; fixers: FixerRow[]; note: string; mapsUrl?: string; licenceUrl?: string; rights?: Rights; rightsNote?: string; ask?: { title: string; steps: AskStep[] } };
 type Screen = 'start' | 'camera' | 'words' | 'trade' | 'read' | 'warranty' | 'builder' | 'fixers';
 
 const NO_FINGER = 'The app did not see a pointing finger, so tap where the problem is.';
@@ -547,7 +550,91 @@ function showFixers() {
     h('ul', { class: 'fixers', 'data-testid': 'fixers' }, ...f.fixers.map((x) => fixerRow(x, trade))),
     !f.fixers.length && f.licenceUrl ? h('a', { class: 'b line', href: f.licenceUrl, target: '_blank', rel: 'noopener' }, 'Check a license with the state board') : null,
     f.mapsUrl ? h('a', { class: 'b line', href: f.mapsUrl, target: '_blank', rel: 'noopener', 'aria-label': `Search on a map for ${an(trade)} near ${zip}. Opens in the browser.` }, 'Search on a map') : null,
+    f.rights ? rightsLine(f.rights, f.rightsNote ?? '') : null,
+    f.ask ? askRail(f.ask) : null,
     btn('Report another problem', 'text', again, { 'data-testid': 'again' }));
+}
+
+// ---------- 7. ask the fixer for these, and your rights here (rules and the procedure library, never the model) ----------
+const SVG = 'http://www.w3.org/2000/svg';
+/** The same strokes as the app's icons (static/building/src/icons.tsx). */
+const ICON: Record<AskStep['icon'], string> = {
+  camera: 'M2.5 6.5H6L7.5 4h5L14 6.5h3.5V16h-15z M14.5 9h1',
+  ruler: 'M2 7h16v6H2z M5 7v2.5M8 7v3.5M11 7v2.5M14 7v3.5',
+  wrench: 'M2.5 16l6.8-6.8-.8-3 3.2-3.2 2.5.3L12 5.5 14.5 8l2.2-2.2.3 2.5-3.2 3.2-3-.8L4 17.5z',
+};
+function icon(name: AskStep['icon']): SVGSVGElement {
+  const s = document.createElementNS(SVG, 'svg');
+  s.setAttribute('viewBox', '0 0 20 20');
+  s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG, 'path');
+  p.setAttribute('d', ICON[name]);
+  s.append(p);
+  if (name === 'camera') {
+    const c = document.createElementNS(SVG, 'circle');
+    c.setAttribute('cx', '10'); c.setAttribute('cy', '11'); c.setAttribute('r', '3');
+    s.append(c);
+  }
+  return s;
+}
+
+/** A rail of step icons with the step's own words; what counts as proof opens under the rail. */
+function askRail(ask: NonNullable<Fixers['ask']>): HTMLElement {
+  const proof = h('p', { class: 'ask-proof', 'data-testid': 'ask-proof', hidden: true });
+  const steps = ask.steps.map((s) => {
+    const b = h('button', { type: 'button', class: `ask-step${s.critical ? ' critical' : ''}`, 'aria-expanded': 'false', 'data-testid': `ask-step-${s.stepNo}` }, h('span', { class: 'dot' }, icon(s.icon)), h('span', { class: 'w' }, s.words));
+    b.addEventListener('click', () => {
+      const open = b.getAttribute('aria-expanded') !== 'true';
+      for (const x of rail.querySelectorAll('.ask-step')) x.setAttribute('aria-expanded', 'false');
+      b.setAttribute('aria-expanded', String(open));
+      proof.hidden = !open;
+      proof.textContent = open ? `${s.proof}.${s.critical ? ' The fixer films this step.' : ''} ${ask.title}, step ${s.stepNo}.` : '';
+    });
+    return h('li', {}, b);
+  });
+  const rail = h('ol', { class: 'ask-rail' }, ...steps);
+  return h('section', { class: 'part', 'data-testid': 'ask-fixer', 'aria-label': 'Ask the fixer for these' },
+    h('h2', { class: 'title-s strong' }, 'Ask the fixer for these'),
+    h('p', { class: 'small' }, 'So you are not charged for a step nobody did.'),
+    rail, proof);
+}
+
+const FROM: Record<Mark['from'], string> = { claim: 'after your written claim', offer: 'after the builder offers', acceptance: 'after you accept', handover: 'from handover' };
+
+/** The state's days and years as two lines of marks; each mark opens its rule and its citation. */
+function rightsLine(r: Rights, note: string): HTMLElement {
+  const cite = h('div', { class: 'rl-cite', 'data-testid': 'rights-cite', hidden: true });
+  const all: HTMLButtonElement[] = [];
+  const open = (b: HTMLButtonElement, m: Mark, unit: string) => {
+    const on = b.getAttribute('aria-expanded') !== 'true';
+    for (const x of all) x.setAttribute('aria-expanded', 'false');
+    b.setAttribute('aria-expanded', String(on));
+    cite.hidden = !on;
+    cite.replaceChildren(...(on ? [h('p', {}, `${m.at} ${unit} ${FROM[m.from]}: ${m.words}.`), m.url ? h('a', { class: 'mono', href: m.url, target: '_blank', rel: 'noopener' }, m.cite) : h('p', { class: 'mono' }, m.cite)] : []));
+  };
+  const line = (cap: string, marks: Mark[], max: number, unit: string, testid: string) => h('div', { class: 'rl', 'data-testid': testid },
+    h('span', { class: 'rl-cap' }, cap),
+    h('div', { class: 'rl-track' }, ...marks.map((m) => {
+      const b = h('button', { type: 'button', class: 'rl-mark', style: `left:${(m.at / max) * 100}%`, 'aria-expanded': 'false', 'aria-label': `${m.at} ${unit}: ${m.words}`, 'data-testid': `rights-${unit[0]}${m.at}-${m.from}` }, h('span', { class: 'n' }, String(m.at)), h('span', { class: 's', 'aria-hidden': 'true' }, m.short));
+      b.addEventListener('click', () => open(b, m, unit));
+      all.push(b);
+      return b;
+    })));
+  const claim = r.days.filter((d) => d.from === 'claim');
+  const later = r.days.filter((d) => d.from !== 'claim');
+  const maxDay = Math.max(r.due.at, ...claim.map((d) => d.at), 1);
+  return h('section', { class: 'part', 'data-testid': 'rights', 'aria-label': 'Your rights here' },
+    h('h2', { class: 'title-s strong' }, `Your rights here, ${r.state}`),
+    line('Days', claim, maxDay, 'days', 'rights-days'),
+    later.length ? h('ul', { class: 'rl-later' }, ...later.map((m) => {
+      const b = h('button', { type: 'button', class: 'rl-seg', 'aria-expanded': 'false', 'data-testid': `rights-d${m.at}-${m.from}` }, h('span', { class: 'bar', style: `width:${Math.min(100, (m.at / maxDay) * 100)}%` }), h('b', {}, `+${m.at}`), h('span', { class: 'small' }, FROM[m.from]));
+      b.addEventListener('click', () => open(b, m, 'days'));
+      all.push(b);
+      return h('li', {}, b);
+    })) : null,
+    line('Years', r.years, Math.max(...r.years.map((y) => y.at), 1), 'years', 'rights-years'),
+    cite,
+    h('details', { class: 'rl-more' }, h('summary', {}, note), h('p', { class: 'small' }, r.footer)));
 }
 
 async function loadFixers() {

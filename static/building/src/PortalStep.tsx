@@ -1,7 +1,11 @@
 // The contractor's screen in the JSM portal: one step at a time, phone first. No Jira licence, no training.
 // Photo, reading and a critical step's video. Approving and signing stay with the builder's staff.
-import { useEffect, useRef, useState } from 'react';
-import type { PortalView } from '@app/service/service';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import type { PortalView, RulesSummary, TenantSnag } from '@app/service/service';
+import type { OwnerNext as Next } from '@app/core/ownerNext';
+import { TenantSnagCard } from './TenantHome';
+// The owner's What happens next: its own chunk, as on the owner home.
+const OwnerNext = lazy(() => import('./OwnerNext'));
 import type { FixerPortalView } from '@app/service/fixers';
 import FixerPortal from './FixerPortal';
 import { ReplayButton } from './Replay';
@@ -33,7 +37,7 @@ import type { Finding } from '@app/core/legalTypes';
 import LegalLine from './LegalLine';
 import { citeShort, closeRefusal, moreSummary, nudgeReading, readingStep, recordedLine } from './portalMath';
 
-type OwnerView = { issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string; look?: PhotoLook; pinPhoto?: string };
+type OwnerView = { issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string; look?: PhotoLook; pinPhoto?: string; card?: TenantSnag; next?: Next; rules?: RulesSummary };
 // The open request, from Forge's context (the portal frame's URL has none), read once before the screen draws.
 let openRequest: string | undefined;
 const requestParam = () => openRequest;
@@ -133,6 +137,9 @@ function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) =
       {v.pinPhoto && <OwnerPin photo={v.pinPhoto} onLook={(look) => onChange({ ...v, look, pinPhoto: look.status === 'error' && (look.tries ?? 1) < 2 ? v.pinPhoto : undefined })} />}
       {v.look && <LookWatch initial={v.look} answer={(a) => call<{ look: PhotoLook }>('ownerLookAnswer', { requestKey: requestParam(), answer: a })} failText="The photo could not be read. The site team reads your words." />}
       {err && <ErrorMsg message={err} />}
+      {/* The same pictures as the owner home: the photos, the step rail, the due date, then what happens next. */}
+      {v.card && <div className="hl-tenant hl-portal-card"><TenantSnagCard s={v.card} rules={v.rules} /></div>}
+      {v.next && <Suspense fallback={null}><OwnerNext next={v.next} rules={v.rules} portal /></Suspense>}
     </div>
   );
 }

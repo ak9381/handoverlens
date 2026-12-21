@@ -1,0 +1,79 @@
+/* What happens next (OwnerNext.tsx): its own chunk's stylesheet, so the shell stays inside its size budget.
+   Ink carries the pictures; a state colour appears only on the safety band, the warranty chip and the offer states. */
+.hl-next { margin: 0 0 var(--hl-s-300); padding: var(--hl-s-200); background: var(--hl-raised); border: 1px solid var(--hl-border); }
+.hl-next-h { margin: 0 0 var(--hl-s-200); font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 700; color: var(--hl-text); text-wrap: balance; }
+.hl-next-part { margin-top: var(--hl-s-300); }
+.hl-next-part h3 { display: flex; align-items: center; gap: var(--hl-s-100); margin: 0 0 var(--hl-s-150); font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; color: var(--hl-text); }
+.hl-next-part h3 .where { margin-left: auto; font-size: var(--hl-fs-small); font-weight: 400; color: var(--hl-subtle); }
+.hl-next .sub { margin: 0; color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+
+/* 1. safe now: one icon, one sentence, on the refused band */
+.hl-next-safe { display: flex; align-items: center; gap: var(--hl-s-150); margin: 0; padding: var(--hl-s-150) var(--hl-s-200); background: var(--hl-open-soft); color: var(--hl-open-text); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 600; }
+.hl-next-safe .ic { display: grid; place-items: center; flex: none; width: 44px; height: 44px; background: var(--hl-open); color: var(--hl-on-ink); }
+
+/* 2. rights: a line of days and a line of years, a mark per rule; the citation opens under the lines */
+.hl-rl { display: grid; grid-template-columns: 44px 1fr; align-items: start; gap: var(--hl-s-050) var(--hl-s-100); margin: var(--hl-s-100) 0 var(--hl-s-200); }
+.hl-rl-cap { padding-top: 10px; color: var(--hl-subtle); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); }
+.hl-rl-track { position: relative; height: 60px; margin-right: 40px; }
+.hl-rl-track::after { content: ''; position: absolute; left: 0; top: 8px; height: 20px; border-left: 2px solid var(--hl-text); }
+.hl-rl-track::before { content: ''; position: absolute; left: 0; right: 0; top: 17px; height: 2px; background: var(--hl-border-bold); }
+.hl-rl-mark { position: absolute; top: 0; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; padding: 0; border: 0; background: none; color: var(--hl-text); cursor: pointer; }
+.hl-rl-mark .n { display: grid; place-items: center; min-width: 36px; height: 36px; padding: 0 4px; border: 2px solid var(--hl-text); background: var(--hl-surface); font-weight: 600; font-size: var(--hl-fs-small); font-variant-numeric: tabular-nums; }
+.hl-rl-mark .s { color: var(--hl-subtle); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); white-space: nowrap; }
+.hl-rl-mark.on .n, .hl-rl-mark:hover .n { background: var(--hl-text); color: var(--hl-on-ink); }
+.hl-rl-mark:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-rl-due { position: absolute; top: 0; height: 36px; width: 0; border-left: 2px dashed var(--hl-subtle); }
+.hl-rl-end { grid-column: 2; margin-top: -4px; display: inline-flex; align-items: center; gap: 6px; color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-rl-later { list-style: none; margin: 0 0 var(--hl-s-200) 52px; padding: 0; display: grid; gap: var(--hl-s-050); }
+.hl-rl-seg { position: relative; display: flex; align-items: center; gap: var(--hl-s-100); width: 100%; min-height: 36px; padding: 0 var(--hl-s-100); border: 1px solid var(--hl-border); background: none; color: var(--hl-text); text-align: left; cursor: pointer; }
+.hl-rl-seg .bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--hl-neutral-soft); }
+.hl-rl-seg .n, .hl-rl-seg .w { position: relative; }
+.hl-rl-seg .n { font-weight: 700; font-variant-numeric: tabular-nums; }
+.hl-rl-seg .w { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+.hl-rl-seg.on { border-color: var(--hl-text); }
+.hl-rl-cite { margin: 0 0 var(--hl-s-150); padding: var(--hl-s-150); background: var(--hl-neutral-soft); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-rl-cite p { margin: 0 0 var(--hl-s-050); }
+.hl-rl-cite a, .hl-rl-cite .cite { font-family: var(--hl-font-code, ui-monospace, monospace); font-size: var(--hl-fs-caption); }
+.hl-rl-more summary { cursor: pointer; color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+.hl-rl-more p { margin: var(--hl-s-100) 0 0; color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); max-width: 68ch; }
+
+/* 3. who comes */
+.hl-next-who { display: grid; gap: var(--hl-s-050); margin: 0 0 var(--hl-s-150); }
+.hl-next-who b { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); }
+.hl-ask-price { display: grid; gap: var(--hl-s-100); margin-top: var(--hl-s-150); }
+.hl-ask-price > .hl-btn { justify-self: start; display: inline-flex; align-items: center; gap: var(--hl-s-100); min-height: 44px; }
+.hl-offers { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hl-s-050); }
+.hl-offer { display: grid; grid-template-columns: 32px 1fr auto auto; align-items: center; gap: var(--hl-s-100); min-height: 44px; padding: 0 var(--hl-s-100); border: 1px solid var(--hl-border); }
+.hl-offer .face { display: grid; place-items: center; width: 32px; height: 32px; background: var(--hl-neutral-soft); }
+.hl-offer.wait .face { background: var(--hl-fixing-soft); color: var(--hl-fixing-text); }
+.hl-offer.quoted .face, .hl-offer.yes .face { background: var(--hl-verified-soft); color: var(--hl-verified-text); }
+.hl-offer .st { font-variant-numeric: tabular-nums; color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+.hl-offer.quoted .st, .hl-offer.yes .st { color: var(--hl-text); font-weight: 600; }
+
+/* 4. the steps to ask for: a rail of icons with the step's own words, the proof behind a tap */
+.hl-ask-rail { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(84px, 1fr); gap: 0; margin: var(--hl-s-150) 0 0; padding: 0 0 var(--hl-s-050); overflow-x: auto; scroll-snap-type: x proximity; }
+.hl-ask-rail li { position: relative; scroll-snap-align: start; }
+.hl-ask-rail li + li::before { content: ''; position: absolute; left: 0; right: 50%; top: 22px; height: 2px; background: var(--hl-border-bold); }
+.hl-ask-rail li:not(:last-child)::after { content: ''; position: absolute; left: 50%; right: 0; top: 22px; height: 2px; background: var(--hl-border-bold); }
+.hl-ask-step { position: relative; z-index: 1; display: grid; justify-items: center; gap: var(--hl-s-100); width: 100%; padding: 0 var(--hl-s-050) var(--hl-s-100); border: 0; background: none; color: var(--hl-text); text-align: center; cursor: pointer; }
+.hl-ask-step .dot { display: grid; place-items: center; width: 44px; height: 44px; border: 2px solid var(--hl-text); background: var(--hl-surface); }
+.hl-ask-step.critical .dot { box-shadow: 0 0 0 3px var(--hl-surface), 0 0 0 5px var(--hl-text); }
+.hl-ask-step .w { font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.hl-ask-step.on .dot, .hl-ask-step:hover .dot { background: var(--hl-text); color: var(--hl-on-ink); }
+.hl-ask-proof { display: flex; align-items: flex-start; gap: var(--hl-s-100); margin: var(--hl-s-100) 0 0; padding: var(--hl-s-150); background: var(--hl-neutral-soft); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-ask-proof .hl-ic { flex: none; margin-top: 3px; }
+.hl-ask-proof a { font-family: var(--hl-font-code, ui-monospace, monospace); font-size: var(--hl-fs-caption); }
+
+.hl-next-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hl-s-150); margin-top: var(--hl-s-300); padding-top: var(--hl-s-200); border-top: 1px solid var(--hl-border); }
+.hl-next-staff { display: inline-flex; align-items: center; gap: 6px; color: var(--hl-link); font-size: var(--hl-fs-small); }
+
+/* Motion only when the screen first appears after a send, and when a citation or a proof opens; reduced motion keeps the end state. */
+@media (prefers-reduced-motion: no-preference) {
+  .hl-next { animation: hl-next-in 240ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .hl-rl-cite, .hl-ask-proof { animation: hl-next-in 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+}
+@keyframes hl-next-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+@media (min-width: 900px) {
+  .hl-ask-rail { grid-auto-columns: 1fr; overflow: visible; }
+}

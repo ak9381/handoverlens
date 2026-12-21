@@ -201,6 +201,24 @@ describe('GET /public/fixers', () => {
     expect(b.mapsUrl).toContain('10001');
     expect((await w.fetch(new Request('https://w.example/public/fixers?trade=wizard&zip=78701'), env())).status).toBe(400);
   });
+  it("after the fixers: the state's rules with citations and the steps to ask for, from rules and the library", async () => {
+    const w = await worker();
+    type B = { rights?: { state: string; days: { at: number; cite: string }[]; years: { at: number }[] }; rightsNote: string; ask?: { title: string; steps: { stepNo: number; words: string }[] } };
+    const tx = (await (await w.fetch(new Request('https://w.example/public/fixers?trade=plumber&zip=78701'), env())).json()) as B;
+    expect(tx.rights?.state).toBe('Texas, USA');
+    expect(tx.rights?.days.map((d) => d.at)).toEqual([35, 60, 25, 60]);
+    expect(tx.rights?.days[0].cite).toBe('Tex. Prop. Code §27.004(a)');
+    expect(tx.rightsNote).toBe('Information only, not legal advice.');
+    expect(tx.ask?.title).toBe('SP-WP-01 Wet-area leak repair');
+    expect(tx.ask?.steps.map((s) => s.words)).toContain('Pressure test the repaired line');
+    // New York has no checked rules pack: no rights, still the steps. Drywall has no starter procedure.
+    const ny = (await (await w.fetch(new Request('https://w.example/public/fixers?trade=electrician&zip=10001'), env())).json()) as B;
+    expect(ny.rights).toBeUndefined();
+    expect(ny.ask?.steps[0].words).toBe('Shut off, lock out, verify dead');
+    const dw = (await (await w.fetch(new Request('https://w.example/public/fixers?trade=drywall-painter&zip=94103'), env())).json()) as B;
+    expect(dw.rights?.state).toBe('California, USA');
+    expect(dw.ask).toBeUndefined();
+  });
 });
 
 describe('POST /public/directory', () => {
