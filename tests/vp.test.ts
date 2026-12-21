@@ -102,8 +102,8 @@ describe('VP summary', () => {
   it('projects: one option, the Settings project key with its name', async () => {
     const m = await seeded();
     const s = data(await m.vp.getVpSummary(me, {}));
-    expect(s.projects).toEqual([{ key: 'HL', name: 'DemoDev Skyline' }]);
-    expect(s.projectName).toBe('DemoDev Skyline');
+    expect(s.projects).toEqual([{ key: 'HL', name: 'Skyline' }]);
+    expect(s.projectName).toBe('Skyline');
     expect(data(await m.vp.getVpSummary(me, { project: 'hl' })).projects).toHaveLength(1);
     const other = await m.vp.getVpSummary(me, { project: 'ZZ' });
     expect(!other.ok && other.error.code).toBe('NOT_FOUND');

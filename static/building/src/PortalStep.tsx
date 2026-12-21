@@ -415,7 +415,7 @@ function ContractorStep() {
                 </span>
               </button>
               {slipErr?.slipId === sl.slipId && <ErrorMsg message={slipErr.text} />}
-              {slipErr?.slipId === sl.slipId && slipErr.demo && <button type="button" className="hl-btn" data-testid={`portal-receipt-demo-${sl.slipId}`} disabled={slipBusy === sl.slipId} onClick={() => received(sl, true)}>Demo only: continue as the crew</button>}
+              {slipErr?.slipId === sl.slipId && slipErr.demo && <button type="button" className="hl-btn" data-testid={`portal-receipt-demo-${sl.slipId}`} disabled={slipBusy === sl.slipId} onClick={() => received(sl, true)}>Continue as the crew (one-person mode)</button>}
             </div>
           ))}
         </section>

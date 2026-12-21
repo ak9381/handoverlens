@@ -54,7 +54,7 @@ describe('notifyText', () => {
     expect(notifyText({ ...base, mentioned: 0 })).toContain('It waits on a check of the video. No one else with the site engineer role to notify.');
     expect(notifyText({ ...base, role: 'qa', waitingOn: 'triage', mentioned: 5, more: 2 })).toContain('And 2 more site engineer.');
     const demo = notifyText({ ...base, mentioned: 1, demo: true });
-    expect(demo.startsWith('Demo: ')).toBe(true);
+    expect(demo.startsWith('One person plays every role here')).toBe(true);
     for (const t of [demo, notifyText({ ...base, mentioned: 0 })]) expect(t).not.toMatch(DASH);
   });
 });

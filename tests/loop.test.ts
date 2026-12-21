@@ -89,7 +89,7 @@ describe('review loop', () => {
     await sendVideo(ctx.svc, admin, 'HL-3', 5);
     const [c] = ctx.jira.issueComments;
     expect(c.mentions).toEqual(['akash']);
-    expect(c.text.startsWith('Demo: ')).toBe(true);
+    expect(c.text.startsWith('One person plays every role here')).toBe(true);
     const [n] = await ctx.store.listAudit('HL-3').then((l) => l.filter((a) => a.action === 'reviewer_notified'));
     expect(n.detail).toMatchObject({ accountIds: ['akash'], demo: true });
   });
@@ -101,7 +101,7 @@ describe('review loop', () => {
     const own = await ctx.svc.tenantRaiseSnag(admin, { room: 'Bath', description: 'Water stain under the sink cabinet' });
     const c = ctx.jira.issueComments.find((x) => own.ok && x.issueKey === own.data.ref)!;
     expect(c.mentions).toEqual(['akash']);
-    expect(c.text.startsWith('Demo: ')).toBe(true);
+    expect(c.text.startsWith('One person plays every role here')).toBe(true);
     const n = (await ctx.store.listAudit(c.issueKey)).find((a) => a.action === 'reviewer_notified')!;
     expect(n.detail).toMatchObject({ role: 'qa', accountIds: ['akash'], waitingOn: 'triage', demo: true });
   });

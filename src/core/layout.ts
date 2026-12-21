@@ -70,7 +70,7 @@ export const FLAT_TYPES: Record<string, FlatType> = {
 export const TOWER = {
   id: 'A',
   name: 'Tower A',
-  project: 'DemoDev Skyline',
+  project: 'Skyline',
   floors: 20,
   floorHeight: 3.2,
   podiumHeight: 4.5,

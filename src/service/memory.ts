@@ -413,10 +413,18 @@ export class FakeConfluence implements Confluence {
     if (parentId) this.parents.set(pageId, parentId);
     return { pageId, url, title };
   }
-  async createSpace(spaceKey: string) {
+  /** Space names by key, as created (or set by a test). */
+  spaceNames = new Map<string, string>();
+  async createSpace(spaceKey: string, name = spaceKey) {
     // A site with no Confluence answers like the judge's Jira-only site did.
     if (this.down) throw new Error('Confluence space create failed (404)');
     this.spaces?.add(spaceKey);
+    this.spaceNames.set(spaceKey, name);
+  }
+  async renameSpace(spaceKey: string, from: string, to: string) {
+    if (this.spaceNames.get(spaceKey) !== from) return false;
+    this.spaceNames.set(spaceKey, to);
+    return true;
   }
   /** by: the version's author, as Confluence returns it in version.authorId. */
   async updatePageAt(pageId: string, title: string, body: string, fromVersion: number) {

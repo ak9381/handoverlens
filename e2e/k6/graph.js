@@ -114,7 +114,7 @@ async function demoTools() {
   try {
     ok((await count(page, '[data-testid="video-story"]')) === 0, 'demo tools: off by default, no video story buttons');
     const story = await call(page, 'videoStory', { story: 'raised' });
-    ok(!story.ok && /Turn on Demo tools/.test(story.error.message), `demo tools: the server refuses a story while off (${story.ok ? 'ran' : story.error.message})`);
+    ok(!story.ok && /Turn on Walkthrough tools/.test(story.error.message), `demo tools: the server refuses a story while off (${story.ok ? 'ran' : story.error.message})`);
     await page.locator('details:has([data-testid="demo-tools-on"]) summary').click();
     await page.getByTestId('demo-tools-on').check();
     await page.locator('details:has([data-testid="demo-tools-on"]) button.primary').click();

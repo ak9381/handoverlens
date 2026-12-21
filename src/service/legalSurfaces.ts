@@ -8,6 +8,7 @@ import { checkSetting, checkStep } from '../core/legal';
 import { renderLegalRegister } from '../core/legalRegister';
 import type { Caller, Confluence, Jira, Store } from './ports';
 import type { LegalDesk } from './legalDesk';
+import { findPage } from './pageTitles';
 import { itemFlags, type GraphDesk } from './graphSync';
 
 export type LegalSurfacesHost = { store: Store; desk: LegalDesk; confluence: Confluence; jira: Jira; graph: GraphDesk; now: () => string };
@@ -160,7 +161,7 @@ export class LegalSurfaces {
     if (!legal.ok) return legal;
     const [s, { pack }] = await Promise.all([this.h.store.getSettings(), this.h.desk.rules()]);
     if (!s.spaceKey) return fail('VALIDATION', 'Set the Confluence space first.');
-    const property = s.property?.name ?? 'DemoDev';
+    const property = s.property?.name ?? 'Skyline';
     const names: Record<string, string> = {};
     for (const f of legal.data.flags) {
       names[f.by] = f.byName;
@@ -168,7 +169,7 @@ export class LegalSurfaces {
     }
     const body = renderLegalRegister({ property, packLabel: pack.label, rules: legal.data.rules, flags: legal.data.flags, names, at: this.h.now() });
     const title = `${property} legal register`;
-    const have = await this.h.confluence.findPageByTitle(s.spaceKey, title);
+    const have = await findPage(this.h.confluence, s.spaceKey, title);
     if (have) {
       await this.h.confluence.updatePage(have.pageId, title, body);
       return ok(have);

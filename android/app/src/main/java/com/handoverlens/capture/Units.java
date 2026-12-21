@@ -38,6 +38,6 @@ final class Units {
         List<Unit> out = new ArrayList<>();
         for (int f = 1; f <= 20; f++)
             for (int s = 1; s <= 4; s++) out.add(new Unit(String.format("A-%02d-%02d%02d", f, f, s), String.format("Unit %02d%02d", f, s), s == 1 || s == 4 ? BIG : SMALL));
-        return new Catalog("HL", "DemoDev Skyline (built-in)", out, false);
+        return new Catalog("HL", "Skyline (built-in)", out, false);
     }
 }

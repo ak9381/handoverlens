@@ -237,7 +237,7 @@ export class PropertySetup {
       const denied = await this.admin(caller);
       if (denied) return denied;
       const s = await this.store.getSettings();
-      const name = s.property?.name ?? 'DemoDev Skyline';
+      const name = s.property?.name ?? 'Skyline';
       if (String(p?.confirmName ?? '').trim() !== name) return fail('VALIDATION', `Type "${name}" to confirm.`);
       const [units, wos, snags] = await Promise.all([this.store.listUnits(), this.store.listWorkOrders(), this.store.listSnags()]);
       for (const x of snags) await this.store.removeSnag(x.issueKey);

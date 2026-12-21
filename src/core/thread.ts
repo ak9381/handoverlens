@@ -94,7 +94,7 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'legal_flag_closed': return d.why === 'rule_changed' ? `Flag closed: ${d.cite ?? 'the rule'} changed` : `Flag closed: back within ${d.cite ?? 'the rule'}`;
     case 'legal_rules_pinned': return `Pinned ${d.title ?? 'the site rules page'}`;
     case 'legal_hours_outside': return `Recorded outside the work hours in ${d.cite ?? 'the site rules'}`;
-    case 'demo_override': return `Demo: one person played both roles${d.what ? ` (${d.what})` : ''}`;
+    case 'demo_override': return `One person played both roles${d.what ? ` (${d.what})` : ''}`;
     default: return sentence(e.action);
   }
 }

@@ -72,7 +72,7 @@ export class FixerDesk {
       if ('ok' in v) return v;
       if (p?.decision !== 'approve' && p?.decision !== 'decline') return fail('VALIDATION', 'decision is approve or decline.');
       const id = clean(p?.fixerId, 80);
-      if (DEMO_FIXERS.some((d) => d.id === id)) return fail('INVALID_STATE', 'Demo fixers are always approved.');
+      if (DEMO_FIXERS.some((d) => d.id === id)) return fail('INVALID_STATE', 'Fixers that come with Skyline are always approved.');
       const f = await this.h.store.getMeta<Fixer>(`fixer:${id}`);
       if (!f) return fail('NOT_FOUND', 'No fixer with that id.');
       if (f.accountId === caller.accountId) return fail('SOD_VIOLATION', 'You cannot check your own application. Another person checks it.');

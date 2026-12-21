@@ -3,10 +3,10 @@
 // Every name, limit, percentage and rate here is made up for the demo; none is estimating or legal advice.
 import type { PolicyDraft } from '../core/materialsPolicy';
 
-export const DEMO_POLICY_TITLE = 'DemoDev Materials policy';
+export const DEMO_POLICY_TITLE = 'Skyline Materials policy';
 
 export const DEMO_POLICY: PolicyDraft = {
-  header: { Company: 'DemoDev', Version: '1', 'Effective date': '2026-12-01', 'Owner role': 'Costing engineer (approver)', Currency: 'USD', 'Contract type for tax': 'lump sum' },
+  header: { Company: 'Skyline', Version: '1', 'Effective date': '2026-12-01', 'Owner role': 'Costing engineer (approver)', Currency: 'USD', 'Contract type for tax': 'lump sum' },
   supply: [
     ['Membrane', 'builder', 'approved vendor', 'Site engineer (qa)'],
     ['Thinset', 'builder', 'own yard or factory', 'Site engineer (qa)'],
@@ -14,8 +14,8 @@ export const DEMO_POLICY: PolicyDraft = {
     ['Patching plaster', 'contractor', "contractor's choice", 'Contractor'],
   ],
   vendors: [
-    ['Membrane', 'DemoDev Supply Co', 'DemoDev Std WP-M2 liquid membrane', 'no'],
-    ['Thinset', 'DemoDev yard', 'DemoDev Std TS-1 thinset', 'yes'],
+    ['Membrane', 'Approved supplier', 'Site Std WP-M2 liquid membrane', 'no'],
+    ['Thinset', 'Site yard', 'Site Std TS-1 thinset', 'yes'],
   ],
   approvals: [
     ['material request', '500', 'Costing engineer (approver)', 'none'],

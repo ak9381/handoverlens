@@ -47,14 +47,14 @@ async function liveSiteReset() {
     await page.getByTestId('reset-btn').waitFor({ timeout: 15000 });
     await page.getByTestId('reset-btn').click();
     const ask = await text(page, '[data-testid="reset-ask"]');
-    ok(/^Reset the demo\? The 25 demo punch items go back/.test(ask), `live site: the reset asks about the 25 demo items here ("${ask}")`);
+    ok(/^Start over\? The 25 Skyline punch items go back/.test(ask), `live site: the reset asks about the 25 demo items here ("${ask}")`);
     // Every progress line the reset shows, caught as it changes.
     await page.evaluate(() => {
       window.__said = [];
       new MutationObserver(() => window.__said.push(document.querySelector('[data-testid="setup-demodev"] .hl-msg')?.innerText ?? '')).observe(document.querySelector('[data-testid="setup-demodev"]'), { subtree: true, childList: true, characterData: true });
     });
     await page.getByTestId('reset-yes').click();
-    await until(page, () => /The demo is reset/.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? ''), null, 30000);
+    await until(page, () => /Skyline is back to its start/.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? ''), null, 30000);
     const said = [...new Set(await page.evaluate(() => window.__said.filter((x) => /Resetting: \d/.test(x))))];
     ok(said.length > 0 && said.every((x) => / of 25 punch items/.test(x)), `live site: the progress counts of 25 (${said.join(' | ')})`);
     await go(page, '?mock&tab=agent');

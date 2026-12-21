@@ -43,7 +43,7 @@ final class Public {
             NOTE = "Results come from fixers who joined SmartSnagFix. We have not checked them.",
             CHECK_LICENSE = "Check the license", CHECK_BOARD = "Check a license with the state board", CALL = "Call", EMAIL = "Email", MAPS = "Search on a map",
             ATTACH_ASK = "Send the photo with the email?", ATTACH = "Attach the photo", NO_ATTACH = "Without the photo",
-            CHANGE_ZIP = "Change ZIP", FICTIONAL = "Fictional, for the demo.";
+            CHANGE_ZIP = "Change ZIP", FICTIONAL = "Comes with Skyline.";
 
     static String[] allWords() {
         return new String[]{START_TITLE, START_LEAD, SIGN_IN, SIGN_IN_WHO, GET_HELP, GET_HELP_WHO, ZIP_TITLE, ZIP_LEAD, ZIP_SAVE, ZIP_BAD, WORDS_HINT, LOOK, LOOK_NOTE, LOOKING,

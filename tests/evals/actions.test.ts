@@ -542,7 +542,7 @@ describe('find-contractors', () => {
     expect(q.data.candidates.map((c: { procedureId: string }) => c.procedureId)).not.toContain('MS-WP-03');
     // A real defect word still fits, with its first step to cite.
     const leak = await call('find-contractors', { trade: 'plumbing', defect: 'shower leak in the bathroom' });
-    expect(leak.data).toMatchObject({ matched: true, procedure: { firstStep: { stepNo: 1, citation: expect.stringMatching(/^\[DemoDev MS-WP-03 .*, step 1\]\(https:/) } } });
+    expect(leak.data).toMatchObject({ matched: true, procedure: { firstStep: { stepNo: 1, citation: expect.stringMatching(/^\[MS-WP-03 .*, step 1\]\(https:/) } } });
   });
   // Live eval 14 Dec A06 to A12: "a licensed drywall-painter", "mold-waters", "a licensed structural-engineer".
   it('F6 (A06, A07, A09): the result carries a plain trade name and whether it is licensed, never a key', async () => {
@@ -786,7 +786,7 @@ describe('read-property-book', () => {
     const set = await svc.setupDemoDev({ accountId: ADMIN }, { projectKey: 'HL', spaceKey: 'DD' });
     expect(set.ok && set.data.steps.find((x) => x.label === 'Property book')?.ok).toBe(true);
     const r = await call('read-property-book', { unit: '1204' });
-    expect(r.data).toMatchObject({ found: true, citations: [{ title: 'DemoDev Skyline: Type B', url: expect.stringMatching(/^https:\/\//), version: expect.any(Number) }] });
+    expect(r.data).toMatchObject({ found: true, citations: [{ title: 'Skyline: Type B', url: expect.stringMatching(/^https:\/\//), version: expect.any(Number) }] });
     for (const room of FLAT_TYPES.B.rooms.map((x) => x.room)) expect(r.data.answer).toContain(room);
     expect(r.data.answer).not.toMatch(/No property book/);
   });
@@ -885,7 +885,7 @@ describe('comeback-patterns', () => {
     const [wp] = r.data.procedures;
     expect(wp.verdict).toBe('Common cause found');
     expect(wp.groups.map((g: any) => [g.stepNo, g.common, g.comebacks.map((c: any) => c.issueKey)])).toEqual([[8, true, ['HL-19', 'HL-23', 'HL-24']], [3, false, ['HL-25']]]);
-    expect(wp.groups[0].citation).toMatch(/^\[DemoDev MS-WP-03 Bathroom waterproofing repair, step 8\]\(https:/);
+    expect(wp.groups[0].citation).toMatch(/^\[MS-WP-03 Bathroom waterproofing repair, step 8\]\(https:/);
     expect(wp.groups[0].comebacks.every((c: any) => c.link.endsWith(`/browse/${c.issueKey}`) && c.ownerWords && c.unitType === 'Type A')).toBe(true);
   });
   it('MS-EL-02 (the decoy only): "No common cause found"', async () => {

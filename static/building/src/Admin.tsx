@@ -17,18 +17,18 @@ const STORY = [
   { id: 'raised', label: '1. Just raised' },
   { id: 'two_steps', label: '2. Plan approved, 2 steps in' },
   { id: 'claim', label: '3. All steps in, claim waiting' },
-  { id: 'normal', label: '4. Back to the normal demo' },
+  { id: 'normal', label: '4. Back to the starting state' },
 ] as const;
 const STORY_INDEX = SEED_SNAGS.findIndex((x) => x.claim?.seen !== undefined);
 
 /** The setup checklist in this page's own words; the server sends which lines are done. */
 const CHECKS: Record<string, { label: string; done: (st: any, items?: number) => string; todo: (st: any) => string }> = {
-  project: { label: 'Jira project', done: (st) => `${st.projectKey} is in place.`, todo: () => 'Set up the demo makes it.' },
+  project: { label: 'Jira project', done: (st) => `${st.projectKey} is in place.`, todo: () => 'Set up Skyline makes it.' },
   company: { label: 'Gate on Done', done: () => 'Jira can refuse Done until the repair is proven.', todo: () => 'Needs a company-managed project. The panel still holds the item.' },
   issuetype: { label: 'Work type', done: (st) => `Punch items use the ${st.issueTypeName || 'Task'} work type.`, todo: (st) => `The project has no ${st.issueTypeName || 'Task'} work type yet.` },
   space: { label: 'Confluence space', done: () => 'The space for the repair procedures is ready.', todo: () => 'Install SmartSnagFix in Confluence too.' },
-  procedures: { label: 'Repair procedures', done: () => 'The procedure pages are in place.', todo: () => 'Set up the demo adds two pages.' },
-  seed: { label: 'Demo data', done: (_st, items = SEED_SNAGS.length) => `${items} punch ${items === 1 ? 'item' : 'items'} here now.`, todo: (st) => (st.seededAt || st.seedDraft ? 'Not finished: some punch items have no fix chain yet. Press Run setup again to finish.' : 'Not loaded yet.') },
+  procedures: { label: 'Repair procedures', done: () => 'The procedure pages are in place.', todo: () => 'Set up Skyline adds two pages.' },
+  seed: { label: 'Skyline', done: (_st, items = SEED_SNAGS.length) => `${items} punch ${items === 1 ? 'item' : 'items'} here now.`, todo: (st) => (st.seededAt || st.seedDraft ? 'Not finished: some punch items have no fix chain yet. Press Run setup again to finish.' : 'Not loaded yet.') },
 };
 
 /** The Local rules rows the legal check names, in plain words. */
@@ -112,7 +112,7 @@ export default function Admin() {
   const reset = async () => {
     setResetAsk(false);
     setBusy(true);
-    setMsg({ kind: 'info', text: 'Putting the DemoDev items back to their starting state.' });
+    setMsg({ kind: 'info', text: 'Putting the Skyline items back to their starting state.' });
     let removed = 0;
     const e = await resetDemoInBatches((d, t) => setMsg({ kind: 'info', text: d >= t ? 'Resetting: the bills and the property book.' : `Resetting: ${d} of ${t} punch items.` }), undefined, (n) => (removed += n));
     setBusy(false);
@@ -121,7 +121,7 @@ export default function Admin() {
     // The Teamwork Graph line reads its count again: items deleted in Jira left the graph with the reset.
     setGraphKey((k) => k + 1);
     const gone = removed ? `Removed ${removed} ${removed === 1 ? 'item' : 'items'} deleted in Jira. ` : '';
-    setMsg(e ? { kind: 'error', text: `${gone}${e}` } : { kind: 'success', text: `${gone}The demo is reset: ${s?.settings.wowIssueKey ?? 'the first demo item'} is back to steps 1 and 2 recorded. To film "Is it fixed?", switch the demo to the owner of Unit ${OWNER_CONFIRM_UNIT.slice(-4)}.` });
+    setMsg(e ? { kind: 'error', text: `${gone}${e}` } : { kind: 'success', text: `${gone}Skyline is back to its start: ${s?.settings.wowIssueKey ?? 'the first item'} is back to steps 1 and 2 recorded. To see "Is it fixed?", switch View as to the owner of Unit ${OWNER_CONFIRM_UNIT.slice(-4)}.` });
     load();
   };
   const [storyMsg, setStoryMsg] = useState<{ kind: string; text: string } | null>(null);
@@ -180,7 +180,7 @@ export default function Admin() {
       <h1 className="hl-admin-title">SmartSnagFix setup</h1>
 
       <section className="hl-adm-sec first" data-testid="setup-demodev" aria-labelledby="adm-demo-h">
-        <h2 id="adm-demo-h">{!s ? <Skeleton width={220} height={22} /> : st.seededAt ? 'The demo is set up' : 'Start with the demo'}</h2>
+        <h2 id="adm-demo-h">{!s ? <Skeleton width={220} height={22} /> : st.seededAt ? 'Skyline is set up' : 'Start with Skyline'}</h2>
         <p className="hl-adm-lead">
           {!s ? <Skeleton lines={2} /> : st.seededAt
             ? 'A tip on the tower says where to start. On any punch item, open SmartSnagFix in the right column under the fields.'
@@ -189,15 +189,15 @@ export default function Admin() {
         {s ? (
           <div className="hl-set-actions">
             {st.seededAt && <button type="button" className="hl-btn primary" data-variant="primary" data-testid="admin-tower" onClick={() => void openTowerAt('')}>Open the tower</button>}
-            <button type="button" className={`hl-btn${st.seededAt ? '' : ' primary'}`} data-variant={(st.seededAt) ? undefined : 'primary'} data-testid="setup-btn" disabled={busy} onClick={setup}>{st.seededAt || st.seedDraft ? 'Run setup again' : 'Set up the demo'}</button>
-            <button type="button" className="hl-btn" data-testid="reset-btn" disabled={busy || !st.seededAt || resetAsk} aria-expanded={resetAsk} onClick={() => setResetAsk(true)}>Reset the demo</button>
+            <button type="button" className={`hl-btn${st.seededAt ? '' : ' primary'}`} data-variant={(st.seededAt) ? undefined : 'primary'} data-testid="setup-btn" disabled={busy} onClick={setup}>{st.seededAt || st.seedDraft ? 'Run setup again' : 'Set up Skyline'}</button>
+            <button type="button" className="hl-btn" data-testid="reset-btn" disabled={busy || !st.seededAt || resetAsk} aria-expanded={resetAsk} onClick={() => setResetAsk(true)}>Start over</button>
           </div>
         ) : <Skeleton width={300} height={36} />}
         {resetAsk && (
-          <div className="hl-set-confirm" role="group" aria-label="Reset the demo" data-testid="reset-confirm">
-            <p data-testid="reset-ask">Reset the demo? The {s?.demoItems || SEED_SNAGS.length} demo punch items go back to their starting state. Steps, photos and sign-offs recorded on them since are removed.</p>
+          <div className="hl-set-confirm" role="group" aria-label="Start over" data-testid="reset-confirm">
+            <p data-testid="reset-ask">Start over? The {s?.demoItems || SEED_SNAGS.length} Skyline punch items go back to their starting state. Steps, photos and sign-offs recorded on them since are removed.</p>
             <div className="hl-row">
-              <button type="button" className="hl-btn danger" data-testid="reset-yes" autoFocus onClick={reset}>Reset the demo</button>
+              <button type="button" className="hl-btn danger" data-testid="reset-yes" autoFocus onClick={reset}>Start over</button>
               <button type="button" className="hl-btn" onClick={() => setResetAsk(false)}>Keep it as it is</button>
             </div>
           </div>
@@ -248,7 +248,7 @@ export default function Admin() {
         </div>
         <Notice msg={rulesMsg}>
           {rulesMsg?.url && <> <a href={rulesMsg.url} target="_blank" rel="noreferrer">Open the page</a></>}
-          {rulesMsg?.override && <div className="hl-msg-override"><button type="button" className="hl-btn" onClick={() => approveRules(true)}>Demo only: continue as the approver</button></div>}
+          {rulesMsg?.override && <div className="hl-msg-override"><button type="button" className="hl-btn" onClick={() => approveRules(true)}>Continue as the approver (one-person mode)</button></div>}
         </Notice>
       </section>
 
@@ -279,12 +279,12 @@ export default function Admin() {
         </div>
         <label className="hl-set-check">
           <input type="checkbox" checked={form.demoMode} onChange={(e) => setForm({ ...form, demoMode: e.target.checked })} />
-          Demo mode (one person plays every role; the duty refusal still shows first)
+          One-person mode (one person plays every role; the duty refusal still shows first)
         </label>
         {s.demoToolsAllowed !== false && form.demoMode && (
           <label className="hl-set-check">
             <input type="checkbox" data-testid="demo-tools-on" checked={form.demoTools} onChange={(e) => setForm({ ...form, demoTools: e.target.checked })} />
-            Demo tools on this site (buttons that put one item into each state of the demo video)
+            Walkthrough tools on this site (buttons that put one item into each state of the walkthrough)
           </label>
         )}
         <div className="hl-set-actions">
@@ -295,9 +295,9 @@ export default function Admin() {
 
       {s.demoTools && st.demoMode !== false && st.seededAt && (
         <details className="hl-adm-sec hl-adm-fold" data-testid="video-story" open>
-          <summary><h2>Demo tools</h2></summary>
+          <summary><h2>Walkthrough tools</h2></summary>
           <h3 className="hl-adm-sub">Video story ({st.seedKeys?.[STORY_INDEX] ?? 'HL-10'})</h3>
-          <p className="hl-adm-lead" id="story-help">For recording the demo video. Each button puts only this item, its bills and its crew counts into one state.</p>
+          <p className="hl-adm-lead" id="story-help">For recording the walkthrough. Each button puts only this item, its bills and its crew counts into one state.</p>
           <div className="hl-adm-story" role="group" aria-describedby="story-help">
             {STORY.map((x) => <button key={x.id} type="button" className="hl-btn" data-testid={`video-story-${x.id}`} disabled={busy} onClick={() => videoStory(x.id)}>{x.label}</button>)}
           </div>

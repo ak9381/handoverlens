@@ -236,7 +236,7 @@ async function rings() {
   try {
     await page.getByTestId('reset-btn').click();
     await page.getByTestId('reset-yes').click();
-    await until(page, () => /The demo is reset/.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? ''), null, 30000);
+    await until(page, () => /Skyline is back to its start/.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? ''), null, 30000);
     let found = null;
     for (let n = 21; n <= 40 && !found; n++) {
       await go(page, `?mock&role=qa&view=panel&issue=HL-${n}`);

@@ -324,7 +324,7 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: 
         {msg && (
           <div className={`hl-msg ${msg.kind}`} role="status">
             {msg.text}
-            {msg.retry && <div className="hl-msg-override"><button type="button" className="hl-btn" data-testid="demo-override" disabled={busy} onClick={msg.retry}>Demo only: continue as the site engineer</button><div className="hl-msg-note">Logged as a demo override. Outside demo mode this needs a different person.</div></div>}
+            {msg.retry && <div className="hl-msg-override"><button type="button" className="hl-btn" data-testid="demo-override" disabled={busy} onClick={msg.retry}>Continue as the site engineer (one-person mode)</button><div className="hl-msg-note">Logged as a one-person override. With one-person mode off this needs a different person.</div></div>}
           </div>
         )}
         {foot ?? <footer className="hl-sheet-foot"><span>Unit {unitNo(card.unitId)}</span></footer>}

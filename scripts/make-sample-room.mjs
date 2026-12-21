@@ -121,7 +121,7 @@ const hx = W / 2, hz = D / 2;
 const layout = {
   format: 'holdpoint-room/1',
   units: 'm',
-  room: 'Sample hall bath',
+  room: 'Hall bath',
   capturedAt: '2026-12-01T09:00:00Z',
   walls: [
     el(0, [0, H / 2, -hz], [W, H, 0]), // back

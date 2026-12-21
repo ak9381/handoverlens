@@ -136,7 +136,7 @@ async function thumbShift() {
     ok(sizes.length > 0 && sizes.every((s) => s === '64x64'), `thumbs: every photo slot is 64 x 64 on a phone (${[...new Set(sizes)].join(', ')})`);
     const s = await shiftSoFar(page);
     ok(s.total < 0.1, `thumbs: layout shift while photos load ${s.total.toFixed(3)} under 0.1${s.big ? ` (${s.big})` : ''}`);
-    const labelled = await page.evaluate(() => [...document.querySelectorAll('.hl-wait-row [data-testid="row-thumb"] img')].every((i) => /^(AI-generated sample photo|Illustration|Photo): /.test(i.alt)));
+    const labelled = await page.evaluate(() => [...document.querySelectorAll('.hl-wait-row [data-testid="row-thumb"] img')].every((i) => /^(Drawing|Photo): /.test(i.alt)));
     ok(labelled, 'thumbs: every photo says what it is (sample, illustration or photo)');
     const none = await page.evaluate(() => [...document.querySelectorAll('[data-testid="row-thumb-none"]')].every((e) => /No photo/.test(e.textContent ?? '') && getComputedStyle(e).borderStyle === 'dashed'));
     ok(none, 'thumbs: a row without a photo shows the dashed square and the words No photo');

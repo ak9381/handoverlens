@@ -104,7 +104,7 @@ describe('seeded comebacks (fictional)', () => {
     expect(wp.verdict).toBe('Common cause found');
     expect(wp.groups.map((g) => [g.stepNo, g.common, g.comebacks.map((c) => c.issueKey)])).toEqual([[8, true, ['HL-19', 'HL-23', 'HL-24']], [3, false, ['HL-25']]]);
     expect(wp.groups[0].stepName).toBe('Lay the mortar bed, retile, grout, photograph the finished area');
-    expect(wp.groups[0].citation).toMatch(/^\[DemoDev MS-WP-03 Bathroom waterproofing repair, step 8\]\(https:/);
+    expect(wp.groups[0].citation).toMatch(/^\[MS-WP-03 Bathroom waterproofing repair, step 8\]\(https:/);
     expect(wp.groups[0].comebacks[0]).toMatchObject({ issueKey: 'HL-19', comebackOf: 'HL-14', unit: 'Unit 1302', unitType: 'Type A', room: 'Bath', photo: './seed/comeback-joint-1.jpg' });
     expect(wp.groups[0].comebacks[0].ownerWords).toContain('shower wall joint');
     const el = r.data.procedures.find((p) => p.procedureId === 'MS-EL-02')!;

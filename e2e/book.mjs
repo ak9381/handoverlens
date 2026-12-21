@@ -52,7 +52,7 @@ let page = await open('?mock&fresh&reset');
 await toRooms(page);
 const types = await page.getByTestId('unit-types').innerText();
 check(/Type A/.test(types) && /Type B/.test(types), 'sample drawings: Type A and Type B');
-check(/Demo drawings \(labelled Illustration\) for Type A, Type B\./.test(await page.getByTestId('setup-units').innerText()) && (await page.getByTestId('type-name').count()) === 0 && (await page.getByTestId('type-order').getAttribute('open')) === null, 'units: one drawings line says the samples are labelled; rename and the position grid are folded');
+check(/Skyline drawings for Type A, Type B\./.test(await page.getByTestId('setup-units').innerText()) && (await page.getByTestId('type-name').count()) === 0 && (await page.getByTestId('type-order').getAttribute('open')) === null, 'units: one drawings line says the samples are labelled; rename and the position grid are folded');
 await page.getByTestId('type-rename').click();
 check((await page.getByTestId('type-name').inputValue()) === 'Type A', 'Rename opens the selected type\'s name');
 await page.screenshot({ path: `${OUT}/b01-units.png` });
@@ -195,7 +195,7 @@ const badRows = await page.getByTestId('punch-bad').locator('li').allInnerTexts(
 check(badRows.length === 1 && badRows[0].includes('Row 5: Unit 999 is not in this property.'), 'CSV: row 5 is listed with its reason');
 check(await page.getByTestId('punch-import-go').isDisabled(), 'CSV: Import is off once the items are in');
 await page.screenshot({ path: `${OUT}/b08b-import.png`, fullPage: true });
-const DEMO_TEXT = /Demo only|Demo:|demo override|Fictional|DemoDev|Illustration|illustration|AI sample|sample bill|Sample 3D room|SAMPLE 3D ROOM/;
+const DEMO_TEXT = /Demo only|Demo:|demo override|one-person|Fictional|DemoDev|Illustration|illustration|AI sample|sample bill|Sample 3D room|SAMPLE 3D ROOM/;
 const demoHit = (await page.innerText('body')).match(DEMO_TEXT)?.[0];
 const demoAids = await page.locator('[data-testid="demo-pill"], [data-testid="demo-override"], [data-testid="illustration"], [data-testid="own-from-demo"], [data-testid$="door-demo-use"]').count();
 check(!demoHit && demoAids === 0, `done screen: no demo aids${demoHit ? ` (found "${demoHit}")` : ''}${demoAids ? ` (${demoAids} demo elements)` : ''}`);
@@ -251,9 +251,9 @@ check(await page.getByTestId('demo-back').isVisible(), 'done screen offers Bring
 await page.goto(`${BASE}?mock&view=panel&issue=HL-3`);
 await page.waitForTimeout(1500);
 const parked = await page.locator('body').innerText();
-check(/HL-3 is a demo item/.test(parked) && /Bring the demo back/.test(parked) && !/not in SmartSnagFix yet/.test(parked), 'HL-3 after own property: says it is a demo item and how to bring the demo back (no dead end)');
+check(/HL-3 is a Skyline item/.test(parked) && /Bring Skyline back/.test(parked) && !/not in SmartSnagFix yet/.test(parked), 'HL-3 after own property: says it is a demo item and how to bring the demo back (no dead end)');
 const gate = await page.evaluate(async () => (await import('/src/api.ts')).call('getSnagChain', { issueKey: 'HL-3' }));
-check(gate && !gate.ok && /Bring the demo back/.test(gate.error.message), 'HL-3 after own property: the panel read is refused too, with the way back');
+check(gate && !gate.ok && /Bring Skyline back/.test(gate.error.message), 'HL-3 after own property: the panel read is refused too, with the way back');
 await page.goto(`${BASE}?mock`);
 await page.waitForTimeout(1500);
 // A single home opens on its rooms over a scrim: close them, then Settings in the title block's tools.

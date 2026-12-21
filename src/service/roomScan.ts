@@ -307,7 +307,7 @@ export class RoomScanDesk extends HandoverService {
     const s = await this.store.getSettings();
     if (s.demoMode === false || !s.seededAt || STORY_SEED_INDEX < 0 || s.seedKeys?.[STORY_SEED_INDEX] !== issueKey) return undefined;
     return {
-      issueKey, source: 'sample', format: 'glb', fileName: 'sample-room.glb', sampleUrl: SAMPLE_ROOM_URL, sampleLayoutUrl: SAMPLE_LAYOUT_URL, bytes: SAMPLE_ROOM_BYTES, by: 'seed',
+      issueKey, source: 'sample', format: 'glb', fileName: 'skyline-room.glb', sampleUrl: SAMPLE_ROOM_URL, sampleLayoutUrl: SAMPLE_LAYOUT_URL, bytes: SAMPLE_ROOM_BYTES, by: 'seed',
       at: s.seededAt, pin: SAMPLE_ROOM_PIN,
     };
   }
@@ -315,7 +315,7 @@ export class RoomScanDesk extends HandoverService {
   /** Demo seed only: the generated sample room that ships with the app, clearly labelled. */
   async seedSampleScan(issueKey: string, sampleUrl: string, bytes: number, pin?: [number, number, number], sampleLayoutUrl?: string): Promise<void> {
     const scan: RoomScan = {
-      issueKey, source: 'sample', format: 'glb', fileName: 'sample-room.glb', sampleUrl, ...(sampleLayoutUrl ? { sampleLayoutUrl } : {}), bytes, by: 'seed', at: this.now(),
+      issueKey, source: 'sample', format: 'glb', fileName: 'skyline-room.glb', sampleUrl, ...(sampleLayoutUrl ? { sampleLayoutUrl } : {}), bytes, by: 'seed', at: this.now(),
       ...(pin ? { pin } : {}),
     };
     await this.store.putMeta(scanKey(issueKey), scan);

@@ -32,11 +32,11 @@ export function Start({ onDemo, onSetup, busy, error, progress, unfinished, fail
       <div className="hl-onboard-card">
         <div className="hl-brand"><span className="hl-brand-dot" />SmartSnagFix</div>
         <h1>Prove every repair before it closes.</h1>
-        <p className="hl-start-lead">Start with the demo. Your own property takes two screens.</p>
+        <p className="hl-start-lead">Start with Skyline, a tower set up for you. Your own property takes two screens.</p>
         <div className="hl-onboard-actions" aria-busy={busy}>
           <div className="hl-start-choice">
-            <button type="button" className="hl-btn primary big" data-variant="primary" data-testid="try-demo" disabled={busy} aria-describedby="start-demo-note" onClick={onDemo}>{busy ? 'Loading the demo…' : 'Try the demo'}</button>
-            <p className="hl-onboard-note" id="start-demo-note">{unfinished ? 'The demo stopped loading part way. Press Try the demo to finish it.' : `The demo: a ${TOWER.floors}-floor tower with ${SEED_SNAGS.length} punch items. It takes a few minutes to load on a new site.`}</p>
+            <button type="button" className="hl-btn primary big" data-variant="primary" data-testid="try-demo" disabled={busy} aria-describedby="start-demo-note" onClick={onDemo}>{busy ? 'Loading Skyline…' : 'Set up Skyline'}</button>
+            <p className="hl-onboard-note" id="start-demo-note">{unfinished ? 'Skyline stopped loading part way. Press Set up Skyline to finish it.' : `Skyline: a ${TOWER.floors}-floor tower with ${SEED_SNAGS.length} punch items. It takes a few minutes to load on a new site.`}</p>
             {/* The part running now, so a long first load never looks stuck. */}
             <p className="hl-onboard-note" role="status" aria-live="polite" data-testid="demo-progress">{busy ? progress : ''}</p>
           </div>
@@ -45,18 +45,18 @@ export function Start({ onDemo, onSetup, busy, error, progress, unfinished, fail
             <p className="hl-onboard-note" id="start-own-note">One home, several homes or a building.</p>
           </div>
         </div>
-        {error && <div className="hl-msg error" role="alert" data-testid="demo-error"><Icon name="warning" size={14} />{error} Press Try the demo again: it carries on where it stopped.</div>}
+        {error && <div className="hl-msg error" role="alert" data-testid="demo-error"><Icon name="warning" size={14} />{error} Press Set up Skyline again: it carries on where it stopped.</div>}
         {/* A step setup could not do is said here, never dropped: without the Done check Jira would close an unproven item. */}
         {!error && !!failed?.length && (
           <div className="hl-msg warning" role="alert" data-testid="demo-failed">
             <Icon name="warning" size={14} />
-            <span>{gateMissing ? 'Jira does not check the proof on Done yet. Do this, then press Try the demo again:' : 'The demo is loaded. One step needs doing by hand:'}</span>
+            <span>{gateMissing ? 'Jira does not check the proof on Done yet. Do this, then press Set up Skyline again:' : 'Skyline is loaded. One step needs doing by hand:'}</span>
             <ul className="hl-runlist">
               {failed.map((f) => (
                 <li key={f.label} className="fail"><i aria-hidden="true" /><span><b>{f.label}</b><span className="hl-sr" data-sr> failed</span><small>{f.detail}</small></span></li>
               ))}
             </ul>
-            {!gateMissing && onOpen && <button type="button" className="hl-btn" data-testid="open-demo" onClick={onOpen}>Open the demo</button>}
+            {!gateMissing && onOpen && <button type="button" className="hl-btn" data-testid="open-demo" onClick={onOpen}>Open Skyline</button>}
           </div>
         )}
       </div>
@@ -216,7 +216,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
       setUploading(false);
       setSampleUsed(true);
     } catch {
-      setDrawMsg({ kind: 'error', text: 'The sample drawings did not load, so try again.' });
+      setDrawMsg({ kind: 'error', text: 'The Skyline drawings did not load, so try again.' });
     }
   };
   const addDrawing = async (i: number, f?: File) => {
@@ -343,7 +343,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
               </button>
             ))}
           </div>
-          {replacesDemo && <div className="hl-msg warning" role="note" data-testid="replaces-demo"><Icon name="warning" size={14} /><span>This puts the demo away: its punch items stop working until you press Bring the demo back (in Settings). Your own property replaces it.</span></div>}
+          {replacesDemo && <div className="hl-msg warning" role="note" data-testid="replaces-demo"><Icon name="warning" size={14} /><span>This puts Skyline away: its punch items stop working until you press Bring Skyline back (in Settings). Your own property replaces it.</span></div>}
           <div className="hl-wiz-pair wide-first">
             <div className="hl-field">
               <label htmlFor="pn">Name</label>
@@ -492,8 +492,8 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
               <div className="hl-field hl-wiz-drawings">
                 <p className="hl-wiz-line" role="group" aria-label="Drawings">
                   <span className="hl-field-label">Drawings</span>
-                  <span className="hl-wiz-drawn" role="status">{drawn ? `${sampleUsed ? 'Demo drawings (labelled Illustration)' : 'Drawings'} for ${types.filter((t) => t.drawing).map((t) => t.label).join(', ')}. Next, place the rooms.` : 'No drawings yet.'}</span>
-                  {!sampleUsed && <button type="button" className="hl-link" data-testid="sample-drawings" onClick={useSample}>Use the demo drawings</button>}
+                  <span className="hl-wiz-drawn" role="status">{drawn ? `${sampleUsed ? 'Skyline drawings' : 'Drawings'} for ${types.filter((t) => t.drawing).map((t) => t.label).join(', ')}. Next, place the rooms.` : 'No drawings yet.'}</span>
+                  {!sampleUsed && <button type="button" className="hl-link" data-testid="sample-drawings" onClick={useSample}>Use the Skyline drawings</button>}
                   <button type="button" className="hl-link" data-testid="upload-drawings" aria-expanded={uploading} onClick={() => setUploading(!uploading)}>Upload yours</button>
                 </p>
                 {uploading && (

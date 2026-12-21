@@ -63,7 +63,7 @@ describe('retainage on a work order', () => {
     expect(!no.ok && no.error.code).toBe('VALIDATION');
     const details = !no.ok ? (no.error.details as { needsReason: boolean; legal: { status: string; cite: string }[] }) : undefined;
     expect(details?.needsReason).toBe(true);
-    expect(details?.legal.some((f) => f.status === 'deviates' && f.cite === 'DemoDev subcontract terms, clause 7.2')).toBe(true);
+    expect(details?.legal.some((f) => f.status === 'deviates' && f.cite === 'Skyline subcontract terms, clause 7.2')).toBe(true);
     expect(details?.legal.some((f) => f.status === 'info' && f.cite === 'Tex. Prop. Code §53.101(a)')).toBe(true);
     expect((await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')).toEqual(before);
     expect((await m.svc.saveRates(ME, { woId: 'WO-113', retentionPct: 0, reason: 'short' })).ok).toBe(false);
@@ -72,10 +72,10 @@ describe('retainage on a work order', () => {
     let l = await m.svc.getLegal(ME);
     const open = l.ok ? l.data.flags.filter((f) => !f.closed) : [];
     expect(open).toHaveLength(1);
-    expect(open[0]).toMatchObject({ gate: true, cite: 'DemoDev subcontract terms, clause 7.2', reason: 'Trade posted a bond instead', canAck: false, who: 'Megan Shaw or a Jira admin' });
+    expect(open[0]).toMatchObject({ gate: true, cite: 'Skyline subcontract terms, clause 7.2', reason: 'Trade posted a bond instead', canAck: false, who: 'Megan Shaw or a Jira admin' });
     expect((await m.store.listAudit('legal:wo:WO-113')).map((e) => e.action)).toContain('legal_flag_raised');
     const raised = (await m.store.listAudit('legal:wo:WO-113')).find((e) => e.action === 'legal_flag_raised')!;
-    expect(auditWords(raised, () => '')).toBe('Flagged: Below DemoDev subcontract terms, clause 7.2: at least 10%. This is 0%.');
+    expect(auditWords(raised, () => '')).toBe('Flagged: Below Skyline subcontract terms, clause 7.2: at least 10%. This is 0%.');
 
     const cert = await m.svc.certifyRunningBill(ME, { woId: 'WO-113', billNo: 'RA-1' });
     expect(!cert.ok && cert.error.code).toBe('GATE_BLOCKED');
@@ -168,7 +168,7 @@ describe('a procedure page edited in Confluence', () => {
     expect((await m.svc.proposeFromProcedure(ME, { issueKey: 'HL-13' })).ok).toBe(true);
     let l = await m.svc.getLegal(ME);
     let open = l.ok ? l.data.flags.filter((f) => !f.closed) : [];
-    expect(open.map((f) => [f.cite, f.gate]).sort()).toEqual([['DemoDev subcontract terms, clause 11.3', true], ['IPC §312.9', false]]);
+    expect(open.map((f) => [f.cite, f.gate]).sort()).toEqual([['IPC §312.9', false], ['Skyline subcontract terms, clause 11.3', true]]);
     expect(open.find((f) => f.gate)).toMatchObject({ scope: { kind: 'procedure', procedureId: 'MS-WP-03', stepNo: 7, version: n }, author: 'u9', by: 'confluence-edit' });
     await m.svc.pinProcedureVersion(pageId);
     l = await m.svc.getLegal(ME);
@@ -177,7 +177,7 @@ describe('a procedure page edited in Confluence', () => {
     expect(await m.svc.validateClose('HL-1')).toEqual({ result: true });
     const held = await m.svc.validateClose('HL-13');
     expect(held.result).toBe(false);
-    expect(held.errorMessage).toBe("Can't close HL-13: step 7 holds 10 min, below DemoDev subcontract terms, clause 11.3 (at least 24 h). Megan Shaw or a Jira admin can acknowledge.");
+    expect(held.errorMessage).toBe("Can't close HL-13: step 7 holds 10 min, below Skyline subcontract terms, clause 11.3 (at least 24 h). Megan Shaw or a Jira admin can acknowledge.");
 
     const gate = open.find((f) => f.gate)!;
     const author = await m.svc.legalAcknowledge(U9, { flagId: gate.id, reason: 'I wrote it, it is fine' });
@@ -222,7 +222,7 @@ describe('a procedure page edited in Confluence', () => {
     expect((await m.svc.validateClose('HL-13')).errorMessage ?? '').not.toMatch(/clause 6\.1/);
     const p = await m.svc.getIssuePanel(ME, { issueKey: 'HL-3' });
     const step7 = p.ok ? (p.data as { legal?: { steps: Record<number, { cite: string; status: string; gate: boolean }[]> } }).legal?.steps[7] : [];
-    expect(step7?.find((f) => f.cite === 'DemoDev Skyline HOA rules, clause 6.1')).toMatchObject({ status: 'info', gate: false });
+    expect(step7?.find((f) => f.cite === 'Skyline HOA rules, clause 6.1')).toMatchObject({ status: 'info', gate: false });
   });
 
   it('re-pinning a page without the clause closes its open flags as rule_changed', async () => {
@@ -254,14 +254,14 @@ describe('work hours', () => {
     const r = await m.svc.portalRecordStep({ accountId: 'portal-customer-1' }, { requestKey: 'DCP-1', seq: 3, dataUrl: jpeg('legal-hours'), capturedAt: new Date(at).toISOString() });
     expect(r.ok).toBe(true);
     const note = (await m.store.listAudit('HL-3')).find((e) => e.action === 'legal_hours_outside');
-    expect(note?.detail).toMatchObject({ cite: 'DemoDev Skyline HOA rules, clause 4.2' });
-    expect(auditWords(note!, () => '')).toBe('Recorded outside the work hours in DemoDev Skyline HOA rules, clause 4.2');
+    expect(note?.detail).toMatchObject({ cite: 'Skyline HOA rules, clause 4.2' });
+    expect(auditWords(note!, () => '')).toBe('Recorded outside the work hours in Skyline HOA rules, clause 4.2');
     expect(put).not.toHaveBeenCalled();
     const after = await m.svc.getLegal(ME);
     expect(after.ok && before.ok && after.data.flags).toEqual(before.ok ? before.data.flags : []);
     const v = await m.svc.portalView({ accountId: 'portal-customer-1' }, { requestKey: 'DCP-1' });
     const lines = v.ok ? (v.data.next as { legal?: { cite: string }[] })?.legal?.map((f) => f.cite) : [];
-    expect(lines).toContain('DemoDev Skyline HOA rules, clause 4.2');
+    expect(lines).toContain('Skyline HOA rules, clause 4.2');
     expect(JSON.stringify(lines)).not.toMatch(/retainage|53\.101/i);
   });
 });

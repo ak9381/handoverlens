@@ -37,7 +37,7 @@ function cachedBytes(issueKey: string, scan: RoomScan): Promise<ArrayBuffer> {
 async function modelBytes(issueKey: string, scan: RoomScan): Promise<ArrayBuffer> {
   if (!scan.attachmentId && scan.sampleUrl) {
     const r = await fetch(scan.sampleUrl);
-    if (!r.ok) throw new Error('The sample room is missing.');
+    if (!r.ok) throw new Error('The Skyline room is missing.');
     return r.arrayBuffer();
   }
   const parts: string[] = [];
@@ -56,7 +56,7 @@ export async function layoutOf(issueKey: string, scan: RoomScan): Promise<RoomLa
   let text: string;
   if (!scan.layoutAttachmentId && scan.sampleLayoutUrl) {
     const r = await fetch(scan.sampleLayoutUrl);
-    if (!r.ok) throw new Error('The sample layout is missing.');
+    if (!r.ok) throw new Error('The Skyline room layout is missing.');
     text = await r.text();
   } else {
     const r = await call<{ layout: RoomLayout }>('getRoomScanLayout', { issueKey });

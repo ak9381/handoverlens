@@ -38,7 +38,7 @@ export const MAX_ROUNDS = 3;
 export const FIXERS_SHOWN = 5;
 export const LABEL = 'What we see (a suggestion)';
 export const DIRECTORY_NOTE = 'Results come from fixers who joined SmartSnagFix. We have not checked them.';
-export const FICTIONAL_NOTE = 'DemoDev fixers are fictional, for the demo.';
+export const FICTIONAL_NOTE = 'These fixers come with Skyline.';
 const DAY_TTL_S = 2 * 86_400;
 
 /** Width and height from a JPEG's frame header (SOF0 to SOF15 but not DHT, JPG or DAC); undefined if not a JPEG. */

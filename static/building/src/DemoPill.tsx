@@ -68,11 +68,11 @@ export function DemoPill({ label, roles, role, onRole, children, corner = 'top',
   return (
     <div className={`hl-demo-pill ${corner}`} ref={box} data-testid="demo-pill">
       {open && (
-        <div className="hl-demo-menu" role="dialog" aria-label="Demo mode" onClick={(e) => (e.target as HTMLElement).closest('button') && setOpen(false)}>
-          <p className="hl-demo-note">Demo: one person plays every role. Outside demo mode these are different people, and the same person is refused.</p>
+        <div className="hl-demo-menu" role="dialog" aria-label="Acting as" onClick={(e) => (e.target as HTMLElement).closest('button') && setOpen(false)}>
+          <p className="hl-demo-note">One person plays every role here. With one-person mode off these are different people, and the same person is refused.</p>
           {children}
           {roles && roles.length > 1 && (
-            <div className="hl-demo-group" role="group" aria-label="Demo role">
+            <div className="hl-demo-group" role="group" aria-label="Role">
               <span>Role</span>
               {roles.map((r) => (
                 <button key={r} type="button" data-testid={`demo-role-${r}`} aria-pressed={role === r} onClick={() => onRole?.(r)}>{ROLE_LABEL[r]}</button>
@@ -83,7 +83,7 @@ export function DemoPill({ label, roles, role, onRole, children, corner = 'top',
       )}
       {note && <span className="hl-demo-why" role="status" data-testid="demo-role-note">{note}</span>}
       <button type="button" className="hl-demo-toggle" aria-expanded={open} data-testid="demo-pill-open" onClick={() => setOpen(!open)}>
-        <span>Demo: {label}</span> <Icon name="caretDown" size={14} />
+        <span>{label}</span> <Icon name="caretDown" size={14} />
       </button>
     </div>
   );

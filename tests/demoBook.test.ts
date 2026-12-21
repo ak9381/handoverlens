@@ -9,7 +9,7 @@ import { BOOK_LABEL, BOOK_PROPERTY_KEY } from '../src/core/propertyBook';
 import { FLAT_TYPES } from '../src/core/layout';
 
 const admin = { accountId: 'akash' };
-const TITLES = ['DemoDev Skyline property book', 'DemoDev Skyline: Building', 'DemoDev Skyline: Type A', 'DemoDev Skyline: Type B'];
+const TITLES = ['Skyline property book', 'Skyline: Building', 'Skyline: Type A', 'Skyline: Type B'];
 const roomsOf = (t: 'A' | 'B') => FLAT_TYPES[t].rooms.map((r) => r.room);
 
 async function demoSite() {
@@ -30,7 +30,7 @@ describe('the demo property book', () => {
     expect(s.book?.pages.map((p) => p.title)).toEqual(TITLES);
     expect(bookPages().map((p) => p.title).sort()).toEqual([...TITLES].sort());
     const typeB = s.book!.pages.find((p) => p.key === 'B')!;
-    expect((await confluence.getPageProperty(typeB.pageId, BOOK_PROPERTY_KEY))?.value).toMatchObject({ kind: 'unitType', property: 'DemoDev Skyline', typeId: 'B', label: 'Type B', rooms: roomsOf('B'), units: 40 });
+    expect((await confluence.getPageProperty(typeB.pageId, BOOK_PROPERTY_KEY))?.value).toMatchObject({ kind: 'unitType', property: 'Skyline', typeId: 'B', label: 'Type B', rooms: roomsOf('B'), units: 40 });
     const tower = s.book!.pages.find((p) => p.kind === 'building')!;
     expect((await confluence.getPageProperty(tower.pageId, BOOK_PROPERTY_KEY))?.value).toMatchObject({ name: 'Tower A', floors: 20, unitsPerFloor: 4, units: 80, unitTypes: ['Type A', 'Type B'], projectKey: 'HL' });
   });
@@ -39,7 +39,7 @@ describe('the demo property book', () => {
     const { book } = await demoSite();
     const r = await book.readBook(admin, { unit: '1204' });
     if (!r.ok) throw new Error(JSON.stringify(r));
-    expect(r.data).toMatchObject({ found: true, answer: `Unit 1204 is Type B. Rooms: ${roomsOf('B').join(', ')}.`, citations: [{ title: 'DemoDev Skyline: Type B', url: expect.stringMatching(/^https:\/\//), version: expect.any(Number) }], pendingEdits: [] });
+    expect(r.data).toMatchObject({ found: true, answer: `Unit 1204 is Type B. Rooms: ${roomsOf('B').join(', ')}.`, citations: [{ title: 'Skyline: Type B', url: expect.stringMatching(/^https:\/\//), version: expect.any(Number) }], pendingEdits: [] });
   });
 
   it('Run setup again and Reset rewrite the same pages, never new ones; Reset puts an edited Rooms table back', async () => {
@@ -55,11 +55,11 @@ describe('the demo property book', () => {
     const page = confluence.pages.get(typeB.pageId)!;
     await confluence.updatePage(typeB.pageId, page.title, page.body.replace(/<\/tbody><\/table>$/, '<tr><td>Study</td><td>No</td></tr></tbody></table>'));
     const edited = await book.readBook(admin, { unit: '1204' });
-    expect(edited.ok && edited.data.pendingEdits).toEqual([{ title: 'DemoDev Skyline: Type B', changes: [{ kind: 'add', room: 'Study' }] }]);
+    expect(edited.ok && edited.data.pendingEdits).toEqual([{ title: 'Skyline: Type B', changes: [{ kind: 'add', room: 'Study' }] }]);
     const check = await book.checkBook(admin);
     expect(check.ok && check.data.pages.map((p) => p.changes)).toEqual([[{ kind: 'add', room: 'Study' }]]);
     const apply = await book.applyBookChanges(admin, { pageId: typeB.pageId, version: confluence.pages.get(typeB.pageId)!.version, decisions: [{ kind: 'add', room: 'Study', accept: true }] });
-    expect(!apply.ok && apply.error.message).toBe("The demo's rooms come from its drawing and can't change. Reset the demo to put its pages back.");
+    expect(!apply.ok && apply.error.message).toBe("Skyline's rooms come from its drawing and can't change. Press Start over to put its pages back.");
 
     expect((await svc.resetDemo(admin)).ok).toBe(true);
     expect((await store.getSettings()).book!.pages.map((p) => p.pageId)).toEqual(ids);
@@ -73,7 +73,7 @@ describe('the demo property book', () => {
     expect((await m.svc.seedDemo(admin, {})).ok).toBe(true);
     expect((await m.store.getSettings()).book).toBeUndefined();
     const r = await m.svc.setupDemoDev(admin, { projectKey: 'HL', spaceKey: 'DD' });
-    expect(r.ok && r.data.steps.find((x) => x.label === 'Demo data')?.detail).toBe('already loaded');
+    expect(r.ok && r.data.steps.find((x) => x.label === 'Skyline')?.detail).toBe('already loaded');
     expect(r.ok && r.data.steps.find((x) => x.label === 'Property book')?.ok).toBe(true);
     expect((await m.store.getSettings()).book?.pages).toHaveLength(4);
   });

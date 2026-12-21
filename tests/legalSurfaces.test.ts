@@ -71,10 +71,10 @@ describe('legal-check', () => {
     const r = await m.svc.legalCheck(ME, { woId: 'wo-113' });
     if (!r.ok) throw new Error(JSON.stringify(r));
     const flag = r.data.lines.find((l) => l.startsWith('Flagged: '))!;
-    expect(flag).toContain('DemoDev subcontract terms, clause 7.2');
+    expect(flag).toContain('Skyline subcontract terms, clause 7.2');
     expect(flag).toContain('Trade posted a bond instead');
     expect(flag).toContain('Megan Shaw or a Jira admin can acknowledge');
-    expect(r.data.lines.some((l) => l.startsWith('WO-113 retainage: Below DemoDev subcontract terms, clause 7.2'))).toBe(true);
+    expect(r.data.lines.some((l) => l.startsWith('WO-113 retainage: Below Skyline subcontract terms, clause 7.2'))).toBe(true);
     expect(r.data.lines.some((l) => l.startsWith('Options: '))).toBe(true);
   });
 
@@ -112,7 +112,7 @@ describe('legal-flags', () => {
     expect(r.data.acknowledged).toBe(live.filter((f) => f.ack).length);
     expect(r.data.open).toBe(3);
     const wo = await m.svc.legalFlags(ME, { woId: 'WO-113' });
-    expect(wo.ok && wo.data.lines[0]).toMatch(/^Work order WO-113: Below DemoDev subcontract terms, clause 7\.2.*Release and certify are held\. Megan Shaw or a Jira admin can acknowledge\.$/);
+    expect(wo.ok && wo.data.lines[0]).toMatch(/^Work order WO-113: Below Skyline subcontract terms, clause 7\.2.*Release and certify are held\. Megan Shaw or a Jira admin can acknowledge\.$/);
     const none = await m.svc.legalFlags(ME, { tower: 'Z' });
     expect(none.ok && none.data).toMatchObject({ open: 0, acknowledged: 0, lines: ['No legal flags open or acknowledged here.', 'Indicative, not legal advice.'] });
     expect((await m.svc.legalFlags(ME, { floor: -1 }) as { error?: { code: string } }).error?.code).toBe('VALIDATION');
@@ -125,12 +125,12 @@ describe('the legal register page', () => {
     const a = await m.svc.writeLegalRegister(ME);
     if (!a.ok) throw new Error(JSON.stringify(a));
     const page = m.confluence.pages.get(a.data.pageId)!;
-    expect(page.title).toBe('DemoDev legal register');
+    expect(page.title).toBe('Skyline legal register');
     expect(page.body).toContain('IPC §312.9');
     const b = await m.svc.writeLegalRegister(ME);
     expect(b.ok && b.data.pageId).toBe(a.data.pageId);
     expect(m.confluence.pages.get(a.data.pageId)!.version).toBe(2);
-    expect([...m.confluence.pages.values()].filter((p) => p.title === 'DemoDev legal register')).toHaveLength(1);
+    expect([...m.confluence.pages.values()].filter((p) => p.title === 'Skyline legal register')).toHaveLength(1);
   });
 });
 
@@ -141,7 +141,7 @@ describe('the handoverlens.legal property and the graph', () => {
     await loosen(m);
     expect((await m.svc.proposeFromProcedure(ME, { issueKey: 'HL-13' })).ok).toBe(true);
     const surfaces = (m.svc as unknown as { legalSurfaces: LegalSurfaces }).legalSurfaces;
-    expect(await surfaces.itemProperty('HL-13')).toEqual({ open: 1, acknowledged: 0, rules: expect.arrayContaining(['DemoDev subcontract terms, clause 11.3', 'IPC §312.9']) });
+    expect(await surfaces.itemProperty('HL-13')).toEqual({ open: 1, acknowledged: 0, rules: expect.arrayContaining(['Skyline subcontract terms, clause 11.3', 'IPC §312.9']) });
     expect(await surfaces.itemProperty('HL-1')).toMatchObject({ open: 0, acknowledged: 0 });
     await surfaces.publish();
     expect(m.jira.properties.get(`HL-13/${LEGAL_PROPERTY}`)).toMatchObject({ open: 1 });
@@ -166,10 +166,10 @@ describe('the handoverlens.legal property and the graph', () => {
     expect((await m.svc.proposeFromProcedure(ME, { issueKey: 'HL-13' })).ok).toBe(true);
     const item = m.graph.objects.get(graphIds.item('HL-13')) as unknown as { 'atlassian:document': { content: { text: string }; labels: string[] } };
     expect(item['atlassian:document'].labels).toContain('legal-flag');
-    expect(item['atlassian:document'].content.text).toMatch(/Legal flag raised by .* on 2026-12-\d\d: Below DemoDev subcontract terms, clause 11\.3/);
+    expect(item['atlassian:document'].content.text).toMatch(/Legal flag raised by .* on 2026-12-\d\d: Below Skyline subcontract terms, clause 11\.3/);
     const wo = m.graph.objects.get(graphIds.workOrder('WO-113')) as unknown as { 'atlassian:document': { content: { text: string }; labels: string[] } };
     const line = wo['atlassian:document'].content.text.split('\n').find((x) => x.startsWith('Legal flag'))!;
-    expect(line).toMatch(/^Legal flag DemoDev subcontract terms, clause 7\.2, raised by .*: open, release and certify held\.$/);
+    expect(line).toMatch(/^Legal flag Skyline subcontract terms, clause 7\.2, raised by .*: open, release and certify held\.$/);
     expect(line).not.toMatch(/\d+%|\$/);
   });
 

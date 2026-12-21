@@ -518,7 +518,7 @@ export async function demoBack() {
     await page.getByTestId('create').click();
     await page.getByTestId('setup-done').waitFor({ timeout: 20000 });
     await page.goto(BASE + '?mock&view=panel&issue=HL-3', { waitUntil: 'load' });
-    ok(await until(page, () => /HL-3 is a demo item/.test(document.body.innerText) && /Bring the demo back/.test(document.body.innerText)), 'demo back: with the own property, HL-3 says it is a demo item and how to bring the demo back');
+    ok(await until(page, () => /HL-3 is a Skyline item/.test(document.body.innerText) && /Bring Skyline back/.test(document.body.innerText)), 'demo back: with the own property, HL-3 says it is a demo item and how to bring the demo back');
     await page.goto(BASE + '?mock', { waitUntil: 'load' });
     await page.locator('[data-testid="dashboard"]').waitFor();
     // A single home opens on its rooms over a scrim: Escape closes them, then Settings in the title block.
@@ -715,7 +715,7 @@ export async function vp() {
     ok((await count(page, '[data-testid="vp-strip"], [data-testid="vp-discrepancies"]')) === 0, 'vp: the lens opens without the stat cells or the rules list');
     await timed('vp-list', () => page.getByTestId('vp-list').click(), visible(page, '[data-testid="vp-strip"]'));
     const opts = await page.evaluate(() => [...document.querySelectorAll('[data-testid="vp-project"] option')].map((o) => o.textContent));
-    ok(opts.length === 1 && /^DemoDev Skyline/.test(opts[0]) && /1 project set up/.test(await page.evaluate(() => document.querySelector('.hl-vp-how .hl-score-note').textContent)), `vp: the project select shows DemoDev Skyline, and "1 project set up" is behind How this is counted (${opts.join(', ')})`);
+    ok(opts.length === 1 && /^Skyline/.test(opts[0]) && /1 project set up/.test(await page.evaluate(() => document.querySelector('.hl-vp-how .hl-score-note').textContent)), `vp: the project select shows DemoDev Skyline, and "1 project set up" is behind How this is counted (${opts.join(', ')})`);
     // The headline (wave 2B): the reopen rate with its n and the rework dollars per trade, one sentence, the first thing on the page.
     const head = (await text(page, '[data-testid="vp-headline"]')).replace(/\s+/g, ' ').trim();
     const api = await call(page, 'getVpSummary', {});

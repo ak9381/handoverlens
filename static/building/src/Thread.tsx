@@ -58,7 +58,7 @@ export default function Thread({ rows, picked, timeZone, onPick }: { rows: Threa
             <span className="what">
               {many && (onPick ? <button type="button" className="hl-link key" onClick={() => onPick(g.item)} data-testid={`thread-key-${g.item}`}>{g.item}</button> : <span className="key">{g.item}</span>)}
               {g.words}
-              {g.rows.some((x) => x.demo) && <span className="hl-thread-demo">Demo</span>}
+              {g.rows.some((x) => x.demo) && <span className="hl-thread-demo">One person</span>}
             </span>
             {g.rows.map((x) => <Evidence key={x.key} r={x} />)}
           </li>

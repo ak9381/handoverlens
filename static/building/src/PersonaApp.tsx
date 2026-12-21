@@ -85,7 +85,7 @@ export default function PersonaApp() {
           <DemoPill
             corner="inline"
             note={persona === 'developer' ? roleNote : null}
-            label={persona === 'developer' ? `acting as ${who.role && who.role !== 'contractor' ? ROLE_LABEL[who.role as Role] : 'Site engineer'}` : persona === 'contractor' ? who.company ?? 'contractor' : `owner of ${flatLabel(who.unitId)}`}
+            label={persona === 'developer' ? `Acting as ${who.role && who.role !== 'contractor' ? ROLE_LABEL[who.role as Role] : 'Site engineer'}` : persona === 'contractor' ? `Acting as ${who.company ?? 'contractor'}` : `Acting as owner of ${flatLabel(who.unitId)}`}
             roles={persona === 'developer' ? DEV_ROLES : undefined}
             role={who.role as Role | null}
             onRole={async (r) => {
@@ -94,7 +94,7 @@ export default function PersonaApp() {
               window.dispatchEvent(new CustomEvent<Role>(TAB_EVENT, { detail: r }));
             }}
           >
-            <div className="hl-demo-group" role="group" aria-label="Demo view">
+            <div className="hl-demo-group" role="group" aria-label="View as">
               <span>View</span>
               {(['developer', 'contractor', 'tenant'] as Persona[]).map((p) => (
                 <button key={p} type="button" data-testid={`persona-${p}`} aria-pressed={persona === p} disabled={busy} onClick={() => persona !== p && switchTo(p)}>

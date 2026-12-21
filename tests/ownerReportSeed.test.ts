@@ -66,7 +66,7 @@ describe('the seeded owner report', () => {
     await m.store.putSettings({ ...s, seedKeys: s.seedKeys!.slice(0, IDX) });
     const before = JSON.stringify(await Promise.all(s.seedKeys!.slice(0, IDX).map((k) => m.store.getSnag(k))));
     const r = await m.svc.setupDemoDev(admin, { deferChains: true });
-    expect(r.ok && r.data.steps.find((x) => x.label === 'Demo data')?.detail).toBe('added 1 new demo item');
+    expect(r.ok && r.data.steps.find((x) => x.label === 'Skyline')?.detail).toBe('added 1 new Skyline item');
     expect(r.ok && r.data).toMatchObject({ chainsPending: true, addFrom: IDX });
     let next: number | undefined = IDX;
     while (next !== undefined) {

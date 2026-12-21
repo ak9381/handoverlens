@@ -48,7 +48,7 @@ async function costing() {
       await page.getByTestId('rates-edit-WO-113').click();
       await timed('legal-type', () => page.getByTestId('rate-retention').fill('0'), () => until(page, () => /clause 7\.2/.test(document.querySelector('[data-testid="rates-WO-113"] [data-testid="legal-line"]')?.textContent ?? '')));
       const line = (await text(page, `${ROW('WO-113')} [data-testid="legal-line"]`)).trim();
-      await chk(page, /^Below DemoDev subcontract terms, clause 7\.2: at least 10%\. This is 0%\./.test(line), `${w}px costing: typing 0 shows the clause 7.2 line ("${line}")`);
+      await chk(page, /^Below Skyline subcontract terms, clause 7\.2: at least 10%\. This is 0%\./.test(line), `${w}px costing: typing 0 shows the clause 7.2 line ("${line}")`);
       const refused = await call(page, 'saveRates', { woId: 'WO-113', retentionPct: 0 });
       const cites = refused.ok ? [] : (refused.error.details?.legal ?? []).map((f) => f.cite);
       await chk(page, !refused.ok && refused.error.code === 'VALIDATION' && refused.error.details?.needsReason && cites.some((c) => /clause 7\.2/.test(c)) && cites.some((c) => /§53\.101/.test(c)), `${w}px costing: the server refuses 0% without a reason, citing clause 7.2 and §53.101 (${cites.join(', ')})`);

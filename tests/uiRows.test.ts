@@ -141,7 +141,7 @@ describe('row photo slot', () => {
   it('a seeded photo reads as a photo or an illustration, with no sample label', async () => {
     const m = await rows();
     const p = m.seedPicture({ key: 'seed/HL-3/2', hint: 'Open up' });
-    expect(p && /^(Photo|Illustration): Open up$/.test(p.alt)).toBe(true);
+    expect(p && /^(Photo|Drawing): Open up$/.test(p.alt)).toBe(true);
     const out = html(React.createElement(m.default, { photo: { key: 'seed/HL-3/raised/resident-vanity', hint: 'Water by the vanity' } }));
     expect(out).not.toContain('AI sample');
     expect(out).toContain('alt="Photo: Water by the vanity"');

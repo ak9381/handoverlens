@@ -311,6 +311,8 @@ export interface Confluence {
   findPageByTitle(spaceKey: string, title: string): Promise<{ pageId: string; url: string } | undefined>;
   /** Setup and reset only. */
   createSpace(spaceKey: string, name: string): Promise<void>;
+  /** Setup and reset only: the space's name becomes `to` when it is still `from`. True when it was renamed. */
+  renameSpace?(spaceKey: string, from: string, to: string): Promise<boolean>;
   updatePage(pageId: string, title: string, storage: string): Promise<void>;
   /** Writes the next version only if the page is still at fromVersion; throws PageMovedError when someone edited it. */
   updatePageAt?(pageId: string, title: string, storage: string, fromVersion: number): Promise<void>;

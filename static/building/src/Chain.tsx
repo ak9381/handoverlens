@@ -111,7 +111,7 @@ function PhotoThumb({ photoKey, hint, big, mini, tile, spot, region }: { photoKe
     const sample = seedSampleUrl(photoKey, hint);
     return (
       <span className={`hl-illus${size}${sample ? ' ai' : ''}`} data-testid="illustration">
-        <Ringed spot={sample ? spot : undefined} region={sample ? region : undefined}><img className={cls} src={sample ?? illustrationUrl(hint)} alt={`${sample ? 'Photo' : 'Illustration'}${hint ? `: ${hint}` : ''}`} /></Ringed>
+        <Ringed spot={sample ? spot : undefined} region={sample ? region : undefined}><img className={cls} src={sample ?? illustrationUrl(hint)} alt={`${sample ? 'Photo' : 'Drawing'}${hint ? `: ${hint}` : ''}`} /></Ringed>
       </span>
     );
   }
@@ -762,9 +762,9 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
           {msg.override && (
             <div className="hl-msg-override">
               <button className="hl-btn" data-testid="demo-override" disabled={busy} onClick={() => (msgAtTop ? cardAct : act)(msg.override!.name, { ...msg.override!.payload, demoOverride: true }, msg.override!.success)}>
-                Demo only: continue as the {role ? ROLE_LABEL[role].toLowerCase() : 'next role'}
+                Continue as the {role ? ROLE_LABEL[role].toLowerCase() : 'next role'} (one-person mode)
               </button>
-              <div className="hl-msg-note">Logged as a demo override. Outside demo mode this needs a different person.</div>
+              <div className="hl-msg-note">Logged as a one-person override. With one-person mode off this needs a different person.</div>
             </div>
           )}
         </div>
@@ -787,7 +787,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     // Any click in the panel, other than another try at closing, takes the refusal back to held.
     <ZoneCtx.Provider value={zoneOf(data.rules)}>
     <div className="hl-chain" data-testid="chain" data-rest={rest ? 'open' : 'closed'} data-card={card ? '' : undefined} onClickCapture={(e) => { if (refusal && !(e.target as Element).closest('[data-testid="close-snag"], [data-testid="gate-ask"]')) setRefusal(0); if (!rest && (e.target as Element).closest('[data-testid="steps"]')) setRest(true); }}>
-      {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="inline" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
+      {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="inline" label={`Acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
       <NextStep done={done} noDefect={snag.state === 'no_defect'} waits={waits} waitingOn={data.waitingOn} role={role} contractor={workorder?.contractorName} carded={!!card} />
       {/* Under a card the band is not drawn, so the item's key rides here. */}
       {/* Refused, the headline says the count once: the line keeps only where. */}
@@ -812,7 +812,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
         {/* A procedure page loosened past a rule: its flag sits in the block, where the hold shows. */}
         {legal?.flags.filter((f) => !f.closed).map((f) => <AckFlag key={f.id} flag={f} onDone={load} />)}
         {notified && !done && <p className="hl-notified" data-testid="notified"><Icon name="witness" size={16} />{notified.names.join(' and ')} {notified.names.length > 1 || /^You\b/.test(notified.names[0]) ? 'were' : 'was'} notified {clockTime(notified.at, zoneOf(data.rules))}</p>}
-        {sameSigner && <p className="hl-demo-caveat" data-testid="demo-caveat">Demo: one Jira user played both people. Outside demo mode Jira refuses that.</p>}
+        {sameSigner && <p className="hl-demo-caveat" data-testid="demo-caveat">One Jira user played both people here. With one-person mode off Jira refuses that.</p>}
         {snag.state === 'closed' && <div className="hl-row hl-handover"><HandoverLink issueKey={issueKey} /></div>}
         {msgBlock}
         {agent && (
@@ -987,7 +987,7 @@ function usePhotoSrc(photoKey: string | undefined, hint: string | undefined): { 
   if (!photoKey) return undefined;
   if (isSeedPhoto(photoKey)) {
     const sample = seedSampleUrl(photoKey, hint);
-    return { src: sample ?? illustrationUrl(hint), sample: true, alt: `${sample ? 'Photo' : 'Illustration'}${hint ? `: ${hint}` : ''}` };
+    return { src: sample ?? illustrationUrl(hint), sample: true, alt: `${sample ? 'Photo' : 'Drawing'}${hint ? `: ${hint}` : ''}` };
   }
   // Still loading: an empty src keeps the card's photo frame in place (Decide draws the empty 4:3 frame).
   if (stored === null) return undefined;

@@ -183,7 +183,7 @@ function UnitPins({ drawing, snags }: { drawing: NonNullable<TenantView['drawing
           <button key={s.ref} type="button" className={`hl-pin ${s.cameBack ? 'open' : s.status.tone}`} style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }} aria-label={`${s.room}: show the photos`} data-testid={`tpin-${s.ref}`} onClick={() => document.getElementById(`tsnag-${s.ref}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
         ))}
       </span>
-      {drawing.illustration && <figcaption>Plan (illustration)</figcaption>}
+      {drawing.illustration && <figcaption>Plan</figcaption>}
     </figure>
   );
 }

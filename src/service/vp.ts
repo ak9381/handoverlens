@@ -75,7 +75,7 @@ export class VpDesk {
   }
 
   private projectOf(s: Settings): ProjectOption[] {
-    return s.projectKey ? [{ key: s.projectKey, name: s.property?.name ?? 'DemoDev Skyline' }] : [];
+    return s.projectKey ? [{ key: s.projectKey, name: s.property?.name ?? 'Skyline' }] : [];
   }
 
   /** Each item's chain read once (ten at a time, as the bill rebuild does), with what the rules need from it. */
@@ -158,7 +158,7 @@ export class VpDesk {
       contractors: rollups(g.input),
       discrepancies: discrepancies(g),
       note: VP_NOTE,
-      projectName: projects[0]?.name ?? 'DemoDev Skyline',
+      projectName: projects[0]?.name ?? 'Skyline',
       projects,
       ...(retainage.length ? { retainage: retainageSummary(retainage, g.input.currency) } : {}),
     };

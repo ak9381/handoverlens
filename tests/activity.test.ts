@@ -6,7 +6,7 @@ import { ADMIN, ctxOf, freshSite, site } from './evals/harness';
 import * as app from '../src/index';
 
 const AT = '2026-12-15T10:00:00.000Z';
-const cite = (n: number) => ({ pageId: '1002', pageTitle: 'DemoDev MS-WP-03 Bathroom waterproofing repair', pageVersion: 1, url: 'https://x/wiki/p/1002', stepNo: n, quote: 'q' });
+const cite = (n: number) => ({ pageId: '1002', pageTitle: 'MS-WP-03 Bathroom waterproofing repair', pageVersion: 1, url: 'https://x/wiki/p/1002', stepNo: n, quote: 'q' });
 
 describe('one activity row', () => {
   it('ok, refused or error from the result; the refusal message is the summary', () => {
@@ -18,7 +18,7 @@ describe('one activity row', () => {
 
   it('collects the citations the result returned: unique, at most 3, labelled with page and step', () => {
     const e = activityEntry('explain-block', 'HL-3', 'akash', { ok: true, data: { allowed: false, missing: [3, 4, 5, 6].map((n) => ({ citation: cite(n) })) } }, AT);
-    expect(e.citations).toEqual([3, 4, 5].map((n) => ({ label: `DemoDev MS-WP-03 Bathroom waterproofing repair, step ${n}`, url: 'https://x/wiki/p/1002' })));
+    expect(e.citations).toEqual([3, 4, 5].map((n) => ({ label: `MS-WP-03 Bathroom waterproofing repair, step ${n}`, url: 'https://x/wiki/p/1002' })));
     expect(e.summary).toBe("Can't close yet: 4 steps missing");
   });
 

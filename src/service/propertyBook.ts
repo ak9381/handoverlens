@@ -56,8 +56,8 @@ export class PropertyBook {
       const denied = await this.admin(caller);
       if (denied) return denied;
       const s = await this.store.getSettings();
-      if (s.property) return fail('CONFLICT', `${s.property.name} is set up here, so the demo's property book is not written.`);
-      if (!s.seededAt) return fail('VALIDATION', 'Load the demo first.');
+      if (s.property) return fail('CONFLICT', `${s.property.name} is set up here, so the Skyline property book is not written.`);
+      if (!s.seededAt) return fail('VALIDATION', 'Set up Skyline first.');
       return this.write(s, demoProperty());
     });
   }
@@ -163,7 +163,7 @@ export class PropertyBook {
       if (typeof p?.pageId !== 'string' || !Number.isInteger(p?.version) || !decisions) return fail('VALIDATION', 'Give the page, its version and a decision for each change.');
       const s = await this.store.getSettings();
       // The demo's rooms come from its drawing (the 3D tower and the plans read them); Reset puts its pages back.
-      if (!s.property && s.book?.demo) return fail('VALIDATION', "The demo's rooms come from its drawing and can't change. Reset the demo to put its pages back.");
+      if (!s.property && s.book?.demo) return fail('VALIDATION', "Skyline's rooms come from its drawing and can't change. Press Start over to put its pages back.");
       const known = s.book?.pages.find((x) => x.pageId === p.pageId && x.kind === 'unitType');
       const layout = s.property?.layouts.find((l) => l.id === known?.key);
       if (!s.property || !known || !layout) return fail('NOT_FOUND', 'That page is not a unit type page of the property book.');

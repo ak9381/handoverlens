@@ -49,7 +49,7 @@ export type FixerJob = {
 
 export const JOBS_PER_DAY = 3;
 export const FIXERS_PER_JOB = 3;
-export const FICTIONAL_FIXERS = 'DemoDev fixers are fictional. On a site in use these are fixers who joined through your help center.';
+export const FICTIONAL_FIXERS = 'These fixers come with Skyline. On your own property these are fixers who joined through your help center.';
 
 const clean = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const STATES = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' '));

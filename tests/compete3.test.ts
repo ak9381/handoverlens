@@ -158,7 +158,7 @@ describe('7. Agent activity top line', () => {
     const items: Record<string, { discipline: string; triage: string }> = { 'HL-1': { discipline: 'plumbing', triage: 'accepted' }, 'HL-2': { discipline: 'plumbing', triage: 'accepted' }, 'HL-3': { discipline: 'plumbing', triage: 'pending' } };
     const t = activityTotals(rows, (k) => items[k], lookDiscipline);
     expect(t).toEqual({ calls: 5, ms: 7500, neurons: 30, samples: 1, since: '2026-12-13T10:00:00Z', trade: { kept: 1, of: 2 } });
-    expect(totalsLine(t)).toBe('5 calls since Dec 13, 7.5 s in all, about 30 neurons (1 of them written by the demo reset). QA kept the suggested trade 1 of 2.');
+    expect(totalsLine(t)).toBe('5 calls since Dec 13, 7.5 s in all, about 30 neurons (1 of them written when Skyline was set up). QA kept the suggested trade 1 of 2.');
     expect(totalsLine({ calls: 0, ms: 0, neurons: 0, samples: 0, trade: { kept: 0, of: 0 } })).toBe('');
   });
 

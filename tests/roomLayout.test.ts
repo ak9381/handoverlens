@@ -117,7 +117,7 @@ describe('the sample room is a real hall bath', () => {
     const sample = parseLayout(readFileSync('static/building/public/seed/sample-room.layout.json'));
     if (!('layout' in sample)) throw new Error('the sample layout does not parse');
     const l = sample.layout;
-    expect(l.room).toBe('Sample hall bath');
+    expect(l.room).toBe('Hall bath');
     const [w, d] = l.floors[0].dimensions;
     expect(Math.round(w / 0.3048)).toBe(10);
     expect(Math.round(d / 0.3048)).toBe(5);
