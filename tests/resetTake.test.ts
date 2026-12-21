@@ -85,7 +85,12 @@ describe('Reset gives the same take every time', () => {
       from = r.data.next;
     }
     const body = (id: string) => c.pages.get(id)!.body;
-    expect(body(homeId)).toContain('ac:name="children"');
+    // The home is one row of the five areas, each a lozenge with its count and a link to its pages, not a bullet list.
+    expect(body(homeId)).not.toContain('ac:name="children"');
+    expect((body(homeId).match(/ac:name="status"/g) ?? []).length).toBe(5);
+    for (const area of ['Procedures', 'Handover records', 'Pay apps', 'Rules', 'Property book']) expect(body(homeId)).toContain(`<strong>${area}</strong>`);
+    expect(body(homeId)).toMatch(/<ac:parameter ac:name="title">\d+ pages<\/ac:parameter>/);
+    expect(body(homeId)).toContain('/wiki/label/');
     expect(body(homeId)).toContain('Repair procedures, handover records and pay apps for DemoDev Skyline, kept by SmartSnagFix.');
     for (const d of STARTER_PROCEDURES) expect(body((await c.findPageByTitle(space, d.title))!.pageId)).toBe(renderProcedurePage(d));
     expect(body(rulesId)).toContain('Status: Approved.');

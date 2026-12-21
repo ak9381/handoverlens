@@ -33,6 +33,8 @@ import { LegalSurfaces } from './legalSurfaces';
 import type { Finding, LegalFlag, LegalRule, PinnedRules, SettingKey } from '../core/legalTypes';
 import { checkSetting, legalRules } from '../core/legal';
 import { LEGAL_LABEL_TAG, parseSiteRulesPage, renderSiteRulesPage } from '../core/legalPage';
+import { spaceHomeBody, type HomeArea } from '../core/spaceHome';
+import { BOOK_LABEL } from '../core/propertyBook';
 import { DEMO_HOA, DEMO_HOA_TITLE, DEMO_SUBCONTRACT, DEMO_SUBCONTRACT_TITLE } from '../seed/legalPages';
 import { LoopDesk } from './loop';
 import { RecheckDesk } from './recheck';
@@ -5660,6 +5662,8 @@ export class HandoverService {
       }
       if (Number(p?.from ?? 0) > keys.length) {
         await this.keepProcedures().catch((e) => console.warn(`keeper after reset: ${String(e).slice(0, 200)}`));
+        // The home's Procedures lozenge reads the keeper's verdict just made.
+        if (s.spaceKey && !s.property) await this.refreshHome(s.spaceKey).catch((e) => console.warn(`home after keeper: ${String(e).slice(0, 200)}`));
         const n = await here0();
         return ok({ reset: 0, wowIssueKey: s.wowIssueKey, total: n, done: n });
       }
@@ -5800,6 +5804,36 @@ export class HandoverService {
    * budgetMs: stop between groups when the next group would pass it and carry on in the next call (REFRESH_AT).
    * True when every page is done.
    */
+  /** The space home: one row of its five areas (src/core/spaceHome.ts). Written only when its text differs. */
+  private async refreshHome(space: string): Promise<void> {
+    const c = this.deps.confluence;
+    const id = await c.spaceId(space, 'homepage');
+    const page = id ? await c.getPage(id) : undefined;
+    // Confluence's own template, or ours from an earlier Reset: a home page a person wrote stays theirs.
+    if (!page || !/Welcome to your new space|kept by SmartSnagFix/i.test(page.body)) return;
+    const body = spaceHomeBody({ project: 'DemoDev Skyline', space, wiki: `${await this.deps.jira.siteUrl().catch(() => '')}/wiki`, areas: await this.homeAreas(), towerLine: await this.towerLine('', 'Open the tower in Jira') });
+    if (page.body !== body) {
+      await c.updatePage(page.pageId, page.title, body);
+      await this.fullWidth(page.pageId);
+    }
+  }
+
+  /** The space home's five areas, counted from what SmartSnagFix stores (each page area is a label it writes). */
+  private async homeAreas(): Promise<HomeArea[]> {
+    const [procs, review, snags, wos, legal, units] = await Promise.all([this.store.listProcedureCache(), this.store.getMeta<string[]>(KEEPER_REVIEW), this.store.listSnags(), this.store.listWorkOrders(), this.store.getLegal().catch(() => ({ flags: [] as LegalFlag[] })), this.store.listUnits()]);
+    const [audits, bills] = await Promise.all([Promise.all(snags.map((x) => this.store.listAudit(x.issueKey))), Promise.all(wos.map((w) => this.store.listRunningBills(w.woId)))]);
+    const records = audits.filter((a) => a.some((e) => e.action === 'handover_report_created')).length;
+    const certified = bills.flat().filter((b) => b.status === 'certified').length;
+    const open = legal.flags.filter((f) => !f.closed && !f.ack).length;
+    return [
+      { name: 'Procedures', count: procs.length, unit: ['page', 'pages'], tone: review?.length ? 'Red' : 'Green', label: 'punchwalk-procedure' },
+      { name: 'Handover records', count: records, unit: ['record', 'records'], tone: records ? 'Green' : 'Grey', label: 'punchwalk-handover' },
+      { name: 'Pay apps', count: certified, unit: ['certified', 'certified'], tone: bills.flat().length > certified ? 'Yellow' : certified ? 'Green' : 'Grey', label: 'holdpoint-certification' },
+      { name: 'Rules', count: open, unit: ['open flag', 'open flags'], tone: open ? 'Red' : 'Green', label: LEGAL_LABEL_TAG },
+      { name: 'Property book', count: units.length, unit: ['unit', 'units'], tone: 'Grey', label: BOOK_LABEL },
+    ];
+  }
+
   private async refreshPages(s: Settings, budgetMs?: number): Promise<boolean> {
     if (!s.spaceKey || s.property) return true;
     const space = s.spaceKey;
@@ -5808,14 +5842,7 @@ export class HandoverService {
       await c.updatePage(pageId, title, body);
       await this.fullWidth(pageId);
     };
-    const home = async () => {
-      const id = await c.spaceId(space, 'homepage');
-      const page = id ? await c.getPage(id) : undefined;
-      // Confluence's own template, or ours from an earlier Reset: a home page a person wrote stays theirs.
-      if (!page || !/Welcome to your new space|kept by SmartSnagFix/i.test(page.body)) return;
-      const body = `<p>Repair procedures, handover records and pay apps for DemoDev Skyline, kept by SmartSnagFix.</p>${await this.towerLine('', 'Open the tower in Jira')}<ac:structured-macro ac:name="children" />`;
-      if (page.body !== body) await write(page.pageId, page.title, body);
-    };
+    const home = () => this.refreshHome(space);
     const rules = async () => {
       const active = this.rulesOf(s);
       // "Texas, USA" from the library; a page drafted before the library existed is titled by the place alone ("Texas").
