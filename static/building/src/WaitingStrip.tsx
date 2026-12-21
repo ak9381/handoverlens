@@ -39,7 +39,7 @@ export default function WaitingStrip({ items, onHover, onOpen, onClose }: { item
             {Array.from({ length: age.ticks }, (_, i) => <i key={i} />)}{age.more && <span>+</span>}
           </span>
         </button>
-        {focus === id && <span id="hl-wtile-what" className="what">{a.what}</span>}
+        <span id={focus === id ? 'hl-wtile-what' : undefined} className="what" aria-hidden={focus !== id} data-on={focus === id ? '' : undefined}>{a.what}</span>
       </li>
     );
     return (
@@ -63,7 +63,7 @@ export default function WaitingStrip({ items, onHover, onOpen, onClose }: { item
             {Array.from({ length: age.ticks }, (_, i) => <i key={i} />)}{age.more && <span>+</span>}
           </span>
         </button>
-        {focus === id && <span id="hl-wtile-what" className="what">{a.what}</span>}
+        <span id={focus === id ? 'hl-wtile-what' : undefined} className="what" aria-hidden={focus !== id} data-on={focus === id ? '' : undefined}>{a.what}</span>
       </li>
     );
   };

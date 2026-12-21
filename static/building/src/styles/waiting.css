@@ -21,7 +21,10 @@
 .hl-wtile .ticks { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 8px; }
 .hl-wtile .ticks i { width: 2px; height: 8px; background: var(--hl-subtle); }
 .hl-wtile .ticks span { font-size: var(--hl-fs-caption); line-height: 8px; color: var(--hl-subtle); }
-.hl-wgroup .what { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-text); text-wrap: pretty; }
+/* The words under a tile keep their room at all times and only show on hover or focus: the strip is anchored at its
+   bottom, so words that appeared would push the tile up from under the pointer and swallow the click. */
+.hl-wgroup .what { height: calc(2 * var(--hl-lh-caption)); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-text); text-wrap: pretty; visibility: hidden; }
+.hl-wgroup .what[data-on] { visibility: visible; }
 .hl-wstrip-foot { display: flex; justify-content: flex-end; order: -1; }
 .hl-wstrip-foot .hl-link { font-size: var(--hl-fs-caption); }
 @media (max-width: 760px) {
