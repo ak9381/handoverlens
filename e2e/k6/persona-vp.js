@@ -35,6 +35,10 @@ async function day() {
     await page.locator('[data-testid="dashboard"][data-view="tower"]').waitFor();
     await chk(page, (await count(page, '[data-testid="tower-canvas"] canvas, [data-testid="flat-grid"]')) >= 1, 'vp land: the building is on screen');
     await screenOk(page, errors, 'vp land', { shift: true });
+    // Round 3, K7: what waits on a step's video check names the site engineer; no witness in the VP's words.
+    const vs = await call(page, 'getVpSummary', {});
+    const said = vs.ok ? JSON.stringify(vs.data.discrepancies ?? []) : '';
+    await chk(page, vs.ok && !/witness/i.test(said), `vp land: the out of line rows never say witness (${(said.match(/[^"]*witness[^"]*/i) ?? [''])[0]})`);
 
     // 2. The Rework lens: one sentence, then the building lit where repairs came back, then the numbers.
     await timed('vp-rework-lens', () => page.getByTestId('dash-tab-vp').click(), visible(page, '[data-testid="vp-headline"]'));

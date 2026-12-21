@@ -95,3 +95,11 @@ describe('discrepancy rules', () => {
     expect(JSON.stringify(all)).not.toMatch(/[–—]/);
   });
 });
+
+describe('round 3, K7: the waiting words', () => {
+  it('a step waiting on its video check names the site engineer, never a witness', async () => {
+    const { WAIT_WORDS } = await import('../src/service/vp');
+    expect(WAIT_WORDS.witness_pending.replace('%s', '7')).toBe('video check on step 7 waits on the site engineer');
+    expect(Object.values(WAIT_WORDS).some((w) => /witness/i.test(w))).toBe(false);
+  });
+});

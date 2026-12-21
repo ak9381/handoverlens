@@ -20,6 +20,9 @@ import { retainageLine, type WoRetention } from '../core/retention';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
 
+/** What a step waits on, for the VP's text and the weekly page: the video check is the site engineer's (no witness). */
+export const WAIT_WORDS = { claim_pending: 'claim on step %s waits on the costing engineer', witness_pending: 'video check on step %s waits on the site engineer', headcount_pending: 'headcount on step %s waits on QA' } as const;
+
 type Chain = GateInput & { plan?: ItemFacts['plan'] | null; rca?: ItemFacts['rca'] | null; payer?: ItemFacts['payer'] | null };
 
 /** What the VP desk needs from HandoverService. teamsOf and thread come from the review loop (Track B). */
@@ -120,9 +123,8 @@ export class VpDesk {
         continue;
       }
       if (dueFor(sn, now, s.possessionDate, rules, s.serviceTargetDays).overdue && !['closed', 'signed', 'no_defect'].includes(sn.state)) overdue.add(sn.issueKey);
-      const WAITS = { claim_pending: 'claim on step %s waits on the costing engineer', witness_pending: 'witness check on step %s waits on the witness', headcount_pending: 'headcount on step %s waits on QA' } as const;
       for (const st of statuses) {
-        const what = WAITS[st.status as keyof typeof WAITS];
+        const what = WAIT_WORDS[st.status as keyof typeof WAIT_WORDS];
         if (what && st.record) waiting.push({ issueKey: sn.issueKey, what: what.replace('%s', String(st.seq)), since: st.record.recordedAt });
         const r = st.record;
         if (r?.crew !== undefined && r.witnessCrew !== undefined) {
