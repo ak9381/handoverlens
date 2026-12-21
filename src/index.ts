@@ -66,7 +66,7 @@ async function towerUrl(query: string) {
 }
 // One read cache per invocation (src/service/memoStore.ts): Forge bills KVS reads by size.
 const kvs = () => memoStore(new KvsStore());
-const service = (mode: 'user' | 'app' = 'user', store = kvs()) => new HandoverService({ store, jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, towerUrl, pushScreen: async (id: string, query: string, agent: string) => void (await publishGlobal(screenChannel(id), { query, agent })), demoTools: process.env.HL_DEMO_TOOLS !== 'off', graph: new ForgeGraph(), ...(mode === 'user' ? { people: new ForgePeople() } : {}),
+const service = (mode: 'user' | 'app' = 'user', store = kvs(), extra: { jiraAdmin?: ForgeJiraAdmin } = {}) => new HandoverService({ ...extra, store, jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, towerUrl, pushScreen: async (id: string, query: string, agent: string) => void (await publishGlobal(screenChannel(id), { query, agent })), demoTools: process.env.HL_DEMO_TOOLS !== 'off', graph: new ForgeGraph(), ...(mode === 'user' ? { people: new ForgePeople() } : {}),
   // Approved fixers who ticked the consent box are published for the phone's public mode; a site turns it off with PUBLIC_DIRECTORY=off.
   ...(process.env.PUBLIC_DIRECTORY === 'off' ? {} : { publicDirectory: new ForgePublicDirectory() }),
   // The AI before and after check uses the photo read's Worker route; PHOTO_LOOK=off turns both off.
@@ -121,7 +121,8 @@ resolver.define('signAndClose', async (req: Req) => service().signAndClose(calle
 resolver.define('draftPayer', async (req: Req) => service().draftPayerFor(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('reviewPayer', async (req: Req) => service().reviewPayer(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('createHandoverReport', async (req: Req) => service().createHandoverReport(caller(req), { issueKey: issueKeyOf(req) }));
-resolver.define('getSetup', async (req: Req) => service().getSetup(caller(req)));
+// The setup checks read the project's workflow scheme (is the validator on Done?), as the signed-in user.
+resolver.define('getSetup', async (req: Req) => service('user', kvs(), { jiraAdmin: new ForgeJiraAdmin() }).getSetup(caller(req)));
 resolver.define('saveSetup', async (req: Req) => service().saveSetup(caller(req), req.payload));
 resolver.define('setPersonaView', async (req: Req) => service().setPersonaView(caller(req), req.payload));
 resolver.define('bringIntoHoldpoint', async (req: Req) => service().bringIntoHoldpoint(caller(req), { issueKey: issueKeyOf(req) }));
