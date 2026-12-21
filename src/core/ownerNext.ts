@@ -70,7 +70,18 @@ export function rightsOf(pack: RulesFacts, cover?: { kind: string; years: number
     ...(cover ? [{ at: cover.years, short: `${KIND_WORD[cover.kind] ?? cover.kind} warranty`, words: `${KIND_WORD[cover.kind] ?? cover.kind} warranty from your builder`, cite: "Your builder's warranty", from: 'handover' as const, ...(cover.ends ? { ends: cover.ends } : {}) }] : []),
     { at: pack.coverYears, short: 'Limit to sue', words: 'Limit to sue', cite: pack.coverLabel, from: 'handover' },
   ];
-  return { state: pack.label, due: { at: fixDays, words: pack.dueLabel }, days, years: years.sort((a, b) => a.at - b.at), footer: pack.footer };
+  return { state: pack.label, due: { at: fixDays, words: pack.dueLabel }, days: sameMark(days), years: sameMark(years).sort((a, b) => a.at - b.at), footer: pack.footer };
+}
+
+/** Two rules that land on the same mark (a 10-year warranty and a 10-year limit to sue) become one mark, both cited. */
+function sameMark(marks: RightMark[]): RightMark[] {
+  const out: RightMark[] = [];
+  for (const m of marks) {
+    const hit = out.find((o) => o.at === m.at && o.from === m.from);
+    if (!hit) out.push({ ...m });
+    else Object.assign(hit, { short: `${hit.short}, ${m.short.toLowerCase()}`, words: `${hit.words}. ${m.words}`, cite: `${hit.cite}. ${m.cite}` });
+  }
+  return out;
 }
 
 /** The rules pack for a ZIP's state; only the states with a checked pack (Texas, California). */

@@ -82,3 +82,14 @@ describe('ownerNext', () => {
     expect(ownerNext({ ref: 'HL-42', hazard: 'none', trade: 'plumbing', cover: { kind: 'systems', years: 2, inside: null } }).covered).toBeNull();
   });
 });
+
+import { rightsOf as rightsOfSame } from '../src/core/ownerNext';
+import { describe as d2, it as i2, expect as e2 } from 'vitest';
+d2('rights marks on the same year', () => {
+  i2('a warranty and the limit to sue at the same year become one mark with both cited', () => {
+    const pack = { label: 'Texas', dueDays: 30, dueLabel: 'Fix due', clocks: [], coverYears: 10, coverLabel: 'Tex. Civ. Prac. & Rem. Code 16.009', footer: '' } as never;
+    const r = rightsOfSame(pack, { kind: 'structural', years: 10 });
+    e2(r.years.filter((y) => y.at === 10)).toHaveLength(1);
+    e2(r.years[0].cite).toContain('16.009');
+  });
+});
