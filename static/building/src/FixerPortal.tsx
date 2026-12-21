@@ -5,6 +5,7 @@ import type { FixerPortalView } from '@app/service/fixers';
 import { call } from './api';
 import { CONSENT_LINE } from '@app/core/publicDirectory';
 import { ErrorMsg } from './ui';
+import { Icon } from './icons';
 import { preparePhoto } from './photo';
 
 const requestParam = () => new URLSearchParams(location.search).get('request') ?? undefined;
@@ -82,7 +83,7 @@ function JoinForm({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'join' 
 const STATUS_WORDS: Record<string, string> = { quoted: 'You sent your price.', declined: 'You declined this job.', chosen: 'You were chosen. The person will contact you with the address.', not_chosen: 'You were not chosen: The person picked another fixer.', done: 'Done. Your photo of the finished work is saved.' };
 
 /** One stored photo on the fixer's own job, read through the job (the fixer has no access to the item itself). */
-function JobPhoto({ which, alt, testId }: { which: 'defect' | 'finished'; alt: string; testId: string }) {
+function JobPhoto({ which, alt, testId, not }: { which: 'defect' | 'finished'; alt: string; testId: string; /** QA's Not done, marked on the photo. */ not?: boolean }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -92,8 +93,9 @@ function JobPhoto({ which, alt, testId }: { which: 'defect' | 'finished'; alt: s
     };
   }, [which]);
   return (
-    <figure className="hl-fixer-photo">
+    <figure className={`hl-fixer-photo${not ? ' not' : ''}`}>
       {src ? <img className="hl-photo big" src={src} alt={alt} data-testid={testId} /> : <span className="hl-photo big" aria-hidden="true" />}
+      {not && <i className="hl-fixer-mark" data-testid="job-not-mark" aria-hidden="true"><Icon name="x" size={16} /></i>}
       <figcaption className="hl-fixer-note">{alt}</figcaption>
     </figure>
   );
@@ -163,10 +165,16 @@ function JobReply({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'job' }
         {v.answers && <><dt>Their answers</dt><dd className="hl-fixer-answers">{v.answers}</dd></>}
         {v.photoRead && <><dt>Photo read (a suggestion)</dt><dd>{v.photoRead}</dd></>}
       </dl>
-      {v.photo && <JobPhoto which="defect" alt="The problem, from the person's report" testId="job-photo" />}
-      {v.status !== 'sent' && <p className="hl-portal-lead" role="status" data-testid="job-status">{v.status === 'done' && v.issueKey ? `Done. QA checks ${v.issueKey} and signs.` : STATUS_WORDS[v.status]}{v.price !== undefined ? ` $${v.price}, from ${v.earliest}.` : ''}</p>}
+      {/* QA said not done: the report and the fixer's photo side by side, the photo marked, and Done open again. */}
+      {v.check === 'not' ? (
+        <div className="hl-fixer-pair" data-testid="job-not-done">
+          {v.photo && <JobPhoto which="defect" alt="The problem, from the person's report" testId="job-photo" />}
+          <JobPhoto key={v.doneAt} which="finished" alt="Your photo: the site team says it is not done" testId="job-finished-photo" not />
+        </div>
+      ) : v.photo && <JobPhoto which="defect" alt="The problem, from the person's report" testId="job-photo" />}
+      {v.status !== 'sent' && <p className="hl-portal-lead" role="status" data-testid="job-status">{v.check === 'not' ? 'The site team says the work is not done. Fix it, then add a new photo and tap Done.' : v.status === 'done' && v.issueKey ? `Done. QA checks ${v.issueKey} and signs.` : STATUS_WORDS[v.status]}{v.price !== undefined ? ` $${v.price}, from ${v.earliest}.` : ''}</p>}
       {v.status === 'chosen' && <FinishJob v={v} onChange={onChange} />}
-      {v.finishedPhoto && <JobPhoto which="finished" alt="Your photo of the finished work" testId="job-finished-photo" />}
+      {v.finishedPhoto && v.check !== 'not' && <JobPhoto key={v.doneAt} which="finished" alt="Your photo of the finished work" testId="job-finished-photo" />}
       {v.status === 'sent' && (
         <div className="hl-portal-fields">
           <div className="hl-fixer-two">

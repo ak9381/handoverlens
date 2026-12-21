@@ -21,6 +21,7 @@ import type { RatesLegal } from '../core/legalTypes';
 import type { LegalDesk } from './legalDesk';
 import type { HeldLine } from '../core/vpTypes';
 import { moneyMap, type MoneyMap } from '../core/moneyMap';
+import { jobQuote, type FixerJob } from '../core/fixerNetwork';
 import { releaseCheck, retainageLine, retainagePct, woRetention, type RetainItem, type RetainRelease, type WoRetention } from '../core/retention';
 import { askDueDay, jobsMoney, proofAskText, type CrewMoney } from '../core/crewMoney';
 import { unitWords } from '../core/property';
@@ -92,7 +93,7 @@ export type RetainageView = { workorders: (WoRetention & { line: string })[]; ca
 const RELEASES = 'retainage:';
 const RETAIN_NOTE = 'Indicative, not legal advice. Retainage is held from each certified pay application at the percentage on the work order. The billing engineer releases a floor once every punch item there is proven.';
 export type RunningBillList = { woId: string; canImport: boolean; nextBillNo: string; bills: { billNo: string; status: RaBill['status']; importedAt: string; certifiedAt?: string; certifiedBy?: string; from?: string; to?: string; lines: number; sample?: boolean }[] };
-export type RunningBillSheet = { /** Items on this pay app whose who pays the contractor disputes, waiting on the approver (lane H F12): a mark on the unit. */ disputed?: { issueKey: string; unitId: string }[]; /** Issued back-charges on this work order, shown as a cut on the bar of its open pay app (lane H F10). Read only. */ backCharge?: BillCut; sheet: CertSheet; status: RaBill['status']; fileName?: string; importedAt: string; importedBy: string; certifiedBy?: string; certifiedAt?: string; pageUrl?: string; canCertify: boolean; sample?: boolean; note: string; /** The sheet by unit and reason, for the tower (src/core/moneyMap.ts). Read only. */ money: MoneyMap };
+export type RunningBillSheet = { /** An outside fixer's price on an item, as quoted (jobQuote): a tagged cell on its unit, never added to the sheet. */ quotes?: { issueKey: string; unitId: string; fixer: string; amount: number; picked: boolean; from?: true }[]; /** Items on this pay app whose who pays the contractor disputes, waiting on the approver (lane H F12): a mark on the unit. */ disputed?: { issueKey: string; unitId: string }[]; /** Issued back-charges on this work order, shown as a cut on the bar of its open pay app (lane H F10). Read only. */ backCharge?: BillCut; sheet: CertSheet; status: RaBill['status']; fileName?: string; importedAt: string; importedBy: string; certifiedBy?: string; certifiedAt?: string; pageUrl?: string; canCertify: boolean; sample?: boolean; note: string; /** The sheet by unit and reason, for the tower (src/core/moneyMap.ts). Read only. */ money: MoneyMap };
 
 const SHEET_NOTE = 'SmartSnagFix recommends what is certifiable from the daily headcount, the procedure allowances and the punch item states. The billing engineer certifies; a line certified above the recommendation carries a reason. Labor and material are priced at the rates on the work order (none: no rate, left out of the totals); the contractor\'s billed amount is shown for comparison. What another certified pay application of this work order already certified is held.';
 const SCORE_NOTE = 'Counted from punch items and claims stored in SmartSnagFix. A comeback counts against the contractor who fixed the original item. Under five closed items the comeback rate is a count, not a percentage. Withheld uses only rates entered on the work order.';
@@ -957,8 +958,9 @@ export class BillingDesk {
       // The cut sits on the bill the charge comes off: the one not yet certified, else the newest (never on two at once).
       const open = data.bills.find((b) => b.status !== 'certified') ?? [...data.bills].sort((a, b) => b.importedAt.localeCompare(a.importedAt))[0];
       const cut = open?.billNo === bill.billNo ? billCut((await this.store.listMeta<LedgerEntry>('ledger:')).map((m) => m.value), wo.woId, sheet.overrides ? sheet.totals.certified : sheet.totals.certifiable) : undefined;
-      const disputed = await this.disputedOn(sheet);
+      const [disputed, quotes] = await Promise.all([this.disputedOn(sheet), this.quotesOn()]);
       return ok({
+        ...(quotes.length ? { quotes } : {}),
         ...(cut ? { backCharge: cut } : {}),
         ...(disputed.length ? { disputed } : {}),
         sheet,
@@ -974,6 +976,22 @@ export class BillingDesk {
         money: await this.moneyOf(data, bill, sheet, v),
       });
     });
+  }
+
+  /**
+   * The items with an outside fixer's price: the newest job per item, its one price as quoted. Outside every pay app
+   * (an owner's fixer is paid by the owner or by who pays), so the Money lens tags the unit beside its dollars.
+   */
+  private async quotesOn(): Promise<NonNullable<RunningBillSheet['quotes']>> {
+    const jobs = (await this.store.listMeta<FixerJob>('fixerjob:')).map((m) => m.value).filter((j) => j.issueKey).sort((a, b) => b.at.localeCompare(a.at));
+    const out: NonNullable<RunningBillSheet['quotes']> = [];
+    for (const j of jobs) {
+      const q = jobQuote(j);
+      if (!q || out.some((x) => x.issueKey === j.issueKey)) continue;
+      const sn = await this.store.getSnag(j.issueKey!);
+      if (sn) out.push({ issueKey: sn.issueKey, unitId: sn.unitId, ...q });
+    }
+    return out;
   }
 
   /** The sheet's items whose who pays is disputed and not yet decided: one payer read per item on the sheet. */

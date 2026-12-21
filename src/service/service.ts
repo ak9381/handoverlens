@@ -69,6 +69,7 @@ import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/near
 import { FIXER_TRADES, fixerName, fixerTradeKey, publicSearch, validZip, type PublicSearch } from '../core/fixer';
 import { ownerNext, type OwnerNext } from '../core/ownerNext';
 import { approvedDirectory, type Fixer } from '../core/fixerNetwork';
+import { DEMO_FIXERS } from '../seed/fixers';
 import { approvalStatus } from '../core/materialsFlow';
 import { hazardKind } from '../core/safety';
 import { boxCenter, unitWords } from '../core/property';
@@ -331,12 +332,13 @@ export class HandoverService {
    * card: the item as the owner home draws it (photos, step rail, due date, warranty); next: "What happens next"
    * (ownerNextOf, no Jira link: the owner has no Jira seat); rules: the pack summary for dates and the rights picture.
    */
-  async ownerView(caller: Caller, p: { requestKey: string }): Promise<Result<{ issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string; look?: PhotoLook; pinPhoto?: string; card?: TenantSnag; next?: OwnerNext; rules?: RulesSummary }>> {
+  async ownerView(caller: Caller, p: { requestKey: string }): Promise<Result<{ issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string; look?: PhotoLook; pinPhoto?: string; card?: TenantSnag; comebackCard?: TenantSnag; next?: OwnerNext; rules?: RulesSummary }>> {
     return this.safe(async () => {
       const o = await this.ownerOf(caller, p?.requestKey);
       if ('ok' in o) return o;
       const st = await this.ownerStatus(o.sn);
-      const comeback = (await this.store.listSnags()).find((x) => x.comebackOf === o.sn.issueKey)?.issueKey;
+      const back = (await this.store.listSnags()).find((x) => x.comebackOf === o.sn.issueKey);
+      const comeback = back?.issueKey;
       // The photo read: the reading once one ran, or the owner's own photo to tap while the repair is open and none has.
       const open = !DONE_STATES.includes(o.sn.state);
       const look = await this.readLook(o.sn.issueKey);
@@ -344,7 +346,8 @@ export class HandoverService {
       const pinPhoto = open && again && o.sn.photoKey ? await this.store.getPhoto(o.sn.photoKey) : undefined;
       const s = await this.store.getSettings();
       const unit = await this.store.getUnit(o.sn.unitId);
-      const extra = unit ? { card: withFixer(await this.tenantSnagOf(o.sn, unit, s, this.now(), new Set(comeback ? [o.sn.issueKey] : [])), (await this.fixers.itemJobs()).get(o.sn.issueKey)), ...(await this.ownerNextOf(o.sn, unit, s).then((next) => (next ? { next } : {}))), rules: rulesSummary(this.rulesOf(s)) } : {};
+      // The comeback's own card (its step rail and due date) under the reopened one: "We reopened it as" goes there.
+      const extra = unit ? { card: withFixer(await this.tenantSnagOf(o.sn, unit, s, this.now(), new Set(comeback ? [o.sn.issueKey] : [])), (await this.fixers.itemJobs()).get(o.sn.issueKey)), ...(back && back.unitId === unit.unitId ? { comebackCard: await this.tenantSnagOf(back, unit, s, this.now(), new Set()) } : {}), ...(await this.ownerNextOf(o.sn, unit, s).then((next) => (next ? { next } : {}))), rules: rulesSummary(this.rulesOf(s)) } : {};
       return ok({ issueKey: o.sn.issueKey, room: o.sn.room, label: st.label, detail: st.detail, canConfirm: DONE_STATES.includes(o.sn.state) && o.sn.state !== 'no_defect' && !o.sn.ownerConfirmedAt && !comeback, confirmed: !!o.sn.ownerConfirmedAt, ...(comeback ? { comeback } : {}), ...(look ? { look } : {}), ...(pinPhoto && this.deps.looker ? { pinPhoto } : {}) , ...extra });
     });
   }
@@ -1299,8 +1302,10 @@ export class HandoverService {
     const demo = !s.property;
     const homeZip = s.homeZip ?? (demo ? DEMO_HOME_ZIP : undefined);
     const base = s.contractorDirectory ?? (demo ? DEMO_DIRECTORY : []);
-    // Fixers QA approved in Settings join the directory, so a site in use ranks them too (the demo's are fictional and stay out).
-    const joined = approvedDirectory((await this.store.listMeta<Fixer>('fixer:')).map((x) => x.value), trade, base.map((e) => e.name));
+    // The fixer network joins the directory (the demo's fictional fixers while the demo is loaded), so the staff rings
+    // draw the same fixers the job goes to and the owner sees (round 3, K3).
+    const network = [...(demo ? DEMO_FIXERS : []), ...(await this.store.listMeta<Fixer>('fixer:')).map((x) => x.value)];
+    const joined = approvedDirectory(network, trade, base.map((e) => e.name));
     const nearby = rankNearby({ homeZip, trade, directory: [...base, ...joined], workOrderNames: [...byCompany.keys()], cards: scorecards(wos, await this.store.listSnags(), [], s.currency ?? 'USD'), handedBack })
       .map((n) => (v.role === 'contractor' ? { ...n, closed: 0, provenFirstTime: 0, proofLine: '', proofShare: undefined } : n));
     return { nearby, ...(homeZip ? { homeZip } : {}), contractors: [...byCompany.values()] };
@@ -2427,6 +2432,20 @@ export class HandoverService {
       if ('ok' in pc) return pc;
       const key = String(p?.photoKey ?? '');
       if (photoIssueKey(key) !== pc.key) return fail('NOT_FOUND', 'No such photo.');
+      return ok({ dataUrl: await this.store.getPhoto(key) });
+    });
+  }
+
+  /** The owner card's photos in the portal: only photos of the owner's own reported item or its comeback. */
+  async ownerCardPhoto(caller: Caller, p: { requestKey: string; photoKey: string }): Promise<Result<{ dataUrl?: string }>> {
+    return this.safe(async () => {
+      const o = await this.ownerOf(caller, p?.requestKey);
+      if ('ok' in o) return o;
+      const key = String(p?.photoKey ?? '');
+      const of = photoIssueKey(key);
+      const sn = of ? await this.store.getSnag(of) : undefined;
+      const req = String(p?.requestKey ?? '').toUpperCase();
+      if (!sn || (sn.ownerRequestKey !== req && sn.issueKey !== o.sn.comebackOf && sn.comebackOf !== o.sn.issueKey)) return fail('NOT_FOUND', 'No such photo.');
       return ok({ dataUrl: await this.store.getPhoto(key) });
     });
   }
@@ -4172,7 +4191,7 @@ export class HandoverService {
 
   // ---------- fixer network (src/service/fixers.ts) ----------
   protected get fixers(): FixerDesk {
-    return new FixerDesk({ deps: this.deps, store: this.store, now: () => this.now(), viewer: (c) => this.viewer(c), safe: (fn) => this.safe(fn), itemFor: (c, k) => this.fixerItem(c, k), handToQa: (k, a, d) => this.fixerDone(k, a, d) });
+    return new FixerDesk({ deps: this.deps, store: this.store, now: () => this.now(), viewer: (c) => this.viewer(c), safe: (fn) => this.safe(fn), itemFor: (c, k) => this.fixerItem(c, k), handToQa: (k, a, d) => this.fixerDone(k, a, d), note: (k, a, action, d) => this.fixerNote(k, a, action, d) });
   }
   /** An owner sends a job from an item in their own unit; the site team from an item the gate lets them see. */
   private async fixerItem(caller: Caller, issueKey: string): Promise<{ issueKey: string; photoKey?: string } | Result<never>> {
@@ -4183,6 +4202,10 @@ export class HandoverService {
     return { issueKey: snag!.issueKey, ...(snag!.photoKey ? { photoKey: snag!.photoKey } : {}) };
   }
   /** The fixer's Done on the item's trail; the review loop tells QA it waits on their check (src/core/notify.ts). */
+  private async fixerNote(issueKey: string, actor: string, action: string, detail: Record<string, unknown>): Promise<void> {
+    const snag = await this.store.getSnag(issueKey);
+    if (snag) await this.commit([{ kind: 'audit', value: await this.audit(issueKey, actor, action, detail) }, { kind: 'snag', value: snag }]);
+  }
   private async fixerDone(issueKey: string, actor: string, detail: { fixer: string; photoKey: string }): Promise<void> {
     const snag = await this.store.getSnag(issueKey);
     if (snag) await this.commit([{ kind: 'audit', value: await this.audit(issueKey, actor, 'fixer_done', detail) }, { kind: 'snag', value: snag }]);
@@ -4370,6 +4393,14 @@ export class HandoverService {
         }
       }
       if (screen === 'owner-next') return fail('VALIDATION', 'This screen needs a punch item key, for example HL-30.');
+      // procedure-changes with a procedure id, or one of its items (a comeback key): that change's card (round 3, K5).
+      if (screen === 'procedure-changes' && key) {
+        const procs = await this.store.listProcedureCache();
+        const sn = procs.some((x) => x.procedureId.toUpperCase() === key) ? undefined : await this.store.getSnag(key);
+        const id = procs.find((x) => x.procedureId.toUpperCase() === key)?.procedureId ?? (sn && !(await this.guard(viewer, sn)) ? sn.procedureId : undefined);
+        if (!id) return fail('NOT_FOUND', `No procedure ${key.slice(0, 40)} here, and no punch item with a procedure.`);
+        t.change = id;
+      }
       const name = String(p?.contractor ?? '').trim().toLowerCase();
       if (name && screen === 'contractors') {
         const wos = await this.store.listWorkOrders();
@@ -4603,7 +4634,8 @@ export class HandoverService {
       const look = await this.readLook(c.snag.issueKey);
       const photoRead = look && (look.seen || look.answers?.length) ? { photoRead: { seen: look.seen ?? '', answers: look.answers ?? [] } } : {};
       const towerUrl = await this.deps.towerUrl?.(`flat=${encodeURIComponent(c.snag.unitId)}&snag=${encodeURIComponent(c.snag.issueKey)}`).catch(() => undefined);
-      const report = (urls?: { before: string; after: string }) => buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel, ...photoRead, ...(towerUrl ? { towerUrl } : {}), ...(urls || line ? { beforeAfter: { ...(urls ? { urls } : {}), ...(line ? { line } : {}) } } : {}) });
+      const quote = (await this.fixers.itemJobs()).get(c.snag.issueKey)?.quote;
+      const report = (urls?: { before: string; after: string }) => buildHandoverReport({ ...c, workorder: wo, ...(quote ? { fixerQuote: quote } : {}), name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel, ...photoRead, ...(towerUrl ? { towerUrl } : {}), ...(urls || line ? { beforeAfter: { ...(urls ? { urls } : {}), ...(line ? { line } : {}) } } : {}) });
       const body = report();
       let title = reportTitle(c.snag, unitLabel);
       const existing = await this.findRecordPage(spaceKey, c.snag, unitLabel);
@@ -5473,6 +5505,8 @@ export class HandoverService {
         // An outside fixer says they finished: QA looks at their photo beside the owner's (a look, the gate still decides).
         const job = jobs.get(sn.issueKey);
         if (job?.done && bucket !== 'verified' && !job.check) approvals.push({ ...base, role: 'qa', what: `Check the fixer's work: ${job.picked ?? 'the fixer'} says it is done`, since: job.done.at, done: { key: job.done.photoKey, hint: sn.rawText } });
+        // QA said it looks done: the normal sign step is next (the gate still decides). A chain_complete item has its own.
+        if (job?.done && bucket !== 'verified' && job.check === 'done' && sn.state !== 'chain_complete') approvals.push({ ...base, role: 'qa', what: `Sign and close: ${job.picked ?? 'the fixer'}'s work looks done`, since: job.done.at });
         if (sn.triage === 'pending') {
           stats.tenantReports++;
           approvals.push({ ...base, role: 'qa', what: sn.source === 'field' ? 'Triage the phone capture' : 'Triage the owner report' });
@@ -5490,7 +5524,7 @@ export class HandoverService {
         const c = chain!;
         const rail = railOf(stageStatuses(c));
         if (rail.length) Object.assign(base, { rail }, rowPhoto(sn, stageStatuses(c)));
-        if (sn.state === 'raised' && !c.plan) approvals.push({ ...base, role: 'qa', what: 'Ask SmartSnagFix for a fix plan' });
+        if (sn.state === 'raised' && !c.plan) approvals.push({ ...base, role: 'qa', what: 'Ask Penn for a fix plan' });
         if (sn.state === 'rca_recorded') approvals.push({ ...base, role: 'qa', what: 'Confirm the root cause', since: c.rca?.recordedAt ?? base.since });
         if (sn.state === 'rca_confirmed' && c.plan?.status === 'proposed') approvals.push({ ...base, role: 'approver', what: 'Approve the fix plan', since: c.rca?.confirmedAt ?? base.since });
         for (const st of stageStatuses(c)) {

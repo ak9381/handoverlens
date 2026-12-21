@@ -32,7 +32,8 @@ function Shot({ c, out, onOpen }: { c: Comeback; out?: boolean; onOpen: (key: st
 
 /** initial: read with the dashboard, so the card is there on the first paint and the cards under it never move. */
 /** only: one procedure's card (the change link, ?change=<procedure id>, opens it over the Rework lens). */
-export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, initial, only }: { refreshKey?: number; onOpenSnag: (key: string, unitId: string) => void; ownProperty?: boolean; initial?: View | null; only?: string }) {
+/** onUnits: with only, the units of the change's comebacks, so the tower keeps only those red (round 3, K5). */
+export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, initial, only, onUnits }: { refreshKey?: number; onOpenSnag: (key: string, unitId: string) => void; ownProperty?: boolean; initial?: View | null; only?: string; onUnits?: (unitIds: string[] | null) => void }) {
   const [view, setView] = useState<View | null>(initial ?? null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'success' | 'error' | 'warning'; text: string; override?: boolean } | null>(null);
@@ -50,6 +51,20 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, 
     card.current.scrollIntoView({ block: 'start' });
     card.current.focus({ preventScroll: true });
   }, [view]);
+  // The change's own comebacks: the group the card shows (the change's failed step, else the common one).
+  const focusUnits = (() => {
+    const pr = only && view ? view.procedures.find((x) => x.procedureId === only) : undefined;
+    if (!pr) return null;
+    const ch = view!.changes.find((c) => c.pageId === pr.pageId && c.status === 'draft') ?? view!.changes.find((c) => c.pageId === pr.pageId && c.status !== 'rejected');
+    const g = pr.groups.find((x) => (ch ? x.stepId === ch.failedStepId : x.common));
+    return g ? [...new Set(g.comebacks.map((c) => c.unitId))].sort() : null;
+  })();
+  const unitsKey = focusUnits?.join(' ') ?? '';
+  useEffect(() => {
+    if (!onUnits) return;
+    onUnits(unitsKey ? unitsKey.split(' ') : null);
+    return () => onUnits(null);
+  }, [unitsKey, onUnits]);
   if (!view) return null;
 
   // One change per procedure: the waiting draft, else the latest decided one.
@@ -116,7 +131,7 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, 
                     {change.comebacks.map((k) => <span key={k} className="hl-flag">{k}</span>)}
                     {change.status === 'approved' && <a className="hl-link" href={change.url} target="_blank" rel="noreferrer" data-testid="procedure-version">Version {change.toVersion}</a>}
                   </p>
-                  <Why label="Rovo's reading">{change.reading} {change.kind === 'tighten-limit' ? 'Rules grouped the comebacks and allow only a stricter limit; Rovo picked the number.' : 'Rules grouped the comebacks; Rovo wrote these words.'}</Why>
+                  <Why label="Vera's reading">{change.reading} {change.kind === 'tighten-limit' ? 'Rules grouped the comebacks and allow only a stricter limit; Vera picked the number.' : 'Rules grouped the comebacks; Vera wrote these words.'}</Why>
                 </div>
                 {change.status === 'draft' && view.canDecide && (
                   <div className="hl-set-actions">

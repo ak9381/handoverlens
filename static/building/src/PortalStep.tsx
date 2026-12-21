@@ -4,6 +4,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { PortalView, RulesSummary, TenantSnag } from '@app/service/service';
 import type { OwnerNext as Next } from '@app/core/ownerNext';
 import { TenantSnagCard } from './TenantHome';
+import type { PhotoReader } from './BeforeAfter';
 // The owner's What happens next: its own chunk, as on the owner home.
 const OwnerNext = lazy(() => import('./OwnerNext'));
 import type { FixerPortalView } from '@app/service/fixers';
@@ -40,7 +41,7 @@ import type { Finding } from '@app/core/legalTypes';
 import LegalLine from './LegalLine';
 import { citeShort, closeRefusal, moreSummary, nudgeReading, readingStep, recordedLine } from './portalMath';
 
-type OwnerView = { issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string; look?: PhotoLook; pinPhoto?: string; card?: TenantSnag; next?: Next; rules?: RulesSummary };
+type OwnerView = { issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string; look?: PhotoLook; pinPhoto?: string; card?: TenantSnag; comebackCard?: TenantSnag; next?: Next; rules?: RulesSummary };
 // The open request, from Forge's context (the portal frame's URL has none), read once before the screen draws.
 let openRequest: string | undefined;
 const requestParam = () => openRequest;
@@ -109,6 +110,9 @@ function CrewListScreen({ v }: { v: CrewList }) {
   );
 }
 
+/** The owner card's photos: getPhoto is staff only, so the portal reads them through the owner's own request. */
+const ownerRead: PhotoReader = (photoKey) => call<{ dataUrl?: string }>('ownerCardPhoto', { requestKey: requestParam(), photoKey }).then((r) => (r.ok && r.data.dataUrl ? r.data.dataUrl : null));
+
 function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) => void }) {
   const [note, setNote] = useState('');
   const [no, setNo] = useState(false);
@@ -128,7 +132,7 @@ function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) =
       <h1 className="hl-portal-title"><HoldTag issueKey={v.issueKey} proven={v.confirmed} /> {v.room}: {v.label}</h1>
       {/* One plain line: where it stands, and the owner's own answer once given. No banner. */}
       <p className="hl-portal-lead" role="status" data-testid="owner-detail">{v.detail}{v.confirmed ? ' You said it is fixed.' : ''}</p>
-      {v.comeback && <div className="hl-msg info">We reopened it as {v.card ? <a href={`#tsnag-${v.card.ref}`} data-testid="owner-comeback-link">{v.comeback}</a> : v.comeback}. Every repair step is checked this time.</div>}
+      {v.comeback && <div className="hl-msg info">We reopened it as {v.comebackCard ? <a href={`#tsnag-${v.comebackCard.ref}`} data-testid="owner-comeback-link" onClick={(e) => { e.preventDefault(); document.getElementById(`tsnag-${v.comebackCard!.ref}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{v.comeback}</a> : v.comeback}. Every repair step is checked this time.</div>}
       {v.canConfirm && !no && (
         <fieldset className="hl-portal-ask">
           <legend>Is it fixed?</legend>
@@ -153,7 +157,9 @@ function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) =
       {v.look && <LookWatch initial={v.look} answer={(a) => call<{ look: PhotoLook }>('ownerLookAnswer', { requestKey: requestParam(), answer: a })} failText="The photo could not be read. The site team reads your words." />}
       {err && <ErrorMsg message={err} />}
       {/* The same pictures as the owner home: the photos, the step rail, the due date, then what happens next. */}
-      {v.card && <div className="hl-tenant hl-portal-card"><TenantSnagCard s={v.card} rules={v.rules} portal={requestParam() ?? v.issueKey} /></div>}
+      {v.card && <div className="hl-tenant hl-portal-card"><TenantSnagCard s={v.card} rules={v.rules} portal={requestParam() ?? v.issueKey} read={ownerRead} /></div>}
+      {/* The comeback, as its own card: the repair checked step by step this time, with its rail and its date. */}
+      {v.comebackCard && <div className="hl-tenant hl-portal-card" data-testid="owner-comeback-card"><TenantSnagCard s={v.comebackCard} rules={v.rules} portal={requestParam() ?? v.issueKey} read={ownerRead} /></div>}
       {/* The portal's own fixer calls, scoped to this request: the rings, Ask for a price, the replies and the pick. */}
       {v.next && <Suspense fallback={null}><OwnerNext next={v.next} rules={v.rules} portal={requestParam() ?? v.issueKey} words={v.card?.description} room={v.room} jobId={v.card?.fixer?.jobId} /></Suspense>}
     </div>

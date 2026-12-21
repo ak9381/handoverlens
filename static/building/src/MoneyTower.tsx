@@ -14,6 +14,7 @@ import { shortDay } from '@app/core/laborEvidence';
 import { askLine, owedLine } from '@app/core/crewMoney';
 import type { MoneyPiece, MoneyReason } from '@app/core/moneyMap';
 import { fmtDate } from '@app/core/rera';
+import { fixerQuoteWords } from '@app/core/fixerNetwork';
 import type { Role } from '@app/core/types';
 import { call, openItem } from './api';
 import BillCheck, { billOrder, woClear } from './BillCheck';
@@ -71,6 +72,7 @@ export function MoneyGrid({ units, lens, onPick }: { units: PlanUnit[]; lens: Mo
                 <b>{u.flat}</b>
                 <em>{paid.tag}</em>
                 {paid.disputed && <i className="hl-mdisp" data-testid={`money-disputed-${u.flat}`} aria-hidden="true"><Icon name="scale" size={12} /></i>}
+                {paid.quote && <i className="hl-mquote" data-testid={`money-quote-${u.flat}`} aria-hidden="true"><Icon name="tag" size={12} />{paid.quote}</i>}
               </button>
             );
           })}
@@ -247,19 +249,26 @@ export default function MoneyBlock({ refreshKey, units, role, tap, onPaint, onOp
   // The units with an item whose who pays the contractor disputes (the server's list, lane H F12).
   const cut = sheet?.backCharge;
   const disputedUnits = useMemo(() => new Set((sheet?.disputed ?? []).map((d) => d.unitId)), [sheet]);
+  // An outside fixer's price on an item of the unit, as quoted: its own tagged cell, never in the unit's dollars.
+  const quoteOf = useMemo(() => new Map((sheet?.quotes ?? []).map((q) => [q.unitId, q])), [sheet]);
   // inPlace: the sheet's tower keeps its camera; the units take their colors where they stand.
   const lens: MoneyLens | null = useMemo(() => (!mm ? null : {
     inPlace: true,
     max: scale,
     picked: pick?.unit || null,
     floors: retainFloors(kept),
-    units: Object.fromEntries(bars.filter((b) => b.unitId).map((b): [string, MoneyPaint] => {
+    units: Object.fromEntries([...[...quoteOf.values()].filter((q) => !bars.some((b) => b.unitId === q.unitId)).map((q): [string, MoneyPaint] => {
+      // A unit with a fixer's price and nothing on this pay app: only the tagged cell, no money color.
+      const flat = flatOf(q.unitId, byId);
+      return [q.unitId, { tag: '', line: `Unit ${flat}: nothing billed on this pay app. ${fixerQuoteWords(q)}, outside this pay app.`, parts: [], quote: `${q.from ? 'from ' : ''}$${q.amount}` }];
+    }), ...bars.filter((b) => b.unitId).map((b): [string, MoneyPaint] => {
       const held = b.segs.filter((x) => x.reason !== 'proven').reduce((n, x) => n + x.amount, 0);
       const disputed = disputedUnits.has(b.unitId!);
-      return [b.unitId!, { tag: m(b.total), line: `Unit ${b.flat}: ${m(b.total - held)} proven, ${m(held)} held.${disputed ? ' The contractor disputes who pays.' : ''}`, parts: b.segs.map((x) => ({ amount: x.amount, kind: REASON[x.reason].kind })), ...(disputed ? { disputed: true as const } : {}) }];
-    })),
+      const q = quoteOf.get(b.unitId!);
+      return [b.unitId!, { tag: m(b.total), line: `Unit ${b.flat}: ${m(b.total - held)} proven, ${m(held)} held.${disputed ? ' The contractor disputes who pays.' : ''}${q ? ` ${fixerQuoteWords(q)}, outside this pay app.` : ''}`, parts: b.segs.map((x) => ({ amount: x.amount, kind: REASON[x.reason].kind })), ...(disputed ? { disputed: true as const } : {}), ...(q ? { quote: `${q.from ? 'from ' : ''}$${q.amount}` } : {}) }];
+    })]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [mm, bars, scale, pick?.unit, s?.currency, kept, disputedUnits]);
+  }), [mm, bars, scale, pick?.unit, s?.currency, kept, disputedUnits, quoteOf]);
   useEffect(() => onPaint(lens), [lens]);
   useEffect(() => () => onPaint(null), []);
 

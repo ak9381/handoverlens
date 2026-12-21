@@ -3,11 +3,15 @@
 import type { ThreadRow } from '@app/core/vpTypes';
 import { dayTime } from './clock';
 import { Icon } from './icons';
+import { Mark } from './agentMarks';
+import type { AgentId } from '@app/core/hops';
 import { groupThread } from './vpMath';
 import { Snap } from './Recheck';
 
 /** A notice sent to the owner on their portal request (a status, or the overdue reminder): the bell mark. */
 export const OWNER_NOTICE = new Set(['owner_told', 'owner_nudged']);
+/** Rows an agent wrote: its mark beside the words, as everywhere an agent is named (round 3, K8). */
+const AGENT_ROW: Record<string, AgentId> = { plan_proposed_by_agent: 'penn', payer_drafted: 'penn' };
 
 const ROLE: Record<string, string> = { qa: 'site engineer', approver: 'approver', witness: 'site engineer', contractor: 'contractor', owner: 'owner', app: 'SmartSnagFix' };
 // "Paula Nash (QA)" from the service already names the role: do not say it twice.
@@ -61,6 +65,7 @@ export default function Thread({ rows, picked, timeZone, onPick }: { rows: Threa
             <span className="what">
               {many && (onPick ? <button type="button" className="hl-link key" onClick={() => onPick(g.item)} data-testid={`thread-key-${g.item}`}>{g.item}</button> : <span className="key">{g.item}</span>)}
               {OWNER_NOTICE.has(g.rows[0].action) && <i className="hl-bell" data-testid="thread-bell" aria-hidden="true"><Icon name="bell" size={14} /></i>}
+              {AGENT_ROW[g.rows[0].action] && <i className="hl-bell" data-testid="thread-agent" aria-hidden="true"><Mark id={AGENT_ROW[g.rows[0].action]} size={14} /></i>}
               {g.words}
               {g.rows.some((x) => x.demo) && <span className="hl-thread-demo">One person</span>}
             </span>

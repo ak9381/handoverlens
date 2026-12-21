@@ -6,14 +6,14 @@
 import { useEffect, useId, useState } from 'react';
 import type { OwnerNext as Next, RightMark, Rights, AskStep } from '@app/core/ownerNext';
 import { rightsOf, RIGHTS_NOTE } from '@app/core/ownerNext';
-import type { NearbyContractor } from '@app/core/nearby';
 import type { RulesSummary } from '@app/service/service';
-import type { FixerReplies, FixersNear, JobOfferRow, NoFixers, PickedFixer, SentJob } from '@app/service/fixers';
+import type { FixerReplies, FixersNear, ItemFixer, JobOfferRow, NoFixers, PickedFixer, SentJob } from '@app/service/fixers';
 import { fmtDate } from '@app/core/rera';
 import { call, isForge, openUrl } from './api';
 import { Icon, type IconName } from './icons';
 import { ErrorMsg } from './ui';
-import WhoCanFix from './WhoCanFix';
+import WhoCanFix, { offerRing } from './WhoCanFix';
+import { FixerFaces } from './TenantHome';
 import './styles/owner.css';
 
 type Dates = Pick<RulesSummary, 'locale' | 'timeZone'>;
@@ -153,7 +153,6 @@ function WhoComes({ next, portal, words, room, jobId, readOnly }: { next: Next; 
 }
 
 type Job = { jobId: string; rows: JobOfferRow[]; picked?: string; pickedFixer?: PickedFixer };
-const asRing = (o: JobOfferRow): NearbyContractor => ({ name: o.fixer, ...(o.miles !== undefined ? { miles: o.miles } : {}), ...(o.bearing !== undefined ? { bearing: o.bearing } : {}), onWorkOrder: false, closed: 0, provenFirstTime: 0, proofLine: '', ...(o.licence ? { licence: `License ${o.licenceState} ${o.licence}` } : {}) });
 
 /** The fixers the job goes to, numbered on the distance rings; once asked, the same numbers carry their replies. */
 function NearFixers({ next, words, room, calls, jobId }: { next: Next; words?: string; room?: string; calls: Calls; jobId?: string }) {
@@ -166,7 +165,7 @@ function NearFixers({ next, words, room, calls, jobId }: { next: Next; words?: s
     void call<FixersNear>(calls.near, { trade: next.trade, ...calls.extra }).then((r) => (r.ok ? setNear(r.data) : setErr(r.error.message)));
   };
   useEffect(load, [next.trade, next.ref]);
-  const items = job ? job.rows.map(asRing) : near ? near.nearby : null;
+  const items = job ? job.rows.map(offerRing) : near ? near.nearby : null;
   return (
     <WhoCanFix trade={FIXER_WORD[next.trade] ?? tradeWord(next.trade)} homeZip={near?.homeZip} items={items} rule="Nearest first, the same fixers the job goes to." value={job?.picked} onPick={() => undefined} error={err} onRetry={load}>
       {near?.homeZip && (words || jobId) && <AskPrice next={next} zip={near.homeZip} words={words ?? ''} room={room} calls={calls} jobId={jobId} job={job} onJob={setJob} />}
@@ -269,17 +268,27 @@ function FixerTile({ f, n }: { f: PickedFixer; n: number }) {
 
 /** Staff on the Owners lens: each open owner report in the unit, drawn as the owner sees it, with nothing to press. */
 export function OwnerUnitNext({ unitId }: { unitId: string }) {
-  const [items, setItems] = useState<{ issueKey: string; next: Next }[] | null>(null);
+  const [items, setItems] = useState<{ issueKey: string; next: Next; fixer?: ItemFixer }[] | null>(null);
   useEffect(() => {
     let live = true;
     setItems(null);
-    void call<{ items: { issueKey: string; next: Next }[] }>('ownerNextForUnit', { unitId }).then((r) => live && setItems(r.ok ? r.data.items : []));
+    void call<{ items: { issueKey: string; next: Next; fixer?: ItemFixer }[] }>('ownerNextForUnit', { unitId }).then((r) => live && setItems(r.ok ? r.data.items : []));
     return () => void (live = false);
   }, [unitId]);
   if (!items?.length) return null;
   return (
     <div className="hl-owner-unit" data-testid="owner-unit-next">
-      {items.map((it) => <OwnerNext key={it.issueKey} next={it.next} readOnly />)}
+      {items.map((it) => (
+        <div key={it.issueKey}>
+          {/* The owner's fixer job, the same faces as on the owner's card: who was asked, each price as quoted, the pick. */}
+          {it.fixer && (
+            <div className="hl-fx-row" data-testid={`owner-unit-fixer-${it.issueKey}`} aria-label={`${it.issueKey}: ${it.fixer.picked ? `the owner picked ${it.fixer.picked}` : `${it.fixer.faces.length} fixers asked for a price`}`}>
+              <FixerFaces f={it.fixer} /><span className="w">{it.fixer.picked ?? `${it.fixer.faces.length} asked`}</span>
+            </div>
+          )}
+          <OwnerNext next={it.next} readOnly />
+        </div>
+      ))}
     </div>
   );
 }

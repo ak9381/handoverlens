@@ -86,6 +86,8 @@ export default function Building() {
   const [dashView, setDashView] = useState<DashView>(() => opening().view);
   // The procedure change whose card is open over the Rework lens (?change=<procedure id>).
   const [change, setChange] = useState<string | null>(() => opening().change ?? null);
+  // The open change's comeback units: the Rework lens keeps only those red while its card is open.
+  const [changeUnits, setChangeUnits] = useState<string[] | null>(null);
   // The unit on the stage: the sheet fills around it (context, detail, proof).
   // A link to a unit (?flat=, without &plan) opens on the unit from the first paint, so nothing moves into place.
   const [unitView, setUnitView] = useState<string | null>(() => { const q = new URLSearchParams(location.search); return q.get('plan') ? null : q.get('flat'); });
@@ -429,7 +431,7 @@ export default function Building() {
             onOpenSnag={openSnagFrom} onOpenFlat={(id) => openUnit(id)} onContractor={pickContractor} find={<>{tools}<FindUnit units={units} onOpen={(u) => openUnit(u.unitId)} quiet /></>} />
         </Suspense>
       ) : (
-        <Sheet units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} isDemo={isDemo} legal={legal} onLegal={load} projectName={projectName} refreshKey={dashKey}
+        <Sheet units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} onlyUnits={change && !snag ? changeUnits : null} isDemo={isDemo} legal={legal} onLegal={load} projectName={projectName} refreshKey={dashKey}
           lens={lens} onLens={(l) => { setLens(l); setFloor(null); setLines(false); }} onList={() => { setListTab(lastList.current); setDashView('list'); }} onReview={() => { setListTab('site'); setDashView('list'); }} onFixers={() => { setSettingsTab('fixers'); setSettingsOpen(true); }} onLines={() => setLines(true)}
           floor={floor} onFloor={(f) => { setUnitView(null); setFloor(f); }} unitId={unitView} unitFocus={unitFocus} onOpenUnit={openUnit} onCloseUnit={closeUnit}
           onOpenItem={(k, u) => openFromUnit(k, { unitId: u, model: true, item: k })} onOpenSnag={(k, u) => void openSnagFrom(k, u)} onFlatPlan={(id) => { setUnitView(null); unitKey(id)?.focus?.({ preventScroll: true }); openFlat(id); }}
@@ -467,7 +469,7 @@ export default function Building() {
       {change && !snag && dashView === 'tower' && (
         <Drawer label="Procedure change" onClose={() => setChange(null)} close="Close">
           <Suspense fallback={<Skeleton lines={6} />}>
-            <ProcedureChanges only={change} refreshKey={dashKey} ownProperty={!isDemo} onOpenSnag={(k, u) => { setChange(null); void openSnagFrom(k, u); }} />
+            <ProcedureChanges only={change} onUnits={setChangeUnits} refreshKey={dashKey} ownProperty={!isDemo} onOpenSnag={(k, u) => { setChange(null); void openSnagFrom(k, u); }} />
           </Suspense>
         </Drawer>
       )}

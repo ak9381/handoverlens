@@ -6,7 +6,7 @@ import type { ThreadRow, Trail as TrailData, TrailItem } from '@app/core/vpTypes
 import type { SnagState } from '@app/core/types';
 import { call } from './api';
 import { dayDate } from './clock';
-import { Icon } from './icons';
+import { Icon, type IconName } from './icons';
 import { Skeleton, statusShape, type StatusShape } from './ui';
 import Thread, { OWNER_NOTICE, scrollThreadTo } from './Thread';
 import { ReplayButton } from './Replay';
@@ -194,9 +194,29 @@ export function TrailBlock({ issueKey, timeZone, start = 'graph', refreshKey }: 
         <button type="button" aria-pressed={view === 'thread'} onClick={() => setView('thread')} data-testid="trail-view-thread">Thread</button>
       </div>
       <Bells rows={d.thread} timeZone={timeZone} />
+      <FixerMarks rows={d.thread} timeZone={timeZone} />
       {view === 'graph' ? <Trail data={d.trail} picked={picked} timeZone={timeZone} onPick={pick} /> : <Thread rows={d.thread} picked={picked} timeZone={timeZone} onPick={(k) => { setPicked(k); setView('graph'); }} />}
       <ReplayButton key={issueKey} issueKey={issueKey} />
     </div>
+  );
+}
+
+// The outside fixer's job on the item's trail (round 3, K4): ask, each price as quoted, the pick, Done and QA's look.
+const FIXER_MARK: Record<string, IconName> = { fixer_asked: 'wrench', fixer_priced: 'tag', fixer_picked: 'check', fixer_done: 'camera', fixer_checked: 'check' };
+
+/** One mark per step of the fixer job, in time order, a price as its own number; each says what and when. */
+function FixerMarks({ rows, timeZone }: { rows: ThreadRow[]; timeZone?: string }) {
+  const marks = rows.filter((r) => FIXER_MARK[r.action]);
+  if (!marks.length) return null;
+  return (
+    <ol className="hl-bells hl-fixmarks" data-testid="trail-fixer" aria-label={`The fixer job: ${marks.length} ${marks.length === 1 ? 'step' : 'steps'}`}>
+      {marks.map((r) => {
+        const words = `${r.words}, ${dayDate(r.at, timeZone)}`;
+        const not = r.action === 'fixer_checked' && /not done/.test(r.words);
+        const price = r.action === 'fixer_priced' || r.action === 'fixer_picked' ? /\$(\d[\d,.]*)/.exec(r.words)?.[0] : undefined;
+        return <li key={r.key} className={`${r.action}${not ? ' not' : ''}${price ? ' priced' : ''}`} data-testid={`trail-fixer-${r.action}`} title={words} aria-label={words}><Icon name={not ? 'x' : FIXER_MARK[r.action]} size={14} />{price && <b aria-hidden="true">{price}</b>}</li>;
+      })}
+    </ol>
   );
 }
 

@@ -5,7 +5,7 @@ export const SCREENS = ['tower', 'unit', 'floor', 'item', 'replay', 'money', 'mo
 export type Screen = (typeof SCREENS)[number];
 
 /** What a screen needs: a unit (unit), a floor (floor), an item (item, replay); a step (item) and a contractor (contractors) narrow it. */
-export type ScreenTarget = { unitId?: string; flat?: string; floor?: number; issueKey?: string; step?: number; contractor?: string };
+export type ScreenTarget = { unitId?: string; flat?: string; floor?: number; issueKey?: string; step?: number; contractor?: string; /** A procedure id, for procedure-changes: that change's card. */ change?: string };
 
 const LENS: Partial<Record<Screen, string>> = { tower: 'items', money: 'bills', rules: 'rules', rework: 'vp', agents: 'agents', schedule: 'schedule', crew: 'crew', contractors: 'contractors', owners: 'owners' };
 
@@ -33,7 +33,7 @@ export function screenLink(screen: Screen, t: ScreenTarget): { query: string; wo
     case 'settings':
       return { query: q({ settings: '1' }), words: 'Open Settings' };
     case 'procedure-changes':
-      return { query: q({ tab: 'site' }), words: 'Open the procedure changes' };
+      return t.change ? { query: q({ tab: 'site', change: t.change }), words: `Open the change to ${t.change}` } : { query: q({ tab: 'site' }), words: 'Open the procedure changes' };
   }
   return { missing: 'a screen' };
 }

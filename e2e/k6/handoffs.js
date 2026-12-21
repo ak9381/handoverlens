@@ -109,6 +109,18 @@ async function changeCard() {
     ok(await seen(page, '[data-testid="procedure-changes"]', 15000), 'changeCard: the Site list shows the change card');
     ok(await until(page, () => document.activeElement === document.querySelector('[data-testid="procedure-changes"]')), 'changeCard: the card has focus, ready for the approver');
     await shot(page, '9-change-card');
+    // Round 3, K5: while the card is open only the change's comeback units stay red on the Rework lens.
+    if (!__ENV.NOCH) {
+      const tagsOf = () => page.evaluate(() => [...document.querySelectorAll('[data-testid^="money-tag-"]')].map((t) => t.dataset.testid.slice(10)).sort());
+      await until(page, () => document.querySelectorAll('[data-testid^="money-tag-"]').length > 0, null, 15000);
+      const mine = await tagsOf();
+      const keys = ['HL-19', 'HL-23', 'HL-24'];
+      const flats = (await Promise.all(keys.map((k) => call(page, 'getSnagChain', { issueKey: k })))).map((c) => (c.ok ? c.data.snag.unitId.split('-').pop() : '')).sort();
+      await page.goto(BASE + '?mock&role=qa&tab=vp', { waitUntil: 'load' });
+      await until(page, () => document.querySelectorAll('[data-testid^="money-tag-"]').length > 0, null, 15000);
+      const all = await tagsOf();
+      ok(mine.length > 0 && mine.length < all.length && mine.every((f) => flats.includes(f)), `changeCard: only the change's comeback units stay red (${mine.join(', ')} of ${all.length}; comebacks at ${flats.join(', ')})`);
+    }
     if (__ENV.HL_DEBUG) console.log('card shift', JSON.stringify(await shiftSoFar(page)));
     const e = await errors();
     ok(e.length === 0, `changeCard: no console errors (${e.join(' | ')})`);

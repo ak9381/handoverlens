@@ -3,7 +3,7 @@
 // the portal, and the person picks. The agent drafts and lists; a person confirms every send and every pick.
 import { fail, ok, type Result } from '../core/types';
 import { FIXER_TRADES, fixerTrade, fixerTradeKey, publicSearch, validZip, type PublicSearch } from '../core/fixer';
-import { FICTIONAL_FIXERS, finishOffer, fixerForm, fixerLicenseUrl, FIXERS_PER_JOB, JOBS_PER_DAY, nearestFixers, pickOffer, replyTo, type Fixer, type FixerJob, type FixerStatus, type OfferStatus } from '../core/fixerNetwork';
+import { FICTIONAL_FIXERS, finishOffer, fixerForm, fixerLicenseUrl, FIXERS_PER_JOB, JOBS_PER_DAY, nearestFixers, pickOffer, replyTo, type Fixer, type FixerJob, type FixerStatus, type OfferStatus, jobQuote } from '../core/fixerNetwork';
 import { DEMO_FIXERS } from '../seed/fixers';
 import { publishedFixers, type PublishedBuilder } from '../core/publicDirectory';
 import { DEMO_HOME_ZIP } from '../seed/demodev';
@@ -43,14 +43,18 @@ export type FixerHost = {
   itemFor: (c: Caller, issueKey: string) => Promise<{ issueKey: string; photoKey?: string } | Result<never>>;
   /** The picked fixer finished: the item's trail says so and QA is told to check and sign. Never closes anything. */
   handToQa: (issueKey: string, actor: string, detail: { fixer: string; photoKey: string }) => Promise<void>;
+  /** A step of the fixer job on its punch item's trail (ask, price, pick). Never moves the item. */
+  note: (issueKey: string, actor: string, action: 'fixer_asked' | 'fixer_priced' | 'fixer_picked', detail: { fixer?: string; amount?: number; count?: number }) => Promise<void>;
 };
 
 export type FixerRow = { id: string; name: string; trades: string[]; tradeKeys: string[]; baseZip: string; radiusMiles: number; licence: string; licenceState: string; licenseUrl: string; contact: string; status: FixerStatus; publish?: true; fictional?: true; joinRequestKey?: string };
+/** The site team's view of an item's fixer job; done, report and check once the picked fixer sent a done photo. */
+export type ItemFixerJob = { jobId: string; rows: JobOfferRow[]; picked?: string; pickedPrice?: number; canPick: boolean; done?: { at: string; photoKey: string }; report?: string; check?: 'done' | 'not' };
 export type JobOfferRow = { fixer: string; status: OfferStatus; price?: number; earliest?: string; miles?: number; bearing?: number; licence: string; licenceState: string; licenseUrl: string; fictional?: true };
 /** The fixer the person picked, as the fixer tile draws it: how to reach them, their license, their price and day. */
 export type PickedFixer = { fixer: string; phone?: string; email?: string; licence: string; licenceState: string; licenseUrl: string; price?: number; earliest?: string; miles?: number; bearing?: number; done?: string };
 /** A punch item's latest fixer job, for the owner's card and QA's Check tile: faces in the order sent, and the pick. */
-export type ItemFixer = { jobId: string; faces: { fixer: string; status: OfferStatus; price?: number }[]; picked?: string; done?: { at: string; photoKey: string }; /** QA's look at the done photo. */ check?: 'done' | 'not' };
+export type ItemFixer = { jobId: string; faces: { fixer: string; status: OfferStatus; price?: number }[]; picked?: string; done?: { at: string; photoKey: string }; /** QA's look at the done photo. */ check?: 'done' | 'not'; /** The one price shown beside the item, as quoted (jobQuote). */ quote?: { fixer: string; amount: number; picked: boolean; from?: true } };
 export type FixerReplies = { jobId: string; trade: string; zip: string; rows: JobOfferRow[]; picked?: string; pickedFixer?: PickedFixer; note: string };
 /** The fixers a job would go to, drawn on the distance rings before anything is sent (nearest first, the job's own order). */
 export type FixersNear = { trade: string; homeZip?: string; nearby: NearbyContractor[] };
@@ -58,7 +62,7 @@ export type SentJob = { sent: true; jobId: string; trade: string; zip: string; s
 export type NoFixers = { sent: false; message: string; publicSearch?: PublicSearch };
 export type FixerPortalView =
   | { kind: 'join'; requestKey: string; trades: string[]; fixer?: FixerRow }
-  | { kind: 'job'; requestKey: string; fixer: string; trade: string; zip: string; area: string; defect: string; answers: string; photoRead: string; status: OfferStatus; price?: number; earliest?: string; demoReply?: true; issueKey?: string; photo?: true; finishedPhoto?: true; doneAt?: string };
+  | { kind: 'job'; requestKey: string; fixer: string; trade: string; zip: string; area: string; defect: string; answers: string; photoRead: string; status: OfferStatus; price?: number; earliest?: string; demoReply?: true; issueKey?: string; photo?: true; finishedPhoto?: true; doneAt?: string; /** QA said the work is not done: Done is open again. */ check?: 'not' };
 
 /** In the demo with no help center, a join request raised in the local preview uses this type (mock only). */
 export const PREVIEW_JOIN_TYPE = 'fixer-join';
@@ -153,7 +157,7 @@ export class FixerDesk {
       const j = await this.jobFor(caller, key, s);
       if (j) {
         const { job, offer } = j;
-        return ok({ kind: 'job', requestKey: key, fixer: j.fixer.name, trade: fixerTrade(job.trade) ?? job.trade, zip: job.zip, area: job.area, defect: job.defect, answers: job.answers, photoRead: job.photoRead, status: offer.status, ...(offer.price !== undefined ? { price: offer.price } : {}), ...(offer.earliest ? { earliest: offer.earliest } : {}), ...(j.demo ? { demoReply: true as const } : {}), ...(job.issueKey ? { issueKey: job.issueKey } : {}), ...(job.photoKey ? { photo: true as const } : {}), ...(offer.finishedPhotoKey ? { finishedPhoto: true as const } : {}), ...(offer.doneAt ? { doneAt: offer.doneAt } : {}) });
+        return ok({ kind: 'job', requestKey: key, fixer: j.fixer.name, trade: fixerTrade(job.trade) ?? job.trade, zip: job.zip, area: job.area, defect: job.defect, answers: job.answers, photoRead: job.photoRead, status: offer.status, ...(offer.price !== undefined ? { price: offer.price } : {}), ...(offer.earliest ? { earliest: offer.earliest } : {}), ...(j.demo ? { demoReply: true as const } : {}), ...(job.issueKey ? { issueKey: job.issueKey } : {}), ...(job.photoKey ? { photo: true as const } : {}), ...(offer.finishedPhotoKey ? { finishedPhoto: true as const } : {}), ...(offer.doneAt ? { doneAt: offer.doneAt } : {}), ...(job.check && !job.check.ok && offer.fixerId === job.pickedFixerId ? { check: 'not' as const } : {}) });
       }
       if (await this.joinRequest(caller, key, s)) {
         const f = await this.h.store.getMeta<Fixer>(`fixer:f-${key}`);
@@ -195,6 +199,7 @@ export class FixerDesk {
       const offer = { ...r.offer, ...(j.demo ? { demoReply: true as const } : {}) };
       const said = offer.status === 'declined' ? `${j.fixer.name} declined.` : `${j.fixer.name} sent $${offer.price} and ${offer.earliest} as the earliest date.`;
       await this.h.store.putMeta(`fixerjob:${j.job.jobId}`, { ...j.job, offers: j.job.offers.map((o) => (o.fixerId === offer.fixerId ? offer : o)), trail: [...j.job.trail, { at, text: said }] });
+      if (j.job.issueKey && offer.price !== undefined) await this.h.note(j.job.issueKey, caller.accountId, 'fixer_priced', { fixer: j.fixer.name, amount: offer.price }).catch(() => undefined);
       return this.fixerPortalView(caller, { requestKey: key });
     });
   }
@@ -234,7 +239,9 @@ export class FixerDesk {
       if (!(await this.h.store.claimMeta(`fixerdone:${key}`, at))) return this.fixerPortalView(caller, { requestKey: key });
       await this.h.store.putPhoto(photoKey!, dataUrl);
       const said = `${j.fixer.name} finished the work and added a photo of it.${j.job.issueKey ? ` QA checks ${j.job.issueKey} and signs.` : ''}`;
-      await this.h.store.putMeta(`fixerjob:${j.job.jobId}`, { ...j.job, offers: j.job.offers.map((o) => (o.fixerId === r.offer.fixerId ? r.offer : o)), trail: [...j.job.trail, { at, text: said }] });
+      // A Done after QA's Not done is a new look: the old one is cleared, so the Check tile comes back.
+      const { check: _looked, ...rest } = j.job;
+      await this.h.store.putMeta(`fixerjob:${j.job.jobId}`, { ...rest, offers: j.job.offers.map((o) => (o.fixerId === r.offer.fixerId ? r.offer : o)), trail: [...j.job.trail, { at, text: said }] });
       if (j.job.issueKey) await this.h.handToQa(j.job.issueKey, caller.accountId, { fixer: j.fixer.name, photoKey: photoKey! }).catch(() => undefined);
       return this.fixerPortalView(caller, { requestKey: key });
     });
@@ -305,6 +312,7 @@ export class FixerDesk {
       }
       const job: FixerJob = { jobId, by: caller.accountId, trade, zip, area, defect, answers, photoRead, ...(item ? { issueKey: item.issueKey, ...(item.photoKey ? { photoKey: item.photoKey } : {}) } : {}), at, offers, trail: [{ at, text: `Sent to ${offers.map((o) => o.name).join(', ')}.` }] };
       await this.h.store.putMeta(`fixerjob:${jobId}`, job);
+      if (job.issueKey) await this.h.note(job.issueKey, caller.accountId, 'fixer_asked', { count: offers.length }).catch(() => undefined);
       return ok(this.sentView(job, false));
     });
   }
@@ -364,7 +372,7 @@ export class FixerDesk {
     for (const { value: j } of await this.h.store.listMeta<FixerJob>('fixerjob:')) {
       if (!j.issueKey || (out.get(j.issueKey)?.at ?? '') > j.at) continue;
       const chosen = j.offers.find((o) => o.fixerId === j.pickedFixerId);
-      out.set(j.issueKey, { at: j.at, jobId: j.jobId, faces: j.offers.map((o) => ({ fixer: o.name, status: o.status, ...(o.price !== undefined ? { price: o.price } : {}) })), ...(chosen ? { picked: chosen.name } : {}), ...(chosen?.doneAt && chosen.finishedPhotoKey ? { done: { at: chosen.doneAt, photoKey: chosen.finishedPhotoKey } } : {}), ...(j.check ? { check: j.check.ok ? 'done' : 'not' } : {}) });
+      out.set(j.issueKey, { at: j.at, jobId: j.jobId, faces: j.offers.map((o) => ({ fixer: o.name, status: o.status, ...(o.price !== undefined ? { price: o.price } : {}) })), ...(chosen ? { picked: chosen.name } : {}), ...(chosen?.doneAt && chosen.finishedPhotoKey ? { done: { at: chosen.doneAt, photoKey: chosen.finishedPhotoKey } } : {}), ...(j.check ? { check: j.check.ok ? 'done' : 'not' } : {}), ...((q) => (q ? { quote: q } : {}))(jobQuote(j)) });
     }
     return new Map([...out].map(([k, { at: _at, ...v }]) => [k, v]));
   }
@@ -374,7 +382,11 @@ export class FixerDesk {
     const job = await this.h.store.getMeta<FixerJob>(`fixerjob:${jobId}`);
     if (!job) throw new Error(`no job ${jobId}`);
     if (job.check) return { ok: job.check.ok, first: false };
-    await this.h.store.putMeta(`fixerjob:${jobId}`, { ...job, check, trail: [...job.trail, { at: check.at, text: check.ok ? 'The site team says the work looks done.' : 'The site team says the work is not done.' }] });
+    // Not done: the picked fixer's Done opens again (the old photo stays, marked, until a new one replaces it).
+    const picked = job.offers.find((o) => o.fixerId === job.pickedFixerId);
+    if (!check.ok && picked?.requestKey) await this.h.store.deleteMeta(`fixerdone:${picked.requestKey.toUpperCase()}`);
+    const offers = check.ok ? job.offers : job.offers.map((o) => (o === picked && o.status === 'done' ? { ...o, status: 'chosen' as const } : o));
+    await this.h.store.putMeta(`fixerjob:${jobId}`, { ...job, offers, check, trail: [...job.trail, { at: check.at, text: check.ok ? 'The site team says the work looks done.' : 'The site team says the work is not done.' }] });
     return { ok: check.ok, first: true };
   }
 
@@ -391,6 +403,7 @@ export class FixerDesk {
       const r = pickOffer(job, offer.fixerId, at);
       if (!r.ok) return fail('INVALID_STATE', r.problem);
       await this.h.store.putMeta(`fixerjob:${job.jobId}`, r.job);
+      if (job.issueKey) await this.h.note(job.issueKey, caller.accountId, 'fixer_picked', { fixer: offer.name, ...(offer.price !== undefined ? { amount: offer.price } : {}) }).catch(() => undefined);
       for (const o of r.job.offers) {
         if (!o.requestKey || o.fixerId.startsWith('demo-fixer-')) continue;
         if (o.status === 'chosen') await this.h.deps.jira.commentOnRequest(o.requestKey, 'You were chosen for this job. The person will contact you with the address.').catch(() => undefined);
@@ -428,7 +441,7 @@ export class FixerDesk {
       const all = await this.all(s);
       const want = clean(p?.fixer, 80).toLowerCase();
       const named = all.find((f) => f.status === 'approved' && f.name.toLowerCase() === want && f.trades.includes(trade));
-      const near = named ? [{ fixer: named, ...(nearestFixers([named], trade, zip, 1)[0]?.miles !== undefined ? { miles: nearestFixers([named], trade, zip, 1)[0].miles } : {}) }] : nearestFixers(all, trade, zip);
+      const near = named ? [nearestFixers([named], trade, zip, 1)[0] ?? { fixer: named }] : nearestFixers(all, trade, zip);
       if (!near.length) return ok({ sent: false, message: `No fixer in the SmartSnagFix network covers ${zip} for this yet.` });
       const claim = `fixeritem:${key}:${named?.id ?? 'near'}`;
       const prior = await this.h.store.getMeta<string>(claim);
@@ -445,7 +458,7 @@ export class FixerDesk {
       const summary = `Job: ${fixerTrade(trade)} near ${zip}, ${sn.room}`.slice(0, 200);
       const description = [`What needs fixing: ${sn.rawText}`, `Where: ${sn.room}`, 'Open this request to reply with a price and your earliest date, or decline.'].join('\n\n');
       const offers: FixerJob['offers'] = [];
-      for (const [i, { fixer, miles }] of near.entries()) {
+      for (const [i, { fixer, miles, bearing }] of near.entries()) {
         let requestKey: string | undefined;
         if (fixer.fictional || !s.portal) requestKey = `${jobId}-${i + 1}`;
         else if (fixer.accountId) {
@@ -453,10 +466,11 @@ export class FixerDesk {
           if (requestKey) await this.h.deps.jira.addRequestParticipants(requestKey, [fixer.accountId]).catch(() => undefined);
         }
         if (requestKey) await this.h.store.putMeta(`fixerreq:${requestKey}`, { jobId, fixerId: fixer.id });
-        offers.push({ fixerId: fixer.id, name: fixer.name, ...(miles !== undefined ? { miles } : {}), ...(requestKey ? { requestKey } : {}), status: 'sent' });
+        offers.push({ fixerId: fixer.id, name: fixer.name, ...(miles !== undefined ? { miles } : {}), ...(bearing !== undefined ? { bearing } : {}), ...(requestKey ? { requestKey } : {}), status: 'sent' });
       }
       const job: FixerJob = { jobId, by: caller.accountId, trade, zip, area: sn.room, defect: sn.rawText.slice(0, 300), answers: '', photoRead: '', issueKey: key, ...(item.photoKey ? { photoKey: item.photoKey } : {}), at, offers, trail: [{ at, text: `Sent to ${offers.map((o) => o.name).join(', ')}.` }] };
       await this.h.store.putMeta(`fixerjob:${jobId}`, job);
+      if (job.issueKey) await this.h.note(job.issueKey, caller.accountId, 'fixer_asked', { count: offers.length }).catch(() => undefined);
       return ok(this.sentView(job, false));
     });
   }
@@ -465,7 +479,7 @@ export class FixerDesk {
    * The newest fixer job sent for a punch item, whoever sent it (the owner or the site team), for the site team: each
    * offer with its price and earliest day, the pick and its price, and whether this person may pick (they sent it).
    */
-  itemFixerJob(caller: Caller, p: { issueKey?: unknown }): Promise<Result<{ jobId: string; rows: JobOfferRow[]; picked?: string; pickedPrice?: number; canPick: boolean } | null>> {
+  itemFixerJob(caller: Caller, p: { issueKey?: unknown }): Promise<Result<ItemFixerJob | null>> {
     return this.h.safe(async () => {
       const v = await this.siteTeam(caller);
       if ('ok' in v) return v;
@@ -478,10 +492,11 @@ export class FixerDesk {
       const fixers = await this.all(await this.h.store.getSettings());
       const rows = job.offers.map((o): JobOfferRow => {
         const f = fixers.find((x) => x.id === o.fixerId);
-        return { fixer: o.name, status: o.status, ...(o.price !== undefined ? { price: o.price } : {}), ...(o.earliest ? { earliest: o.earliest } : {}), ...(o.miles !== undefined ? { miles: o.miles } : {}), licence: f?.licence ?? '', licenceState: f?.licenceState ?? '', licenseUrl: f ? fixerLicenseUrl(f) : '', ...(f?.fictional ? { fictional: true as const } : {}) };
+        return { fixer: o.name, status: o.status, ...(o.price !== undefined ? { price: o.price } : {}), ...(o.earliest ? { earliest: o.earliest } : {}), ...(o.miles !== undefined ? { miles: o.miles } : {}), ...(o.bearing !== undefined ? { bearing: o.bearing } : {}), licence: f?.licence ?? '', licenceState: f?.licenceState ?? '', licenseUrl: f ? fixerLicenseUrl(f) : '', ...(f?.fictional ? { fictional: true as const } : {}) };
       });
       const picked = job.offers.find((o) => o.fixerId === job.pickedFixerId);
-      return ok({ jobId: job.jobId, rows, ...(picked ? { picked: picked.name, ...(picked.price !== undefined ? { pickedPrice: picked.price } : {}) } : {}), canPick: job.by === caller.accountId && !picked });
+      const done = picked?.doneAt && picked.finishedPhotoKey ? { done: { at: picked.doneAt, photoKey: picked.finishedPhotoKey }, ...(job.photoKey ? { report: job.photoKey } : {}), ...(job.check ? { check: job.check.ok ? ('done' as const) : ('not' as const) } : {}) } : {};
+      return ok({ jobId: job.jobId, rows, ...(picked ? { picked: picked.name, ...(picked.price !== undefined ? { pickedPrice: picked.price } : {}) } : {}), canPick: job.by === caller.accountId && !picked, ...done });
     });
   }
 }

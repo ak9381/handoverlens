@@ -258,6 +258,12 @@ async function linkage() {
       await page.getByTestId('vp-review-MS-WP-03').click();
       await page.locator('[data-testid="procedure-change-MS-WP-03"]').waitFor({ timeout: 10000 });
       await chk(page, true, `${width}px linkage: the mark opens the procedure changes for MS-WP-03`);
+      // Round 3, K8: every agent-written line names its agent; none says only Rovo or SmartSnagFix.
+      const dash = await call(page, 'getDashboard', {});
+      const plans = dash.ok ? dash.data.approvals.filter((a) => /^Ask .* fix plan/i.test(a.what)).map((a) => a.what) : [];
+      await chk(page, plans.length > 0 && plans.every((w) => w === 'Ask Penn for a fix plan'), `${width}px linkage: the fix plan asks name Penn (${[...new Set(plans)].join(', ')})`);
+      const card = await text(page, '[data-testid="procedure-changes"]');
+      await chk(page, !/Rovo's reading|Rovo picked|Rovo wrote/.test(card), `${width}px linkage: the change card's reading is Vera's`);
 
       await go(page, '?mock&role=qa');
       await page.getByTestId('waiting-open').click();

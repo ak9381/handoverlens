@@ -203,11 +203,22 @@ async function clear(): Promise<void> {
 }
 
 
+// shortcut: a page call made while a test call runs also skips the portal check; fine for the e2e suites, which wait on each call.
+let testCalls = 0;
+
 /** Mock mode only: what the e2e helpers read from the page, so they run on a production preview as on the dev server. */
 function testHook() {
   if (typeof window === 'undefined') return;
   (window as unknown as { __hlTest?: unknown }).__hlTest = {
-    call: async (name: string, payload?: unknown) => (await import('./api')).call(name, payload),
+    // A test's own call is not the portal page's: it may set up state with staff calls (the portal check in createMock).
+    call: async (name: string, payload?: unknown) => {
+      testCalls++;
+      try {
+        return await (await import('./api')).call(name, payload);
+      } finally {
+        testCalls--;
+      }
+    },
     previewNow,
     mayCall,
     portalCalls: [...PORTAL_CALLS],
@@ -314,6 +325,15 @@ export async function createMock() {
     const photoDataUrl = await new Promise<string>((res) => { const f = new FileReader(); f.onload = () => res(String(f.result)); f.readAsDataURL(blob); });
     jira.ownerRequests.set(key, { requestTypeId: PREVIEW_PORTAL.ownerRequestTypeId, reporterAccountId: me.accountId, summary: 'Unit 1401 stain on the hall bath ceiling', description: 'A brown stain on the hall bath ceiling in Unit 1401. It gets bigger after a shower upstairs.', photoDataUrl });
     if (!(await store.listSnags()).some((x) => x.ownerRequestKey === key)) await svc.ingestOwnerReport(key);
+  }
+  // ?view=portal&request=DCP-960&ownerof=HL-14 (mock only): this preview user reported HL-14 in the help center, so the
+  // portal draws it as the owner sees it (HL-14 came back as HL-19: the reopened card and the comeback's own card).
+  if (q.get('view') === 'portal' && opened && q.get('ownerof')) {
+    const sn = await store.getSnag(q.get('ownerof')!.toUpperCase());
+    const s = await store.getSettings();
+    if (!s.portal) await store.putSettings({ ...s, portal: PREVIEW_PORTAL });
+    jira.ownerRequests.set(opened, { requestTypeId: PREVIEW_PORTAL.ownerRequestTypeId, reporterAccountId: me.accountId, summary: sn?.rawText ?? '', description: '' });
+    if (sn && sn.ownerRequestKey !== opened) await store.putSnag({ ...sn, ownerRequestKey: opened, source: 'tenant' });
   }
   if (role) await svc.setActingRole(me, { role: role as any, issueKey: q.get('snag') ?? q.get('issue') ?? undefined, company: q.get('company') ?? undefined });
   // ?scan=plumbing (mock only): as if Rovo had just read a photo and called find-contractors, so the raise card shows
@@ -534,6 +554,8 @@ export async function createMock() {
     call: async (name: string, payload: any) => {
       // ?slowsetup=ms: each setup or reset call takes that long, as on a slow new site (the progress lines can be seen).
       await new Promise((r) => setTimeout(r, SETUP_CALLS.has(name) ? slowSetup : name === 'getSetup' ? slowSetupRead : 40));
+      // As src/index.ts: the portal page reaches only the portal's own calls (a staff call there is refused on a site).
+      if (q.get('view') === 'portal' && !testCalls && !mayCall(name, { moduleKey: 'hl-portal-step' })) return { ok: false, error: { code: 'FORBIDDEN_ROLE', message: 'This is not available in the portal.' } };
       perCall = memoStore(store);
       const fn = map[name] ?? (typeof S[name] === 'function' ? (p: any) => S[name](me, p) : null);
       if (!fn) return { ok: false, error: { code: 'NOT_FOUND', message: `No mock for ${name}` } };

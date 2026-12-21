@@ -10,3 +10,7 @@
 .hl-money-seg > i { position: relative; }
 .hl-money-cut { position: absolute; top: 0; right: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--hl-text) 0 2px, transparent 2px 5px); }
 .hl-mtag-layer .hl-mdisp svg { position: static; inset: auto; width: 12px; height: 12px; overflow: hidden; }
+/* An outside fixer's price on the unit, as quoted (round 3, K4): a neutral tagged cell, never in the money colors. */
+.hl-mquote { font-style: normal; display: inline-flex; align-items: center; gap: 2px; height: 18px; margin-left: 4px; padding: 0 4px; border: 1px solid var(--hl-border); border-radius: var(--hl-r-xs); background: var(--hl-bg); color: var(--hl-text); font-size: var(--hl-fs-micro); font-weight: 700; font-variant-numeric: tabular-nums; align-self: center; }
+.hl-mgrid-cell .hl-mquote { position: absolute; bottom: 2px; right: 2px; margin: 0; }
+.hl-mtag-layer .hl-mquote svg { position: static; inset: auto; width: 12px; height: 12px; overflow: hidden; }

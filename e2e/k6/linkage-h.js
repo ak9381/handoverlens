@@ -46,6 +46,11 @@ async function fixerJob() {
     ok(await seen(page, '[data-testid="item-offers"]'), 'fixerJob: the offers row shows on the item');
     const job = await call(page, 'itemFixerJob', { issueKey: 'HL-3' });
     ok(job.ok && job.data && job.data.rows.length > 0, 'fixerJob: the job is stored against HL-3');
+    // Round 3, K3: the job went to the fixer picked on the rings (one source), and the rings now draw the job's fixers,
+    // numbered as the item's offers row and the owner's are.
+    const slug = (n) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    ok(job.ok && job.data.rows.length === 1 && `nearby-row-${slug(job.data.rows[0].fixer)}` === loose, `fixerJob: the job went to the fixer picked on the rings (${job.ok ? job.data.rows.map((r) => r.fixer).join(', ') : ''}, ${loose})`);
+    ok(await until(page, (n) => document.querySelectorAll('[data-testid="who-can-fix"] .hl-proofmap-dot').length === n && /^1/.test(document.querySelector('[data-testid="item-offers"] .face')?.textContent ?? ''), job.ok ? job.data.rows.length : -1), 'fixerJob: the rings show the job\'s fixers, and the offers row numbers them the same');
     const reply = await call(page, 'fixerJobReply', { requestKey: `${job.data.jobId}-1`, price: 240, earliest: '2030-01-05' });
     ok(reply.ok, `fixerJob: the nearest fixer replies (${reply.ok ? '' : reply.error.message})`);
     await page.getByTestId('item-offers-refresh').click();
@@ -55,6 +60,19 @@ async function fixerJob() {
     ok(await seen(page, '[data-testid="item-fixer-picked"]'), 'fixerJob: the picked fixer sits in the slot');
     ok(/\$240/.test(await text(page, '[data-testid="item-fixer-picked"]')), 'fixerJob: with its price as a tag');
     await shot(page, 'F6-picked');
+    // Round 3, K4: the ask, the price and the pick are marks on HL-3's trail; the price is a tagged cell on its unit in
+    // the Money lens, as quoted, outside the pay app's dollars.
+    await page.goto(BASE + '?mock&role=qa&view=panel&issue=HL-3', { waitUntil: 'load' });
+    await page.getByTestId('chain').waitFor({ timeout: 15000 });
+    if (await page.locator('[data-testid="rest-toggle"][aria-expanded="false"]').count()) await page.getByTestId('rest-toggle').click();
+    await page.locator('[data-testid="more-trail"] > summary').click();
+    ok(await seen(page, '[data-testid="trail-fixer"]'), 'fixerJob: the trail carries the fixer job marks');
+    ok((await count(page, '[data-testid="trail-fixer-fixer_asked"]')) === 1 && /\$240/.test(await text(page, '[data-testid="trail-fixer-fixer_priced"]')) && /\$240/.test(await text(page, '[data-testid="trail-fixer-fixer_picked"]')), 'fixerJob: ask, the $240 price and the pick, one mark each');
+    await shot(page, 'K4-trail-marks');
+    await page.goto(BASE + '?mock&role=approver&tab=money', { waitUntil: 'load' });
+    const quoted = await seen(page, '[data-testid^="money-quote-"]', 15000);
+    ok(quoted && /\$240/.test(await text(page, '[data-testid^="money-quote-"]')), 'fixerJob: the Money lens tags the unit with the $240 quote');
+    await shot(page, 'K4-money-quote');
     await narrow(page, 'fixerJob');
     await noErrors('fixerJob', errors);
   } finally {

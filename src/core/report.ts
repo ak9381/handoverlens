@@ -7,6 +7,7 @@ import { rulesFor, type RulesPack } from './rules';
 import { personOf } from './sod';
 import { tradeName } from './scope';
 import { esc, expand, lozenge } from './html';
+import { fixerQuoteWords } from './fixerNetwork';
 
 
 const table = (rows: [string, unknown][]) =>
@@ -39,6 +40,8 @@ export function buildHandoverReport(input: {
   rules?: RulesPack;
   /** Demo-mode duty checks a single person overrode while playing two roles. */
   demoOverrides?: number;
+  /** An outside fixer's price on this item, as the fixer quoted it: a lozenge beside who pays, never added to it. */
+  fixerQuote?: { fixer: string; amount: number; picked: boolean; from?: true };
   /** What a person reads for the unit ("Unit 1204"); the stored id stays in the Unit row. */
   unitLabel?: string;
   /**
@@ -105,7 +108,7 @@ export function buildHandoverReport(input: {
     `<p>${[lozenge('Grey', /^\d/.test(unit) ? `Unit ${unit}` : unit), snag.room ? lozenge('Grey', snag.room) : '', lozenge('Grey', tradeName(String(snag.discipline))), snag.woId ? lozenge('Grey', snag.woId) : '', workorder?.contractorName ? lozenge('Grey', workorder.contractorName) : '', snag.signedBy ? lozenge('Green', 'Signed') : lozenge('Red', 'Not signed')].filter(Boolean).join(' ')}</p>`,
     `<blockquote><p>${esc(snag.rawText)}</p></blockquote>`,
     `<h2>Who pays</h2>`,
-    `<p>${payer ? `${lozenge(payer.status === 'confirmed' ? 'Green' : 'Yellow', payer.status === 'confirmed' ? 'Confirmed' : 'Draft')} ${lozenge('Grey', payer.payer)}` : lozenge('Grey', 'Not drafted')}</p>`,
+    `<p>${payer ? `${lozenge(payer.status === 'confirmed' ? 'Green' : 'Yellow', payer.status === 'confirmed' ? 'Confirmed' : 'Draft')} ${lozenge('Grey', payer.payer)}` : lozenge('Grey', 'Not drafted')}${input.fixerQuote ? ` ${lozenge('Grey', fixerQuoteWords(input.fixerQuote))}` : ''}</p>`,
     payer?.basis ? `<p>${esc(payer.basis)}</p>` : '',
     expand('Every detail of the item and who pays', [
     table([

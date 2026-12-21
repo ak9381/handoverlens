@@ -213,6 +213,9 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .hl-bells { list-style: none; margin: 0 0 var(--hl-s-100); padding: 0; display: flex; flex-wrap: wrap; gap: var(--hl-s-050); }
 .hl-bells li { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); color: var(--hl-subtle); }
 .hl-bells li.late, .hl-thread li[data-action="owner_nudged"] .hl-bell { color: var(--hl-fixing-text); }
+/* The fixer job's marks: a price is its own number beside the tag; QA's Not done in the open colour. */
+.hl-fixmarks li.priced { width: auto; grid-auto-flow: column; gap: 2px; padding: 0 6px; color: var(--hl-text); font-size: var(--hl-fs-micro); font-variant-numeric: tabular-nums; }
+.hl-fixmarks li.not { background: var(--hl-open-soft); color: var(--hl-open-text); }
 .hl-bell { display: inline-flex; align-self: center; color: var(--hl-subtle); }
 /* The gadget: the small tower (floors where a repair came back, red) beside the contractor record bars. */
 .hl-vp-gadget-body { display: flex; align-items: flex-start; gap: var(--hl-s-200); min-width: 0; }

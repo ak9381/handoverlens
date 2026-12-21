@@ -49,6 +49,20 @@ export type FixerJob = {
   trail: { at: string; text: string }[];
 };
 
+/**
+ * The one price a job shows beside its item (the Money lens, the record): the picked fixer's quote, else the lowest
+ * quote in with "from". As quoted by the fixer, never added to anything certified.
+ */
+export function jobQuote(job: Pick<FixerJob, 'offers' | 'pickedFixerId'>): { fixer: string; amount: number; picked: boolean; from?: true } | undefined {
+  const picked = job.offers.find((o) => o.fixerId === job.pickedFixerId);
+  if (picked?.price !== undefined) return { fixer: picked.name, amount: picked.price, picked: true };
+  const quoted = job.offers.filter((o) => o.price !== undefined && o.status === 'quoted').sort((a, b) => a.price! - b.price!);
+  return quoted.length ? { fixer: quoted[0].name, amount: quoted[0].price!, picked: false, ...(quoted.length > 1 ? { from: true as const } : {}) } : undefined;
+}
+
+/** "Leakwise Plumbing quoted $180, picked": the fixer's own price, as quoted. */
+export const fixerQuoteWords = (q: { fixer: string; amount: number; picked: boolean; from?: true }) => `${q.fixer} quoted ${q.from ? 'from ' : ''}$${q.amount}${q.picked ? ', picked' : ''}`;
+
 export const JOBS_PER_DAY = 3;
 export const FIXERS_PER_JOB = 3;
 export const FICTIONAL_FIXERS = 'These fixers come with Skyline. On your own property these are fixers who joined through your help center.';
