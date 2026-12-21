@@ -307,3 +307,11 @@ HL_ONLY=towerTags k6 run e2e/k6/live10.js       # towerTags, ownerSteps, rings, 
 # Agents lens; handoffs.js setupChecks (the checks as one row of marks); persona-vp.js day (the gadget's small tower and
 # record bars); sendlist.js (the crew's portal list as job tiles with their record on top).
 HL_ONLY=screens k6 run e2e/k6/agents.js         # screens (all 18 open-screens from tower and list, change card, Archie)
+# Lane K (21 Dec, linkage round 3): persona-resident.js portal (the owner card in the portal shows its stored photo by
+# ownerCardPhoto, portal calls only; ?ownerof=HL-14: "We reopened it as HL-19" scrolls to HL-19's own card);
+# persona-public.js fixer (QA's Not done shows the fixer both photos, theirs marked, Done open again; Looks done becomes
+# a Sign tile; the owner chip reads Ready to sign; the Owners lens draws the faces row with the $450 quote);
+# linkage-h.js fixerJob (the ring pick is sent the job by name and the rings draw its fixers numbered; the ask, price
+# and pick are trail marks; the Money lens tags the unit with the quote); handoffs.js changeCard (only the change's
+# comeback units stay red); persona-vp.js day (no witness in the out of line rows); agents.js linkage (Ask Penn for a
+# fix plan, Vera's reading). The mock now refuses non-portal calls on ?view=portal, as the resolver does.
