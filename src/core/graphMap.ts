@@ -411,7 +411,7 @@ export function approvalLines(facts: ItemFact[], filter: { trade?: string; contr
 
 // ---------- money status (billing group only) ----------
 
-export type HoldWhy = 'proof missing' | 'workers not seen' | 'over allowance' | 'came back' | 'already certified' | 'billed above the agreed price' | 'no price on the work order';
+export type HoldWhy = 'proof missing' | 'crew not seen' | 'over allowance' | 'came back' | 'already certified' | 'billed above the agreed price' | 'no price on the work order';
 /** A pay app line as SmartSnagFix checked it (src/core/vpTypes HeldLine): amounts only, never the rate. */
 export type MoneyLine = { amount: number; hold: number; reasons: string[] };
 export type MoneyFact = {
@@ -432,7 +432,7 @@ export type MoneyFact = {
   evidenceWaiting: number;
 };
 
-const WHY: [RegExp, HoldWhy][] = [[/not seen/, 'workers not seen'], [/over (allowance|contract)/, 'over allowance'], [/came back/, 'came back'], [/already (certified|counted)/, 'already certified'], [/^billed at/, 'billed above the agreed price']];
+const WHY: [RegExp, HoldWhy][] = [[/not seen/, 'crew not seen'], [/over (allowance|contract)/, 'over allowance'], [/came back/, 'came back'], [/already (certified|counted)/, 'already certified'], [/^billed at/, 'billed above the agreed price']];
 const whyOf = (r: string): HoldWhy => WHY.find(([re]) => re.test(r))?.[1] ?? 'proof missing';
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -461,7 +461,7 @@ export function moneyLine(m: MoneyFact): string {
   const billed = sumOf(m.lines.map((l) => l.amount));
   const status = m.certified ? `certified${m.certifiedBy ? ` by ${m.certifiedBy}` : ''}${m.certifiedAt ? ` on ${day(m.certifiedAt)}` : ''}` : 'not certified yet';
   const why = [...holdsByWhy(m.lines)].map(([w, g]) => `${w} ${money(g.amount, m.currency)} (${plural(g.lines, 'line')})`);
-  return `${m.contractor}, ${m.woId}, ${m.label} (${status}): billed ${money(billed, m.currency)}, ${m.certified ? 'certified' : 'certifiable'} ${money(round2(billed - held), m.currency)}, withheld ${money(held, m.currency)}.${why.length ? ` Withheld for ${why.join('; ')}.` : ''}${m.evidenceWaiting ? ` Crew evidence waiting for QA on ${plural(m.evidenceWaiting, 'day')}.` : ''}`;
+  return `${m.contractor}, ${m.woId}, ${m.label} (${status}): billed ${money(billed, m.currency)}, ${m.certified ? 'certified' : 'ready to certify'} ${money(round2(billed - held), m.currency)}, held ${money(held, m.currency)}.${why.length ? ` Held for ${why.join('; ')}.` : ''}${m.evidenceWaiting ? ` Crew evidence waiting for QA on ${plural(m.evidenceWaiting, 'day')}.` : ''}`;
 }
 
 export function moneyLabels(m: MoneyFact): string[] {
@@ -487,5 +487,5 @@ export function moneyLines(ms: MoneyFact[], filter: { trade?: string; contractor
   const want = ms.filter((m) => (!t || m.trade.toLowerCase().includes(t)) && (!c || m.contractor.toLowerCase().includes(c)));
   const held = want.filter((m) => m.lines.some((l) => l.hold > 0));
   const sorted = held.sort((a, b) => a.contractor.localeCompare(b.contractor) || a.woId.localeCompare(b.woId) || a.billNo.localeCompare(b.billNo, undefined, { numeric: true }));
-  return sorted.length ? sorted.map(moneyLine) : [`No money withheld on any pay app${t || c ? ` for ${[filter.trade, filter.contractor].filter(Boolean).join(', ')}` : ''}.`];
+  return sorted.length ? sorted.map(moneyLine) : [`No money held on any pay app${t || c ? ` for ${[filter.trade, filter.contractor].filter(Boolean).join(', ')}` : ''}.`];
 }

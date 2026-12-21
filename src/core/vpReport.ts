@@ -32,7 +32,7 @@ export const RULE_LABELS: Record<Discrepancy['rule'], string> = {
   comebacks_at_step: 'Comebacks at one step',
   held_grew: 'Held money grew',
   first_time_dropped: 'Proven first time dropped',
-  crew_above_headcount: 'Crew above headcount',
+  crew_above_headcount: 'Crew above the crew count',
   waiting_review: 'Waiting on a reviewer',
 };
 export const NOTHING_OUT = 'Nothing out of line by the rules this week.';

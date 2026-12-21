@@ -21,7 +21,7 @@ import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
 
 /** What a step waits on, for the VP's text and the weekly page: the video check is the site engineer's (no witness). */
-export const WAIT_WORDS = { claim_pending: 'claim on step %s waits on the costing engineer', witness_pending: 'video check on step %s waits on the site engineer', headcount_pending: 'headcount on step %s waits on QA' } as const;
+export const WAIT_WORDS = { claim_pending: 'claim on step %s waits on the costing engineer', witness_pending: 'video check on step %s waits on the site engineer', headcount_pending: 'crew count on step %s waits on QA' } as const;
 
 type Chain = GateInput & { plan?: ItemFacts['plan'] | null; rca?: ItemFacts['rca'] | null; payer?: ItemFacts['payer'] | null };
 

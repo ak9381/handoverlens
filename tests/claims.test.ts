@@ -417,7 +417,7 @@ describe('a step photo is used once', () => {
   });
 });
 
-describe('the witness confirms the headcount', () => {
+describe('the witness confirms the crew count', () => {
   /** HL-3 with a crew allowance of 2 on step 5 (the witnessed pressure test), recorded with 2 crew. */
   async function witnessedWithCrew() {
     const m = makeService();
@@ -445,7 +445,7 @@ describe('the witness confirms the headcount', () => {
     expect((await m.svc.witnessStage(m.w, { issueKey: 'HL-3', seq: 5, decision: 'rejected', reason: 'Gauge not visible' })).ok).toBe(true);
   });
 
-  it('same headcount: witnessed, nothing flagged', async () => {
+  it('same crew count: witnessed, nothing flagged', async () => {
     const m = await witnessedWithCrew();
     const r = await m.svc.witnessStage(m.w, { issueKey: 'HL-3', seq: 5, decision: 'witnessed', crewSeen: 2 });
     expect(r.ok && r.data.status).toBe('verified');
@@ -454,7 +454,7 @@ describe('the witness confirms the headcount', () => {
     expect(rec.claimFlag).toBeUndefined();
   });
 
-  it('a different headcount flags the claim for an engineer, even within the allowance', async () => {
+  it('a different crew count flags the claim for an engineer, even within the allowance', async () => {
     const m = await witnessedWithCrew();
     const r = await m.svc.witnessStage(m.w, { issueKey: 'HL-3', seq: 5, decision: 'witnessed', crewSeen: 1 });
     expect(r.ok && r.data.status).toBe('claim_pending');

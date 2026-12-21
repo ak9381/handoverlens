@@ -91,7 +91,7 @@ async function b7() {
   const { page } = o;
   try {
     await timed('b7-money', () => page.getByTestId('dash-tab-bills').click(), visible(page, '[data-testid="money-certify"]'));
-    ok((await words(page, '[data-testid="money-headline"]')) === '$2,060 is withheld of $2,754 billed on pay app 1.' && (await words(page, '[data-testid="money-certify"]')) === 'Certify $694', 'b7: $694 certifiable, $2,060 withheld of $2,754');
+    ok((await words(page, '[data-testid="money-headline"]')) === '$2,060 is held of $2,754 billed on pay app 1.' && (await words(page, '[data-testid="money-certify"]')) === 'Certify $694', 'b7: $694 certifiable, $2,060 withheld of $2,754');
     ok(await until(page, () => !!document.querySelector('[data-testid="money-tag-1302"], [data-testid="money-cell-1302"]'), null, 15000), 'b7: the building carries the dollars');
     await timed('b7-held', () => page.evaluate(() => document.querySelector('[data-testid="money-tag-1302"], [data-testid="money-cell-1302"]').click()), visible(page, '[data-testid="money-slot"]'));
     ok((await words(page, '[data-testid="money-slot"]')) === 'Step 6 photo', 'b7: the held unit shows the empty proof slot');

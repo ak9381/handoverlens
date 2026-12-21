@@ -188,7 +188,7 @@ export default function CrewToday({ refreshKey, onSaved, timeZone, initial, onTo
     <>
     <section className={`hl-dcard wide hl-crew${open ? ' open' : ''}`} data-testid="crew-today">
       <h2>
-        <Icon name="crew" size={16} /> Daily headcount, {fmtDate(`${d.day}T12:00:00Z`)}: <small className="hl-crew-state">{state}</small>
+        <Icon name="crew" size={16} /> Daily crew count, {fmtDate(`${d.day}T12:00:00Z`)}: <small className="hl-crew-state">{state}</small>
         {d.rows.length > 0 && <> <button type="button" className="hl-link" aria-expanded={open} aria-controls="crew-rows" data-testid="crew-today-open" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Count'}</button></>}
         {onTower && <> <button type="button" className="hl-link" data-testid="crew-today-tower" onClick={onTower}>Crew on the tower</button></>}
       </h2>

@@ -174,7 +174,7 @@ export class MaterialsDesk {
     const blocked = await this.h.guard(v, c.snag);
     if (blocked) return { stop: blocked };
     if (!c.plan || c.plan.status !== 'approved' || !c.procedure) {
-      return { stop: fail('INVALID_STATE', `The materials for ${key} are drafted once its fix plan is approved. The approving engineer approves the plan first.`) };
+      return { stop: fail('INVALID_STATE', `The materials for ${key} are drafted once its fix plan is approved. The approver approves the plan first.`) };
     }
     const steps = new Map(c.procedure.steps.map((st) => [st.stepId, st]));
     const planned = c.plan.stages.filter((st) => !st.removed).map((st) => steps.get(st.stepId)).filter((st): st is Step => !!st);
@@ -289,7 +289,7 @@ export class MaterialsDesk {
           ? reconLines.some((l) => l.status === 'open' || l.status === 'waiting_second') ? 'Reconciled at sign-off. An excess is waiting for a decision on the bill check.' : 'Reconciled at sign-off.'
           : !request || sentBack
             ? open
-              ? `${sentBack ? `Sent back: ${request!.approval!.sentBack!.reason}. ` : ''}A person (QA or the approving engineer) sends it from the SmartSnagFix panel. Nothing is requested until then.`
+              ? `${sentBack ? `Sent back: ${request!.approval!.sentBack!.reason}. ` : ''}A person (QA or the approver) sends it from the SmartSnagFix panel. Nothing is requested until then.`
               : `${key} is closed, so nothing more is requested for it.`
             : approval?.blocked
               ? approval.blocked
@@ -316,7 +316,7 @@ export class MaterialsDesk {
         ? supply.some((sp) => sp.from === 'work order')
           ? `${supply.filter((sp) => sp.from === 'work order').map((sp) => sp.name).join(', ')}: not on the Materials policy, so who supplies comes from the work order. A person decides the rest.`
           : `Follows ${policyCite(pinned)}.`
-        : `${NO_POLICY}, so who supplies comes from the work order and the approving engineer approves.`,
+        : `${NO_POLICY}, so who supplies comes from the work order and the approver approves.`,
       ...(taxNote(policy) ? { taxNote: taxNote(policy) } : {}),
       supply,
       ...(approval && !sentBack ? { approval } : {}),
@@ -442,7 +442,7 @@ export class MaterialsDesk {
       const { v, wo, key } = x;
       const site = await this.h.deps.jira.siteUrl().catch(() => '');
       const withUrl = (r: MaterialsRequest) => ({ ...r, ...(site ? { url: `${site}/browse/${r.issueKey}` } : {}) });
-      if (!x.staff) return fail('FORBIDDEN_ROLE', 'QA or the approving engineer sends a materials request. A contractor cannot.');
+      if (!x.staff) return fail('FORBIDDEN_ROLE', 'QA or the approver sends a materials request. A contractor cannot.');
       const sentBack = approvalStatus(x.request?.approval) === 'sent_back';
       if (x.request && !sentBack) return ok({ request: withUrl(x.request), existing: true });
       if (x.lines.length === 0) return fail('INVALID_STATE', 'The approved steps carry no material allowance, so there is nothing to request.');
@@ -466,7 +466,7 @@ export class MaterialsDesk {
     return this.h.safe(async () => {
       const x = await this.ctx(caller, p?.issueKey);
       if ('stop' in x) return x.stop;
-      if (!x.staff) return fail('FORBIDDEN_ROLE', 'QA or the approving engineer asks for extra materials. A contractor cannot.');
+      if (!x.staff) return fail('FORBIDDEN_ROLE', 'QA or the approver asks for extra materials. A contractor cannot.');
       if (!x.open) return fail('INVALID_STATE', `${x.key} is closed, so nothing more is requested for it.`);
       if (approvalStatus(x.request?.approval) !== 'approved' || !x.request) return fail('INVALID_STATE', 'An extra request comes after the first materials request is approved.');
       const reason = reasonCode(p?.reason);
@@ -555,7 +555,7 @@ export class MaterialsDesk {
   private async storeStaff(caller: Caller, what: string): Promise<Viewer | Result<never>> {
     const v = await this.h.viewer(caller);
     if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-    if (v.persona !== 'developer' || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', `Site staff (QA or the approving engineer) ${what}.`);
+    if (v.persona !== 'developer' || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', `Site staff (QA or the approver) ${what}.`);
     return v;
   }
 
@@ -577,7 +577,7 @@ export class MaterialsDesk {
     return this.h.safe(async () => {
       const x = await this.ctx(caller, p?.issueKey);
       if ('stop' in x) return x.stop;
-      if (!x.staff) return fail('FORBIDDEN_ROLE', 'Site staff (QA or the approving engineer) record an issue slip. A contractor cannot.');
+      if (!x.staff) return fail('FORBIDDEN_ROLE', 'Site staff (QA or the approver) record an issue slip. A contractor cannot.');
       if (!x.open) return fail('INVALID_STATE', `${x.key} is closed, so nothing more is issued for it.`);
       if (!x.wo) return fail('INVALID_STATE', `${x.key} has no work order, so there is no contractor to issue to.`);
       const checked = checkIssue(x.request, p);
@@ -622,7 +622,7 @@ export class MaterialsDesk {
     return this.h.safe(async () => {
       const x = await this.ctx(caller, p?.issueKey);
       if ('stop' in x) return x.stop;
-      if (!x.staff) return fail('FORBIDDEN_ROLE', 'Site staff (QA or the approving engineer) record a return. A contractor cannot.');
+      if (!x.staff) return fail('FORBIDDEN_ROLE', 'Site staff (QA or the approver) record a return. A contractor cannot.');
       const checked = checkReturn(x.request, p);
       if (!checked.ok) return fail('VALIDATION', checked.message);
       const item = checked.item;
@@ -745,7 +745,7 @@ export class MaterialsDesk {
         canApprove: v.role === 'approver' && !!d,
         note: pinned
           ? newer ? `SmartSnagFix runs on ${policyCite(pinned)}. The page is now v${newer.version}; a person approves the new version before it applies.` : `SmartSnagFix runs on ${policyCite(pinned)}.`
-          : d ? 'A Materials policy page is drafted. It applies once the approving engineer approves it.' : `${NO_POLICY}. Until then who supplies comes from each work order and the approving engineer approves.`,
+          : d ? 'A Materials policy page is drafted. It applies once the approver approves it.' : `${NO_POLICY}. Until then who supplies comes from each work order and the approver approves.`,
       });
     });
   }
@@ -787,7 +787,7 @@ export class MaterialsDesk {
     return this.h.safe(async () => {
       const v = await this.h.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-      if (v.role !== 'approver' || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The approving engineer approves the Materials policy. Switch to Approver ("Acting as" on the SmartSnagFix page).');
+      if (v.role !== 'approver' || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The approver approves the Materials policy. Switch to Approver ("Acting as" on the SmartSnagFix page).');
       const s = await this.store.getSettings();
       const d = s.materialsPolicyDraft;
       if (!d) return fail('INVALID_STATE', 'There is no Materials policy page waiting for approval.');

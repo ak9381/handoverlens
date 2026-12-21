@@ -164,7 +164,7 @@ function crewBlock(id: string, kv: Map<string, string>): CrewBlock | string {
   const sheetTaken = kv.get('sheettaken');
   if (sheetTaken !== undefined && Number.isNaN(Date.parse(sheetTaken))) return 'The photo time is not readable.';
   const names = (kv.get('names') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-  if (!names.length) return 'The message names no workers.';
+  if (!names.length) return 'The message names no crew.';
   const note = kv.get('note');
   return { kind: 'crew', id, day, photos, ...(sheetFile ? { sheet: { photo: sheetFile, ...(sheetTaken ? { taken: sheetTaken } : {}) } } : {}), names, ...(note ? { note } : {}) };
 }

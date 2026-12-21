@@ -47,10 +47,10 @@ export function checkMuster(p: { headcount?: unknown; names?: unknown }): { ok: 
   const raw = p?.headcount;
   const n = Number(raw);
   if (raw === undefined || raw === null || raw === '' || !Number.isInteger(n) || n < 0) return { ok: false, message: 'Enter the crew you counted on site as a whole number (0 or more).' };
-  if (n > MUSTER_CAP) return { ok: false, message: `That headcount looks wrong. Enter at most ${MUSTER_CAP}.` };
+  if (n > MUSTER_CAP) return { ok: false, message: `That crew count looks wrong. Enter at most ${MUSTER_CAP}.` };
   const list = Array.isArray(p.names) ? p.names : typeof p.names === 'string' ? p.names.split(/[,\n]/) : [];
   const names = list.map((x) => String(x ?? '').trim().slice(0, 40)).filter(Boolean).slice(0, MUSTER_CAP);
-  if (names.length > n) return { ok: false, message: `You listed ${names.length} names for a headcount of ${n}.` };
+  if (names.length > n) return { ok: false, message: `You listed ${names.length} names for a crew count of ${n}.` };
   return { ok: true, headcount: n, ...(names.length ? { names } : {}) };
 }
 
@@ -154,7 +154,7 @@ export function labourDays(rows: BillRow[], musters: Muster[]): LabourDay[] {
 /** "claimed 5, seen on site 3, 3 named, procedure allows 2" for one day. */
 export function labourDayLine(d: LabourDay): string {
   const allows = d.allowed !== undefined ? `, procedure allows ${d.allowed}` : '';
-  if (d.noMuster) return `claimed ${d.claimed}, no headcount${allows}`;
+  if (d.noMuster) return `claimed ${d.claimed}, no crew count${allows}`;
   return `claimed ${d.claimed}, seen on site ${d.seen}${d.named ? `, ${d.named} named` : ''}${allows}`;
 }
 

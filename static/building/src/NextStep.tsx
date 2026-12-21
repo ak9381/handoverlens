@@ -17,8 +17,8 @@ const WHAT: Record<Decision, (step?: number) => string> = {
   confirm: () => 'confirm the cause',
   dispute: () => 'settle who pays',
 };
-const WHO: Record<Decision, string> = { triage: 'QA', witness: 'The site engineer', video: 'The contractor', claim: 'The site engineer', headcount: 'Someone on site', sign: 'The site engineer', plan: 'The approving engineer', record: 'The contractor', confirm: 'QA', dispute: 'The approving engineer' };
-const ROLE_WHO: Record<string, string> = { QA: 'The site engineer', contractor: 'The contractor', approver: 'The approving engineer' };
+const WHO: Record<Decision, string> = { triage: 'QA', witness: 'The site engineer', video: 'The contractor', claim: 'The site engineer', headcount: 'Someone on site', sign: 'The site engineer', plan: 'The approver', record: 'The contractor', confirm: 'QA', dispute: 'The approver' };
+const ROLE_WHO: Record<string, string> = { QA: 'The site engineer', contractor: 'The contractor', approver: 'The approver' };
 const MY_ROLE: Record<string, string> = { qa: 'QA', contractor: 'contractor', approver: 'approver' };
 
 /**

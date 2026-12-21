@@ -18,7 +18,7 @@ const row = (r: Partial<BillRow>): BillRow => ({ issueKey: 'HL-1', unitId: 'A-01
 const membrane = { crewClaimed: 5, crewAllowed: 2, crewAccepted: 2, crewOver: 3, materialName: 'Membrane', materialUnit: 'gal', materialClaimed: 1.2, materialAllowed: 1.5, materialAccepted: 1.2, materialOver: 0, status: 'waiting' as const };
 
 describe('rate math (core)', () => {
-  it('labour: claimed crew x one day x rate; certified uses the accepted crew; withheld is the difference', () => {
+  it('labour: claimed crew x one day x rate; certified uses the accepted crew; held is the difference', () => {
     const s = billStatement(wo({ labourRate: 300 }), [row({ crewClaimed: 5, crewAllowed: 2, crewAccepted: 2, crewOver: 3, status: 'waiting' })]);
     expect(s.rows[0]).toMatchObject({ claimedAmount: 1500, certifiedAmount: 600, withheldAmount: 900 });
     expect(s.amounts).toEqual({ claimed: 1500, certified: 600, withheld: 900, priced: 1, noRate: 0 });
@@ -69,7 +69,7 @@ async function statements(m: ReturnType<typeof makeService>, p: { woId?: string;
 }
 
 describe('rates in the bill check (service)', () => {
-  it('the demo work orders carry rates with no label; the waiting crew over the allowance is withheld', async () => {
+  it('the demo work orders carry rates with no label; the waiting crew over the allowance is held', async () => {
     const m = await seeded();
     const rate = WORK_ORDERS.find((w) => w.woId === WO)!.labourRate!;
     expect(rate).toBeGreaterThan(0);
@@ -89,7 +89,7 @@ describe('rates in the bill check (service)', () => {
     const m = await seeded();
     const s = (await statements(m)).statements[0];
     const lines = billCsv(s).trimEnd().split('\r\n');
-    expect(lines[0]).toMatch(/,Currency,Claimed amount,Certified amount,Withheld amount,Rate note$/);
+    expect(lines[0]).toMatch(/,Currency,Claimed amount,Certified amount,Held amount,Rate note$/);
     expect(lines.find((l) => l.includes(`,${VARIANCE},`) && l.includes(',6,'))).toMatch(/,USD,\d+,\d+,\d+,$/);
     expect(lines.some((l) => /,USD,,,,no rate for /.test(l))).toBe(true);
   });

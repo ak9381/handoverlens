@@ -275,7 +275,7 @@ describe('back-charge ledger (service)', () => {
     expect(aq.ok && aq.data.cards.find((x) => x.chargeLine)?.chargeLine).toBe('AquaSeal Contractors: no back-charges; 4 cured by the contractor.');
   });
 
-  it('issuing is the billing engineer\'s only: QA (no Jira admin) and the contractor are refused, the approver issues once', async () => {
+  it('issuing is the approver\'s only: QA (no Jira admin) and the contractor are refused, the approver issues once', async () => {
     const { svc, as, store, jira } = await setup();
     // The billing engineer is an approver or a Jira admin (as for certifying a pay app): QA who is no admin is refused.
     jira.admins = new Set();

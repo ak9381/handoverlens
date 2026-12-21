@@ -85,7 +85,7 @@ export default function Admin() {
     setBusy(true);
     const r = await call<{ url: string; title: string; fromLibrary: boolean; problems: string[] }>('draftLocalRules', { country });
     setBusy(false);
-    setRulesMsg(r.ok ? { kind: r.data.problems.length ? 'warning' : 'success', text: `Drafted "${r.data.title}"${r.data.fromLibrary ? ' from the cited library' : ''}.${r.data.problems.length ? ` Still to fill: ${r.data.problems.join('; ')}.` : ' The approving engineer approves it next.'}`, url: r.data.url } : { kind: 'error', text: r.error.message });
+    setRulesMsg(r.ok ? { kind: r.data.problems.length ? 'warning' : 'success', text: `Drafted "${r.data.title}"${r.data.fromLibrary ? ' from the cited library' : ''}.${r.data.problems.length ? ` Still to fill: ${r.data.problems.join('; ')}.` : ' The approver approves it next.'}`, url: r.data.url } : { kind: 'error', text: r.error.message });
     load();
   };
   const approveRules = async (demoOverride = false) => {
@@ -246,7 +246,7 @@ export default function Admin() {
           </div>
           {st.rulesDraft && rowsAsk && <RowReasons ask={rowsAsk} reasons={reasons} onChange={(k, v) => setReasons({ ...reasons, [k]: v })} />}
           {st.rulesDraft && rowsAsk && reasonsWhy(rowsAsk, reasons) && <span className="hl-why">{reasonsWhy(rowsAsk, reasons)}</span>}
-          <span className="hl-field-help" id="adm-country-help">The draft is a cited Confluence page. The approving engineer approves it before any due date changes.</span>
+          <span className="hl-field-help" id="adm-country-help">The draft is a cited Confluence page. The approver approves it before any due date changes.</span>
         </div>
         <Notice msg={rulesMsg}>
           {rulesMsg?.url && <> <a href={rulesMsg.url} target="_blank" rel="noreferrer">Open the page</a></>}

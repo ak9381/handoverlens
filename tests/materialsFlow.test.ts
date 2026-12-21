@@ -265,7 +265,7 @@ describe('approval against the policy limits', () => {
     expect((await view(ctx)).approval?.blocked).toContain('Add a row to the Approvals table');
   });
 
-  it('no rate at all: a quantity-only approval by the policy approver; no policy: the approving engineer', async () => {
+  it('no rate at all: a quantity-only approval by the policy approver; no policy: the approver', async () => {
     const ctx = await site((d) => (d.supply[0][1] = 'contractor'));
     await send(ctx); // Thinset only, which has no rate
     const a = (await view(ctx, meera)).approval!;
@@ -275,7 +275,7 @@ describe('approval against the policy limits', () => {
     const bare = await site();
     await bare.store.putSettings({ ...(await bare.store.getSettings()), materialsPolicy: undefined });
     await send(bare);
-    expect((await view(bare)).approval).toMatchObject({ needs: 'the approving engineer' });
+    expect((await view(bare)).approval).toMatchObject({ needs: 'the approver' });
     expect(code(await approve(bare, quinn))).toBe('FORBIDDEN_ROLE');
     expect((await approve(bare)).ok).toBe(true);
   });

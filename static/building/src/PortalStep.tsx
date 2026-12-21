@@ -569,7 +569,7 @@ function ContractorStep() {
       {v.payer && (
         <PortalPayer payer={v.payer} onDispute={async (reason) => {
           const r = await call('portalDisputePayer', { reason, requestKey: requestParam() });
-          setMsg(r.ok ? { kind: 'success', text: 'Your dispute is sent. The approving engineer decides with a reason.' } : { kind: 'error', text: r.error.message });
+          setMsg(r.ok ? { kind: 'success', text: 'Your dispute is sent. The approver decides with a reason.' } : { kind: 'error', text: r.error.message });
           if (r.ok) await load();
           return r.ok;
         }} />

@@ -54,12 +54,12 @@ describe('held pay app lines', () => {
     expect(lines.find((l) => l.lineNo === 1 && l.billNo === 'RA-1')).toMatchObject({ issueKey: 'HL-10', seq: 6 });
   });
 
-  it('Bills tab sheet unchanged: Pay app #1 billed 2754, certifiable 694, hold 2060', async () => {
+  it('Bills tab sheet unchanged: Pay app #1 billed 2754, ready to certify 694, hold 2060', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'approver' });
     const r = data(await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' }));
     expect(r.sheet.totals).toMatchObject({ billed: 2754, certifiable: 694, hold: 2060 });
-    expect(sheetTotalsLine(r.sheet)).toBe('Billed $2,754; Certifiable $694; Pay app #1 withheld $2,060');
+    expect(sheetTotalsLine(r.sheet)).toBe('Billed $2,754; Ready to certify $694; Pay app #1 held $2,060');
   });
 });
 
@@ -116,7 +116,7 @@ describe('VP summary', () => {
     expect(!other.ok && other.error.code).toBe('NOT_FOUND');
   });
 
-  it('discrepancies on the seed: comebacks at step 8, held grew on WO-113, HL-10 step 6 crew above headcount; first time drop does not fire', async () => {
+  it('discrepancies on the seed: comebacks at step 8, held grew on WO-113, HL-10 step 6 crew above crew count; first time drop does not fire', async () => {
     const m = await seeded();
     const d = data(await m.vp.getVpSummary(me, {})).discrepancies;
     const by = Object.fromEntries(d.map((x) => [x.rule, x]));
@@ -130,7 +130,7 @@ describe('VP summary', () => {
     expect(d.map((x) => order.indexOf(x.rule))).toEqual([...d.map((x) => order.indexOf(x.rule))].sort((a, b) => a - b));
   });
 
-  it('owner 15 Dec: crew above headcount clears only when QA accepts the crew evidence, not when the claim is accepted', async () => {
+  it('owner 15 Dec: crew above crew count clears only when QA accepts the crew evidence, not when the claim is accepted', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'qa' });
     expect((await m.svc.reviewClaim(me, { issueKey: 'HL-10', seq: 6, decision: 'accept', reason: 'Extra hand to carry tiles' })).ok).toBe(true);

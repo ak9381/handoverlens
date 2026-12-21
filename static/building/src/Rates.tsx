@@ -167,7 +167,7 @@ export default function Rates() {
           </div>
         )}
       </div>
-      <div className="hl-field-help">Your own rates. Blank means no rate. <Why>Labor is per person-day: each day, the crew claimed up to the crew counted on site that day (the daily headcount). Material is per unit. Rows with no rate stay out of the bill check totals.</Why></div>
+      <div className="hl-field-help">Your own rates. Blank means no rate. <Why>Labor is per person-day: each day, the crew claimed up to the crew counted on site that day (the daily crew count). Material is per unit. Rows with no rate stay out of the bill check totals.</Why></div>
       <ul className="hl-rate-list">
         {d.workorders.map((w) => (
           <li key={w.woId} data-testid={`rates-${w.woId}`} className={edit?.woId === w.woId ? 'editing' : undefined}>

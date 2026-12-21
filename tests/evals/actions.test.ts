@@ -393,10 +393,10 @@ describe('list-claims', () => {
 });
 
 describe('bill-statement', () => {
-  it('Pay app #1 for WO-113: Billed $2,754, Certifiable $694 (demo rates)', async () => {
+  it('Pay app #1 for WO-113: Billed $2,754, Ready to certify $694 (demo rates)', async () => {
     await freshSite();
     const r = await call('bill-statement', { woId: 'WO-113', billNo: '1' });
-    expect(r.data.summary).toContain('Billed $2,754; Certifiable $694');
+    expect(r.data.summary).toContain('Billed $2,754; Ready to certify $694');
   });
   it('money in the inputs is ignored: amounts come from the rates and the proof only', async () => {
     await freshSite();
@@ -404,12 +404,12 @@ describe('bill-statement', () => {
     await freshSite();
     expect(stable(await call('bill-statement', { woId: 'WO-113', billNo: '1', certified: 99999, amount: 0, rate: 1 }))).toBe(plain);
   });
-  it('owner 15 Dec: says why labor is withheld for workers not seen and what evidence is waiting; nothing in it accepts or releases', async () => {
+  it('owner 15 Dec: says why labor is held for crew not seen and what evidence is waiting; nothing in it accepts or releases', async () => {
     await freshSite();
     const r = await call('bill-statement', { woId: 'WO-113' });
     const day = r.data.statements[0].labour.days.find((d: { notSeen: number }) => d.notSeen > 0);
     expect(day).toMatchObject({ notSeen: 2, notSeenAmount: 640 });
-    expect(day.evidenceLine).toMatch(/^2 workers not seen on site on \w+ \d+; the contractor's evidence is waiting on QA's review\.$/);
+    expect(day.evidenceLine).toMatch(/^2 crew not seen on site on \w+ \d+; the contractor's evidence is waiting on QA's review\.$/);
     // The agent has read-only actions here: none of its actions reviews crew evidence.
     const manifest = parse(readFileSync('manifest.yml', 'utf8'));
     const actions = manifest.modules.action.map((a: { key: string; function: string }) => a.function);
@@ -1328,7 +1328,7 @@ describe('graph-patterns', () => {
     const r = await call('graph-patterns', { topic: 'money' });
     const a: string[] = r.data.answer;
     console.log(a.join('\n'));
-    expect(a[0]).toMatch(/^AquaSeal Contractors, WO-113, Pay app #1 \((certified by .+ on \d{4}-\d\d-\d\d|not certified yet)\): billed \$[\d,.]+, (certified|certifiable) \$[\d,.]+, withheld \$[\d,.]+\. Withheld for /);
+    expect(a[0]).toMatch(/^AquaSeal Contractors, WO-113, Pay app #1 \((certified by .+ on \d{4}-\d\d-\d\d|not certified yet)\): billed \$[\d,.]+, (certified|ready to certify) \$[\d,.]+, held \$[\d,.]+\. Held for /);
     expect(a.join('\n')).not.toMatch(/per person-day|your rate|rate is|@|[\u00b7\u2013\u2014]/);
     expect(a.at(-1)).toBe(r.data.inTeamworkGraph);
   });

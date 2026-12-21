@@ -41,8 +41,8 @@ export class DisputeDesk {
     const payer = c.payer;
     if (company(c.snag.woId) !== v.company && company(payer?.payerWoId) !== v.company) return fail('NOT_FOUND', `${c.snag.issueKey} is not in your queue.`);
     if (!payer) return fail('INVALID_STATE', 'Who pays is not drafted yet.');
-    if (payer.dispute && !payer.dispute.decision) return fail('INVALID_STATE', 'You already disputed it. The approving engineer decides next.');
-    if (payer.dispute?.decision) return fail('INVALID_STATE', 'The approving engineer already decided your dispute.');
+    if (payer.dispute && !payer.dispute.decision) return fail('INVALID_STATE', 'You already disputed it. The approver decides next.');
+    if (payer.dispute?.decision) return fail('INVALID_STATE', 'The approver already decided your dispute.');
     const reason = clean(p?.reason);
     if (reason.length < 5 || reason.length > 500) return fail('VALIDATION', 'Say why you disagree (5 to 500 characters).');
     const next: PayerDraft = { ...payer, status: 'draft', confirmedBy: undefined, confirmedAt: undefined, dispute: { by: v.actorId, at: this.h.now(), reason, company: v.company } };
@@ -59,7 +59,7 @@ export class DisputeDesk {
     return this.h.safe(async () => {
       const v = await this.h.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-      if (v.persona !== 'developer' || v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approving engineer decides a dispute. Switch to Approver.');
+      if (v.persona !== 'developer' || v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approver decides a dispute. Switch to Approver.');
       const c = await this.h.loadChain(String(p?.issueKey ?? '').trim().toUpperCase());
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const payer = c.payer;

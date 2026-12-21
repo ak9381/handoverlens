@@ -175,13 +175,13 @@ describe('graph mapping: decisions and money (owner, 15 Dec)', () => {
     expect(o.permissions).toEqual([{ accessControls: [{ principals: [{ type: 'GROUP', id: BILLING_GROUP }] }] }]);
     expect(o.parentKey).toEqual({ type: 'atlassian:document', value: { entityId: graphIds.workOrder('WO-113') } });
     const text: string = o['atlassian:document'].content.text;
-    expect(text).toBe('AquaSeal Contractors, WO-113, Pay app #1 (certified by Megan Shaw on 2026-12-10): billed $2,760, certified $1,720, withheld $1,040. Withheld for workers not seen $640 (1 line); over allowance $100 (1 line); proof missing $200 (1 line); billed above the agreed price $100 (1 line). Crew evidence waiting for QA on 1 day.');
+    expect(text).toBe('AquaSeal Contractors, WO-113, Pay app #1 (certified by Megan Shaw on 2026-12-10): billed $2,760, certified $1,720, held $1,040. Held for crew not seen $640 (1 line); over allowance $100 (1 line); proof missing $200 (1 line); billed above the agreed price $100 (1 line). Crew evidence waiting for QA on 1 day.');
     expect(JSON.stringify(o)).not.toMatch(/\$480|\$320\.00|per person-day|your rate|per lot/);
-    expect(o['atlassian:document'].labels).toEqual(expect.arrayContaining(['money', 'certified', 'withheld:workers-not-seen', 'withheld:over-allowance', 'evidence-waiting']));
+    expect(o['atlassian:document'].labels).toEqual(expect.arrayContaining(['money', 'certified', 'withheld:crew-not-seen', 'withheld:over-allowance', 'evidence-waiting']));
   });
 
   it('a held line splits by the quantities its reasons name', () => {
-    expect(Object.fromEntries(holdsByWhy([{ amount: 900, hold: 900, reasons: ['1 not seen on site', '2 no headcount that day'] }]))).toEqual({ 'workers not seen': { lines: 1, amount: 300 }, 'proof missing': { lines: 1, amount: 600 } });
+    expect(Object.fromEntries(holdsByWhy([{ amount: 900, hold: 900, reasons: ['1 not seen on site', '2 no crew count that day'] }]))).toEqual({ 'crew not seen': { lines: 1, amount: 300 }, 'proof missing': { lines: 1, amount: 600 } });
   });
 });
 

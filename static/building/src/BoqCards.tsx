@@ -24,7 +24,7 @@ export function FoldLine({ what, amount, open, onToggle, controls, testid }: { w
 }
 
 /** "$960 withheld", "nothing withheld" or "no rates entered", for a fold line. */
-export const heldWords = (withheld: number, priced: boolean, currency: string) => (!priced ? 'no rates entered' : withheld > 0 ? `${money(withheld, currency)} withheld` : 'nothing withheld');
+export const heldWords = (withheld: number, priced: boolean, currency: string) => (!priced ? 'no rates entered' : withheld > 0 ? `${money(withheld, currency)} held` : 'nothing held');
 
 type Card = BoqStatus['cards'][number];
 
@@ -40,7 +40,7 @@ function CardBox({ c, currency }: { c: Card; currency: string }) {
     <div className={`hl-boqcard${c.exception ? ' over' : ''}`} data-testid={`boq-card-${c.code}`}>
       <div className="hl-boqcard-head">
         <b>{c.code} <span>{c.description}</span></b>
-        <span className={`hl-tag ${c.exception ? 'open' : 'verified'}`}>{c.exception ? 'Withheld' : 'Clear'}</span>
+        <span className={`hl-tag ${c.exception ? 'open' : 'verified'}`}>{c.exception ? 'Held' : 'Clear'}</span>
       </div>
       <span className="hl-sr" data-sr data-testid={`boq-line-${c.code}`}>{c.line.replace(`${c.code} ${c.description}, `, '')}</span>
       <div className="hl-boqbar" aria-hidden="true" title={`Inspected ${trim(c.done)} ${c.unit}${c.boq ? `, billed ${trim(billed)}` : ''}, contract ${trim(c.contractQty)}${c.rate !== undefined ? `, ${money(c.rate, currency)} per ${c.unit}` : ', no rate'}`}>
@@ -49,18 +49,18 @@ function CardBox({ c, currency }: { c: Card; currency: string }) {
         <span className="hl-boqbar-n"><b>{trim(c.done)}</b> of {trim(c.contractQty)} {c.unit} inspected</span>
       </div>
       {lab && (
-        <div className="hl-boqbar" aria-hidden="true" title={`Labor billed ${trim(lab.billed)}, seen on site ${trim(lab.seen)}${lab.justified !== undefined ? `, justified ${trim(lab.justified)} at your norm` : ''}, certifiable ${trim(lab.certifiable)} person-days`}>
+        <div className="hl-boqbar" aria-hidden="true" title={`Labor billed ${trim(lab.billed)}, seen on site ${trim(lab.seen)}${lab.justified !== undefined ? `, justified ${trim(lab.justified)} at your norm` : ''}, ready to certify ${trim(lab.certifiable)} person-days`}>
           <Icon name="crew" size={15} />
           <ProgressBar fill={lab.certifiable} outline={lab.billed} scale={Math.max(lab.billed, lab.seen, 1e-9)} held={lab.certifiable < lab.billed} label="" />
-          <span className="hl-boqbar-n"><b>{trim(lab.certifiable)}</b> of {trim(lab.billed)} person-days certifiable</span>
+          <span className="hl-boqbar-n"><b>{trim(lab.certifiable)}</b> of {trim(lab.billed)} person-days ready to certify</span>
         </div>
       )}
-      <span className="hl-sr" data-sr>SOV billed {trim(billed)} {c.unit}, certifiable {trim(c.boq?.certifiable ?? 0)}{lab ? `. Labor billed ${trim(lab.billed)}, certifiable ${trim(lab.certifiable)} person-days` : ''}.</span>
+      <span className="hl-sr" data-sr>SOV billed {trim(billed)} {c.unit}, certifiable {trim(c.boq?.certifiable ?? 0)}{lab ? `. Labor billed ${trim(lab.billed)}, ready to certify ${trim(lab.certifiable)} person-days` : ''}.</span>
       <div className="hl-boqcard-foot">
         <span data-testid={`boq-amounts-${c.code}`} className="hl-boq-amts">
           <span className="hl-sr" data-sr>{c.amounts}</span>
           {c.amounts.startsWith('Certify') ? (
-            <span aria-hidden="true"><b className="ok">{money(c.certifiableAmount, currency)}</b> <small>certifiable</small> <b className="hold">{money(c.holdAmount, currency)}</b> <small>withheld</small></span>
+            <span aria-hidden="true"><b className="ok">{money(c.certifiableAmount, currency)}</b> <small>ready to certify</small> <b className="hold">{money(c.holdAmount, currency)}</b> <small>withheld</small></span>
           ) : (
             <small aria-hidden="true">{c.amounts}</small>
           )}
@@ -94,7 +94,7 @@ export function BoqCards({ woId, refreshKey }: { woId: string; refreshKey?: numb
   // Folded to one line naming the items with money withheld: the pay application above is the screen's headline.
   const held = d.cards.filter((c) => c.holdAmount > 0);
   const total = held.reduce((n, c) => n + c.holdAmount, 0);
-  const amount = held.length ? `${held.map((c) => c.code).join(', ')} ${money(total, d.currency)} withheld` : 'nothing withheld';
+  const amount = held.length ? `${held.map((c) => c.code).join(', ')} ${money(total, d.currency)} held` : 'nothing held';
   return (
     <section className="hl-boq" data-testid="boq-cards" aria-label={`Schedule of values items on ${d.woId}`}>
       <FoldLine what="Schedule of values" amount={amount} open={open} onToggle={() => setOpen(!open)} controls={`boq-${d.woId}`} testid="boq-fold" />

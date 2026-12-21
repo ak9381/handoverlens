@@ -137,10 +137,10 @@ function BillRecount() {
   };
   return (
     <section className="hl-set-sec" aria-labelledby="recount-h">
-      <h3 id="recount-h">Bills</h3>
-      <p className="hl-field-help">Bills update on every change. Count them again only if one looks wrong.</p>
+      <h3 id="recount-h">Pay apps</h3>
+      <p className="hl-field-help">Pay apps update on every change. Recount them only if one looks wrong.</p>
       <div className="hl-set-actions">
-        <button type="button" className="hl-btn" data-testid="bill-recalc" disabled={!!note?.startsWith('Recalculating')} onClick={run}>Count the bills again</button>
+        <button type="button" className="hl-btn" data-testid="bill-recalc" disabled={!!note?.startsWith('Recalculating')} onClick={run}>Recount the pay apps</button>
         {note && <span className="hl-why" data-testid="bill-recalc-msg" role="status">{note}</span>}
       </div>
     </section>
@@ -153,13 +153,13 @@ function MusterSetting({ on, onSaved }: { on: boolean; onSaved: () => void }) {
   const flip = async (next: boolean) => {
     const r = await call('setMusters', { on: next });
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
-    setMsg({ kind: 'success', text: next ? 'Daily headcount on: labor is certifiable up to the crew counted on site each day.' : 'Daily headcount off: each recorded step counts as one day of its crew.' });
+    setMsg({ kind: 'success', text: next ? 'Daily crew count on: labor is ready to certify up to the crew counted on site each day.' : 'Daily crew count off: each recorded step counts as one day of its crew.' });
     onSaved();
   };
   return (
     <section className="hl-set-sec" data-testid="muster-setting" aria-labelledby="muster-h">
-      <h3 id="muster-h">Daily headcount</h3>
-      <label className="hl-set-check hl-muster-setting"><input type="checkbox" checked={on} data-testid="muster-on" aria-describedby="muster-help" onChange={(e) => flip(e.target.checked)} /> Count each crew once a day; bills certify up to it.</label>
+      <h3 id="muster-h">Daily crew count</h3>
+      <label className="hl-set-check hl-muster-setting"><input type="checkbox" checked={on} data-testid="muster-on" aria-describedby="muster-help" onChange={(e) => flip(e.target.checked)} /> Count each crew once a day; pay apps certify up to it.</label>
       <p className="hl-field-help" id="muster-help">The site engineer counts each contractor's crew on site once a day, on the Site tab.</p>
       <Notice msg={msg} />
     </section>

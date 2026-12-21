@@ -25,7 +25,7 @@ export type Scorecard = {
   medianDaysToClose?: number;
   /** "3 closed, 1 comeback (1 of 3), 1 claim over allowance: 1 waiting" */
   line: string;
-  /** "10 assigned, median 4 days to close, $960 withheld" */
+  /** "10 assigned, median 4 days to close, $960 held" */
   detail: string;
   /** Back-charge ledger rows on these work orders (src/core/ledger.ts), and the contractor's line for Rovo. */
   charges?: import('./ledger').LedgerRow[];
@@ -99,11 +99,11 @@ export function scoreLine(s: Omit<Scorecard, 'line' | 'detail'>): string {
   return `${s.closed} closed, ${cb}, ${claims}`;
 }
 
-/** "10 assigned, median 4 days to close, $960 withheld" */
+/** "10 assigned, median 4 days to close, $960 held" */
 export function scoreDetail(s: Omit<Scorecard, 'line' | 'detail'>): string {
   return [
     `${s.assigned} assigned`,
     s.medianDaysToClose !== undefined ? (s.medianDaysToClose < 1 ? 'median under a day to close' : `median ${s.medianDaysToClose} ${s.medianDaysToClose === 1 ? 'day' : 'days'} to close`) : '',
-    s.withheld !== undefined ? `${money(s.withheld, s.currency)} withheld` : '',
+    s.withheld !== undefined ? `${money(s.withheld, s.currency)} held` : '',
   ].filter(Boolean).join(', ');
 }

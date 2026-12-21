@@ -15,7 +15,7 @@ export function reasonShort(text: string): { label: string; icon: ReasonIcon } {
   if (/already (certified|counted|paid)/.test(t)) return { label: 'already paid', icon: 'repeat' };
   if (/no rate/.test(t)) return { label: 'no rate', icon: 'tag' };
   if (/your rate is/.test(t)) return { label: 'over your rate', icon: 'tag' };
-  if (/no (muster|headcount)/.test(t)) return { label: 'no crew count', icon: 'crew' };
+  if (/no (muster|headcount|crew count)/.test(t)) return { label: 'no crew count', icon: 'crew' };
   // "came back as HL-19, held until it is proven": a first visit's lump sum held while its comeback is open.
   if (/came back/.test(t)) return { label: 'came back', icon: 'repeat' };
   if (/not verified/.test(t)) return { label: 'not verified', icon: 'lock' };

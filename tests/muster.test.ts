@@ -43,7 +43,7 @@ describe('labour by day (core)', () => {
     expect(s.rows[0].claimedAmount).toBe(600);
   });
 
-  it('the site day follows the rules time zone; headcount is a whole number', () => {
+  it('the site day follows the rules time zone; crew count is a whole number', () => {
     expect(siteDay('2026-12-02T03:00:00.000Z', 'America/Chicago')).toBe('2026-12-01');
     expect(siteDay('2026-12-02T03:00:00.000Z', 'UTC')).toBe('2026-12-02');
     expect(checkMuster({ headcount: 3 })).toEqual({ ok: true, headcount: 3 });
@@ -82,7 +82,7 @@ describe('crew muster (service)', () => {
     expect(after).toMatchObject({ claimed: 5, seen: 3, certified: 3, notSeen: 2, overAllowance: 0, withheldAmount: 2 * 320 });
   });
 
-  it('QA records today\'s headcount; one per work order per day, an edit keeps the earlier value and an audit entry', async () => {
+  it('QA records today\'s crew count; one per work order per day, an edit keeps the earlier value and an audit entry', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'qa' });
     const today = await m.svc.musterToday(me);

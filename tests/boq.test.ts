@@ -119,7 +119,7 @@ const boqLine = line({ description: 'Waterproofing membrane', quantity: 120, uni
 const labLine = line({ no: 2, description: 'Membrane crew', quantity: 6, unit: 'person-day', rate: 320, amount: 1920, part: 'labour', boqCode: 'WP-02' });
 
 describe('reconcile: BOQ part and labour part', () => {
-  it('BOQ: certifiable is the least of billed, done and signed, and contract left; labour: billed, seen, justified', () => {
+  it('BOQ: ready to certify is the least of billed, done and signed, and contract left; labour: billed, seen, justified', () => {
     const [b, l] = reconcile([boqLine, labLine], proof(boqProof()));
     expect(b).toMatchObject({ kind: 'boq', proven: 40, certifiable: 40, difference: 80, reasons: ['80 sq ft not inspected'], unitRate: 6.5, certifiableAmount: 260, holdAmount: 520 });
     expect(l).toMatchObject({ kind: 'labour', proven: 4, certifiable: 0.5, difference: 5.5, unitRate: 320, certifiableAmount: 160, holdAmount: 1760 });
@@ -297,7 +297,7 @@ describe('BOQ items and status (service)', () => {
     await m.svc.setActingRole(me, { role: 'approver' });
     const sheet = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-2' });
     if (!sheet.ok) throw new Error(JSON.stringify(sheet));
-    expect(sheetTotalsLine(sheet.data.sheet)).toBe('Billed $2,700; Certifiable $420; Pay app #2 withheld $2,280');
+    expect(sheetTotalsLine(sheet.data.sheet)).toBe('Billed $2,700; Ready to certify $420; Pay app #2 held $2,280');
     const [boq, lab] = sheet.data.sheet.lines;
     expect(boq).toMatchObject({ part: 'boq', boqCode: 'WP-02', quantity: 120, certifiable: 40, reasons: ['80 sq ft not inspected'], certifiableAmount: 260, holdAmount: 520 });
     // 6 billed, 3 seen on site the day the membrane went on (the muster), 40 sq ft justifies 0.8 at your norm: 0.5.
@@ -313,7 +313,7 @@ describe('BOQ items and status (service)', () => {
     const hl3 = await m.svc.requestClose(me, { issueKey: 'HL-3' });
     expect(hl3.ok && hl3.data).toMatchObject({ allowed: false, counts: { total: 8, recorded: 2 } });
     const ra1 = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
-    expect(ra1.ok && sheetTotalsLine(ra1.data.sheet)).toBe('Billed $2,754; Certifiable $694; Pay app #1 withheld $2,060');
+    expect(ra1.ok && sheetTotalsLine(ra1.data.sheet)).toBe('Billed $2,754; Ready to certify $694; Pay app #1 held $2,060');
   });
 
   it('certifying RA-2 counts toward the contract: the next bill has 80 sq ft of contract left', async () => {

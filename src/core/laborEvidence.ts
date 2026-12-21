@@ -38,7 +38,7 @@ export type EvidenceView = Omit<LaborEvidence, 'by' | 'review'> & { review?: { a
 
 /** "Dec 8" for a site day. */
 export const shortDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-const workers = (n: number) => `${n} ${n === 1 ? 'worker' : 'workers'}`;
+const workers = (n: number) => `${n} crew`;
 
 /** The ask the contractor reads: "2 workers not seen on site on Dec 8. Show who worked." */
 export const askText = (notSeen: number, day: string) => `${workers(notSeen)} not seen on site on ${shortDay(day)}. Show who worked.`;
@@ -67,13 +67,13 @@ export function evidenceNames(raw: unknown): string[] {
 
 /** What the contractor sends, checked before any photo is stored. */
 export function checkEvidence(p: { names?: unknown; note?: unknown; photos: number; sheet: boolean }, ask: { notSeen: number; claimed: number; waiting: boolean }): { ok: true; names: string[]; note?: string } | { ok: false; message: string } {
-  if (ask.notSeen <= 0) return { ok: false, message: 'Every worker claimed that day was seen on site. Nothing to show.' };
+  if (ask.notSeen <= 0) return { ok: false, message: 'Every crew member claimed that day was seen on site. Nothing to show.' };
   if (ask.waiting) return { ok: false, message: 'Your evidence for that day is waiting on the site engineer. You can send more after the review.' };
   if (p.photos < 1) return { ok: false, message: 'Add at least one photo of the crew at work that day.' };
   if (p.photos > EVIDENCE_PHOTOS_MAX) return { ok: false, message: `Send at most ${EVIDENCE_PHOTOS_MAX} crew photos.` };
   const names = evidenceNames(p.names);
-  if (!names.length) return { ok: false, message: 'Name the workers who were on site that day.' };
-  if (names.length > ask.claimed) return { ok: false, message: `You named ${names.length} workers; the crew claimed that day was ${ask.claimed}.` };
+  if (!names.length) return { ok: false, message: 'Name the crew who were on site that day.' };
+  if (names.length > ask.claimed) return { ok: false, message: `You named ${names.length} crew; the crew claimed that day was ${ask.claimed}.` };
   const note = String(p.note ?? '').replace(/\s+/g, ' ').trim();
   if (note.length > EVIDENCE_NOTE_MAX) return { ok: false, message: `Keep the note to ${EVIDENCE_NOTE_MAX} characters.` };
   return { ok: true, names, ...(note ? { note } : {}) };
@@ -116,9 +116,9 @@ export function decideEvidence(m: Muster, id: string, d: Decision, claimed: numb
   }
   if (d.decision !== 'accept') return { ok: false, code: 'VALIDATION', message: 'decision must be accept or reject.' };
   const room = Math.max(0, claimed - m.headcount);
-  if (!room) return { ok: false, code: 'INVALID_STATE', message: 'The headcount already covers the crew claimed that day.' };
+  if (!room) return { ok: false, code: 'INVALID_STATE', message: 'The crew count already covers the crew claimed that day.' };
   const asked = d.accepted === undefined || d.accepted === null || d.accepted === '' ? room : Number(d.accepted);
-  if (!Number.isInteger(asked) || asked < 1) return { ok: false, code: 'VALIDATION', message: 'Enter how many more workers the evidence shows, a whole number of 1 or more.' };
+  if (!Number.isInteger(asked) || asked < 1) return { ok: false, code: 'VALIDATION', message: 'Enter how many more crew the evidence shows, a whole number of 1 or more.' };
   const accepted = Math.min(asked, room);
   const why = reason || `Accepted on the crew evidence sent ${shortDay(ev.at.slice(0, 10))}.`;
   const before: MusterEdit = { headcount: m.headcount, ...(m.names ? { names: m.names } : {}), by: m.recordedBy, at: m.recordedAt, ...(m.evidenceIds ? { evidenceIds: m.evidenceIds } : {}), ...(m.reason ? { reason: m.reason } : {}) };
@@ -174,9 +174,9 @@ export function evidenceLine(d: Pick<LabourDay, 'day' | 'notSeen' | 'evidence'>)
   const accepted = acc.length ? `QA accepted ${workers(acc.reduce((n, e) => n + (e.review?.accepted ?? 0), 0))} on the crew evidence (${acc.map((e) => e.review?.reason).join('; ')}).` : '';
   if (!d.notSeen) return accepted;
   const now = !last || last.status === 'accepted'
-    ? `${workers(d.notSeen)} not seen on site on ${shortDay(d.day)}; no evidence from the contractor yet (photos of the crew at work that day and the workers' names), so it stays withheld.`
+    ? `${workers(d.notSeen)} not seen on site on ${shortDay(d.day)}; no evidence from the contractor yet (photos of the crew at work that day and the crew's names), so it stays held.`
     : last.status === 'waiting'
       ? `${workers(d.notSeen)} not seen on site on ${shortDay(d.day)}; the contractor's evidence is waiting on QA's review.`
-      : `${workers(d.notSeen)} not seen on site on ${shortDay(d.day)}; QA rejected the evidence: ${last.review?.reason}. It stays withheld until the contractor sends more.`;
+      : `${workers(d.notSeen)} not seen on site on ${shortDay(d.day)}; QA rejected the evidence: ${last.review?.reason}. It stays held until the contractor sends more.`;
   return [accepted, now].filter(Boolean).join(' ');
 }

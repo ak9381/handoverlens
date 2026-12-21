@@ -438,7 +438,7 @@ export function reconcile(lines: RaLine[], proof: Proof): ReconLine[] {
       const over = draw(from, 'over');
       proven = round2(certifiable + over);
       const notSeen = draw(from, 'notSeen');
-      why.push(...alreadyWhy(), ['not seen on site', notSeen], ['over allowance not accepted', over], ['no headcount that day', draw(from, 'noMuster')], ['no matching proof', left]);
+      why.push(...alreadyWhy(), ['not seen on site', notSeen], ['over allowance not accepted', over], ['no crew count that day', draw(from, 'noMuster')], ['no matching proof', left]);
       if (rates.labourRate === undefined) noRate = 'no rate';
       else {
         unitRate = rates.labourRate;
@@ -598,8 +598,8 @@ export function cumulative(sheet: CertSheet, earlier: CertSheet[], items: BoqRef
 /** "Previous certified $0; This bill $420; To date $420", and the retainage when the customer set one. */
 export function cumulativeLine(c: Cumulative, currency: string): string {
   const m = (n: number) => money(n, currency);
-  const ret = c.retentionPct ? `; Retainage ${trimNum(c.retentionPct)}% ${m(c.retention)}; Net this bill ${m(c.net)}` : '';
-  return `Previous certified ${m(c.previousAmount)}; This bill ${m(c.thisAmount)}; To date ${m(c.toDateAmount)}${ret}`;
+  const ret = c.retentionPct ? `; Retainage ${trimNum(c.retentionPct)}% ${m(c.retention)}; Net this pay app ${m(c.net)}` : '';
+  return `Previous certified ${m(c.previousAmount)}; This pay app ${m(c.thisAmount)}; To date ${m(c.toDateAmount)}${ret}`;
 }
 
 /** Earlier bills that count as previous: certified, with a lower bill number. */
@@ -627,7 +627,7 @@ export function buildSheet(meta: { woId: string; contractor: string; billNo: str
  * withheld total names its pay application, so it never reads as the step claims' withheld total on the same tab.
  */
 export function sheetTotalsLine(s: CertSheet): string {
-  const c = s.overrides ? `Certified ${money(s.totals.certified, s.currency)}` : `Certifiable ${money(s.totals.certifiable, s.currency)}`;
+  const c = s.overrides ? `Certified ${money(s.totals.certified, s.currency)}` : `Ready to certify ${money(s.totals.certifiable, s.currency)}`;
   return `Billed ${money(s.totals.billed, s.currency)}; ${c}; ${withheldLabel(billLabel(s.billNo))} ${money(s.totals.hold, s.currency)}`;
 }
 
@@ -636,10 +636,10 @@ export function sheetTotalsLine(s: CertSheet): string {
  * order's rates) or "Pay app #2 withheld" (one pay application's sheet). One work order never shows two bare "Withheld".
  */
 export function withheldLabel(scope: string): string {
-  return `${scope} withheld`;
+  return `${scope} held`;
 }
 
-export const SHEET_CSV_HEADER = ['Pay application', 'Work order', 'Contractor', 'Line', 'Description', 'Quantity', 'Unit', 'Rate', 'Amount', 'Punch item', 'Step', 'Date', 'Kind', 'Proven', 'Certifiable', 'Difference', 'Reason', 'Certified', 'Certified amount', 'Withheld amount', 'Override reason', 'Currency', 'Part', 'SOV code', 'Rate note'];
+export const SHEET_CSV_HEADER = ['Pay application', 'Work order', 'Contractor', 'Line', 'Description', 'Quantity', 'Unit', 'Rate', 'Amount', 'Punch item', 'Step', 'Date', 'Kind', 'Proven', 'Ready to certify', 'Difference', 'Reason', 'Certified', 'Certified amount', 'Held amount', 'Override reason', 'Currency', 'Part', 'SOV code', 'Rate note'];
 
 /** US words for the internal kinds and parts in a CSV cell: "labour" is labor, "boq" is SOV. */
 const kindWord = (k?: string) => (k === 'labour' ? 'labor' : k === 'boq' ? 'SOV' : k);
@@ -677,22 +677,22 @@ export const certPageTitle = (s: Pick<CertSheet, 'billNo' | 'contractor' | 'woId
  */
 export function certPage(s: CertSheet, by: string, at: string, note?: string, link?: string): string {
   const m = (n: number) => money(n, s.currency);
-  const paid = s.overrides ? `Certified ${m(s.totals.certified)}` : `Certifiable ${m(s.totals.certifiable)}`;
+  const paid = s.overrides ? `Certified ${m(s.totals.certified)}` : `Ready to certify ${m(s.totals.certifiable)}`;
   const rows = s.lines
     .map((l) => `<tr><td>${l.no}</td><td>${esc(l.description)}</td><td>${esc(`${l.quantity} ${l.unit}, ${m(l.amount)}`)}</td><td>${l.holdAmount > 0 ? lozenge('Yellow', 'Hold') : lozenge('Green', 'Pay')}</td><td>${l.holdAmount > 0 ? esc(m(l.holdAmount)) : ''}</td><td>${esc([...l.reasons, ...(l.noRate ? [`${l.noRate}, not in the totals`] : []), ...(l.override ? [`override: ${l.override.reason}`] : [])].join('; '))}</td></tr>`)
     .join('');
   // The strip a reader takes in at a glance: a lozenge per line, green Pay, ochre Hold with what is held.
   const strip = s.lines.map((l) => (l.holdAmount > 0 ? lozenge('Yellow', `Line ${l.no} hold ${m(l.holdAmount)}`) : lozenge('Green', `Line ${l.no} pay`))).join(' ');
   return [
-    `<p>${lozenge('Green', paid)} ${lozenge('Yellow', `Withheld ${m(s.totals.hold)}`)}</p>`,
-    `<p>Billed ${esc(m(s.totals.billed))}. Work order ${esc(s.woId)}, ${esc(s.contractor)}.${s.from || s.to ? ` Bill period ${esc(s.from ?? '')} to ${esc(s.to ?? '')}.` : ''} Certified by ${esc(by)} on ${esc(at.slice(0, 10))}.</p>`,
+    `<p>${lozenge('Green', paid)} ${lozenge('Yellow', `Held ${m(s.totals.hold)}`)}</p>`,
+    `<p>Billed ${esc(m(s.totals.billed))}. Work order ${esc(s.woId)}, ${esc(s.contractor)}.${s.from || s.to ? ` Pay app period ${esc(s.from ?? '')} to ${esc(s.to ?? '')}.` : ''} Certified by ${esc(by)} on ${esc(at.slice(0, 10))}.</p>`,
     link ? `<p><a href="${esc(link)}">See this pay app on the tower</a></p>` : '',
     note ? `<p><em>${esc(note)}</em></p>` : '',
     `<p>${strip}</p>`,
-    expand('Every line, with why it is held', `<table><tbody><tr><th>Line</th><th>Description</th><th>Billed</th><th>Status</th><th>Withheld</th><th>Why</th></tr>${rows}</tbody></table>`),
+    expand('Every line, with why it is held', `<table><tbody><tr><th>Line</th><th>Description</th><th>Billed</th><th>Status</th><th>Held</th><th>Why</th></tr>${rows}</tbody></table>`),
     s.cumulative ? `<p>${esc(cumulativeLine(s.cumulative, s.currency))}</p>` : '',
-    s.cumulative?.lines.length ? expand('SOV lines to date', `<table><tbody><tr><th>SOV line</th><th>Contract</th><th>Previous</th><th>This bill</th><th>To date</th><th>Balance</th></tr>${s.cumulative.lines.map((c) => `<tr><td>${esc(`${c.code} ${c.description}`)}</td><td>${esc(`${c.contractQty} ${c.unit}`)}</td><td>${esc(c.previousQty)}</td><td>${esc(c.thisQty)}</td><td>${esc(c.toDateQty)}</td><td>${esc(c.balanceQty)}</td></tr>`).join('')}</tbody></table>`) : '',
-    '<p>SmartSnagFix recommends from the daily headcount, the procedure allowances and the punch item states; the billing engineer certified this sheet. Labor and material are priced at the rates on the work order; the contractor\'s billed amount is for comparison. What an earlier certified bill already certified is held.</p>',
+    s.cumulative?.lines.length ? expand('SOV lines to date', `<table><tbody><tr><th>SOV line</th><th>Contract</th><th>Previous</th><th>This pay app</th><th>To date</th><th>Balance</th></tr>${s.cumulative.lines.map((c) => `<tr><td>${esc(`${c.code} ${c.description}`)}</td><td>${esc(`${c.contractQty} ${c.unit}`)}</td><td>${esc(c.previousQty)}</td><td>${esc(c.thisQty)}</td><td>${esc(c.toDateQty)}</td><td>${esc(c.balanceQty)}</td></tr>`).join('')}</tbody></table>`) : '',
+    '<p>SmartSnagFix recommends from the daily crew count, the procedure allowances and the punch item states; the approver certified this sheet. Labor and material are priced at the rates on the work order; the contractor\'s billed amount is for comparison. What an earlier certified pay app already certified is held.</p>',
   ].join('');
 }
 

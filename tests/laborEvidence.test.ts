@@ -22,9 +22,9 @@ const QA = { actorId: 'dana:qa', role: 'qa', persona: 'developer' };
 const by = { by: 'dana:qa', at: '2026-12-09T15:00:00.000Z' };
 
 describe('crew evidence (core)', () => {
-  it('asks in the owner\'s words, with the amount the rule withholds for workers not seen', () => {
-    expect(askText(2, DAY)).toBe('2 workers not seen on site on Dec 8. Show who worked.');
-    expect(askText(1, DAY)).toBe('1 worker not seen on site on Dec 8. Show who worked.');
+  it('asks in the owner\'s words, with the amount the rule holds for crew not seen', () => {
+    expect(askText(2, DAY)).toBe('2 crew not seen on site on Dec 8. Show who worked.');
+    expect(askText(1, DAY)).toBe('1 crew not seen on site on Dec 8. Show who worked.');
     const days = labourDays([row({ crewClaimed: 5, crewAccepted: 5 })], [muster(3)]);
     const [a] = laborAsks('WO-1', days, 320, 'USD');
     expect(a).toMatchObject({ woId: 'WO-1', day: DAY, notSeen: 2, claimed: 5, withheld: 640, state: 'open', issueKeys: ['HL-1'] });
@@ -48,8 +48,8 @@ describe('crew evidence (core)', () => {
     expect(checkEvidence({ names: 'Ana, Ben', photos: 1, sheet: false }, ask)).toEqual({ ok: true, names: ['Ana', 'Ben'] });
     expect(checkEvidence({ names: 'Ana', photos: 0, sheet: true }, ask)).toMatchObject({ ok: false, message: /at least one photo/ });
     expect(checkEvidence({ names: 'Ana', photos: 4, sheet: false }, ask)).toMatchObject({ ok: false, message: /at most 3/ });
-    expect(checkEvidence({ names: '  ', photos: 1, sheet: false }, ask)).toMatchObject({ ok: false, message: /Name the workers/ });
-    expect(checkEvidence({ names: 'A, B, C, D, E, F', photos: 1, sheet: false }, ask)).toMatchObject({ ok: false, message: /named 6 workers; the crew claimed that day was 5/ });
+    expect(checkEvidence({ names: '  ', photos: 1, sheet: false }, ask)).toMatchObject({ ok: false, message: /Name the crew/ });
+    expect(checkEvidence({ names: 'A, B, C, D, E, F', photos: 1, sheet: false }, ask)).toMatchObject({ ok: false, message: /named 6 crew; the crew claimed that day was 5/ });
     expect(checkEvidence({ names: 'Ana', note: 'x'.repeat(301), photos: 1, sheet: false }, ask)).toMatchObject({ ok: false });
     expect(checkEvidence({ names: 'Ana', photos: 1, sheet: false }, { ...ask, waiting: true })).toMatchObject({ ok: false, message: /waiting on the site engineer/ });
     expect(checkEvidence({ names: 'Ana', photos: 1, sheet: false }, { ...ask, notSeen: 0 })).toMatchObject({ ok: false, message: /Nothing to show/ });
@@ -64,7 +64,7 @@ describe('crew evidence (core)', () => {
     expect(reviewProblem(QA, [], ev({ by: 'dana:qa' }))).toMatch(/You sent this evidence/);
   });
 
-  it('accept raises the headcount by the number accepted and keeps the earlier count with the evidence, reviewer and reason', () => {
+  it('accept raises the crew count by the number accepted and keeps the earlier count with the evidence, reviewer and reason', () => {
     const out = decideEvidence(muster(3, [ev()]), 'ev1', { decision: 'accept', accepted: 2, reason: 'Five in the photo', ...by }, 5);
     if (!out.ok) throw new Error(out.message);
     expect(out.accepted).toBe(2);
@@ -88,7 +88,7 @@ describe('crew evidence (core)', () => {
     expect(decideEvidence(muster(5, [ev()]), 'ev1', { decision: 'accept', ...by }, 5)).toMatchObject({ ok: false, code: 'INVALID_STATE' });
   });
 
-  it('reject needs a reason the contractor reads; the headcount stays and they may send again', () => {
+  it('reject needs a reason the contractor reads; the crew count stays and they may send again', () => {
     expect(decideEvidence(muster(3, [ev()]), 'ev1', { decision: 'reject', reason: ' ', ...by }, 5)).toMatchObject({ ok: false, code: 'VALIDATION', message: /Say why/ });
     const out = decideEvidence(muster(3, [ev()]), 'ev1', { decision: 'reject', reason: 'Photo shows three people', ...by }, 5);
     if (!out.ok) throw new Error(out.message);
@@ -96,12 +96,12 @@ describe('crew evidence (core)', () => {
     expect(out.muster.edits).toBeUndefined();
     const [d] = labourDays([row({ crewClaimed: 5, crewAccepted: 5 })], [out.muster]);
     expect(laborAsks('WO-1', [d], 320, 'USD')[0]).toMatchObject({ state: 'rejected', reason: 'Photo shows three people', withheld: 640 });
-    expect(evidenceLine(d)).toBe('2 workers not seen on site on Dec 8; QA rejected the evidence: Photo shows three people. It stays withheld until the contractor sends more.');
+    expect(evidenceLine(d)).toBe('2 crew not seen on site on Dec 8; QA rejected the evidence: Photo shows three people. It stays held until the contractor sends more.');
     const again = addEvidence(out.muster, ev({ id: 'ev2' }));
     expect(laborAsks('WO-1', labourDays([row({ crewClaimed: 5, crewAccepted: 5 })], [again]), 320, 'USD')[0].state).toBe('waiting');
   });
 
-  it('accept releases exactly the rule amount: the bill recomputes from the raised headcount', () => {
+  it('accept releases exactly the rule amount: the bill recomputes from the raised crew count', () => {
     const rows = [row({ crewClaimed: 5, crewAccepted: 5, status: 'accepted' })];
     const before = billStatement(wo, rows, {}, 'USD', [muster(3, [ev()])]);
     expect(before.amounts).toMatchObject({ claimed: 1600, certified: 960, withheld: 640 });
@@ -112,7 +112,7 @@ describe('crew evidence (core)', () => {
     const after = billStatement(wo, rows, {}, 'USD', [out.muster]);
     expect(after.amounts).toMatchObject({ claimed: 1600, certified: 1600, withheld: 0 });
     expect(after.amounts.certified - before.amounts.certified).toBe(640);
-    expect(evidenceLine(after.labour!.days[0])).toBe('QA accepted 2 workers on the crew evidence (Five in the photo).');
+    expect(evidenceLine(after.labour!.days[0])).toBe('QA accepted 2 crew on the crew evidence (Five in the photo).');
     // One of two accepted: half released, the other still asked for.
     const one = decideEvidence(muster(3, [ev()]), 'ev1', { decision: 'accept', accepted: 1, reason: 'One more seen', ...by }, 5);
     if (!one.ok) throw new Error(one.message);
@@ -142,7 +142,7 @@ describe('crew evidence on the phone (SSF1 crew and SSF1 labor)', () => {
   it('refuses a broken crew line in words', () => {
     expect(parseBlock('SSF1 crew; id abc12345; day Dec 8; photo ssf-abc12345.jpg; names A')).toMatch(/day/);
     expect(parseBlock(`SSF1 crew; id abc12345; day ${DAY}; names A`)).toMatch(/no photo of the crew/);
-    expect(parseBlock(`SSF1 crew; id abc12345; day ${DAY}; photo ssf-abc12345.jpg`)).toMatch(/names no workers/);
+    expect(parseBlock(`SSF1 crew; id abc12345; day ${DAY}; photo ssf-abc12345.jpg`)).toMatch(/names no crew/);
     expect(parseBlock(`SSF1 crew; id abc12345; day ${DAY}; photo ssf-abc12345.jpg; photo2 ssf-other.jpg; names A`)).toMatch(/photo name/);
     expect(parseBlock(`SSF1 crew; id abc12345; day ${DAY}; photo ssf-abc12345.jpg; sheet ssf-x.jpg; names A`)).toMatch(/sign-in sheet/);
   });
@@ -196,7 +196,7 @@ describe('crew evidence (service, the demo)', () => {
     const l = await m.list();
     expect(l.canReview).toBe(true);
     const d = story(l.days);
-    expect(d).toMatchObject({ woId: 'WO-113', claimed: 5, seen: 3, notSeen: 2, withheld: 640, state: 'waiting', text: `2 workers not seen on site on ${new Date(`${d.day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}. Show who worked.` });
+    expect(d).toMatchObject({ woId: 'WO-113', claimed: 5, seen: 3, notSeen: 2, withheld: 640, state: 'waiting', text: `2 crew not seen on site on ${new Date(`${d.day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}. Show who worked.` });
     expect(d.evidence).toHaveLength(1);
     expect(d.evidence[0]).toMatchObject({ status: 'waiting', names: ['Luis Ortega', 'Sam Patel', 'Ana Ruiz', 'Ben Cole', 'Joe Kim'] });
     expect(d.evidence[0].photos.map((p) => p.mark)).toEqual([undefined, 'no_date']);
@@ -210,7 +210,7 @@ describe('crew evidence (service, the demo)', () => {
     expect(portal.ok && portal.data.laborAsks?.[0]).toMatchObject({ day: d.day, notSeen: 2, state: 'waiting' });
   });
 
-  it('reject (reason required) keeps the money withheld; the crew sends again; QA accepts and the bill releases exactly the rule amount', async () => {
+  it('reject (reason required) keeps the money held; the crew sends again; QA accepts and the bill releases exactly the rule amount', async () => {
     const m = await demo();
     await m.as('qa');
     const d = story((await m.list()).days);

@@ -111,10 +111,10 @@ describe('resident requests: list the triage queue first, never guess a key', ()
     expect(brief.inputs.issueKey.description).toMatch(/a work item key like ABC-123/);
   });
   it('job M: for which requests are waiting, call resident-brief with no issue key first, then offer a brief per item, never guess keys', () => {
-    expect(m).toMatch(/When asked which resident requests or owner reports are waiting \(for QA triage\), call resident-brief with no issue key first/);
+    expect(m).toMatch(/When asked which resident requests or owner reports are waiting \(for the site engineer's review\), call resident-brief with no issue key first/);
     expect(m).toMatch(/then offer a brief for each one by its issue key/);
     expect(m).toMatch(/Never guess or try issue keys/);
-    expect(m).toMatch(/If it says "No owner reports are waiting for QA triage\.", quote that sentence/);
+    expect(m).toMatch(/If it says "No owner reports are waiting for the site engineer's review\.", quote that sentence/);
     expect(m.indexOf('no issue key first')).toBeLessThan(m.indexOf('call resident-brief with the issue key'));
   });
   it('rule 12: a link is never wrapped in extra square brackets', () => {

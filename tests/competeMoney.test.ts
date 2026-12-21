@@ -74,7 +74,7 @@ describe('1. each crew step shows the dollars on the open pay app', () => {
 });
 
 describe('2. held money ends in an ask for the proof', () => {
-  it('the billing engineer asks AquaSeal for the step 6 photo once a day: a crew comment, the item thread, "Asked" on the piece, no money moved', async () => {
+  it('the approver asks AquaSeal for the step 6 photo once a day: a crew comment, the item thread, "Asked" on the piece, no money moved', async () => {
     const m = await demo();
     await m.svc.setActingRole(me, { role: 'approver' });
     const before = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });

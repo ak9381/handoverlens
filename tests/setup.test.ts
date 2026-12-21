@@ -248,7 +248,7 @@ describe('a site loaded with the older 20-item seed', () => {
     expect(JSON.stringify(await m.store.getSettings())).toBe(before);
   });
 
-  it('adding the missing items never overwrites a headcount a person entered; it fills only days with no count', async () => {
+  it('adding the missing items never overwrites a crew count a person entered; it fills only days with no count', async () => {
     // Which days the 7 new items worked, and the count the seed gives each, from a site that adds them untouched.
     const ref = await oldSite();
     await ref.svc.seedDemo(admin, {});

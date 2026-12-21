@@ -341,7 +341,7 @@ const money = (n: number, currency: string) => `${currency} ${Number(n.toFixed(2
 export function approvalFor(policy: MaterialsPolicy | undefined, doc: PolicyDoc, amount: number | undefined): ApprovalNeed | { refuse: string } {
   const rows = (policy?.approvals ?? []).filter((a) => a.document === doc).sort((a, b) => (a.upTo ?? Infinity) - (b.upTo ?? Infinity));
   if (!policy || !rows.length) {
-    return { doc, role: 'approver', title: 'the approving engineer', fromPolicy: false, why: `${policy ? `The Materials policy has no approval row for a ${doc}` : NO_POLICY}, so the approving engineer approves.` };
+    return { doc, role: 'approver', title: 'the approver', fromPolicy: false, why: `${policy ? `The Materials policy has no approval row for a ${doc}` : NO_POLICY}, so the approver approves.` };
   }
   const need = (r: ApprovalRow, why: string): ApprovalNeed => ({ doc, role: r.approver.role, title: r.approver.title, ...(r.second ? { second: r.second } : {}), ...(r.upTo !== undefined ? { limit: r.upTo } : {}), fromPolicy: true, why });
   if (amount === undefined) return need({ ...rows[0], second: undefined }, `No rate, so this is approved on quantity alone by ${rows[0].approver.title}.`);

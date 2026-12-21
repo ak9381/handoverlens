@@ -36,7 +36,7 @@ export const CURE_NOTICE: CureRule = {
 export type ProofAskRule = { workingDays: number; source: string; configurable: true };
 export const PROOF_ASK: ProofAskRule = {
   workingDays: 2,
-  source: 'SmartSnagFix default: the step photo is due 2 working days after the billing engineer or QA asks for it.',
+  source: 'SmartSnagFix default: the step photo is due 2 working days after the approver or QA asks for it.',
   configurable: true,
 };
 

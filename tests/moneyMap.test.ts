@@ -72,7 +72,7 @@ describe('money on the tower', () => {
     expect(reasonOf('2 not seen on site')).toEqual({ reason: 'not_seen', qty: 2 });
     expect(reasonOf('1 came back as HL-19, held until it is proven')).toEqual({ reason: 'came_back', qty: 1, opens: 'HL-19' });
     expect(reasonOf('billed at $350 per person-day, your rate is $320')).toEqual({ reason: 'other', qty: 0 });
-    const line = { no: 1, description: 'Labor', quantity: 3, unit: 'person-day', amount: 100, day: '2026-12-04', kind: 'labour' as const, proven: 0, certifiable: 0, difference: 3, reasons: ['1 not seen on site', '1 over allowance not accepted', '1 no headcount that day'], unitRate: 33.33, certifiableAmount: 0, certified: 0, certifiedAmount: 0, holdAmount: 100 };
+    const line = { no: 1, description: 'Labor', quantity: 3, unit: 'person-day', amount: 100, day: '2026-12-04', kind: 'labour' as const, proven: 0, certifiable: 0, difference: 3, reasons: ['1 not seen on site', '1 over allowance not accepted', '1 no crew count that day'], unitRate: 33.33, certifiableAmount: 0, certified: 0, certifiedAmount: 0, holdAmount: 100 };
     const sheet = { woId: 'W', contractor: 'C', billNo: 'RA-1', currency: 'USD', lines: [line, { ...line, no: 2, noRate: 'no rate' }], totals: { billed: 100, certifiable: 0, certified: 0, hold: 100 }, overrides: 0 };
     const day = { day: '2026-12-04', steps: [{ issueKey: 'HL-1', seq: 2 }], claimed: 3, certified: 0, notSeen: 1, overAllowance: 1, noMuster: false, evidence: [{ id: 'e1', notSeen: 1, photos: [], names: ['A'], at: '2026-12-05T10:00:00Z', channel: 'portal' as const, status: 'waiting' as const }] };
     const mm = moneyMap(sheet, { days: [day], rows: [], items: {} });

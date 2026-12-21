@@ -90,7 +90,7 @@ describe('release gating per floor', () => {
   });
 });
 
-describe('the service: the demo, release by the billing engineer only, once', () => {
+describe('the service: the demo, release by the approver only, once', () => {
   const me = { accountId: 'akash' };
   async function demo() {
     const m = makeService();

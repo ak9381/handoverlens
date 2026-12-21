@@ -65,9 +65,9 @@ export async function billCheck() {
   try {
     await timed('tab-bills', () => page.getByTestId('bills-lines').click(), visible(page, '[data-testid="drawer"] [data-testid="ra-totals"]'));
     const totals = await text(page, '[data-testid="ra-totals"]');
-    ok(/Billed \$2,754; Certifiable \$694; (Pay app #1 )?[Ww]ithheld \$2,060/.test(totals), `bills: the pay app is the one money headline (${totals})`);
+    ok(/Billed \$2,754; Ready to certify \$694; (Pay app #1 )?[Hh]eld \$2,060/.test(totals), `bills: the pay app is the one money headline (${totals})`);
     await page.getByTestId('bill-wo-totals').waitFor();
-    ok(/\$960 withheld/.test(await text(page, '[data-testid="bill-wo-totals"]')), 'bills: WO-113 step claims withhold $960');
+    ok(/\$960 held/.test(await text(page, '[data-testid="bill-wo-totals"]')), 'bills: WO-113 step claims withhold $960');
     const before = await count(page, '[data-testid^="bill-WO-"]');
     await timed('bill-show-folded', () => page.getByTestId('bill-wos-folded').getByRole('button', { name: 'Show' }).click(), until(page, (n) => document.querySelectorAll('[data-testid^="bill-WO-"]').length > n, before));
     ok(true, 'bills: Show lists the folded work orders');

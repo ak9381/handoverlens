@@ -174,7 +174,7 @@ const lineFull = (l: ReconLine) => !(l.difference > 0) && !l.override && !l.noRa
 
 function Lines({ lines, currency, edit, certified, overrides, setOverrides, claims = [], trail, onClaimDecided }: { lines: ReconLine[]; currency: string; edit: boolean; certified: boolean; overrides: Record<number, Override>; setOverrides: (o: Record<number, Override>) => void; claims?: BillRow[]; trail?: (day: string) => ReactNode; onClaimDecided?: () => void }) {
   const m = (n: number) => money(n, currency);
-  const okWord = certified ? 'certified' : 'certifiable';
+  const okWord = certified ? 'certified' : 'ready to certify';
   const [all, setAll] = useState(false);
   // Overrides are the exception: a line's input and its reason open on that line's Override button.
   const [editing, setEditing] = useState<number[]>([]);
@@ -190,20 +190,20 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides, clai
         const claim = held && l.issueKey && l.seq ? claims.find((c) => c.issueKey === l.issueKey && c.seq === l.seq && c.status !== 'within') : undefined;
         return (
           <li key={l.no} className={held ? 'over' : ''} data-testid={`ra-line-${l.no}`}>
-            <span className="hl-sr" data-sr>Line {l.no}, {l.description}, {where}: billed {l.quantity} {l.unit} {m(l.amount)}, proven {l.proven}, {okWord} {l.certified}{l.override ? ` (recommended ${l.certifiable})` : ''} {m(l.certifiedAmount)}, withheld {m(l.holdAmount)}.</span>
+            <span className="hl-sr" data-sr>Line {l.no}, {l.description}, {where}: billed {l.quantity} {l.unit} {m(l.amount)}, proven {l.proven}, {okWord} {l.certified}{l.override ? ` (recommended ${l.certifiable})` : ''} {m(l.certifiedAmount)}, held {m(l.holdAmount)}.</span>
             {/* Amount, state and one bar at sight; the claim, the reason chips and Override open on a tap on the line. */}
             <details className="hl-ra-line-more" data-testid={`ra-fold-${l.no}`} open={editing.includes(l.no) || undefined}>
             <summary aria-label={`Line ${l.no}, ${l.description}`}>
             <div className="hl-ra-line-top" aria-hidden="true">
               {/* Counted as shown (folded lines leave no gap); the bill's own line number is in the title and the screen reader line. */}
-              <span className="hl-ra-no" data-testid={`ra-no-${l.no}`} title={`Bill line ${l.no}`}>{i + 1}</span>
+              <span className="hl-ra-no" data-testid={`ra-no-${l.no}`} title={`Pay app line ${l.no}`}>{i + 1}</span>
               <span className="hl-ra-what" title={`${l.description}${where ? `, ${where}` : ''}`}><b>{l.description}</b><small>{where}</small></span>
               <span className="hl-ra-amts">
                 <b className="ok">{m(l.certifiedAmount)}<small> {okWord}</small></b>
-                {l.holdAmount > 0 && <b className="hold">{m(l.holdAmount)}<small> withheld</small></b>}
+                {l.holdAmount > 0 && <b className="hold">{m(l.holdAmount)}<small> held</small></b>}
               </span>
             </div>
-            <div className="hl-ra-line-bar" data-testid={`ra-linebar-${l.no}`} aria-hidden="true" title={`Billed ${trim(l.quantity)} ${l.unit} (${m(l.amount)}), proven ${trim(l.proven)}, certifiable ${trim(l.certified)}`}>
+            <div className="hl-ra-line-bar" data-testid={`ra-linebar-${l.no}`} aria-hidden="true" title={`Billed ${trim(l.quantity)} ${l.unit} (${m(l.amount)}), proven ${trim(l.proven)}, ready to certify ${trim(l.certified)}`}>
               <ProgressBar fill={l.certified} outline={l.quantity} scale={Math.max(l.quantity, l.certified, 1e-9)} held={l.certified < l.quantity} label="" />
               <span className="hl-boqbar-n"><b>{trim(l.certified)}</b> of {trim(l.quantity)} {unitWord(l.quantity, l.unit)}</span>
             </div>
@@ -256,7 +256,7 @@ function Account({ c, currency }: { c: Cumulative; currency: string }) {
       {open && <div id={id}>
       <div className="hl-bignums small" aria-hidden="true">
         <div className="hl-bignum prev"><b>{m(c.previousAmount)}</b><span>Previous{c.previousBills.length ? ` (${c.previousBills.map(payApp).join(', ')})` : ''}</span></div>
-        <div className="hl-bignum ok"><b>{m(c.thisAmount)}</b><span>This bill</span></div>
+        <div className="hl-bignum ok"><b>{m(c.thisAmount)}</b><span>This pay app</span></div>
         <div className="hl-bignum"><b>{m(c.toDateAmount)}</b><span>To date</span></div>
         {c.retentionPct > 0 && <div className="hl-bignum"><b>{m(c.net)}</b><span>Net after {trim(c.retentionPct)}% retainage</span></div>}
       </div>
@@ -267,11 +267,11 @@ function Account({ c, currency }: { c: Cumulative; currency: string }) {
             const pct = (n: number) => `${Math.max(0, (n / scale) * 100)}%`;
             return (
               <li key={l.code} data-testid={`ra-cum-${l.code}`}>
-                <span className="hl-sr" data-sr>{l.code} {l.description}: contract {trim(l.contractQty)} {l.unit}. Previous {trim(l.previousQty)} {l.unit} {m(l.previousAmount)}; This bill {trim(l.thisQty)} {l.unit} {m(l.thisAmount)}; To date {trim(l.toDateQty)} {l.unit} {m(l.toDateAmount)}; Balance {trim(l.balanceQty)} {l.unit}</span>
+                <span className="hl-sr" data-sr>{l.code} {l.description}: contract {trim(l.contractQty)} {l.unit}. Previous {trim(l.previousQty)} {l.unit} {m(l.previousAmount)}; This pay app {trim(l.thisQty)} {l.unit} {m(l.thisAmount)}; To date {trim(l.toDateQty)} {l.unit} {m(l.toDateAmount)}; Balance {trim(l.balanceQty)} {l.unit}</span>
                 <span className="hl-ra-cum-what" aria-hidden="true" title={l.description}><b>{l.code}</b> <small>{l.description}</small></span>
                 <span className="hl-seg" aria-hidden="true">
                   {l.previousQty > 0 && <i className="prev" style={{ width: pct(l.previousQty) }} title={`Previous ${trim(l.previousQty)} ${l.unit}, ${m(l.previousAmount)}`} />}
-                  {l.thisQty > 0 && <i className="ok" style={{ width: pct(l.thisQty) }} title={`This bill ${trim(l.thisQty)} ${l.unit}, ${m(l.thisAmount)}`} />}
+                  {l.thisQty > 0 && <i className="ok" style={{ width: pct(l.thisQty) }} title={`This pay app ${trim(l.thisQty)} ${l.unit}, ${m(l.thisAmount)}`} />}
                   {l.balanceQty > 0 && <i className="bal" style={{ width: pct(l.balanceQty) }} title={`Balance ${trim(l.balanceQty)} ${l.unit}`} />}
                 </span>
                 <span className="hl-boqbar-n" aria-hidden="true"><b>{trim(l.toDateQty)}</b> of {trim(l.contractQty)} {l.unit}</span>
@@ -296,7 +296,7 @@ function Header({ s, certified, cut }: { s: RunningBillSheet['sheet']; certified
   const noRateAmount = s.lines.filter((l) => l.noRate).reduce((n, l) => n + l.amount, 0);
   const ok = s.overrides ? s.totals.certified : s.totals.certifiable;
   // One word per meaning: "Certifiable" is SmartSnagFix's recommendation, "Certified" is a person's signature.
-  const okLabel = certified || s.overrides ? 'Certified' : 'Certifiable';
+  const okLabel = certified || s.overrides ? 'Certified' : 'Ready to certify';
   const held = withheldLabel(billLabel(s.billNo));
   const extra = `${s.noRate ? `; ${s.noRate} ${s.noRate === 1 ? 'line' : 'lines'} with no rate, not in the totals` : ''}${s.overrides ? `; ${s.overrides} ${s.overrides === 1 ? 'line' : 'lines'} certified above the recommendation, with a reason` : ''}`;
   return (
@@ -307,12 +307,12 @@ function Header({ s, certified, cut }: { s: RunningBillSheet['sheet']; certified
         items={[
           { label: 'Billed', value: m(s.totals.billed), testid: 'ra-big-billed' },
           { label: okLabel, value: m(ok), tone: 'ok', testid: 'ra-big-ok' },
-          { label: 'Withheld', value: m(s.totals.hold), tone: s.totals.hold ? 'hold' : 'plain', testid: 'ra-big-hold' },
+          { label: 'Held', value: m(s.totals.hold), tone: s.totals.hold ? 'hold' : 'plain', testid: 'ra-big-hold' },
         ]}
       />
       <StackBar
         testid="ra-stack"
-        label={`${okLabel} ${m(ok)}, withheld ${m(s.totals.hold)}${noRateAmount ? `, no rate ${m(noRateAmount)} billed` : ''}`}
+        label={`${okLabel} ${m(ok)}, held ${m(s.totals.hold)}${noRateAmount ? `, no rate ${m(noRateAmount)} billed` : ''}`}
         segs={[
           // An issued back-charge (the ledger) is cut from the certifiable end: read only, the sheet's numbers stay.
           ...(cut ? [{ value: cut.net, tone: 'ok' as const, label: `${okLabel} ${m(ok)}, ${m(cut.net)} after the back-charge` }, { value: ok - cut.net, tone: 'cut' as const, label: `Back-charge issued ${m(cut.total)}` }] : [{ value: ok, tone: 'ok' as const, label: `${okLabel} ${m(ok)}` }]),

@@ -18,7 +18,7 @@ import { Thumb } from './Decide';
 import './styles/labor.css';
 
 
-const workers = (n: number) => `${n} ${n === 1 ? 'worker' : 'workers'}`;
+const workers = (n: number) => `${n} crew`;
 
 // ---------- photos ----------
 /** A stored evidence photo, or for the seeded demo its own file. */
@@ -177,7 +177,7 @@ function Form({ a, send, timeZone, onClose, onSent }: { a: Ask; send: Sender; ti
             <span className="hl-helper">{full ? `${EVIDENCE_PHOTOS_MAX} photos added, the most one request takes.` : `Up to ${EVIDENCE_PHOTOS_MAX} photos.`}</span>
           </fieldset>
           <div className="hl-field">
-            <label htmlFor={`${id}-names`}>Names of the workers</label>
+            <label htmlFor={`${id}-names`}>Names of the crew</label>
             <input id={`${id}-names`} className="hl-input" data-testid="labor-names" value={names} autoComplete="off" aria-describedby={`${id}-names-h`} onChange={(e) => setNames(e.target.value)} />
             <span id={`${id}-names-h`} className="hl-helper">Commas between names.</span>
           </div>
@@ -219,14 +219,14 @@ export function LaborAsks({ asks, send, onSent, timeZone, noMoney }: { asks: Ask
   const many = new Set(list.map((a) => a.woId)).size > 1;
   const cur = list.find((a) => idOf(a) === open);
   return (
-    <section className="hl-lab-asks" aria-label="Workers not seen on site">
+    <section className="hl-lab-asks" aria-label="Crew not seen on site">
       {list.map((a) => {
         const body = (
           <>
             <Icon name="crew" size={20} />
             <span className="hl-lab-ask-text">
               <b>{a.text}</b>
-              {((a.withheld !== undefined && !noMoney) || many) && <span>{a.withheld !== undefined && !noMoney ? `${money(a.withheld, a.currency)} withheld.` : ''}{many ? ` ${a.woId}` : ''}</span>}
+              {((a.withheld !== undefined && !noMoney) || many) && <span>{a.withheld !== undefined && !noMoney ? `${money(a.withheld, a.currency)} held.` : ''}{many ? ` ${a.woId}` : ''}</span>}
               {a.state === 'waiting' && <span className="wait"><Icon name="clock" size={14} /> Your evidence is with the site engineer for review.</span>}
               {a.state === 'rejected' && <span className="refused" data-testid="labor-reason">Not accepted: {a.reason}</span>}
             </span>
@@ -280,7 +280,7 @@ function ReviewRow({ d, timeZone, onDone }: { d: LaborDayView; timeZone?: string
     setBusy(false);
     if (!r.ok) return setErr(r.error.message);
     onDone(decision === 'accept'
-      ? `${r.data.accepted} more ${r.data.accepted === 1 ? 'worker' : 'workers'} accepted. The headcount for ${shortDay(d.day)} is now ${r.data.headcount}.`
+      ? `${r.data.accepted} more crew accepted. The crew count for ${shortDay(d.day)} is now ${r.data.headcount}.`
       : `Evidence for ${shortDay(d.day)} rejected. ${d.contractor} reads your reason and can send more.`);
   };
   return (
@@ -302,7 +302,7 @@ function ReviewRow({ d, timeZone, onDone }: { d: LaborDayView; timeZone?: string
           <p className="hl-helper">Sent {dayTime(ev.at, timeZone)}</p>
           <div className="hl-lab-decide">
             <div className="hl-field">
-              <label htmlFor={`${id}-n`}>More workers the photos show</label>
+              <label htmlFor={`${id}-n`}>More crew the photos show</label>
               <input id={`${id}-n`} className="hl-input" type="number" inputMode="numeric" min={1} max={d.notSeen} step={1} data-testid="labor-accept-count" value={count} aria-describedby={`${id}-nh`} onChange={(e) => setCount(e.target.value === '' ? '' : String(Math.min(d.notSeen, Number(e.target.value))))} />
               <span id={`${id}-nh`} className="hl-helper">At most {d.notSeen}, the {d.notSeen === 1 ? 'one' : 'ones'} not seen.</span>
             </div>

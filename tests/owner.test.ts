@@ -179,7 +179,7 @@ describe('suggested checker (people with a checking role; teammates first)', () 
     // This service is built here, outside the test helper, so it stamps the capture time the way the app does.
     await svc.recordStage(ravi, { issueKey: k, seq: 1, photoKey: await photo(svc, ravi, k, 'r1'), capturedAt: new Date().toISOString() });
     const s = await svc.suggestChecker(admin, { issueKey: k });
-    expect(s.ok && s.data.people.map((x) => [x.accountId, x.why])).toEqual([['priya', 'QA, on your team'], ['sam', 'approving engineer']]);
+    expect(s.ok && s.data.people.map((x) => [x.accountId, x.why])).toEqual([['priya', 'QA, on your team'], ['sam', 'approver']]);
   });
 });
 

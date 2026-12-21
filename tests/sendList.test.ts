@@ -154,7 +154,7 @@ describe('sending AquaSeal their list', () => {
     expect(!notList.ok && notList.error.code).toBe('NOT_FOUND');
   });
 
-  it('only QA or the billing engineer sends; with no portal the CSV still works and Send is refused', async () => {
+  it('only QA or the approver sends; with no portal the CSV still works and Send is refused', async () => {
     const m = await demo(false);
     const p = await m.svc.getContractorList(me, { company: CO });
     if (!p.ok) throw new Error('preview');

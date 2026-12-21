@@ -567,7 +567,7 @@ export async function distilled() {
     const bills = await shiftSoFar(bp);
     ok(bills.total < 0.001, `distilled: the Bills tab does not move while it loads (layout shift ${bills.total.toFixed(4)}${bills.big ? `: ${bills.big}` : ''})`);
     const bigs = await bp.evaluate(() => ['ra-big-billed', 'ra-big-ok', 'ra-big-hold'].map((id) => document.querySelector(`[data-testid="ra-sheet"] [data-testid="${id}"]`)).filter(Boolean).map((n) => n.innerText.replace(/\s+/g, ' ')));
-    ok((await count(bp, '[data-testid="ra-totals"]')) === 1 && bigs.length === 3 && /Billed/.test(bigs[0]) && /Certifiable/.test(bigs[1]) && /Withheld/.test(bigs[2]), `distilled: Bills has one money headline, Billed, Certifiable, Withheld (${bigs.join(' | ')})`);
+    ok((await count(bp, '[data-testid="ra-totals"]')) === 1 && bigs.length === 3 && /Billed/.test(bigs[0]) && /Ready to certify/.test(bigs[1]) && /Held/.test(bigs[2]), `distilled: Bills has one money headline, Billed, Certifiable, Withheld (${bigs.join(' | ')})`);
     ok((await count(bp, '[data-testid^="ra-ov-"]:not([data-testid^="ra-ov-open"])')) === 0 && (await count(bp, '[data-testid="ra-ov-open-1"]')) === 1, 'distilled: the override boxes are folded behind Override');
     // Override sits behind a tap on its line (calm pass): the line opens first, then Override.
     await bp.locator('[data-testid="ra-fold-1"] > summary').click();

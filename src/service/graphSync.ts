@@ -203,7 +203,7 @@ export class GraphDesk {
     const certifiers = await this.h.names([...new Set(bills.flat().flatMap((b) => (b.certifiedBy ? [b.certifiedBy] : [])))], x.s);
     const money = wos.flatMap((w, i) => bills[i].map((b): MoneyFact => ({
       woId: w.woId, contractor: w.contractorName, trade: w.trade, tower: w.tower, billNo: b.billNo, label: billLabel(b.billNo), certified: b.status === 'certified',
-      ...(b.certifiedBy ? { certifiedBy: certifiers[b.certifiedBy] ?? 'the billing engineer', certifiedAt: b.certifiedAt } : {}),
+      ...(b.certifiedBy ? { certifiedBy: certifiers[b.certifiedBy] ?? 'the approver', certifiedAt: b.certifiedAt } : {}),
       currency: b.currency || x.s.currency || 'USD',
       lines: lines.filter((l) => l.woId === w.woId && l.billNo === b.billNo).map((l) => ({ amount: l.amount, hold: l.hold, reasons: l.reasons })),
       // Days in the pay app's period whose crew evidence waits for QA.
@@ -427,7 +427,7 @@ export class GraphDesk {
       const { money, retainage } = await this.woExtras(wos, { ...ctx, s: { ...ctx.s, graphMoney: true } });
       const t = filter.trade?.trim().toLowerCase();
       const retained = retainage.filter((r) => !t || r.trade.toLowerCase().includes(t)).map(retainageLine);
-      return { topic, answer: [...moneyLines(money, filter), ...retained, inTeamworkGraph], inTeamworkGraph, rule: 'Withheld money per pay app as the bill check found it, and retainage per floor from certified pay apps, no rates or unit prices. The billing engineer certifies and releases.' };
+      return { topic, answer: [...moneyLines(money, filter), ...retained, inTeamworkGraph], inTeamworkGraph, rule: 'Held money per pay app as the bill check found it, and retainage per floor from certified pay apps, no rates or unit prices. The approver certifies and releases.' };
     }
     const { facts } = await this.facts();
     const buildings = [...new Set(facts.map((f) => f.building))].length;

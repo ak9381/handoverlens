@@ -104,7 +104,7 @@ const TENANT_ACTOR = (unitId: string) => `tenant:${unitId}`;
 const portalIntro = (snag: Pick<Snag, 'issueKey' | 'lane'>) =>
   snag.lane === 'quick'
     ? `Fix it, then take an after photo here. Someone from the builder's team checks it.`
-    : `Record each repair step for ${snag.issueKey} here: a photo, and the reading where a step is a test. The approving engineer approved the plan. Critical steps need a 30 second video.`;
+    : `Record each repair step for ${snag.issueKey} here: a photo, and the reading where a step is a test. The approver approved the plan. Critical steps need a 30 second video.`;
 /** The panel's button that brings an issue made straight in Jira into SmartSnagFix (static/building/src/Chain.tsx). */
 export const BRING_IN_BUTTON = 'Bring into SmartSnagFix';
 
@@ -551,7 +551,7 @@ export class HandoverService {
   async graphPatterns(caller: Caller, p: { trade?: string; contractor?: string; topic?: string }) {
     return this.safe<{ topic: string; answer: string[]; refused?: boolean } & Partial<Awaited<ReturnType<GraphDesk['patterns']>>>>(async () => {
       const v = await this.viewer(caller);
-      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'The site engineer or the approving engineer reads patterns across buildings.');
+      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'The site engineer or the approver reads patterns across buildings.');
       const t = String(p?.topic ?? '').trim().toLowerCase();
       const topic = t === 'approvals' || t === 'money' ? t : 'comebacks';
       if (topic === 'money' && !(await this.deps.jira.inGroup(caller.accountId, BILLING_GROUP))) {
@@ -929,7 +929,7 @@ export class HandoverService {
   async comebackPatterns(caller: Caller, p: { procedure?: string }) {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'The site engineer or the approving engineer reads comeback patterns.');
+      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'The site engineer or the approver reads comeback patterns.');
       return ok(await this.patterns(String(p?.procedure ?? '').trim()));
     });
   }
@@ -966,7 +966,7 @@ export class HandoverService {
   async proposeProcedureChange(caller: Caller, p: ProposeInput, source: 'agent' | 'user' = 'agent') {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA or the approving engineer proposes a procedure change. Nothing was saved.');
+      if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA or the approver proposes a procedure change. Nothing was saved.');
       return this.proposeAs(v.actorId, p, source);
     });
   }
@@ -994,7 +994,7 @@ export class HandoverService {
       const missing = [...inGroup].filter((k) => !keys.includes(k));
       if (missing.length) return fail('VALIDATION', `Cite every comeback in the group: ${missing.join(', ')} is missing. Nothing was saved.`);
       const all = await this.procedureChanges();
-      if (all.some((c) => c.pageId === pat.pageId && c.status === 'draft')) return fail('INVALID_STATE', `A change to ${pat.procedureId} is already waiting for the approving engineer. Nothing was saved.`);
+      if (all.some((c) => c.pageId === pat.pageId && c.status === 'draft')) return fail('INVALID_STATE', `A change to ${pat.procedureId} is already waiting for the approver. Nothing was saved.`);
       const proc = (await this.loadProcedure(pat.pageId, true)).procedure;
       if (!proc) return fail('NOT_FOUND', 'The procedure page could not be read. Nothing was saved.');
       const failed = proc.steps.find((x) => x.stepId === group.stepId);
@@ -1163,14 +1163,14 @@ export class HandoverService {
   async decideProcedureChange(caller: Caller, p: { id?: unknown; decision?: unknown; demoOverride?: boolean }): Promise<Result<{ status: 'approved' | 'rejected'; version?: number; url?: string; stepNo?: number }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v || v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approving engineer approves procedure changes. Switch to Approver.');
+      if (!v || v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approver approves procedure changes. Switch to Approver.');
       if (p?.decision !== 'approve' && p?.decision !== 'reject') return fail('VALIDATION', 'Decision must be approve or reject.');
       const all = await this.procedureChanges();
       const change = all.find((c) => c.id === p.id && c.status === 'draft');
       if (!change) return fail('NOT_FOUND', 'No procedure change waiting with that id.');
       if (p.decision === 'approve' && personOf(change.proposedBy) === personOf(v.actorId)) {
         // Real site: never. Demo mode (one person plays every role): the refusal first, then a logged override.
-        if (!v.demoMode || p.demoOverride !== true) return fail('SOD_VIOLATION', 'You proposed this change (Rovo saved it for you), so a different approving engineer has to approve it.', v.demoMode ? { demoOverride: true, what: 'approve a change you proposed' } : undefined);
+        if (!v.demoMode || p.demoOverride !== true) return fail('SOD_VIOLATION', 'You proposed this change (Rovo saved it for you), so a different approver has to approve it.', v.demoMode ? { demoOverride: true, what: 'approve a change you proposed' } : undefined);
         await this.store.addAudit(await this.audit(change.comebacks[0], v.actorId, 'demo_override', { what: 'approve a change you proposed' }));
       }
       // Read again just before the write: a draft saved while the approval talked to Confluence is kept.
@@ -2264,7 +2264,7 @@ export class HandoverService {
       const found = await this.findProcedure({ query: `${c.snag.rawText} ${c.snag.room}`, discipline: String(c.snag.discipline) });
       if (!found.ok) return found as Result<never>;
       const best = found.data.candidates[0];
-      if (!best) return fail('NOT_FOUND', "I couldn't find a repair procedure for this defect. Ask the approving engineer to add a procedure page labelled punchwalk-procedure.");
+      if (!best) return fail('NOT_FOUND', "I couldn't find a repair procedure for this defect. Ask the approver to add a procedure page labelled punchwalk-procedure.");
       const proc = (await this.loadProcedure(best.pageId)).procedure!;
       const r = await this.saveProposal(
         caller,
@@ -2287,7 +2287,7 @@ export class HandoverService {
         const sod = canApprovePlan(v.actorId, c.plan.proposedBy);
         if (!sod.ok) return fail('SOD_VIOLATION', sod.message);
       }
-      if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approving engineer approves plans. Switch to Approver.');
+      if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approver approves plans. Switch to Approver.');
       if (c.plan) {
         const demo = await this.demoDutyCheck(v, [c.plan.proposedBy], 'approve a plan you proposed', c.snag.issueKey, p.demoOverride);
         if (demo) return demo;
@@ -2620,7 +2620,7 @@ export class HandoverService {
       const ranked = [...can.filter(([id]) => team.has(id)), ...can.filter(([id]) => !team.has(id))].slice(0, 5);
       const names = await people.names(ranked.map(([id]) => id));
       const out = ranked.filter(([id]) => names[id]).map(([id, role]) => {
-        const what = role === 'qa' ? 'QA' : 'approving engineer';
+        const what = role === 'qa' ? 'QA' : 'approver';
         return { accountId: id, name: names[id], why: team.has(id) ? `${what}, on your team` : what };
       });
       return ok({ people: out });
@@ -2851,7 +2851,7 @@ export class HandoverService {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-      if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approving engineer approves local rules. Switch to Approver ("Acting as" on the SmartSnagFix page).');
+      if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approver approves local rules. Switch to Approver ("Acting as" on the SmartSnagFix page).');
       const s = await this.store.getSettings();
       const d = s.rulesDraft;
       if (!d) return fail('INVALID_STATE', 'There is no drafted Local rules page.');
@@ -4596,7 +4596,7 @@ export class HandoverService {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-      if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approving engineer confirms who pays. Switch to Approver.');
+      if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approver confirms who pays. Switch to Approver.');
       const payer = await this.store.getPayer(String(p?.issueKey));
       if (!payer) return fail('INVALID_STATE', 'No who-pays draft yet.');
       if (payer.status === 'confirmed') return ok({ payer });
@@ -6966,7 +6966,7 @@ export type ComebackView = { of: string; procedureId: string; version?: number; 
 /** "contractor: record step 3" reads "Waiting on AquaSeal Contractors: record step 3." Roles in plain words. */
 export function nextStepWords(wait: string, contractor?: string): string {
   if (!wait || wait === 'nobody') return 'Nothing is waiting.';
-  const who: Record<string, string> = { contractor: contractor ?? 'the contractor', QA: 'QA', approver: 'the approving engineer' };
+  const who: Record<string, string> = { contractor: contractor ?? 'the contractor', QA: 'QA', approver: 'the approver' };
   if (!wait.includes(':')) return `${wait.charAt(0).toUpperCase()}${wait.slice(1)}.`;
   const parts = wait.split(';').map((x) => x.trim()).filter((x) => x.includes(':')).map((x) => {
     const i = x.indexOf(':');
@@ -7346,7 +7346,7 @@ function planCheckpoint(plan: FixPlan | undefined, name: (a: string | undefined)
 }
 function payerCheckpoint(payer: PayerDraft | undefined, name: (a: string | undefined) => string): ActivityCheckpoint | undefined {
   if (!payer) return undefined;
-  return payer.status === 'confirmed' ? { state: 'approved', text: `Confirmed by ${name(payer.confirmedBy) || 'the approving engineer'}` } : { state: 'waiting', text: 'Waiting for the approving engineer' };
+  return payer.status === 'confirmed' ? { state: 'approved', text: `Confirmed by ${name(payer.confirmedBy) || 'the approver'}` } : { state: 'waiting', text: 'Waiting for the approver' };
 }
 
 /** A demo item whose demo was put away by an own property: never closes, and says how to get the demo back. */

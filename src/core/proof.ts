@@ -73,7 +73,7 @@ export type CrewSources = { claimed: number; muster?: number | null; confirmed?:
 
 /** "claimed 5, headcount 3, confirmed by QA 3" (headcount: the day's daily headcount). Only ever "claimed" for the contractor. */
 export function crewLine(c: CrewSources): string {
-  const muster = c.muster === undefined ? '' : c.muster === null ? ', no headcount' : `, headcount ${c.muster}`;
+  const muster = c.muster === undefined ? '' : c.muster === null ? ', no crew count' : `, crew count ${c.muster}`;
   const confirmed = c.confirmed === undefined ? ', not confirmed' : `, confirmed by ${c.confirmedBy ?? 'an engineer'} ${c.confirmed}`;
   return `claimed ${c.claimed}${muster}${confirmed}`;
 }

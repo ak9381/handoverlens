@@ -23,10 +23,10 @@ export function DisputeLine({ data, role, busy, act }: { data: SnagChain; role?:
     return (
       <div className="hl-dispute" data-testid="dispute-line">
         <p className="hl-dispute-said">{who} disputed it: “{d.reason}”</p>
-        {!d.decision && <p className="hl-recheck-hint" data-testid="dispute-waiting">It waits on the approving engineer, who decides with a reason.</p>}
+        {!d.decision && <p className="hl-recheck-hint" data-testid="dispute-waiting">It waits on the approver, who decides with a reason.</p>}
         {d.decision && (
           <p data-testid="dispute-decided">
-            {data.names[d.decidedBy ?? ''] ?? 'The approving engineer'} {d.decision === 'upheld' ? 'kept the draft' : `changed the cause from ${words(d.from)} to ${words(d.to)}`}: “{d.decisionReason}”
+            {data.names[d.decidedBy ?? ''] ?? 'The approver'} {d.decision === 'upheld' ? 'kept the draft' : `changed the cause from ${words(d.from)} to ${words(d.to)}`}: “{d.decisionReason}”
           </p>
         )}
       </div>
@@ -39,7 +39,7 @@ export function DisputeLine({ data, role, busy, act }: { data: SnagChain; role?:
     <form className="hl-dispute" data-testid="dispute-form" onSubmit={async (e) => {
       e.preventDefault();
       if (why) return;
-      if (await act('disputePayer', { reason }, 'Your dispute is sent. The approving engineer decides with a reason.')) setOpen(false);
+      if (await act('disputePayer', { reason }, 'Your dispute is sent. The approver decides with a reason.')) setOpen(false);
     }}>
       <label className="hl-label" htmlFor="dp-r">Why is the draft wrong?</label>
       <textarea id="dp-r" ref={box} className="hl-input" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: the builder supplied the grout" data-testid="dispute-reason" />
@@ -64,8 +64,8 @@ export function PortalPayer({ payer, onDispute }: { payer: NonNullable<PortalVie
       <b>Who pays, as drafted</b>
       <p>{payer.payer}. {payer.explanation}</p>
       {d && <p className="hl-dispute-said">You disputed it: “{d.reason}”</p>}
-      {d && !d.decision && <p className="hl-recheck-hint">It waits on the approving engineer, who decides with a reason.</p>}
-      {d?.decision && <p data-testid="portal-dispute-decided">The approving engineer {d.decision === 'upheld' ? 'kept the draft' : `changed the cause to ${words(d.to)}`}: “{d.decisionReason}”</p>}
+      {d && !d.decision && <p className="hl-recheck-hint">It waits on the approver, who decides with a reason.</p>}
+      {d?.decision && <p data-testid="portal-dispute-decided">The approver {d.decision === 'upheld' ? 'kept the draft' : `changed the cause to ${words(d.to)}`}: “{d.decisionReason}”</p>}
       {!d && !open && <button type="button" className="hl-btn" style={{ justifySelf: 'start' }} onClick={() => setOpen(true)} data-testid="portal-dispute-open">Dispute who pays</button>}
       {!d && open && (
         <form className="hl-dispute" onSubmit={async (e) => {

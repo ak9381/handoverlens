@@ -136,7 +136,7 @@ describe('what the approved policy says', () => {
     expect(r && 'refuse' in r && r.refuse).toContain('names no second approver');
   });
 
-  it('no rate: a quantity-only approval by the lowest row; no policy or no row: the approving engineer, said plainly', () => {
+  it('no rate: a quantity-only approval by the lowest row; no policy or no row: the approver, said plainly', () => {
     const p = demo();
     const q = approvalFor(p, 'material request', undefined);
     expect(q).toMatchObject({ role: 'approver', fromPolicy: true });

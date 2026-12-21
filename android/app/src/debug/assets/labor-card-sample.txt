@@ -1,4 +1,4 @@
-Record each repair step for HL-10 here: a photo, and the reading where a step is a test. The approving engineer approved the plan. Critical steps need a 30 second video.
+Record each repair step for HL-10 here: a photo, and the reading where a step is a test. The approver approved the plan. Critical steps need a 30 second video.
 
 Phone job card, kept by SmartSnagFix. Do not edit these lines:
 SSF1 job; item HL-10; unit Unit 1401; room Hall bath; next 0; total 8; due 2026-12-18; door yes; lane proven; open yes

@@ -127,7 +127,7 @@ async function day() {
 
     // 8. The Money lens: the VP reads the pay app on the building and has no Certify.
     await timed('vp-money-lens', () => page.getByTestId('dash-tab-bills').click(), visible(page, '[data-testid="money-tower"]'));
-    const seen = await until(page, () => /\$2,060 is withheld of \$2,754/.test(document.querySelector('[data-testid="money-headline"]')?.innerText ?? ''), null, 10000);
+    const seen = await until(page, () => /\$2,060 is held of \$2,754/.test(document.querySelector('[data-testid="money-headline"]')?.innerText ?? ''), null, 10000);
     await chk(page, seen, `vp money: the VP sees the pay app's held money on the tower ("${(await text(page, '[data-testid="money-headline"]')).replace(/\s+/g, ' ')}")`);
     const sheet = await call(page, 'runningBillSheet', { woId: 'WO-113', billNo: 'RA-1' });
     const offered = (await count(page, '[data-testid="money-certify"]')) === 1;

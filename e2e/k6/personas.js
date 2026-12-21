@@ -354,7 +354,7 @@ async function approver() {
     await go(page, '?mock&role=approver&tab=bills&lines');
     await page.getByTestId('ra-totals').waitFor();
     const totals = await text(page, '[data-testid="ra-totals"]');
-    await chk(page, /Certifiable \$\d[\d,]*; (Pay app #1 )?[Ww]ithheld \$\d[\d,]*/.test(totals), `approver: the bill shows what is certifiable and what is held ("${totals}")`);
+    await chk(page, /Ready to certify \$\d[\d,]*; (Pay app #1 )?[Hh]eld \$\d[\d,]*/.test(totals), `approver: the bill shows what is certifiable and what is held ("${totals}")`);
     await page.getByTestId('bill-WO-113').waitFor();
     if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
     await page.getByTestId('ra-sheet').waitFor();
@@ -364,8 +364,8 @@ async function approver() {
     const st = await text(page, '[data-testid="ra-status"]');
     await chk(page, /Certified by .* Read only\./.test(st), `approver: Pay app #1 is certified ("${st}")`);
     const held = await text(page, '[data-testid="bill-check"]');
-    const w = /withheld \$([\d,]+)/i.exec(held);
-    await chk(page, !!w && w[1] !== '0', `approver: the certified pay app still holds the unproven amount (${w ? w[0] : 'no withheld line'})`);
+    const w = /held \$([\d,]+)/i.exec(held);
+    await chk(page, !!w && w[1] !== '0', `approver: the certified pay app still holds the unproven amount (${w ? w[0] : 'no held line'})`);
     await clean(page, errors, 'approver');
   } finally {
     await snap(page, 'approver-end');
@@ -843,7 +843,7 @@ async function labor() {
     const ask = `[data-testid="labor-ask-${d0.day}"]`;
     await page.locator(ask).waitFor();
     const said = await text(page, ask);
-    await chk(page, /2 workers not seen on site on \w+ \d+\. Show who worked\./.test(said) && /\$640/.test(said), `labor crew: the ask reads in the owner's words with the amount ("${said.replace(/\s+/g, ' ')}")`);
+    await chk(page, /2 crew not seen on site on \w+ \d+\. Show who worked\./.test(said) && /\$640/.test(said), `labor crew: the ask reads in the owner's words with the amount ("${said.replace(/\s+/g, ' ')}")`);
     await chk(page, /only 3 people show/.test(await text(page, '[data-testid="labor-reason"]')), 'labor crew: QA\'s reason shows on the portal');
     await page.locator(ask).click();
     await page.getByTestId('labor-form').waitFor();
@@ -890,7 +890,7 @@ async function labor() {
     await page.locator(trail).waitFor();
     await timed('labor-trail-open', () => page.locator(trail).click(), visible(page, '[data-testid="labor-trail-photo"]'));
     const line = await text(page, '[data-testid="labor-trail-line"]');
-    await chk(page, /QA accepted 2 workers/.test(line), `labor approver: the trail says QA accepted 2 workers ("${line}")`);
+    await chk(page, /QA accepted 2 crew/.test(line), `labor approver: the trail says QA accepted 2 workers ("${line}")`);
     await chk(page, (await count(page, '[data-testid="labor-trail-photo"]')) >= 4, 'labor approver: both submissions show their photos');
     const sheet = await call(page, 'runningBillSheet', { woId: 'WO-113', billNo: 'RA-1' });
     const l1 = sheet.ok ? sheet.data.sheet.lines[0] : undefined;

@@ -139,7 +139,7 @@ function gateFor(data: SnagChain, role: Role | undefined) {
   const first = gate.missing[0];
   const who: Who = waitingOn.replace(/:.*/, '');
   const rest = waitingOn.includes(':') ? waitingOn.replace(/^[^:]*:\s*/, '').replace(/;.*/, '') : '';
-  const whoName = who === 'contractor' ? data.workorder?.contractorName ?? 'the contractor' : who === 'QA' ? 'the site engineer' : who === 'approver' ? 'the approving engineer' : who;
+  const whoName = who === 'contractor' ? data.workorder?.contractorName ?? 'the contractor' : who === 'QA' ? 'the site engineer' : who === 'approver' ? 'the approver' : who;
   const claimSeq = first?.code === 'CLAIM_NOT_REVIEWED' ? first.seq : undefined;
   const openSeq = stages.find((s) => s.status === 'open' || s.status === 'rejected')?.seq;
   const witnessSeq = stages.find((s) => s.status === 'witness_pending')?.seq;
@@ -220,14 +220,14 @@ function gateRules(data: SnagChain, railed: boolean): GateRule[] {
   const known: Missing['code'][] = ['STEP_NOT_RECORDED', 'PHOTO_MISSING', 'CLAIM_NOT_REVIEWED', 'WITNESS_PENDING', 'HEADCOUNT_PENDING'];
   for (const m of gate.missing) {
     if (known.includes(m.code)) continue;
-    const who = m.code === 'PLAN_NOT_APPROVED' ? 'Approving engineer' : m.code === 'RCA_NOT_CONFIRMED' ? (/no root cause/.test(m.why) ? contractor : 'QA') : m.code === 'SIGNER_CONFLICT' || /_CONFLICT$/.test(m.code) ? 'A different person' : contractor;
+    const who = m.code === 'PLAN_NOT_APPROVED' ? 'Approver' : m.code === 'RCA_NOT_CONFIRMED' ? (/no root cause/.test(m.why) ? contractor : 'QA') : m.code === 'SIGNER_CONFLICT' || /_CONFLICT$/.test(m.code) ? 'A different person' : contractor;
     rows.push({ text: sentence(m.seq ? `Step ${m.seq}: ${m.why}` : m.why), who, cite: m.citation });
   }
   // With the step rail on screen, the missing photos are its empty frames and one line under it, not a row each.
   if (!railed) for (const [seq, cite] of bySeq(['STEP_NOT_RECORDED', 'PHOTO_MISSING'])) rows.push({ text: `Step ${seq} needs a photo.`, who: contractor, cite });
   for (const [seq, cite] of bySeq(['WITNESS_PENDING'])) rows.push({ text: `Step ${seq} waits on its video check.`, who: 'Site engineer', cite });
   for (const [seq, cite] of bySeq(['HEADCOUNT_PENDING'])) rows.push({ text: `Step ${seq} waits on a crew count.`, who: 'Site engineer', cite });
-  for (const [seq, cite] of bySeq(['CLAIM_NOT_REVIEWED'])) rows.push({ text: `Step ${seq} waits on a claim check.`, who: 'QA or approving engineer', cite });
+  for (const [seq, cite] of bySeq(['CLAIM_NOT_REVIEWED'])) rows.push({ text: `Step ${seq} waits on a claim check.`, who: 'QA or approver', cite });
   if (!gate.missing.some((m) => m.code === 'SIGNER_CONFLICT')) rows.push({ text: 'Sign-off by someone who recorded no step.', who: 'Site engineer' });
   return rows;
 }
@@ -563,7 +563,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       const best = found.ok ? found.data.candidates[0] : undefined;
       if (!best) {
         setBusy(false);
-        setAgent({ title: 'Propose a fix plan', from: 'From the procedures', body: <p>No repair procedure matches this defect. Ask the approving engineer to add a procedure page labelled punchwalk-procedure.</p> });
+        setAgent({ title: 'Propose a fix plan', from: 'From the procedures', body: <p>No repair procedure matches this defect. Ask the approver to add a procedure page labelled punchwalk-procedure.</p> });
         return;
       }
       const proc = await call<any>('getProcedure', { pageId: best.pageId });
@@ -587,7 +587,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
                 </li>
               ))}
             </ol>
-            <p>{saved.ok ? 'Saved as a proposal. The approving engineer must approve it.' : `Not saved: ${saved.error.message}`}</p>
+            <p>{saved.ok ? 'Saved as a proposal. The approver must approve it.' : `Not saved: ${saved.error.message}`}</p>
           </>
         ),
       });
@@ -597,7 +597,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     }
     if (job === 'payer') {
       const r = await call<any>('draftPayer', { issueKey });
-      setAgent({ title: 'Who pays?', from: 'From the who-pays rules', body: r.ok ? <p>Basis: {r.data.basis}. Payer: {r.data.payer}. Rule: {r.data.explanation} This is a draft the approving engineer confirms. Indicative, not legal advice.</p> : <p>{r.error.message}</p> });
+      setAgent({ title: 'Who pays?', from: 'From the who-pays rules', body: r.ok ? <p>Basis: {r.data.basis}. Payer: {r.data.payer}. Rule: {r.data.explanation} This is a draft the approver confirms. Indicative, not legal advice.</p> : <p>{r.error.message}</p> });
       await load();
     }
   };
@@ -1812,9 +1812,9 @@ function ProofMarks({ stage }: { stage: StageRow }) {
       ) : (
         <span title="When the photo was taken in SmartSnagFix, by the phone's clock">{r.capturedAt ? `${r.channel === 'phone' ? 'recorded on the phone' : 'photo in app'}, time from the phone, ${shortTime(r.capturedAt, tz)}` : 'capture time unknown'}</span>
       )}
-      {r.hours !== undefined && <span title="Hours the crew said on the phone. For the record only: labor on the bill is the crew and the daily headcount">{r.hours} h said</span>}
+      {r.hours !== undefined && <span title="Hours the crew said on the phone. For the record only: labor on the bill is the crew and the daily crew count">{r.hours} h said</span>}
       {r.doorCheck === 'ok' && <span title="Door code checked: the code on this unit's door was entered with the step">door checked</span>}
-      {stage.crew && <span title="Crew by source: what the contractor claimed, what the daily headcount counted, and what someone who did not record the step confirmed" data-testid={`crew-line-${stage.seq}`}>{crewLine(stage.crew)}</span>}
+      {stage.crew && <span title="Crew by source: what the contractor claimed, what the daily crew count counted, and what someone who did not record the step confirmed" data-testid={`crew-line-${stage.seq}`}>{crewLine(stage.crew)}</span>}
       {r.measuredQty !== undefined && stage.step?.quantity && <span title="Measured by the site engineer">measured {r.measuredQty} {stage.step.quantity.unit}{r.areaTag ? `, ${r.areaTag}` : ''}</span>}
     </small>
   );
