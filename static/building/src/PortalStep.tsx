@@ -477,7 +477,6 @@ function ContractorStep() {
               {perr && <ErrorMsg message={perr} />}
             </>
           )}
-          {wall && <WallSection procedureId={wall.procedureId} current={step.seq} proven={wall.proven} />}
           {step.kind === 'test' && !numbersOnly && <ReadingField value={reading} onChange={setReading} limit={step.limit} />}
           {hasMore && (
             <details className="hl-pmore" data-testid="portal-more" open={more || mustOpen} onToggle={(e) => setMore(e.currentTarget.open)}>
@@ -514,6 +513,8 @@ function ContractorStep() {
           )}
           {over && <div className="hl-msg warning" data-testid="portal-over">Over the allowance: the engineer will check this step.</div>}
           {failed && <div className="hl-msg error" role="alert" data-testid="portal-failed">Upload failed: {failed}</div>}
+          {/* Under the step's fields, so the door code the save needs stays on the first screen at 390 px. */}
+          {wall && <WallSection procedureId={wall.procedureId} current={step.seq} proven={wall.proven} />}
         </section>
       )}
       {refusal && (

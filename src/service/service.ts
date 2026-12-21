@@ -79,7 +79,7 @@ import { GraphDesk, type GraphSyncStatus } from './graphSync';
 import { BILLING_GROUP } from '../core/graphMap';
 import { chainCard, laborLine, laborLinesOf } from '../core/phoneBlock';
 import type { LaborAsk } from '../core/laborEvidence';
-import { chargeNotice, type JobMoney } from '../core/crewMoney';
+import { askDueDay, chargeNotice, type JobMoney } from '../core/crewMoney';
 
 /** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
 export type RecordStatus = 'verified' | 'witness_pending' | 'headcount_pending' | 'rejected';
@@ -6051,7 +6051,11 @@ export class HandoverService {
     const ra = await this.raPeriods(keys, rec.recordedAt);
     // One demo clock: RA-1 came in, and its missing step photo was asked for, five working days before today, so the
     // ask's due day (two working days) has passed and "late" is on screen after a reset. Both dates are before today.
-    const asked = new Date(Date.parse(this.now()) - workingDaysBackMs(dayOf(this.now()), 5)).toISOString();
+    const back5 = new Date(Date.parse(this.now()) - workingDaysBackMs(dayOf(this.now()), 5)).toISOString();
+    // On a Monday or Tuesday the last seeded record can fall on that same day: the pay app then comes in, and the ask
+    // goes out, the next working day, which is still more than its two working days before today.
+    const next = `${askDueDay(ra.ra1.to, 1)}T12:00:00Z`;
+    const asked = back5 >= `${ra.ra1.to}T23:59:59Z` || next >= this.now() ? back5 : next;
     await this.billing.seedRunningBill(ra1Csv(keys, dayOf(rec.recordedAt)), 'WO-113', ra.ra1.from, ra.ra1.to, SEED_ACTORS.approver, asked < `${ra.ra1.to}T23:59:59Z` ? this.now() : asked);
     await this.billing.seedBoqBill(DEMO_RA2_CSV, 'WO-113', ra.ra2.from, ra.ra2.to, SEED_ACTORS.approver);
     await this.seedVoltBill(keys, dayOf);

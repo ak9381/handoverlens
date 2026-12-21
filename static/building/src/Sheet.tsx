@@ -345,7 +345,7 @@ export default function Sheet(p: SheetProps) {
   const paintLine = (flat: string, id: string) => `Unit ${flat}: ${cl ? (cl.paint[id] && cl.paint[id] !== 'clear' ? `items wait on ${cl.picked}.` : `nothing waits on ${cl.picked ?? 'a contractor'}.`) : lens === 'schedule' ? (paint?.[id] ? `${late.filter((l) => l.unitId === id).length} late.` : 'nothing late.') : lens === 'owners' ? (paint?.[id] ? 'an owner report is open.' : 'no owner report open.') : paint?.[id] === 'many' ? 'a crew claim is over its allowance.' : paint?.[id] === 'some' ? 'crew evidence waits on review.' : 'no crew claim over.'}`;
 
   // A filter or a lens turns the tower to the corner that shows the most of its matches (a corner hides one unit a floor).
-  const matchKey = !unitId && !floor ? [...(filtered ?? []), ...painted, ...(lens === 'vp' && vp ? vp.rework.units : []), ...(lens === 'agents' && agents.units ? agents.units.map((u) => u.unitId) : [])].sort().join(' ') : '';
+  const matchKey = !unitId && !floor ? [...(filtered ?? []), ...painted, ...(moneyOn && moneyPaint ? Object.keys(moneyPaint.units) : []), ...(lens === 'vp' && vp ? vp.rework.units : []), ...(lens === 'agents' && agents.units ? agents.units.map((u) => u.unitId) : [])].sort().join(' ') : '';
   useEffect(() => {
     if (!matchKey || p.dragState.current.moved) return;
     const lead = lens === 'vp' && vp ? vp.rework.byUnit[0]?.unitId : lens === 'agents' ? agents.units?.[0]?.unitId : undefined;

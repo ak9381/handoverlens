@@ -254,6 +254,12 @@ export function recordSteps(page, issueKey, steps, { approve = false } = {}) {
       const g = c.getContext('2d');
       g.fillStyle = `rgb(${(n * 37) % 255},${(n * 91) % 255},${Date.now() % 255})`;
       g.fillRect(0, 0, 3 + (n % 12), 4);
+      // A corner pixel from the clock and a page counter: the same step on two items is never the same photo (the
+      // color alone repeats every 255 ms, and the server refuses a reused photo).
+      const t = Date.now();
+      window.__hlShot = (window.__hlShot ?? 0) + 1;
+      g.fillStyle = `rgb(${(t >> 8) % 256},${(t >> 16) % 256},${window.__hlShot % 256})`;
+      g.fillRect(15, 15, 1, 1);
       const up = await call('uploadPhoto', { issueKey, dataUrl: c.toDataURL('image/png') });
       return up.ok ? up.data.photoKey : '';
     };
