@@ -3130,6 +3130,11 @@ export class HandoverService {
       .filter((x) => x.issueKey !== current && wos.has(x.woId) && x.portalRequestKey && !DONE_STATES.includes(x.state) && x.state !== 'chain_complete' && x.triage !== 'pending' && x.triage !== 'rejected')
       .sort((a, b) => a.raisedAt.localeCompare(b.raisedAt))[0];
     if (!sn?.portalRequestKey) return undefined;
+    return this.jobTile(sn, s);
+  }
+
+  /** A punch item as the crew's job tile (the next job, each row of the portal list): unit, floor of floors, row photo. */
+  private async jobTile(sn: Snag, s: Settings): Promise<NonNullable<PortalView['nextJob']>> {
     const [unit, units, c] = await Promise.all([this.store.getUnit(sn.unitId), this.store.listUnits(), this.loadChain(sn.issueKey)]);
     const floors = Math.max(1, ...units.filter((u) => u.tower === unit?.tower).map((u) => u.floor));
     // The row photo the lists use (the raise photo, else the latest step photo); a stored one is sent as is, since the
@@ -3137,7 +3142,7 @@ export class HandoverService {
     const thumb = rowPhoto(sn, c?.plan ? stageStatuses(c) : []).photo;
     const photo = thumb && !isSeedPhoto(thumb.key) ? await this.store.getPhoto(thumb.key) : undefined;
     return {
-      issueKey: sn.issueKey, unitId: sn.unitId, unit: unitWords(unit, sn.unitId, s.property), room: sn.room, floor: unit?.floor ?? 1, floors, requestKey: sn.portalRequestKey,
+      issueKey: sn.issueKey, unitId: sn.unitId, unit: unitWords(unit, sn.unitId, s.property), room: sn.room, floor: unit?.floor ?? 1, floors, requestKey: sn.portalRequestKey ?? '',
       ...(s.portal?.url ? { link: `${s.portal.url}/${sn.portalRequestKey}` } : {}), ...(photo ? { photo } : thumb ? { thumb } : {}),
     };
   }
@@ -3983,6 +3988,7 @@ export class HandoverService {
       audit: (k, a, act, d) => this.audit(k, a, act, d),
       portalRequest: (sn, contractor) => this.ensurePortalRequest(sn, contractor),
       held: (wos, s) => this.billing.crewMoneyFor(wos, s),
+      tile: (sn, s) => this.jobTile(sn, s),
     });
   }
   getContractorList(caller: Caller, p: { company?: unknown }) { return this.sendList.getContractorList(caller, p); }

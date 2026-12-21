@@ -30,6 +30,24 @@ export function RecordBar({ proven, back, open = 0, closed = proven + back, labe
   );
 }
 
+/** One row per trade: the trade, then its record bar. The crew's queue reads it here; the portal list gets it served. */
+export function RecordList({ rows }: { rows: { trade: string; discipline: string; closed: number; first: number; back: number }[] }) {
+  if (!rows.length) return null;
+  return (
+    <ul className="hl-crewrec" data-testid="crew-record" aria-label="Your record">
+      {rows.map((c) => {
+        const words = `${c.trade}: ${c.first} of ${c.closed} proven the first time${c.back ? `, ${c.back} came back` : ''}`;
+        return (
+          <li key={c.discipline} data-testid={`crew-record-${c.discipline}`} aria-label={words} title={words}>
+            <span className="hl-crewrec-trade" aria-hidden="true">{c.trade}</span>
+            <RecordBar proven={c.first} back={c.back} label={words} />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export default function CrewRecord({ refreshKey }: { refreshKey?: unknown }) {
   const [d, setD] = useState<Scorecards | null>(null);
   useEffect(() => {
@@ -39,21 +57,9 @@ export default function CrewRecord({ refreshKey }: { refreshKey?: unknown }) {
       live = false;
     };
   }, [refreshKey]);
-  const cards = (d?.cards ?? []).filter((c) => c.closed > 0);
-  if (!cards.length) return null;
-  return (
-    <ul className="hl-crewrec" data-testid="crew-record" aria-label="Your record">
-      {cards.map((c) => {
-        const back = Math.min(c.comebacks.length, c.closed);
-        const first = c.closed - back;
-        const words = `${c.trade}: ${first} of ${c.closed} proven the first time${back ? `, ${back} came back` : ''}`;
-        return (
-          <li key={c.discipline} data-testid={`crew-record-${c.discipline}`} aria-label={words} title={words}>
-            <span className="hl-crewrec-trade" aria-hidden="true">{c.trade}</span>
-            <RecordBar proven={first} back={back} label={words} />
-          </li>
-        );
-      })}
-    </ul>
-  );
+  const rows = (d?.cards ?? []).filter((c) => c.closed > 0).map((c) => {
+    const back = Math.min(c.comebacks.length, c.closed);
+    return { trade: c.trade, discipline: c.discipline, closed: c.closed, first: c.closed - back, back };
+  });
+  return <RecordList rows={rows} />;
 }
