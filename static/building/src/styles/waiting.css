@@ -1,0 +1,30 @@
+/* The waiting strip under the tower (WaitingStrip.tsx): groups of photo tiles side by side, scrolled sideways when they
+   do not fit. Colour only on the status square, the rail and the day ticks' count; the rest is paper and ink. */
+.hl-wstrip { position: absolute; left: var(--hl-s-300); right: 84px; bottom: 104px; z-index: 3; display: grid; gap: var(--hl-s-050); padding: var(--hl-s-100) var(--hl-s-150); border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); background: var(--hl-raised, var(--hl-surface)); box-shadow: var(--ds-shadow-raised, 0 1px 2px rgb(9 30 66 / 25%)); }
+.hl-wstrip-groups { display: flex; gap: var(--hl-s-300); overflow-x: auto; padding: 2px 2px var(--hl-s-050); scrollbar-width: thin; }
+.hl-wgroup { display: grid; gap: var(--hl-s-050); align-content: start; flex: none; }
+.hl-wgroup-head { display: inline-flex; align-items: center; gap: var(--hl-s-050); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
+.hl-wgroup-head b { color: var(--hl-text); font-variant-numeric: tabular-nums; }
+.hl-wgroup ul { display: flex; gap: var(--hl-s-100); margin: 0; padding: 0; list-style: none; }
+.hl-wgroup li { display: grid; gap: var(--hl-s-050); width: 80px; }
+.hl-wtile { display: grid; gap: var(--hl-s-050); padding: var(--hl-s-050); border: 1px solid var(--hl-border); border-radius: var(--hl-r-sm); background: var(--hl-surface); color: inherit; font: inherit; cursor: pointer; transition: border-color var(--hl-dur-1) var(--hl-ease); }
+.hl-wtile:hover { border-color: var(--hl-border-bold); }
+.hl-wtile:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-wtile .ph { position: relative; display: block; }
+.hl-wtile .ph .hl-rowthumb { width: 100%; height: 56px; }
+.hl-wtile .hl-rowthumb.none > span { display: none; }
+.hl-wtile .unit { position: absolute; left: 0; bottom: 0; padding: 0 4px; background: rgb(23 43 77 / 72%); color: #fff; font: 600 var(--hl-fs-micro, 11px) / 16px var(--hl-font-code, ui-monospace, monospace); font-variant-numeric: tabular-nums; border-radius: 0 var(--hl-r-xs, 3px) 0 0; }
+.hl-wtile .n { position: absolute; right: -6px; top: -6px; min-width: 20px; padding: 0 4px; background: var(--hl-text); color: var(--hl-on-ink); font-size: var(--hl-fs-caption); line-height: 20px; text-align: center; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.hl-wtile .meta { display: flex; align-items: center; gap: var(--hl-s-050); min-width: 0; }
+.hl-wtile .meta .hl-progress.cells { flex: 1; min-width: 0; grid-auto-columns: minmax(2px, 1fr); gap: 1px; height: 6px; }
+.hl-wnorail { flex: 1; height: 6px; border: 1px dashed var(--hl-border-bold); border-radius: 2px; }
+.hl-wtile .ticks { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 8px; }
+.hl-wtile .ticks i { width: 2px; height: 8px; background: var(--hl-subtle); }
+.hl-wtile .ticks span { font-size: var(--hl-fs-caption); line-height: 8px; color: var(--hl-subtle); }
+.hl-wgroup .what { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-text); text-wrap: pretty; }
+.hl-wstrip-foot { display: flex; justify-content: flex-end; order: -1; }
+.hl-wstrip-foot .hl-link { font-size: var(--hl-fs-caption); }
+@media (max-width: 760px) {
+  .hl-wstrip { left: var(--hl-s-100); right: var(--hl-s-100); bottom: 76px; }
+  .hl-wgroup li { width: 72px; }
+}

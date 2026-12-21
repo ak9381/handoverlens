@@ -62,7 +62,7 @@ async function opensOnTower() {
     ok((await count(page, '[data-testid="approvals"], [data-testid="dash-panel"], [data-testid="unit-results"]')) === 0, 'no ticket list or unit table on the tower dashboard');
     // The lists sit behind one text button in the title block that says how many wait on you (DESIGN_SPEC 4).
     const seeAll = (await text(page, '[data-testid="view-list"]')).trim();
-    ok(/^See (all \d+ waiting on you|the lists)$/.test(seeAll), `one text button opens the lists ("${seeAll}")`);
+    ok(/^(Open as a list|See the lists)$/.test(seeAll), `one text button opens the lists ("${seeAll}")`);
     // The tower opens turned to the unit with the most left to do (wave 2B), so the one red unit never faces away.
     const red = await page.evaluate(() => document.querySelector('[data-testid^="key-"][data-tone="many"]')?.dataset.key ?? null);
     await page.waitForTimeout(1500);
@@ -178,6 +178,59 @@ async function listToggle() {
     ok(await page.locator('[data-testid="dash-tab-bills"][aria-pressed="true"]').waitFor({ timeout: 10000 }).then(() => true, () => false), 'a link to Bills (?tab=bills) opens the Money lens');
   } finally {
     await context.close();
+  }
+}
+
+/** Lane D (D1): the unit plan lists each item as a tile (photo, hold tag, status square, rail); its sentence shows on hover. */
+async function planTile() {
+  const { context, page } = await openPage(browser, '?mock&reset&role=qa&floor=12&flat=A-12-1204&plan=1', '.hl-plan-snag', { name: 'site' });
+  try {
+    const tile = '.hl-plan-snag';
+    ok((await count(page, `${tile} [data-testid="row-thumb"]`)) === 1 && (await count(page, `${tile} .hl-progress`)) === 1, 'plan tile: the item leads with its photo and its rail');
+    const shown = () => page.evaluate(() => getComputedStyle(document.querySelector('.hl-plan-snag .words')).display !== 'none');
+    ok(!(await shown()), 'plan tile: no sentence until the tile is hovered');
+    await page.locator(tile).hover();
+    ok(await shown(), 'plan tile: hover shows the item sentence');
+  } finally {
+    await context.close();
+  }
+}
+
+/** Lane D (D3): "See all N waiting on you" docks photo tiles under the tower, grouped by the decision owed; the list
+ * stays behind "Open as a list". Hover lights the unit, the words show under the focused tile only, a tap opens the unit. */
+async function waitingStrip() {
+  for (const width of [1440, 390]) {
+    const { context, page } = await openPage(browser, HOME, READY, { width, height: width < 500 ? 844 : 900, name: 'site' });
+    try {
+      await towerUp(page);
+      const label = (await text(page, '[data-testid="waiting-open"]')).trim();
+      ok(/^See all \d+ waiting on you$/.test(label), `${width}px strip: the title block offers the tiles ("${label}")`);
+      await page.getByTestId('waiting-open').click();
+      await page.locator('[data-testid="waiting-strip"]').waitFor({ timeout: 10000 });
+      const shape = await page.evaluate(() => {
+        const s = document.querySelector('[data-testid="waiting-strip"]');
+        const heads = [...s.querySelectorAll('.hl-wgroup-head')].map((h) => h.textContent.trim());
+        const r = s.getBoundingClientRect();
+        return { tiles: s.querySelectorAll('[data-testid^="wait-tile-"]').length, heads, photos: s.querySelectorAll('[data-testid="row-thumb"]').length, words: s.querySelectorAll('.what').length, inside: r.left >= 0 && r.right <= document.documentElement.clientWidth };
+      });
+      ok(shape.tiles >= 3 && shape.heads.length >= 2 && shape.photos >= 1, `${width}px strip: tiles grouped by decision (${shape.tiles} tiles; ${shape.heads.join(', ')}; ${shape.photos} photos)`);
+      ok(shape.words === 0 && shape.inside, `${width}px strip: no words until a tile has focus, and the strip is inside the screen`);
+      ok(shape.heads.some((h) => /^\d+Fix plan$/.test(h)) ? (await count(page, '.hl-wgroup li.stack')) === 1 : true, `${width}px strip: the fix plan asks are one stacked tile`);
+      await page.locator('[data-testid^="wait-tile-"]').first().focus();
+      ok((await count(page, '[data-testid="waiting-strip"] .what')) === 1, `${width}px strip: the focused tile shows its one sentence`);
+      const side = await sideways(page);
+      ok(side.scroll <= 0, `${width}px strip: no sideways scroll (${side.scroll}px)`);
+      await page.locator('[data-testid^="wait-tile-"]').first().click();
+      ok(await page.locator('[data-testid="unit-view"]').waitFor({ timeout: 10000 }).then(() => true, () => false), `${width}px strip: a tap on a tile opens its unit`);
+      await page.goto(BASE + HOME, { waitUntil: 'load' });
+      await towerUp(page);
+      await page.getByTestId('view-list').click();
+      ok(await page.locator('[data-testid="approvals"]').waitFor({ timeout: 10000 }).then(() => true, () => false), `${width}px strip: "Open as a list" still opens the list`);
+      const e = await errs(page);
+      ok(e.length === 0, `${width}px strip: no page errors (${e.join(' | ')})`);
+    } finally {
+      await context.close();
+    }
   }
 }
 
@@ -597,7 +650,7 @@ async function oneCallReads() {
 }
 
 export default async function () {
-  for (const [name, fn] of Object.entries({ oneCallReads, returnVisitTower, itemReplacesPlan, planTapPicksRoom, opensOnTower, colorsMatchRule, hoverAndOpen, listToggle, rolesFirst, reducedMotionGrid, contextLost, narrow, keyboard, noShift, openBudget, landingIsTower, sliceOpensUnit3D, itemZooms, unitPhone, dotRule, towerAlone })) {
+  for (const [name, fn] of Object.entries({ oneCallReads, returnVisitTower, itemReplacesPlan, planTapPicksRoom, opensOnTower, colorsMatchRule, hoverAndOpen, listToggle, planTile, waitingStrip, rolesFirst, reducedMotionGrid, contextLost, narrow, keyboard, noShift, openBudget, landingIsTower, sliceOpensUnit3D, itemZooms, unitPhone, dotRule, towerAlone })) {
     if (__ENV.HL_ONLY && !__ENV.HL_ONLY.split(',').includes(name)) continue;
     try {
       await fn();
