@@ -62,7 +62,7 @@ export default function TenantHome() {
   const [err, setErr] = useState<string | null>(null);
   const [reporting, setReporting] = useState(() => new URLSearchParams(location.search).has('report'));
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
-  const [next, setNext] = useState<Next | null>(null);
+  const [next, setNext] = useState<{ next: Next; words: string; room: string } | null>(null);
   const openBtn = useRef<HTMLButtonElement>(null);
   const top = useRef<HTMLElement>(null);
   const wasReporting = useRef(reporting);
@@ -131,7 +131,7 @@ export default function TenantHome() {
         </header>
         {msg && <div className={`hl-msg ${msg.kind}`} role="status"><Icon name="check" size={14} />{msg.text}</div>}
         {err && <ErrorMsg message={err} />}
-        {next && <Suspense fallback={null}><OwnerNext next={next} rules={v.rules} onClose={() => setNext(null)} /></Suspense>}
+        {next && <Suspense fallback={null}><OwnerNext next={next.next} rules={v.rules} words={next.words} room={next.room} onClose={() => setNext(null)} /></Suspense>}
         {reporting && (
           <ReportForm
             rooms={v.unit.rooms}
@@ -270,7 +270,7 @@ export function TenantSnagCard({ s, rules, ask, onAnswered }: { s: TenantSnag; r
   );
 }
 
-function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reveal: boolean; onCancel: () => void; onDone: (ref: string, next?: Next) => void }) {
+function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reveal: boolean; onCancel: () => void; onDone: (ref: string, next?: { next: Next; words: string; room: string }) => void }) {
   const [room, setRoom] = useState('');
   const [text, setText] = useState('');
   const [photo, setPhoto] = useState<{ dataUrl: string; sha: string; capturedAt: string; name: string } | null>(null);
@@ -333,7 +333,7 @@ function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reve
           setErr(null);
           const r = await call<{ ref: string; next?: Next }>('tenantRaiseSnag', { room, description: text, ...(danger ? { urgent: true } : {}), ...(photo ? { dataUrl: photo.dataUrl, sha: photo.sha, capturedAt: photo.capturedAt } : {}) });
           setBusy(false);
-          if (r.ok) onDone(r.data.ref, r.data.next);
+          if (r.ok) onDone(r.data.ref, r.data.next ? { next: r.data.next, words: text, room } : undefined);
           else setErr(r.error.message);
         }}>Send report</button>
         <button className="hl-btn subtle" type="button" onClick={onCancel}>Cancel</button>

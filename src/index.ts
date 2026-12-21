@@ -229,6 +229,9 @@ resolver.define('clearScanDraft', async (req: Req) => service().clearScanDraft(c
 // Who can fix this, for the raise card: the same ranked list the Rovo action returns. The caller comes from the context.
 resolver.define('findContractors', async (req: Req) => service().findContractors(caller(req), { trade: String(req.payload?.trade ?? ''), defect: String(req.payload?.defect ?? ''), room: req.payload?.room ? String(req.payload.room) : undefined }));
 resolver.define('nearbyContractors', async (req: Req) => service().nearbyContractors(caller(req), { trade: String(req.payload?.trade ?? ''), ...(req.payload?.unitId ? { unitId: String(req.payload.unitId) } : {}), ...(req.payload?.issueKey ? { issueKey: String(req.payload.issueKey) } : {}) }));
+resolver.define('sendFixerRequest', async (req: Req) => service().sendFixerRequest(caller(req), (req.payload ?? {}) as Record<string, unknown>));
+resolver.define('fixerReplies', async (req: Req) => service().fixerReplies(caller(req), { jobId: String(req.payload?.jobId ?? '') }));
+resolver.define('pickFixer', async (req: Req) => service().pickFixer(caller(req), { jobId: String(req.payload?.jobId ?? ''), fixer: String(req.payload?.fixer ?? '') }));
 // Materials for this repair: the card reads the draft; only a person pressing "Send to purchasing" creates the Jira item.
 resolver.define('getMaterials', async (req: Req) => service().getMaterials(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('sendMaterialRequest', async (req: Req) => service().sendMaterialRequest(caller(req), { issueKey: issueKeyOf(req), items: req.payload?.items }));

@@ -8,6 +8,7 @@ import type { OwnerNext as Next, RightMark, Rights, AskStep } from '@app/core/ow
 import { rightsOf, RIGHTS_NOTE } from '@app/core/ownerNext';
 import type { NearbyContractor } from '@app/core/nearby';
 import type { RulesSummary } from '@app/service/service';
+import type { JobOfferRow, NoFixers, SentJob } from '@app/service/fixers';
 import { fmtDate } from '@app/core/rera';
 import { call, isForge, openUrl } from './api';
 import { Icon, type IconName } from './icons';
@@ -19,7 +20,7 @@ type Dates = Pick<RulesSummary, 'locale' | 'timeZone'>;
 const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', mechanical: 'Heating and cooling', architectural: 'Finishes', structural: 'Structure' };
 const tradeWord = (t: string) => TRADE[t] ?? t;
 
-export default function OwnerNext({ next, rules, portal, onClose }: { next: Next; rules?: Dates; portal?: boolean; onClose?: () => void }) {
+export default function OwnerNext({ next, rules, words, room, portal, onClose }: { next: Next; rules?: Dates; words?: string; room?: string; portal?: boolean; onClose?: () => void }) {
   const head = useId();
   return (
     <section className="hl-next" data-testid="owner-next" aria-labelledby={head}>
@@ -31,7 +32,7 @@ export default function OwnerNext({ next, rules, portal, onClose }: { next: Next
         </p>
       )}
       {next.rights && <RightsPicture rights={next.rights} rules={rules} />}
-      <WhoComes next={next} portal={portal} />
+      <WhoComes next={next} portal={portal} words={words} room={room} />
       {next.procedure && next.procedure.steps.length > 0 && <AskRail steps={next.procedure.steps} title={next.procedure.title} url={next.procedure.url} />}
       <footer className="hl-next-foot">
         {next.link && (
@@ -118,7 +119,7 @@ function RightsPicture({ rights, rules, tid = 'rights' }: { rights: Rights; rule
 const keyOf = (m: RightMark, kind: 'd' | 'y') => `${kind}${m.at}-${m.from}`;
 
 /** Covered: the builder's contractor, first and alone; other fixers behind a tap. Not covered: the fixers near the home. */
-function WhoComes({ next, portal }: { next: Next; portal?: boolean }) {
+function WhoComes({ next, portal, words, room }: { next: Next; portal?: boolean; words?: string; room?: string }) {
   const covered = next.covered !== false && !!next.assigned;
   const [more, setMore] = useState(!covered);
   return (
@@ -135,12 +136,12 @@ function WhoComes({ next, portal }: { next: Next; portal?: boolean }) {
       {/* The portal owner has no SmartSnagFix role, so the ranked list stays in the app. */}
       {!portal && (covered && !more ? (
         <button type="button" className="hl-btn subtle" data-testid="who-more" onClick={() => setMore(true)}><Icon name="pin" size={14} />Other fixers near you</button>
-      ) : more ? <NearFixers next={next} /> : null)}
+      ) : more ? <NearFixers next={next} words={words} room={room} /> : null)}
     </section>
   );
 }
 
-function NearFixers({ next }: { next: Next }) {
+function NearFixers({ next, words, room }: { next: Next; words?: string; room?: string }) {
   const [items, setItems] = useState<NearbyContractor[] | null>(null);
   const [zip, setZip] = useState<string | undefined>();
   const [err, setErr] = useState<string | undefined>();
@@ -157,7 +158,74 @@ function NearFixers({ next }: { next: Next }) {
   };
   useEffect(load, [next.trade, next.ref]);
   return (
-    <WhoCanFix trade={tradeWord(next.trade)} homeZip={zip} items={items} value={pick} onPick={setPick} error={err} onRetry={load} />
+    <WhoCanFix trade={tradeWord(next.trade)} homeZip={zip} items={items} value={pick} onPick={setPick} error={err} onRetry={load}>
+      {zip && words && <AskPrice next={next} zip={zip} words={words} room={room} />}
+    </WhoCanFix>
+  );
+}
+
+const OFFER: Record<JobOfferRow['status'], { icon: IconName; tone: string; word: string }> = {
+  sent: { icon: 'clock', tone: 'wait', word: 'Waiting' },
+  quoted: { icon: 'tag', tone: 'quoted', word: 'Price in' },
+  declined: { icon: 'x', tone: 'no', word: 'Declined' },
+  chosen: { icon: 'check', tone: 'yes', word: 'Picked' },
+  not_chosen: { icon: 'dash', tone: 'no', word: 'Not picked' },
+  done: { icon: 'check', tone: 'yes', word: 'Done' },
+};
+
+/** One tap sends the job to the nearest fixers who joined; their replies come back as a row of faces, and the owner picks. */
+function AskPrice({ next, zip, words, room }: { next: Next; zip: string; words: string; room?: string }) {
+  const [job, setJob] = useState<{ jobId: string; rows: JobOfferRow[]; picked?: string } | null>(null);
+  const [none, setNone] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const replies = async (jobId: string) => {
+    const r = await call<{ jobId: string; rows: JobOfferRow[]; picked?: string }>('fixerReplies', { jobId });
+    if (r.ok) setJob(r.data);
+    else setErr(r.error.message);
+  };
+  const send = async () => {
+    setBusy(true);
+    setErr(null);
+    const r = await call<SentJob | NoFixers>('sendFixerRequest', { trade: next.trade, zip, defect: words, ...(room ? { area: room } : {}), issueKey: next.ref });
+    if (r.ok && r.data.sent) await replies(r.data.jobId);
+    else if (r.ok && !r.data.sent) setNone(r.data.message);
+    else if (!r.ok) setErr(r.error.message);
+    setBusy(false);
+  };
+  const choose = async (fixer: string) => {
+    if (!job) return;
+    setBusy(true);
+    setErr(null);
+    const r = await call('pickFixer', { jobId: job.jobId, fixer });
+    if (r.ok) await replies(job.jobId);
+    else setErr(r.error.message);
+    setBusy(false);
+  };
+  return (
+    <div className="hl-ask-price" data-testid="ask-price">
+      {!job && !none && <button type="button" className="hl-btn primary" data-variant="primary" disabled={busy} data-testid="ask-price-send" onClick={send}><Icon name="tag" size={16} />Ask them for a price</button>}
+      {none && <p className="sub" data-testid="ask-price-none">{none}</p>}
+      {job && (
+        <>
+          <ul className="hl-offers" data-testid="offers" aria-label="Replies from the fixers">
+            {job.rows.map((o) => {
+              const s = OFFER[o.status];
+              return (
+                <li key={o.fixer} className={`hl-offer ${s.tone}`} data-testid={`offer-${o.status}`}>
+                  <span className="face" aria-hidden="true"><Icon name={s.icon} size={16} /></span>
+                  <span className="name">{o.fixer}</span>
+                  <span className="st">{o.price !== undefined ? `$${o.price}` : s.word}</span>
+                  {o.status === 'quoted' && !job.picked && <button type="button" className="hl-btn" disabled={busy} onClick={() => choose(o.fixer)}>Pick</button>}
+                </li>
+              );
+            })}
+          </ul>
+          {!job.picked && <button type="button" className="hl-btn subtle" disabled={busy} data-testid="offers-refresh" onClick={() => replies(job.jobId)}>See new replies</button>}
+        </>
+      )}
+      {err && <ErrorMsg message={err} />}
+    </div>
   );
 }
 
