@@ -63,6 +63,15 @@ describe('comment route', () => {
     expect(await routeComment({ ...w.readers, tally: async (k, t) => void said.push(`${k} ${t.split('\n')[0]}`) }, { issueKey: 'HL-3', commentId: '601' })).toBe('tally');
     expect(said).toEqual(["HL-3 **HL-3 can't close yet: 6 of 8 steps unproven.**"]);
     expect(await routeComment(w.readers, { issueKey: 'HL-3', commentId: '601' })).toBe('ignored');
+    // A person who types Tally's closing words is not Tally: only an app account's comment logs the hop.
+    w.jira.peopleComments.set('602', { issueKey: 'HL-3', text: plainAnswer('HL-3', snap), author: 'eng-1', authorType: 'atlassian' });
+    w.jira.peopleComments.set('603', { issueKey: 'HL-3', text: plainAnswer('HL-3', snap), author: 'owner-1', authorType: 'customer' });
+    w.jira.peopleComments.set('604', { issueKey: 'HL-3', text: plainAnswer('HL-3', snap), author: 'tally', authorType: 'app' });
+    const tally = async (k: string, t: string) => void said.push(`${k} ${t.split('\n')[0]}`);
+    expect(await routeComment({ ...w.readers, tally }, { issueKey: 'HL-3', commentId: '602' })).toBe('ignored');
+    expect(await routeComment({ ...w.readers, tally }, { issueKey: 'HL-3', commentId: '603' })).toBe('ignored');
+    expect(await routeComment({ ...w.readers, tally }, { issueKey: 'HL-3', commentId: '604' })).toBe('tally');
+    expect(said).toHaveLength(2);
     const { makeService } = await import('./helpers');
     const { hopsKey } = await import('../src/core/hops');
     const m = makeService();

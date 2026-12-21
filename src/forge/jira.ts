@@ -146,8 +146,8 @@ export class ForgeJira implements Jira {
   async readComment(issueKey: string, commentId: string) {
     const r = await this.call(route`/rest/api/2/issue/${issueKey}/comment/${commentId}`, { headers: { Accept: 'application/json' } });
     if (!r.ok) return undefined;
-    const b = (await r.json()) as { body?: unknown; author?: { accountId?: string } };
-    return { text: (typeof b.body === 'string' ? b.body : adfText(b.body)).trim(), ...(b.author?.accountId ? { author: b.author.accountId } : {}) };
+    const b = (await r.json()) as { body?: unknown; author?: { accountId?: string; accountType?: string } };
+    return { text: (typeof b.body === 'string' ? b.body : adfText(b.body)).trim(), ...(b.author?.accountId ? { author: b.author.accountId } : {}), ...(b.author?.accountType ? { authorType: b.author.accountType } : {}) };
   }
 
   async readPortalRequest(requestKey: string) {

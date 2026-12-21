@@ -34,6 +34,9 @@ export async function routeComment(r: Readers, ev: { issueKey: string; commentId
   const route = c ? commentRoute(c.text) : 'ignored';
   if (route === 'look' && r.look) await r.look(ev.issueKey, ev.commentId);
   else if (route === 'phone') await r.phone(ev);
-  else if (route === 'tally' && r.tally) await r.tally(ev.issueKey, c!.text);
-  return (route === 'look' && !r.look) || (route === 'tally' && !r.tally) ? 'ignored' : route;
+  // Tally comments as an app account: a person (or an owner in the portal) who types its closing words logs no hop.
+  const person = c?.authorType === 'atlassian' || c?.authorType === 'customer';
+  if (route === 'tally' && (person || !r.tally)) return 'ignored';
+  if (route === 'tally') await r.tally!(ev.issueKey, c!.text);
+  return route === 'look' && !r.look ? 'ignored' : route;
 }

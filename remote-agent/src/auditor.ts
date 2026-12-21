@@ -51,11 +51,19 @@ export function readInvocation(params: unknown): Invocation {
 /** The deterministic answer. Always correct to send. */
 export function plainAnswer(issueKey: string, s: GateSnapshot): string {
   const when = new Date(s.updatedAt).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+  const tower = s.towerUrl && /^https:\/\//.test(s.towerUrl) ? s.towerUrl : undefined;
+  // A missing step opens on the tower at that step (the item's link plus step=, which the tower reads).
+  const atStep = (n: number) => {
+    if (!tower) return '';
+    const u = new URL(tower);
+    u.searchParams.set('step', String(n));
+    return ` [Step ${n} on the tower](${u.toString()})`;
+  };
   const lines = [`**${s.headline}**`];
   if (!s.allowed) {
     for (const m of s.missing.slice(0, 12)) {
       const what = m.step ? `Step ${m.step}${m.name ? ` ${m.name}` : ''}` : 'Chain';
-      lines.push(`- ${what}: ${m.why}${m.citation ? ` ([${m.citation.page}, step ${m.citation.step}](${m.citation.url}))` : ''}`);
+      lines.push(`- ${what}: ${m.why}${m.citation ? ` ([${m.citation.page}, step ${m.citation.step}](${m.citation.url}))` : ''}${m.step ? atStep(m.step) : ''}`);
     }
     if (s.missing.length > 12) lines.push(`- and ${s.missing.length - 12} more in the SmartSnagFix panel.`);
     lines.push(`Waiting on: ${s.waitingOn}.`);
@@ -63,7 +71,7 @@ export function plainAnswer(issueKey: string, s: GateSnapshot): string {
   const claims = s.claims ?? [];
   if (claims.length) lines.push('Crew and material claims over the allowance (an engineer decides each one):', ...claims.map((c) => `- ${claimLine(c)}`));
   lines.push(`I can't close, sign or skip anything. Based on the SmartSnagFix snapshot from ${when} (chain version ${s.chainVersion}); Jira's own Done check is the final word on ${issueKey}.`);
-  if (s.towerUrl && /^https:\/\//.test(s.towerUrl)) lines.push(`[See ${issueKey} on the tower](${s.towerUrl})`);
+  if (tower) lines.push(`[See ${issueKey} on the tower](${tower})`);
   return lines.join('\n');
 }
 

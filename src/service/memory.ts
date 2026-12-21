@@ -258,10 +258,10 @@ export class FakeJira implements Jira {
   }
   captures = new Map<string, { labels: string[]; capture?: unknown; photoDataUrl?: string; cropDataUrl?: string; clip?: { id: string; fileName: string } }>();
   /** Comments people wrote on work items (the phone's photo read answers), by id. */
-  peopleComments = new Map<string, { issueKey: string; text: string; author?: string }>();
+  peopleComments = new Map<string, { issueKey: string; text: string; author?: string; authorType?: string }>();
   async readComment(issueKey: string, id: string) {
     const c = this.peopleComments.get(id);
-    if (c) return c.issueKey === issueKey ? { text: c.text, ...(c.author ? { author: c.author } : {}) } : undefined;
+    if (c) return c.issueKey === issueKey ? { text: c.text, ...(c.author ? { author: c.author } : {}), ...(c.authorType ? { authorType: c.authorType } : {}) } : undefined;
     const r = this.requestComments.get(id);
     return r && r.issueKey === issueKey ? { text: r.body, author: r.author } : undefined;
   }
