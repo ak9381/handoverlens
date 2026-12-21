@@ -314,6 +314,8 @@
 
 /* Calm pass: with the strip as the jump index, the group heading is a rule and a focus target, not a second count. */
 .hl-wait-grp.quiet > h3 { height: 0; margin: 0; overflow: hidden; clip-path: inset(50%); }
+/* Its count is clipped away anyway: hidden, so it is not a text block in the calm count. The strip carries the count. */
+.hl-wait-grp.quiet > h3 > span { visibility: hidden; }
 .hl-wait-grp.quiet + .hl-wait-grp.quiet { margin-top: var(--hl-s-150); }
 /* The jump lands on the quiet heading: the group shows the focus ring instead. */
 .hl-wait-grp.quiet:has(> h3:focus-visible) { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
