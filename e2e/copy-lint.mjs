@@ -18,6 +18,10 @@ const RULES = [
   ['"real" as an intensifier', /\breal\b(?! estate)/i],
   // The owner's list (21 Dec): demo things are called demo or example, never sample.
   ['the word sample', /\bsamples?\b/i],
+  // Owner, 21 Dec: no demo, no fictional, no AI generated; the property's own name only (Skyline, never DemoDev).
+  ['the word demo', /\bdemo(s|dev)?\b/i],
+  ['fictional or illustration', /fictional|illustrat/i],
+  ['AI generated', /\bAI[- ]generated\b|\bAI data\b/i],
   ['India site term', /\b(snag lists?|flats?|lakhs?|crores?|RERA)\b/i],
 ];
 const ARROW = '\u2039\u203A\u00AB\u00BB\u2192\u2190';
@@ -58,6 +62,12 @@ if (process.argv[2] === '--self-test') {
   assert.equal(lint('Snag list for RERA').length, 1);
   assert.deepEqual(lint('Unit 1204 has 3 open punch items.'), []);
   assert.equal(lint('Download a sample file').length, 1);
+  assert.equal(lint('Try the demo').length, 1);
+  assert.equal(lint('DemoDev Skyline').length, 1);
+  assert.equal(lint('These fixers are fictional, for now').length, 1);
+  assert.equal(lint('Plan (illustration)').length, 1);
+  assert.equal(lint('An AI-generated photo of the wall').length, 1);
+  assert.deepEqual(lint('Acting as Site engineer'), []);
   assert.equal(lintButton('\u2039 Queue').length, 1);
   assert.equal(lintButton('Next \u2192').length, 1);
   assert.deepEqual(lintButton('Back to queue'), []);
