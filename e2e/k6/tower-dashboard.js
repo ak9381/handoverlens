@@ -84,7 +84,7 @@ async function opensOnTower() {
     ok(!!nums && Number(nums[1]) + Number(nums[2]) + Number(nums[3]) === items,`one re-walk sentence in the title block adds up to every item ("${rewalk}", ${items} items)`);
     ok(!/[–—·!]/.test(rewalk), 'the re-walk sentence has no dashes, middle dots or exclamation marks');
     const legend = (await text(page, '[data-testid="tone-legend"]')).replace(/\s+/g, ' ');
-    ok(/Many open \d+ Some open \d+ All fixed \d+ No punch items \d+/.test(legend), `the legend names the four colors with counts ("${legend}")`);
+    ok(/Needs attention \d+ In progress \d+ All fixed \d+ No punch items \d+/.test(legend), `the legend names the four colors with counts ("${legend}")`);
     const e = await errs(page);
     ok(e.length === 0, `tower dashboard: no page errors (${e.join(' | ')})`);
   } finally {
@@ -518,8 +518,8 @@ async function dotRule() {
     }));
     const bad = Object.entries(want).filter(([id, t]) => seen.tags[id] !== t || seen.rows[id.slice(-4)] !== t).map(([id, t]) => `${id} rule ${t}, tag ${seen.tags[id]}, list ${seen.rows[id.slice(-4)]}`);
     ok(Object.keys(want).length === 4 && bad.length === 0, `floor 12: the list and the unit tags follow the legend rule (${bad.join('; ') || 'all agree'})`);
-    ok(want['A-12-1201'] === 'some' && seen.rows['1201'] === 'some', `1201 has one open item: Some open (yellow) in the list and on its tag (${seen.rows['1201']})`);
-    ok(seen.words.every((w) => /^(Many open|Some open|All fixed|No punch items)$/.test(w)), `the list says the legend's words (${[...new Set(seen.words)].join(', ')})`);
+    ok(want['A-12-1201'] === 'some' && seen.rows['1201'] === 'some', `1201 has one open item: In progress (yellow) in the list and on its tag (${seen.rows['1201']})`);
+    ok(seen.words.every((w) => /^(Needs attention|In progress|All fixed|No punch items)$/.test(w)), `the list says the legend's words (${[...new Set(seen.words)].join(', ')})`);
     ok((await count(page, '.hl-roomlabel')) === 0, 'floor slice: no room name labels');
   } finally {
     await context.close();
