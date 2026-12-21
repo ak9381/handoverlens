@@ -76,3 +76,9 @@
 .hl-mtag-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .hl-mtag-layer line { stroke: var(--hl-text); stroke-width: 1; }
 .hl-mtag-layer .hl-mtag { position: absolute; top: 0; left: 0; pointer-events: auto; will-change: transform; }
+
+/* A lens's number per floor (Contractors: items waiting) in place of the color mark, on the rail and the grid. */
+.hl-floorrail.counts { width: 60px; }
+.hl-floorrail.counts button { width: 52px; grid-template-columns: 16px 1fr; }
+.hl-floorrail button .mark.n { font-style: normal; width: auto; height: auto; background: none; font-family: var(--hl-mono); font-size: var(--hl-fs-micro); color: var(--hl-open-text); text-align: left; }
+.hl-grid-floor .n { margin-left: 4px; font-family: var(--hl-mono); font-size: var(--hl-fs-micro); color: var(--hl-open-text); }

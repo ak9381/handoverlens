@@ -39,7 +39,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'fixers', label: 'Fixers' },
 ];
 
-export default function Settings({ onClose, units, start = 'contractors' }: { onClose: () => void; units: { unitId: string; flat: string; tower: string; floor: number }[]; start?: Tab }) {
+export default function Settings({ onClose, units, start = 'contractors', onContractor }: { onClose: () => void; units: { unitId: string; flat: string; tower: string; floor: number }[]; start?: Tab; /** A contractor's floors to the Contractors lens with it picked. */ onContractor?: (company: string) => void }) {
   const [tab, setTab] = useState<Tab>(start);
   const [sum, setSum] = useState<PropertySummary | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
@@ -83,7 +83,7 @@ export default function Settings({ onClose, units, start = 'contractors' }: { on
           <div className="hl-setpanel" role="tabpanel" id="setpanel" aria-labelledby={`settab-${tab}`} aria-busy={!sum}>
             <Notice msg={msg} />
             {!sum && !msg && <div className="hl-set-loading"><Skeleton height={36} /><Skeleton height={36} /><Skeleton height={36} width="70%" /></div>}
-            {sum && tab === 'contractors' && <Contractors list={sum.contractors} musters={sum.crewMusters} buildings={sum.property?.buildings ?? [{ id: 'A', name: 'Tower A', floors: 20, unitsPerFloor: 4 }]} units={units} onSaved={load} />}
+            {sum && tab === 'contractors' && <Contractors list={sum.contractors} musters={sum.crewMusters} buildings={sum.property?.buildings ?? [{ id: 'A', name: 'Tower A', floors: 20, unitsPerFloor: 4 }]} units={units} onSaved={load} onTower={onContractor} />}
             {sum && tab === 'layouts' && <Layouts layouts={sum.property?.layouts} plans={sum.plans} onSaved={load} />}
             {sum && tab === 'owners' && <Owners units={units} onSaved={load} owners={sum.owners} />}
             {sum && tab === 'rules' && <Rules current={sum.rulesPack} serviceTarget={sum.serviceTargetDays} warranty={sum.warranty} onSaved={load} />}
@@ -148,7 +148,7 @@ function MusterSetting({ on, onSaved }: { on: boolean; onSaved: () => void }) {
   );
 }
 
-function Contractors({ list, musters, buildings, units, onSaved }: { list: Contractor[]; musters: boolean; buildings: { id: string; name: string; floors: number }[]; units: { unitId: string; flat: string }[]; onSaved: () => void }) {
+function Contractors({ list, musters, buildings, units, onSaved, onTower }: { list: Contractor[]; musters: boolean; buildings: { id: string; name: string; floors: number }[]; units: { unitId: string; flat: string }[]; onSaved: () => void; onTower?: (company: string) => void }) {
   const blank: Contractor = { company: '', trades: [], area: { kind: 'all' }, emails: [] };
   const [edit, setEdit] = useState<{ c: Contractor; prev?: string } | null>(list.length ? null : { c: blank });
   const [emails, setEmails] = useState('');
@@ -202,7 +202,7 @@ function Contractors({ list, musters, buildings, units, onSaved }: { list: Contr
                       <tr key={c.company} onClick={() => open(c, c.company)}>
                         <td><button type="button" className="hl-set-rowbtn" onClick={(e) => { e.stopPropagation(); open(c, c.company); }}>{c.company}</button></td>
                         <td>{c.trades.map((t) => TRADE[t] ?? t).join(', ')}</td>
-                        <td>{areaText(c)}</td>
+                        <td>{onTower ? <button type="button" className="hl-link" data-testid={`con-tower-${c.company}`} onClick={(e) => { e.stopPropagation(); onTower(c.company); }}>{areaText(c)}</button> : areaText(c)}</td>
                         <td>{reach(c)}</td>
                       </tr>
                     ))}

@@ -75,7 +75,7 @@ async function opensOnTower() {
     }, red);
     ok(!!red && turned.off < 0.5, `the tower opens with the red unit (${red}) turned to the camera (turn ${Number(turned.y).toFixed(2)}, wanted ${Number(turned.want).toFixed(2)})`);
     const lensRow = await page.evaluate(() => [...document.querySelectorAll('[data-testid="lenses"] button')].map((b) => b.textContent.trim()).join(' '));
-    ok((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && lensRow === 'Items Money Rework Rules Agents Schedule Crew Owners', `one row of lenses along the stage, Items pressed (${lensRow})`);
+    ok((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && lensRow === 'Items Money Rework Rules Agents Schedule Crew Contractors Owners', `one row of lenses along the stage, Items pressed (${lensRow})`);
     // The re-walk in one sentence, from the same items the tower colors (PunchWalk's "7 signed off, 2 still open").
     const rewalk = (await text(page, '[data-testid="rewalk-line"]')).trim();
     const nums = /^(\d+) proven, (\d+) still open, (\d+) needs? a look\.$/.exec(rewalk);

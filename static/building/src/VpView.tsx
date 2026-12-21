@@ -11,6 +11,7 @@ import { askAgent, call } from './api';
 import { dayDate } from './clock';
 import { Icon } from './icons';
 import { Skeleton } from './ui';
+import { StackBar } from './viz';
 import Rollup from './Rollup';
 import { requestThread } from './Trail';
 import { causeOf, citedLabel, gateLine, isIssueKey, projectsLine } from './vpMath';
@@ -237,8 +238,8 @@ export function Discrepancies({ list, onKey, onNoRovo }: { list: Discrepancy[]; 
 /** "4, step 8 x3": the count, and the one step most of them came back at when more than one did. */
 const comebackWords = (r: RollupData) => (r.byStep[0] && r.byStep[0].keys.length > 1 ? `${r.comebacks.text}, step ${r.byStep[0].stepNo} x${r.byStep[0].keys.length}` : r.comebacks.text);
 
-/** One row per contractor and trade, in work order order. With onKey and `rollups`, a row opens its roll-up. */
-export function ContractorRows({ list, onKey, rollups }: { list: RollupData[]; onKey: (k: string) => void; rollups?: boolean }) {
+/** One row per contractor and trade, in work order order. With onKey and `rollups`, a row opens its roll-up; with onRow, a row is a link (the gadget: to the tower). */
+export function ContractorRows({ list, onKey, rollups, onRow }: { list: RollupData[]; onKey: (k: string) => void; rollups?: boolean; onRow?: (r: RollupData) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!list.length) return null;
   return (
@@ -251,7 +252,12 @@ export function ContractorRows({ list, onKey, rollups }: { list: RollupData[]; o
           const isOpen = open === wo;
           const cells = (
             <>
-              <span className="who">{r.contractor}, {r.trade}</span>
+              <span className="who">
+                {r.contractor}, {r.trade}
+                {/* The items as one bar: proven the first time, came back, still open. The service counts them. */}
+                <StackBar label={`${r.items.text} items: ${r.provenFirstTime.n} proven the first time, ${r.comebacks.n} came back, ${Math.max(0, r.items.n - r.closed.n)} open`} total={r.items.n}
+                  segs={[{ value: r.provenFirstTime.n, tone: 'ok', label: 'proven the first time' }, { value: r.comebacks.n, tone: 'hold', label: 'came back' }, { value: r.items.n - r.closed.n, tone: 'wait', label: 'open' }]} />
+              </span>
               <span className="n"><span className="hl-sr" data-sr>items </span>{r.items.text}</span>
               <span className="n"><span className="hl-sr" data-sr>proven first time </span>{r.provenFirstTime.text}</span>
               <span className="n"><span className="hl-sr" data-sr>comebacks </span>{comebackWords(r)}</span>
@@ -265,6 +271,8 @@ export function ContractorRows({ list, onKey, rollups }: { list: RollupData[]; o
                   {cells}
                   <span className="go"><Icon name="chevron" size={14} className="chev" /><span className="hl-sr" data-sr>{isOpen ? 'Hide' : 'Show'} the roll-up</span></span>
                 </button>
+              ) : onRow ? (
+                <button type="button" className="hl-vp-row" data-testid={`vp-row-${wo}`} onClick={() => onRow(r)}>{cells}<span className="go"><Icon name="chevron" size={14} /><span className="hl-sr" data-sr>Show on the tower</span></span></button>
               ) : (
                 <div className="hl-vp-row" data-testid={`vp-row-${wo}`}>{cells}<span /></div>
               )}

@@ -173,7 +173,9 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: 
   const sel = frame ?? card.frames.length;
   const irisAt = boxes.findIndex((b) => b.hop?.agent === 'iris' && b.hop.in?.frames?.length);
   const fresh = !reduced() && card.hops.length > 0 && Date.now() - Date.parse(card.hops[card.hops.length - 1].at) < 120_000;
-  const wire = open ? boxes.find((b) => b.key === open)?.hop : undefined;
+  // No photo to show: the stage opens on the first stamp's wiring, so it is never empty (shot 08).
+  const cur = open ?? (card.frames.length ? null : boxes.find((b) => b.hop)?.key ?? null);
+  const wire = cur ? boxes.find((b) => b.key === cur)?.hop : undefined;
 
   const act = async (name: string, payload: object, done: string) => {
     setBusy(true);
@@ -196,7 +198,7 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: 
 
   return (
     <>
-      <div className="st">
+      <div className={`st${cur && !open ? ' auto' : ''}`}>
         <div className="top">
           <button ref={top} type="button" className="hl-link" data-testid={open ? 'agent-wire-close' : 'agent-card-back'} onClick={open ? closeWire : onBack}>{open ? 'Close' : 'Tower'}</button>
           <span className="mono">{card.issueKey}</span>
@@ -224,7 +226,7 @@ export default function AgentCard({ issueKey, onBack, onOpenItem, foot, demo }: 
             return (
               <span key={b.key} className="hl-acontents">
                 {seg}
-                <button type="button" className="box" style={style} data-box={b.key} aria-pressed={open === b.key} aria-label={`${person ? `${name}, ${role}` : said(h.agent as AgentId)}, ${clockTime(h.at)}`}
+                <button type="button" className="box" style={style} data-box={b.key} aria-pressed={cur === b.key} aria-label={`${person ? `${name}, ${role}` : said(h.agent as AgentId)}, ${clockTime(h.at)}`}
                   data-testid={person ? 'agent-stamp-person' : `agent-stamp-${h.agent}`} onClick={() => (open === b.key ? closeWire() : setOpen(b.key))}>
                   {person ? <Glyph g="person" /> : <Mark id={h.agent as AgentId} />}<b>{name}</b><span className="tag">{role}</span>
                   <span className="mono">{h.agent === 'iris' && (h.out?.mark === 'green' || h.out?.mark === 'suspicious') && <i className={`hl-asq out ${h.out.mark}`} />}{h.agent === 'janus' && h.out?.mark === 'refused' && <i className="hl-asq open" />}{clockTime(h.at)}</span>

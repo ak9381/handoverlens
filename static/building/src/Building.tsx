@@ -39,7 +39,7 @@ const DEV_ROLES: Role[] = ['qa', 'approver'];
 /** The dashboard opens on the tower on every visit (the owner's rule); the lists are one tap away; ?tab= links to one. */
 export type DashView = 'tower' | 'list';
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SHEET_LENSES: SheetLens[] = ['items', 'money', 'vp', 'rules', 'schedule', 'crew', 'owners', 'agents'];
+const SHEET_LENSES: SheetLens[] = ['items', 'money', 'vp', 'rules', 'schedule', 'crew', 'contractors', 'owners', 'agents'];
 const LIST_TABS: DashTab[] = ['site', 'overview', 'agent'];
 /** ?tab= names a lens or a list; the Money lens keeps its old link name, bills. */
 const lensOf = (q: string | null): SheetLens | null => (q === 'bills' ? 'money' : SHEET_LENSES.includes(q as SheetLens) ? (q as SheetLens) : null);
@@ -63,6 +63,8 @@ export default function Building() {
   const [role, setRole] = useState<Role | null>(null);
   // The lens on the sheet, and the list (or the Money page) behind "See all".
   const [lens, setLens] = useState<SheetLens>(() => lensOf(linked()) ?? 'items');
+  // The contractor picked on the Contractors lens (?tab=contractors&pick=<name>); none picks the one most waited on.
+  const [contractor, setContractor] = useState<string | null>(() => new URLSearchParams(location.search).get('pick'));
   // Every line of the pay app, in the drawer over the sheet (?lines links to it).
   const [lines, setLines] = useState(() => new URLSearchParams(location.search).has('lines') && linked() === 'bills');
   const [listTab, setListTab] = useState<DashTab>(() => {
@@ -166,6 +168,7 @@ export default function Building() {
     void onScreen((q, agent) => void drive(agent, q, () => {
       const l = lensOf(q.get('tab'));
       if (l) setLens(l);
+      if (q.get('pick')) setContractor(q.get('pick'));
       setLines(q.has('lines'));
       if (q.get('floor')) setFloor(Number(q.get('floor')));
       setUnitView(q.get('flat'));
@@ -209,6 +212,8 @@ export default function Building() {
   useEffect(() => {
     if (faced.current || !units.length || view?.property) return;
     faced.current = true;
+    // A link to another lens turns the tower to that lens's units (Sheet), not to the worst one.
+    if (lens !== 'items') return;
     const worst = worstUnit(units.filter((u) => u.typeId !== 'common' && u.floor >= 1));
     const turn = worst && turnToFace(worst.unitId);
     if (turn !== undefined && !dragState.current.moved) rotation.current.target = turn;
@@ -226,6 +231,14 @@ export default function Building() {
     const u = byId.get(id);
     if (u) setFloor(u.floor);
     setPlanUnit(id);
+  }
+  /** A contractor's row anywhere (Overview, Settings): the tower on the Contractors lens with it picked. */
+  function pickContractor(name: string) {
+    setContractor(name);
+    setLens('contractors');
+    setUnitView(null);
+    setFloor(null);
+    setDashView('tower');
   }
   /** A unit picked on the tower, the grid, a floor or the finder: the sheet fills around it. Raising opens its plan. */
   function openUnit(id: string, issueKey?: string) {
@@ -390,14 +403,15 @@ export default function Building() {
         <Suspense fallback={<SheetLoading />}>
           <Lists tab={listTab} onTab={setListTab} lens={null} onLens={(l) => { setLens(l); setDashView('tower'); }} onTower={() => { setLens('items'); setDashView('tower'); }}
             title={projectName} units={units} can3d={isDemo && !grid} legal={legal} refreshKey={dashKey} role={role} onRaised={load} onRaiseFromTower={raiseFromTower}
-            onOpenSnag={openSnagFrom} onOpenFlat={(id) => openUnit(id)} find={<>{tools}<FindUnit units={units} onOpen={(u) => openUnit(u.unitId)} quiet /></>} />
+            onOpenSnag={openSnagFrom} onOpenFlat={(id) => openUnit(id)} onContractor={pickContractor} find={<>{tools}<FindUnit units={units} onOpen={(u) => openUnit(u.unitId)} quiet /></>} />
         </Suspense>
       ) : (
         <Sheet units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} isDemo={isDemo} legal={legal} onLegal={load} projectName={projectName} refreshKey={dashKey}
           lens={lens} onLens={(l) => { setLens(l); setFloor(null); setLines(false); }} onList={() => { setListTab(lastList.current); setDashView('list'); }} onReview={() => { setListTab('site'); setDashView('list'); }} onLines={() => setLines(true)}
           floor={floor} onFloor={(f) => { setUnitView(null); setFloor(f); }} unitId={unitView} unitFocus={unitFocus} onOpenUnit={openUnit} onCloseUnit={closeUnit}
           onOpenItem={(k, u) => openFromUnit(k, { unitId: u, model: true, item: k })} onOpenSnag={(k, u) => void openSnagFrom(k, u)} onFlatPlan={(id) => { setUnitView(null); unitKey(id)?.focus?.({ preventScroll: true }); openFlat(id); }}
-          hover={hover} onHover={setHover} onSlow={() => setGrid(true)} dragState={dragState} rotation={rotation} paused={!!planUnit} tools={tools} tip={tip} foot={foot} raising={raising} vp={vp} onVp={setVp} drawerOpen={!!snag || settingsOpen || doorsOpen} />
+          hover={hover} onHover={setHover} onSlow={() => setGrid(true)} dragState={dragState} rotation={rotation} paused={!!planUnit} tools={tools} tip={tip} foot={foot} raising={raising} vp={vp} onVp={setVp} drawerOpen={!!snag || settingsOpen || doorsOpen}
+          workorders={view.workorders} contractor={contractor} onContractor={setContractor} />
       )}
       {err && (
         <div className="hl-main-err">
@@ -405,8 +419,8 @@ export default function Building() {
           <button type="button" className="hl-btn" onClick={retry}>Try again</button>
         </div>
       )}
-      {doorsOpen && <DoorCodes onClose={() => setDoorsOpen(false)} />}
-      {settingsOpen && <Settings units={allUnits} onClose={async () => { setSettingsOpen(false); await refresh(); }} />}
+      {doorsOpen && <DoorCodes onClose={() => setDoorsOpen(false)} onUnit={(id) => { setDoorsOpen(false); openUnit(id); }} />}
+      {settingsOpen && <Settings units={allUnits} onClose={async () => { setSettingsOpen(false); await refresh(); }} onContractor={(c) => { setSettingsOpen(false); pickContractor(c); }} />}
       {planU && (
         <div className="hl-scrim" onClick={() => { setPlanUnit(null); setSnag(null); }}>
           <FlatPlan

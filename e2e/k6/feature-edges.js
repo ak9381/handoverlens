@@ -744,7 +744,84 @@ async function deletedInJira() {
   await context.close();
 }
 
-const GROUPS = { deletedInJira, vpPanelOpen, doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges, fixerNetworkEdges };
+/**
+ * The Contractors lens: the default pick is the contractor most waited on, the floor counts add up to its sentence,
+ * picking another moves the counts, ?pick= links to one, reduced motion draws the riser at once, and the flat grid
+ * (no 3D) carries the same colors and counts.
+ */
+async function contractors() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="lens-contractors"]', { name: 'contractors' });
+  const state = () => page.evaluate(() => ({
+    rows: [...document.querySelectorAll('[data-testid="contractor-row"]')].map((r) => ({ name: r.dataset.name, waiting: Number(r.dataset.waiting), on: r.getAttribute('aria-pressed') === 'true' })),
+    sentence: document.querySelector('[data-testid="sheet-sentence"]')?.textContent ?? '',
+    sum: [...document.querySelectorAll('[data-testid^="floor-"][data-n]')].reduce((n, b) => n + Number(b.dataset.n), 0),
+    painted: Number(document.querySelector('[data-testid="dashboard"]')?.dataset.painted ?? -1),
+  }));
+  try {
+    await page.getByTestId('lens-contractors').click();
+    ok(await until(page, () => document.querySelectorAll('[data-testid="contractor-row"]').length > 0), 'contractors: the lens shows a column per contractor');
+    let s = await state();
+    const top = s.rows[0];
+    const said = Number(/(\d+) items? waits? on it/.exec(s.sentence)?.[1] ?? -1);
+    ok(top.on && s.rows.every((r) => r.waiting <= top.waiting), `contractors: the default pick is the one most waited on (${top.name}, ${top.waiting})`);
+    ok(said === top.waiting && s.sum === said && s.painted > 0, `contractors: the floor counts add up to the sentence ("${s.sentence}", rail ${s.sum}, ${s.painted} units painted)`);
+    ok(new RegExp(`^${top.name} holds floors`).test(s.sentence) && !/[–—·!]/.test(s.sentence), `contractors: one plain sentence names who holds the floors ("${s.sentence}")`);
+    const volt = s.rows.find((r) => r.name === 'VoltLine Electric');
+    await page.locator('[data-testid="contractor-row"][data-name="VoltLine Electric"]').click();
+    ok(await until(page, () => /^VoltLine Electric/.test(document.querySelector('[data-testid="sheet-sentence"]')?.textContent ?? '')), 'contractors: picking VoltLine says VoltLine');
+    s = await state();
+    ok(s.sum === volt.waiting && s.rows.find((r) => r.name === 'VoltLine Electric').on, `contractors: the rail counts move to VoltLine's (${s.sum}, wanted ${volt.waiting})`);
+    ok(await page.getByTestId('sheet-open').isVisible(), 'contractors: one button opens the unit waiting longest');
+    ok((await errors()).length === 0, `contractors: no page errors (${(await errors()).join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+  // A link to one contractor, with reduced motion: the riser stands at full height at once, on the flat grid.
+  const b = await openPage(browser, '?mock&reset&role=qa&tab=contractors&pick=AirFlow%20MEP', '[data-testid="contractor-row"]', { name: 'contractors-link' });
+  try {
+    await b.page.emulateMedia({ reducedMotion: 'reduce' });
+    await b.page.reload({ waitUntil: 'load' });
+    await b.page.locator('[data-testid="contractor-row"]').first().waitFor();
+    const on = await b.page.evaluate(() => {
+      const r = document.querySelector('[data-testid="contractor-row"][aria-pressed="true"]');
+      const bar = r?.querySelector('.hl-riser-bar');
+      return { name: r?.dataset.name, anims: bar ? bar.getAnimations().length : -1, grid: !!document.querySelector('[data-testid="flat-grid"]'), cells: document.querySelectorAll('[data-testid^="cell-"][data-tone="some"], [data-testid^="cell-"][data-tone="many"]').length, waiting: Number(r?.dataset.waiting ?? -1) };
+    });
+    ok(on.name === 'AirFlow MEP', `contractors: ?pick= opens on that contractor (${on.name})`);
+    ok(on.anims === 0, `contractors: reduced motion draws the riser at once (${on.anims} animations)`);
+    ok(on.grid && (on.waiting === 0 ? on.cells === 0 : on.cells > 0), `contractors: the flat grid takes the lens colors (${on.cells} units colored, ${on.waiting} waiting)`);
+  } finally {
+    await b.context.close();
+  }
+}
+
+/** Every screen leads back to the tower (21 Dec): Overview and Settings contractor rows, door codes, the headcount, Admin. */
+async function towerLinks() {
+  const picked = (page) => page.evaluate(() => document.querySelector('[data-testid="contractor-row"][aria-pressed="true"]')?.dataset.name ?? '');
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&tab=overview', '[data-testid="breakdown"]', { name: 'links-overview' });
+  try {
+    await page.locator('[data-testid="score-WO-114"]').click();
+    await page.locator('[data-testid="score-tower"]').click();
+    ok(await until(page, () => !!document.querySelector('[data-testid="contractor-row"][aria-pressed="true"]')) && /AquaSeal/.test(await picked(page)), `links: an Overview contractor opens the Contractors lens on it (${await picked(page)})`);
+    await page.goto(`${BASE}?mock&role=qa&tab=site`, { waitUntil: 'load' });
+    await page.locator('[data-testid="crew-today-tower"]').click();
+    ok(await until(page, () => document.querySelector('[data-testid="lens-crew"]')?.getAttribute('aria-pressed') === 'true'), 'links: the daily headcount opens the Crew lens');
+    await page.goto(`${BASE}?mock&role=qa&doors`, { waitUntil: 'load' });
+    await page.locator('[data-testid="door-open-A-14-1401"]').click();
+    ok(await until(page, () => !!document.querySelector('[data-testid="unit-view"]')), 'links: a unit on the door code sheet opens it on the tower');
+    await page.goto(`${BASE}?mock&role=qa&settings`, { waitUntil: 'load' });
+    await page.locator('[data-testid="con-tower-AquaSeal Contractors"]').click();
+    ok(await until(page, () => !!document.querySelector('[data-testid="contractor-row"][aria-pressed="true"]')) && /AquaSeal/.test(await picked(page)), `links: a Settings contractor's floors open the Contractors lens on it (${await picked(page)})`);
+    await page.goto(`${BASE}?mock&view=admin`, { waitUntil: 'load' });
+    await page.locator('[data-testid="admin-tower"]').click();
+    ok(await until(page, () => !/view=admin/.test(location.search) && !!document.querySelector('[data-testid="dashboard"]'), null, 15000), 'links: Admin opens the tower with one button');
+    ok((await errors()).length === 0, `links: no page errors (${(await errors()).join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+const GROUPS = { contractors, towerLinks, deletedInJira, vpPanelOpen, doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges, fixerNetworkEdges };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

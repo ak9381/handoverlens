@@ -122,6 +122,9 @@ async function refusal() {
     await go(page, LENS.replace('&reset', ''));
     await page.getByTestId('agents-chain-A-12-1204').click();
     await page.getByTestId('agent-stamp-janus').waitFor();
+    // No photo on this card: the stage opens on its first stamp (21 Dec, shot 08), the top button still says Tower.
+    const stage = await page.evaluate(() => ({ wire: !!document.querySelector('[data-testid="agent-wire"]'), frames: document.querySelectorAll('[data-testid^="agent-frames-"]').length, first: document.querySelector('[data-testid="agent-stamps"] button.box')?.getAttribute('aria-pressed'), back: !!document.querySelector('[data-testid="agent-card-back"]') }));
+    await chk(page, stage.frames > 0 || (stage.wire && stage.first === 'true' && stage.back), `refusal: a card with no photo opens on its first stamp, never an empty stage (${JSON.stringify(stage)})`);
     const cs = await text(page, '[data-testid="agent-card-sentence"]');
     await chk(page, cs === 'Jira will not close HL-3.', `refusal: the card says it ("${cs}")`);
     await chk(page, (await text(page, '[data-testid="agent-open-item"]')).trim() === 'Open punch item', 'refusal: the one button opens the punch item');
