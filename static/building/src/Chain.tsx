@@ -54,7 +54,8 @@ import { itemThread } from '@app/core/thread';
 import { isHazard } from '@app/core/hazard';
 import { ReplayButton } from './Replay';
 import MaterialsCard from './MaterialsCard';
-import WhoCanFix from './WhoCanFix';
+import WhoCanFix, { offerRing } from './WhoCanFix';
+import type { JobOfferRow } from '@app/service/fixers';
 import AskWalk from './AskWalk';
 import ResidentBriefCard, { preloadBrief } from './ResidentBrief';
 import Decide, { ReadingBar, REJECT_REASONS, rejectWhy, type DecideProps } from './Decide';
@@ -2295,6 +2296,8 @@ function AssignBox({ data, role, busy, act }: TabProps) {
 
   const [near, setNear] = useState<{ data?: Nearby; error?: string } | null>(null);
   const [pick, setPick] = useState('');
+  // Once a fixer job is out, the rings are its fixers, numbered as the owner sees them (round 3, K3).
+  const [offers, setOffers] = useState<JobOfferRow[] | null>(null);
   const [why, setWhy] = useState('');
   const findNearby = useCallback(async () => {
     setNear(null);
@@ -2353,7 +2356,8 @@ function AssignBox({ data, role, busy, act }: TabProps) {
           <WhoCanFix
             trade={TRADE[trade] ?? trade}
             homeZip={near?.data?.homeZip}
-            items={near?.data?.nearby ?? null}
+            items={offers?.length ? offers.map(offerRing) : near?.data?.nearby ?? null}
+            rule={offers?.length ? 'The fixers this job went to, numbered as the owner sees them.' : undefined}
             value={pick}
             onPick={(name) => { setPick(name); setWhy(''); }}
             error={near?.error}
@@ -2378,7 +2382,7 @@ function AssignBox({ data, role, busy, act }: TabProps) {
             )}
           </WhoCanFix>
           {/* The fixer job for this item: send it to a pick with no work order; the replies and the pick, as the owner sees them. */}
-          <Suspense fallback={null}><ItemFixerJob key={pick} issueKey={issueKey} pick={pick && !pickWo ? pick : undefined} fixer={ranked.find((r) => r.name === pick)?.fixer} /></Suspense>
+          <Suspense fallback={null}><ItemFixerJob key={offers?.length ? 'job' : pick} issueKey={issueKey} pick={pick && !pickWo ? pick : undefined} fixer={ranked.find((r) => r.name === pick)?.fixer} onJob={setOffers} /></Suspense>
           {listOnly ? fallback : unranked.length > 0 && (
             <details className="hl-assign-other">
               <summary>Not listed above? Pick from the work order list</summary>

@@ -11,6 +11,9 @@ import { Icon } from './icons';
 import { Skeleton } from './ui';
 import { RecordBar } from './CrewRecord';
 
+/** A fixer's offer on a job as a dot on the rings: the owner's What happens next and the staff item draw the same. */
+export const offerRing = (o: { fixer: string; miles?: number; bearing?: number; licence?: string; licenceState?: string }): NearbyContractor => ({ name: o.fixer, ...(o.miles !== undefined ? { miles: o.miles } : {}), ...(o.bearing !== undefined ? { bearing: o.bearing } : {}), onWorkOrder: false, closed: 0, provenFirstTime: 0, proofLine: '', ...(o.licence ? { licence: `License ${o.licenceState} ${o.licence}` } : {}) });
+
 export type WhoCanFixProps = {
   /** The trade as the person reads it, for example "Plumbing". */
   trade: string;

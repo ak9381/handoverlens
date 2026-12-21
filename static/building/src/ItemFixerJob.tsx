@@ -29,16 +29,19 @@ const OFFER: Record<JobOfferRow['status'], { icon: IconName; tone: string; word:
 const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 /** pick: the name picked in the list when it has no work order here; fixer: that name joined the fixer network. */
-export default function ItemFixerJob({ issueKey, pick, fixer }: { issueKey: string; pick?: string; fixer?: boolean }) {
+/** onJob: the job's offers once one is out, so the rings above draw the same fixers, numbered. */
+export default function ItemFixerJob({ issueKey, pick, fixer, onJob }: { issueKey: string; pick?: string; fixer?: boolean; onJob?: (rows: JobOfferRow[] | null) => void }) {
   const [job, setJob] = useState<Job | null | undefined>(undefined);
   const [none, setNone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const load = useCallback(async () => {
     const r = await call<Job | null>('itemFixerJob', { issueKey });
-    if (r.ok) setJob(r.data);
-    else setErr(r.error.message);
-  }, [issueKey]);
+    if (r.ok) {
+      setJob(r.data);
+      onJob?.(r.data?.rows ?? null);
+    } else setErr(r.error.message);
+  }, [issueKey, onJob]);
   useEffect(() => void load(), [load]);
   const send = async () => {
     setBusy(true);
@@ -86,11 +89,12 @@ export default function ItemFixerJob({ issueKey, pick, fixer }: { issueKey: stri
       {job && !job.picked && (
         <>
           <ul className="hl-offers" data-testid="item-offers" aria-label="Replies from the fixers">
-            {job.rows.map((o) => {
+            {job.rows.map((o, i) => {
               const s = OFFER[o.status];
               return (
-                <li key={o.fixer} className={`hl-offer ${s.tone}`} data-testid={`item-offer-${o.status}`} aria-label={`${o.fixer}: ${o.price !== undefined ? `$${o.price}` : s.word}${o.earliest ? `, from ${day(o.earliest)}` : ''}`}>
-                  <span className="face" aria-hidden="true"><Icon name={s.icon} size={16} /></span>
+                <li key={o.fixer} className={`hl-offer ${s.tone}`} data-testid={`item-offer-${o.status}`} aria-label={`${i + 1}. ${o.fixer}: ${o.price !== undefined ? `$${o.price}` : s.word}${o.earliest ? `, from ${day(o.earliest)}` : ''}`}>
+                  {/* The number on the rings above, as on the owner's offers row. */}
+                  <span className="face" aria-hidden="true">{i + 1}</span>
                   <span className="name">{o.fixer}</span>
                   <span className="st hl-fixer-chips" aria-hidden="true">
                     {o.price !== undefined ? <span className="hl-fixer-chip"><Icon name="tag" size={12} />${o.price}</span> : s.word}

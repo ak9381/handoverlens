@@ -436,7 +436,7 @@ export class FixerDesk {
       const all = await this.all(s);
       const want = clean(p?.fixer, 80).toLowerCase();
       const named = all.find((f) => f.status === 'approved' && f.name.toLowerCase() === want && f.trades.includes(trade));
-      const near = named ? [{ fixer: named, ...(nearestFixers([named], trade, zip, 1)[0]?.miles !== undefined ? { miles: nearestFixers([named], trade, zip, 1)[0].miles } : {}) }] : nearestFixers(all, trade, zip);
+      const near = named ? [nearestFixers([named], trade, zip, 1)[0] ?? { fixer: named }] : nearestFixers(all, trade, zip);
       if (!near.length) return ok({ sent: false, message: `No fixer in the SmartSnagFix network covers ${zip} for this yet.` });
       const claim = `fixeritem:${key}:${named?.id ?? 'near'}`;
       const prior = await this.h.store.getMeta<string>(claim);
@@ -453,7 +453,7 @@ export class FixerDesk {
       const summary = `Job: ${fixerTrade(trade)} near ${zip}, ${sn.room}`.slice(0, 200);
       const description = [`What needs fixing: ${sn.rawText}`, `Where: ${sn.room}`, 'Open this request to reply with a price and your earliest date, or decline.'].join('\n\n');
       const offers: FixerJob['offers'] = [];
-      for (const [i, { fixer, miles }] of near.entries()) {
+      for (const [i, { fixer, miles, bearing }] of near.entries()) {
         let requestKey: string | undefined;
         if (fixer.fictional || !s.portal) requestKey = `${jobId}-${i + 1}`;
         else if (fixer.accountId) {
@@ -461,7 +461,7 @@ export class FixerDesk {
           if (requestKey) await this.h.deps.jira.addRequestParticipants(requestKey, [fixer.accountId]).catch(() => undefined);
         }
         if (requestKey) await this.h.store.putMeta(`fixerreq:${requestKey}`, { jobId, fixerId: fixer.id });
-        offers.push({ fixerId: fixer.id, name: fixer.name, ...(miles !== undefined ? { miles } : {}), ...(requestKey ? { requestKey } : {}), status: 'sent' });
+        offers.push({ fixerId: fixer.id, name: fixer.name, ...(miles !== undefined ? { miles } : {}), ...(bearing !== undefined ? { bearing } : {}), ...(requestKey ? { requestKey } : {}), status: 'sent' });
       }
       const job: FixerJob = { jobId, by: caller.accountId, trade, zip, area: sn.room, defect: sn.rawText.slice(0, 300), answers: '', photoRead: '', issueKey: key, ...(item.photoKey ? { photoKey: item.photoKey } : {}), at, offers, trail: [{ at, text: `Sent to ${offers.map((o) => o.name).join(', ')}.` }] };
       await this.h.store.putMeta(`fixerjob:${jobId}`, job);
@@ -486,7 +486,7 @@ export class FixerDesk {
       const fixers = await this.all(await this.h.store.getSettings());
       const rows = job.offers.map((o): JobOfferRow => {
         const f = fixers.find((x) => x.id === o.fixerId);
-        return { fixer: o.name, status: o.status, ...(o.price !== undefined ? { price: o.price } : {}), ...(o.earliest ? { earliest: o.earliest } : {}), ...(o.miles !== undefined ? { miles: o.miles } : {}), licence: f?.licence ?? '', licenceState: f?.licenceState ?? '', licenseUrl: f ? fixerLicenseUrl(f) : '', ...(f?.fictional ? { fictional: true as const } : {}) };
+        return { fixer: o.name, status: o.status, ...(o.price !== undefined ? { price: o.price } : {}), ...(o.earliest ? { earliest: o.earliest } : {}), ...(o.miles !== undefined ? { miles: o.miles } : {}), ...(o.bearing !== undefined ? { bearing: o.bearing } : {}), licence: f?.licence ?? '', licenceState: f?.licenceState ?? '', licenseUrl: f ? fixerLicenseUrl(f) : '', ...(f?.fictional ? { fictional: true as const } : {}) };
       });
       const picked = job.offers.find((o) => o.fixerId === job.pickedFixerId);
       const done = picked?.doneAt && picked.finishedPhotoKey ? { done: { at: picked.doneAt, photoKey: picked.finishedPhotoKey }, ...(job.photoKey ? { report: job.photoKey } : {}), ...(job.check ? { check: job.check.ok ? ('done' as const) : ('not' as const) } : {}) } : {};

@@ -68,7 +68,7 @@ describe('F6 and A4: the site team sends the job from the item and sees the offe
   });
   it('a pick outside the network sends to the nearest approved fixers; a contractor cannot send', async () => {
     const { m, key } = await item();
-    const sent = data(await m.svc.sendItemJob(admin, { issueKey: key, fixer: 'Bluebonnet Pipeworks' }));
+    const sent = data(await m.svc.sendItemJob(admin, { issueKey: key, fixer: 'Anyone Ltd' }));
     expect(sent.sent && sent.sentTo.length).toBeGreaterThan(1);
     await m.svc.setActingRole(admin, { role: 'contractor' });
     expect((await m.svc.sendItemJob(admin, { issueKey: key, fixer: 'Leakwise Plumbing' })).ok).toBe(false);

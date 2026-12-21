@@ -17,4 +17,10 @@ export const DEMO_FIXERS: Fixer[] = [
   f(6, 'Coolhaven Air', ['hvac'], '78613', 30),
   f(7, 'Dryline Restoration', ['mold-water', 'drywall-painter'], '78741', 25),
   f(8, 'Wallmend Drywall and Paint', ['drywall-painter', 'general-contractor'], '78723', 20),
+  // Not hired here yet: on the staff's Who can fix this rings as on the owner's, one source (round 3, K3).
+  f(9, 'Bluebonnet Pipeworks', ['plumber'], '78704', 15),
+  f(10, 'Pecan Street Drain Co', ['plumber'], '78745', 20),
+  f(11, 'Brushline Plumbing', ['plumber'], '78613', 8),
+  f(12, 'Cedar Spark Electric', ['electrician'], '78702', 20),
+  f(13, 'Northline Wiring', ['electrician'], '78758', 25),
 ];

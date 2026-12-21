@@ -142,6 +142,19 @@ describe('the owner fixer chain (service)', () => {
     expect((await m.store.listAudit(issueKey)).filter((a) => a.action === 'fixer_checked')).toHaveLength(2);
   });
 
+  it('K3: the staff rings and the owner\'s rings are one source; a ring pick is sent the job by name; offers carry bearings', async () => {
+    const { m, issueKey } = await chain();
+    const staff = data(await m.svc.nearbyContractors(QA, { trade: 'plumbing', issueKey }));
+    const owner = data(await m.svc.fixersNear(OWNER, { trade: 'plumbing' }));
+    const loose = staff.nearby.filter((n) => !n.onWorkOrder).map((n) => n.name);
+    expect(owner.nearby.map((n) => n.name).every((n) => loose.includes(n))).toBe(true);
+    expect(loose.every((n) => owner.nearby.some((o) => o.name === n) || staff.nearby.find((x) => x.name === n)?.fixer)).toBe(true);
+    const sent = data(await m.svc.sendItemJob(QA, { issueKey, fixer: loose[0] }));
+    expect(sent.sent && sent.sentTo.map((s) => s.fixer)).toEqual([loose[0]]);
+    const job = data(await m.svc.itemFixerJob(QA, { issueKey }))!;
+    expect(job.rows[0].bearing).toBeTypeOf('number');
+  });
+
   it('staff see the owner\'s What happens next read only, with the Jira link; the owner cannot call it', async () => {
     const { m, issueKey } = await chain();
     const r = data(await m.svc.ownerNextForUnit(QA, { unitId: 'A-13-1302' }));

@@ -69,6 +69,7 @@ import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/near
 import { FIXER_TRADES, fixerName, fixerTradeKey, publicSearch, validZip, type PublicSearch } from '../core/fixer';
 import { ownerNext, type OwnerNext } from '../core/ownerNext';
 import { approvedDirectory, type Fixer } from '../core/fixerNetwork';
+import { DEMO_FIXERS } from '../seed/fixers';
 import { approvalStatus } from '../core/materialsFlow';
 import { hazardKind } from '../core/safety';
 import { boxCenter, unitWords } from '../core/property';
@@ -1299,8 +1300,10 @@ export class HandoverService {
     const demo = !s.property;
     const homeZip = s.homeZip ?? (demo ? DEMO_HOME_ZIP : undefined);
     const base = s.contractorDirectory ?? (demo ? DEMO_DIRECTORY : []);
-    // Fixers QA approved in Settings join the directory, so a site in use ranks them too (the demo's are fictional and stay out).
-    const joined = approvedDirectory((await this.store.listMeta<Fixer>('fixer:')).map((x) => x.value), trade, base.map((e) => e.name));
+    // The fixer network joins the directory (the demo's fictional fixers while the demo is loaded), so the staff rings
+    // draw the same fixers the job goes to and the owner sees (round 3, K3).
+    const network = [...(demo ? DEMO_FIXERS : []), ...(await this.store.listMeta<Fixer>('fixer:')).map((x) => x.value)];
+    const joined = approvedDirectory(network, trade, base.map((e) => e.name));
     const nearby = rankNearby({ homeZip, trade, directory: [...base, ...joined], workOrderNames: [...byCompany.keys()], cards: scorecards(wos, await this.store.listSnags(), [], s.currency ?? 'USD'), handedBack })
       .map((n) => (v.role === 'contractor' ? { ...n, closed: 0, provenFirstTime: 0, proofLine: '', proofShare: undefined } : n));
     return { nearby, ...(homeZip ? { homeZip } : {}), contractors: [...byCompany.values()] };

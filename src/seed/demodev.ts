@@ -123,8 +123,8 @@ export const WORK_ORDERS: WorkOrder[] = [
 export const DEMO_HOME_ZIP = '78701';
 
 /**
- * Fictional contractor directory for "Who can fix this": the work order contractors with a base, plus a few that are
- * not hired here yet (no closed work in SmartSnagFix), and one whose area does not reach the tower.
+ * Fictional contractor directory for "Who can fix this": the work order contractors with a base. The ones not hired
+ * here are fixers in the fixer network (src/seed/fixers.ts), so the staff rings and the owner's rings are one source.
  */
 export const DEMO_DIRECTORY: import('../core/nearby').DirectoryEntry[] = [
   { name: 'AquaSeal Contractors', trades: ['plumbing'], baseZip: '78741', radiusMiles: 25, licence: 'License P-0114' },
@@ -132,11 +132,6 @@ export const DEMO_DIRECTORY: import('../core/nearby').DirectoryEntry[] = [
   { name: 'Finecraft Interiors', trades: ['architectural'], baseZip: '78704', radiusMiles: 20 },
   { name: 'Bedrock Structures', trades: ['structural'], baseZip: '78744', radiusMiles: 40 },
   { name: 'AirFlow MEP', trades: ['mechanical'], baseZip: '78758', radiusMiles: 30 },
-  { name: 'Bluebonnet Pipeworks', trades: ['plumbing'], baseZip: '78704', radiusMiles: 15, licence: 'License P-0207' },
-  { name: 'Pecan Street Drain Co', trades: ['plumbing'], baseZip: '78745', radiusMiles: 20 },
-  { name: 'Brushline Plumbing', trades: ['plumbing'], baseZip: '78613', radiusMiles: 8 },
-  { name: 'Cedar Spark Electric', trades: ['electrical'], baseZip: '78702', radiusMiles: 20, licence: 'License E-0318' },
-  { name: 'Northline Wiring', trades: ['electrical'], baseZip: '78758', radiusMiles: 25 },
 ];
 
 /** Fictional seed people. Actor ids start with "demo:" so they never match a real account. */
