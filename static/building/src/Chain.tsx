@@ -31,6 +31,7 @@ import { DoorField, useDoorCode } from './DoorField';
 import { StepMoney, useCrewMoney } from './CrewMoney';
 import { MoneyRow, SeeOnTower } from './viz';
 import WallSection from './WallSection';
+import PlanRail from './PlanRail';
 import ContractorActions from './ContractorActions';
 import { illustrationUrl, isSeedPhoto, seedSampleUrl } from '@app/seed/illustrations';
 import { PlanThumb, pinOnImage } from './PlanImage';
@@ -1108,9 +1109,7 @@ function DecisionCard({ data, role, w, act, goTo, sign, legal }: { data: SnagCha
       who: plan.proposalSource === 'agent' ? 'Rovo drafted it' : data.names[plan.proposedBy] ? `${data.names[plan.proposedBy]} proposed it` : undefined,
       // What is signed is on screen: the step names, nothing more (limits and tags sit in the plan under More).
       body: (
-        <ol className="hl-decide-steps" data-testid="decide-plan-steps" aria-label="Steps">
-          {plan.stages.filter((st) => !st.removed).map((st) => <li key={st.seq}>{data.procedure?.steps.find((x) => x.stepId === st.stepId)?.name ?? st.stepId}</li>)}
-        </ol>
+        <PlanRail procedureId={data.procedure?.procedureId} findings={legal?.steps} steps={plan.stages.filter((st) => !st.removed).map((st) => { const step = data.procedure?.steps.find((x) => x.stepId === st.stepId); return { seq: st.seq, step, name: step?.name ?? st.stepId }; })} />
       ),
       primary: { label: 'Approve the plan', testid: 'decide-plan', disabledWhy: w.why, onClick: async () => { await act('reviewPlan', { decision: 'approve', removals: [] }, 'The plan is approved, and step 1 is open for the contractor.'); } },
       secondary: { label: 'Send back', testid: 'decide-plan-back', reasons: ['Wrong procedure', 'Other'], onSubmit: async (reason, note) => { await act('reviewPlan', { decision: 'return', reason: reasonText(reason, note) }, 'The plan went back to the person who proposed it.'); } },

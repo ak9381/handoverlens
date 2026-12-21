@@ -68,7 +68,7 @@ async function engineer() {
     await chk(page, (await count(page, '[data-testid^="agent-frames-"]')) === 6, 'engineer: 6 frames to pick from');
     await chk(page, /^"Done as the procedure says\."$/.test((await text(page, '[data-testid="agent-said"]')).trim()), "engineer: the crew's words, quoted");
     const boxes = await page.evaluate(() => [...document.querySelectorAll('[data-testid="agent-stamps"] [data-testid^="agent-stamp-"]')].map((b) => b.getAttribute('data-testid')));
-    await chk(page, boxes.join(' ') === 'agent-stamp-person agent-stamp-iris agent-stamp-portia agent-stamp-you', `engineer: one box per hand in order, the decider last (${boxes.join(' ')})`);
+    await chk(page, boxes.join(' ') === 'agent-stamp-memory agent-stamp-person agent-stamp-iris agent-stamp-portia agent-stamp-you', `engineer: the memory first, then one box per hand in order, the decider last (${boxes.join(' ')})`);
     await chk(page, (await page.evaluate(() => document.querySelector('[data-testid="agent-stamp-you"]').tagName)) !== 'BUTTON', "engineer: the decider's box is not a button");
     await chk(page, (await text(page, '[data-testid="agent-stamp-you"]')).includes('Paula Nash'), 'engineer: the decider is Paula Nash');
     await chk(page, (await count(page, '[data-testid="decide-witness"]')) === 1 && (await text(page, '[data-testid="decide-witness"]')).trim() === 'Approve step 5', 'engineer: one filled button, Approve step 5');
@@ -123,11 +123,22 @@ async function refusal() {
     await page.getByTestId('agents-chain-A-12-1204').click();
     await page.getByTestId('agent-stamp-janus').waitFor();
     // No photo on this card: the stage opens on its first stamp (21 Dec, shot 08), the top button still says Tower.
-    const stage = await page.evaluate(() => ({ wire: !!document.querySelector('[data-testid="agent-wire"]'), frames: document.querySelectorAll('[data-testid^="agent-frames-"]').length, first: document.querySelector('[data-testid="agent-stamps"] button.box')?.getAttribute('aria-pressed'), back: !!document.querySelector('[data-testid="agent-card-back"]') }));
+    const stage = await page.evaluate(() => ({ wire: !!document.querySelector('[data-testid="agent-wire"]'), frames: document.querySelectorAll('[data-testid^="agent-frames-"]').length, first: document.querySelector('[data-testid="agent-stamps"] button.box:not(.mem)')?.getAttribute('aria-pressed'), back: !!document.querySelector('[data-testid="agent-card-back"]') }));
     await chk(page, stage.frames > 0 || (stage.wire && stage.first === 'true' && stage.back), `refusal: a card with no photo opens on its first stamp, never an empty stage (${JSON.stringify(stage)})`);
     const cs = await text(page, '[data-testid="agent-card-sentence"]');
     await chk(page, cs === 'Jira will not close HL-3.', `refusal: the card says it ("${cs}")`);
     await chk(page, (await text(page, '[data-testid="agent-open-item"]')).trim() === 'Open punch item', 'refusal: the one button opens the punch item');
+    // Lane D (D6): the Memory box comes first and opens the item's record read back, as a rail and a date line; no call.
+    const memCalls = (await callsMade(page)).length;
+    await page.getByTestId('agent-stamp-memory').click();
+    await page.locator('[data-testid="agent-memory"]').waitFor();
+    const mem = await page.evaluate(() => ({ src: document.querySelector('[data-testid="agent-memory-source"]')?.textContent ?? '', rail: document.querySelectorAll('[data-testid="agent-memory-rail"] .hl-arail-step').length, ticks: document.querySelectorAll('[data-testid="agent-memory-tick"]').length, line: !!document.querySelector('[data-testid="agent-memory-line"]') }));
+    await chk(page, /^(Teamwork Graph|SmartSnagFix)/.test(mem.src) && mem.rail === 8 && mem.ticks > 0 && !mem.line, `refusal: Memory names its source and draws the rail and the decisions, words on tap only (${JSON.stringify(mem)})`);
+    await page.locator('[data-testid="agent-memory-tick"]').first().click();
+    await chk(page, (await text(page, '[data-testid="agent-memory-line"]')).length > 10, 'refusal: a tick shows its one sentence');
+    await chk(page, (await callsMade(page)).slice(memCalls).filter((c) => c !== 'getPhoto').length === 0, 'refusal: the Memory view makes no call');
+    await snap(page, 'memory');
+    await page.getByTestId('agent-wire-close').click();
     await page.getByTestId('agent-stamp-janus').click();
     const wire = await text(page, '[data-testid="agent-wire"]');
     await chk(page, /Started by\s+Jira's Done transition/.test(wire) && /Ran on\s+Jira workflow validator/.test(wire) && /Model\s+none, fixed rules/.test(wire) && /May never\s+open without proof/.test(wire), `refusal: Janus's harness ("${wire.replace(/\s+/g, ' ').slice(0, 260)}")`);

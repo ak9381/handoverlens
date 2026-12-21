@@ -177,6 +177,8 @@ resolver.define('agentActivity', async (req: Req) => service().agentActivity(cal
 // The Agents lens: one read of the hop index, and one item's job card (src/core/hops.ts). Site team only, in the service.
 resolver.define('getAgentsLens', async (req: Req) => service().getAgentsLens(caller(req)));
 resolver.define('getAgentCard', async (req: Req) => service().getAgentCard(caller(req), { issueKey: issueKeyOf(req) }));
+// The job card's Memory box: the item's record read back from Teamwork Graph (or built here); site team only, in the service.
+resolver.define('graphMemory', async (req: Req) => service().graphMemory(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('createFlatReport', async (req: Req) => service().createFlatReport(caller(req), req.payload));
 // Contractor portal (JSM customers): they can't call Jira as themselves (ECO-838). The service checks the person's
 // company against the work order first, then reads the request's link with the app's rights.

@@ -53,6 +53,16 @@ export function lensSentence(flags: FlagView[], woFloors: Record<string, { from:
   return 'Every checked rule is met.';
 }
 
+/**
+ * The flag card's two bars on one scale from 0: what the rule asks (its bound) and what this setting holds. Null when
+ * the flag has no bound or no number, so the card shows its line instead of a picture it cannot draw honestly.
+ */
+export function flagBars(f: Pick<FlagView, 'to' | 'bound'>): { scale: number; ask: number; is: number; unit: string; op: '>=' | '<=' } | null {
+  const is = typeof f.to === 'number' ? f.to : /^\d+(\.\d+)?$/.test(String(f.to).trim()) ? Number(f.to) : NaN;
+  if (!f.bound || !Number.isFinite(is)) return null;
+  return { scale: Math.max(f.bound.value, is) || 1, ask: f.bound.value, is, unit: f.bound.unit, op: f.bound.op };
+}
+
 /** Why a typed reason cannot be saved yet (10 to 300 characters, trimmed), or undefined when it can. */
 export function reasonWhy(raw: string): string | undefined {
   const n = raw.trim().length;

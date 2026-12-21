@@ -9,18 +9,8 @@ import { Ringed } from './Clip';
 
 export type RowPhoto = { key: string; hint: string; /** Where the person pointed on the photo (0..1): the ring is drawn there. */ spot?: { x: number; y: number } };
 
-/** The decision a waiting row asks for, in one word: rows are grouped under it, in this order. */
-export const DECISIONS = ['Triage', 'Video check', 'Check', 'Sign', 'Approve plan', 'Who pays', 'Fix plan'] as const;
-export type Decision = (typeof DECISIONS)[number];
-export function decisionOf(what: string): Decision {
-  if (/^Triage/i.test(what)) return 'Triage';
-  if (/^Check the video/i.test(what)) return 'Video check';
-  if (/^Sign/i.test(what)) return 'Sign';
-  if (/^Approve the fix plan/i.test(what)) return 'Approve plan';
-  if (/who pays/i.test(what)) return 'Who pays';
-  if (/fix plan/i.test(what)) return 'Fix plan';
-  return 'Check'; // the claim, the crew on a step, the root cause
-}
+import { DECISIONS, decisionOf, type Decision } from './waitingMath';
+export { DECISIONS, decisionOf, type Decision };
 /** A capture from the Capture app (the server sends source; older data says so in the job's words). */
 export const fromPhone = (a: { what: string; source?: string }) => a.source === 'field' || /phone/i.test(a.what);
 /** The waiting rows grouped by decision, in DECISIONS order; empty groups left out. */

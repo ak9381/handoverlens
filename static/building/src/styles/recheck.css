@@ -2,9 +2,10 @@
    tokens only; flat, no shadows. */
 .hl-recheck { display: grid; gap: var(--hl-s-100); }
 .hl-recheck-title { margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); outline: none; }
-.hl-recheck-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--hl-s-100); align-items: end; }
+.hl-recheck-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--hl-s-100); align-items: end; }
 .hl-snap { margin: 0; display: grid; gap: var(--hl-s-050); min-width: 0; }
 .hl-snap img, .hl-snap-none { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--hl-r-sm); border: 1px solid var(--hl-photo-edge, var(--hl-border)); background: var(--hl-sunken); }
+.hl-snap-slot .hl-snap-none { display: grid; place-items: center; color: var(--hl-subtle); border-style: dashed; }
 .hl-snap figcaption, .hl-snap-cap { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
 .hl-recheck-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
 .hl-recheck-big { display: grid; gap: var(--hl-s-100); }

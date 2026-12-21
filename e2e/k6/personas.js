@@ -343,6 +343,9 @@ async function approver() {
     await chk(page, /^Approve the fix plan from MS-WP-03\.$/.test(await text(page, '[data-testid="decide"] h3')), 'approver: the plan waits on the approver as the decision card');
     const steps = await count(page, '[data-testid="decide-plan-steps"] li');
     await chk(page, steps === 8, `approver: the plan's steps are on the card (${steps})`);
+    // Lane D (D4): the plan is the rail at large size: a proof glyph per cell (video checks on 5 and 7), the wall beside it, all hollow.
+    const rail = await page.evaluate(() => ({ video: [...document.querySelectorAll('[data-testid="decide-plan-steps"] li')].filter((li) => /video check/.test(li.getAttribute('aria-label') ?? '')).length, wall: !!document.querySelector('[data-testid="decide"] [data-testid="wall-section"]') }));
+    await chk(page, rail.video >= 1 && rail.wall, `approver: the plan is drawn as a rail with the wall beside it (${JSON.stringify(rail)})`);
     await timed('approver-plan', () => page.getByTestId('decide-plan').click(), () => until(page, () => /The plan is approved|demo override|yourself/i.test(document.body.innerText)));
     if (await page.getByTestId('demo-override').count()) await page.getByTestId('demo-override').click();
     const c = await chain(page, 'HL-17');

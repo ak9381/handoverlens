@@ -8,6 +8,7 @@ import type { Finding, FindingStatus, FlagView, LegalRule, PinView } from '../sr
 // ui.tsx reads the shared core through the UI's @app alias, which the root config does not have.
 vi.mock('@app/core/state', () => import('../src/core/state'));
 vi.mock('@app/core/legalTypes', () => import('../src/core/legalTypes'));
+vi.mock('@app/core/layout', () => import('../src/core/layout'));
 
 const uiRequire = createRequire(resolve('static/building/package.json'));
 const React = uiRequire('react') as { createElement: (...a: unknown[]) => unknown };

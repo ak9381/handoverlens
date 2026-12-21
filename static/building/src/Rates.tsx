@@ -23,7 +23,7 @@ type View = RatesView & { legal?: RatesLegal };
  * One legal flag with Acknowledge for the people the server allows. In the demo one person plays both sides: the
  * server's duty refusal shows first, then a labelled way to continue, as everywhere else in the demo.
  */
-export function AckFlag({ flag, onDone }: { flag: FlagView; onDone: () => void }) {
+export function AckFlag({ flag, onDone, floors }: { flag: FlagView; onDone: () => void; floors?: { from: number; to: number } }) {
   const [kept, setKept] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,7 +43,7 @@ export function AckFlag({ flag, onDone }: { flag: FlagView; onDone: () => void }
   };
   return (
     <>
-      <LegalFlagCard flag={flag} onAck={ack} />
+      <LegalFlagCard flag={flag} onAck={ack} floors={floors} />
       {kept && <button type="button" className="hl-btn" data-testid="legal-ack-demo" disabled={busy} onClick={() => void demo()}>Demo only: acknowledge as a second person</button>}
       {err && <ErrorMsg message={err} />}
     </>

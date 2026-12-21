@@ -1466,6 +1466,7 @@ export class HandoverService {
               ...(s.severity ? { severity: severityOf(s) } : {}),
               ...(s.comebackOf ? { comeback: true as const } : {}),
               ...(rails.get(s.issueKey)?.length ? { rail: rails.get(s.issueKey) } : {}),
+              ...(s.photoKey ? { photo: rowPhoto(s).photo } : {}),
             })),
           };
         });
@@ -6390,7 +6391,7 @@ export type ClaimsList = {
   note: string;
 };
 
-export type PlanSnag = { /** Set when a person picked one (src/core/severity.ts); filters count none as Standard. */ severity?: Severity; issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; waitingOn: string; source: 'qa' | 'tenant' | 'field'; triage?: string; /** Needs someone today (or a hazard): one open turns the unit red on the dashboard tower. */ urgent?: true; /** The owner said an earlier fix did not hold: open until proven again. */ comeback?: true; /** One cell per plan step, for the row's small rail. Absent with no plan. */ rail?: RailCell[] };
+export type PlanSnag = { /** Set when a person picked one (src/core/severity.ts); filters count none as Standard. */ severity?: Severity; issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; waitingOn: string; source: 'qa' | 'tenant' | 'field'; triage?: string; /** Needs someone today (or a hazard): one open turns the unit red on the dashboard tower. */ urgent?: true; /** The owner said an earlier fix did not hold: open until proven again. */ comeback?: true; /** One cell per plan step, for the row's small rail. Absent with no plan. */ rail?: RailCell[]; /** The raise photo: the plan's item tile leads with it. */ photo?: RowPhoto };
 
 export type SetupStep = { label: string; ok: boolean; detail: string };
 /** How to finish a demo load that stopped part way: the start button runs it again and picks up where it stopped. */

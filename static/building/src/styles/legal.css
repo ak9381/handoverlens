@@ -34,6 +34,27 @@ button.hl-legal-row[aria-expanded='true'] > span { text-decoration-thickness: 2p
 .hl-legal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
 .hl-legal-flag > .hl-btn { justify-self: start; }
 
+/* The flag card's picture: two bars on one scale (outline: the terms; filled in the flag's tone: this work order, the
+   gap hatched), and the building's floors as a column with the work order's floors in the tone. */
+.hl-legal-cite { color: var(--hl-link); font-weight: 700; }
+.hl-legal-pic { display: flex; align-items: flex-end; gap: var(--hl-s-300); margin: var(--hl-s-050) 0; }
+.hl-legal-pic .bars { flex: 1; min-width: 0; display: grid; gap: var(--hl-s-150); }
+.hl-legal-pic .bar { position: relative; display: grid; grid-template-columns: 1fr auto; column-gap: var(--hl-s-100); align-items: center; }
+.hl-legal-pic .track { position: relative; grid-column: 1; grid-row: 1; height: 16px; }
+.hl-legal-pic .track > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; }
+.hl-legal-pic .bar.ask .track > i { border: 1.5px solid var(--hl-text); box-sizing: border-box; }
+.hl-legal-pic .bar.is .track > i:first-child { background: var(--legal-mark); }
+.hl-legal-pic .bar.is .track > i.gap { position: absolute; top: 0; background: repeating-linear-gradient(135deg, var(--hl-border-bold) 0 1px, transparent 1px 5px); outline: 1px dashed var(--hl-border-bold); outline-offset: -1px; }
+.hl-legal-pic .bar b { grid-column: 2; grid-row: 1; font-size: var(--hl-fs-title-s); font-variant-numeric: tabular-nums; }
+.hl-legal-pic .bar > span:not(.track) { grid-column: 1 / -1; font-size: var(--hl-fs-caption); line-height: 16px; color: var(--hl-subtle); }
+.hl-legal-pic .floors { flex: none; display: grid; grid-template-columns: 14px; gap: 1px; justify-items: center; }
+.hl-legal-pic .floors i { width: 14px; height: 5px; background: var(--hl-neutral-soft); outline: 1px solid var(--hl-border); outline-offset: -1px; }
+.hl-legal-pic .floors i.on { background: var(--legal-mark); outline: 0; }
+.hl-legal-pic .floors span { margin-top: var(--hl-s-050); font-size: var(--hl-fs-caption); line-height: 16px; color: var(--hl-subtle); white-space: nowrap; }
+.hl-legal-signed { align-items: center; }
+.hl-legal-signed .hl-ag { flex: none; }
+.hl-legal-signed .when { color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+
 /* ---------- the Rules lens, drawn flat ---------- */
 .hl-legal-lens { display: flex; flex-direction: column; gap: var(--hl-s-150); min-width: 0; }
 .hl-legal-grid { display: grid; gap: 3px; min-width: 0; }

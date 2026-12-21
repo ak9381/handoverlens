@@ -31,6 +31,7 @@ const RulesBlock = lazy(() => import('./RulesBlock'));
 const UnitView = lazy(() => import('./UnitView'));
 const ProofStrip = lazy(() => import('./ProofStrip'));
 const MoneyBlock = lazy(() => import('./MoneyTower'));
+const WaitingStrip = lazy(() => import('./WaitingStrip'));
 import { AgentChains, AgentsSheet, lensSentence as agentsSentence, unitNo as agentUnitNo, useAgentsLens } from './AgentsLens';
 import { plural, unitNo } from './words';
 
@@ -252,6 +253,8 @@ export default function Sheet(p: SheetProps) {
   const [timeline, setTimeline] = useState<Timeline | null>(null);
   // On a phone the proof band is one row until tapped (spec 8).
   const [bandOpen, setBandOpen] = useState(false);
+  // "See all waiting on you" as photo tiles under the tower; the units with a tile stay solid.
+  const [strip, setStrip] = useState(false);
   useEffect(() => {
     setTimeline(null);
     setBandOpen(false);
@@ -354,6 +357,7 @@ export default function Sheet(p: SheetProps) {
   }, [matchKey]);
 
   const mine = useMemo(() => (d?.approvals ?? []).filter((a) => !role || a.role === role), [d, role]);
+  const mineUnits = useMemo(() => new Set(mine.map((a) => a.unitId)), [mine]);
   // The sentence leads with a decision a person makes, one with its photo first; asking the agent for a plan is not one.
   const decision = (a: Approval) => !/fix plan$/i.test(a.what) || /^Approve/i.test(a.what);
   const top: Approval | undefined = mine.find((a) => decision(a) && a.photo) ?? mine.find(decision) ?? mine[0];
@@ -504,7 +508,8 @@ export default function Sheet(p: SheetProps) {
 
   // The lists behind every lens's title block (spec 4).
   const noItemsNow = !units.some((u) => u.snags.length);
-  const seeAll = <button type="button" className="hl-link hl-seeall" data-testid="view-list" aria-pressed="false" onClick={p.onList}>{mine.length > 1 && !bare ? `See all ${mine.length} waiting on you` : 'See the lists'}</button>;
+  const stripOn = strip && atRestNow && lens === 'items' && mine.length > 1;
+  const seeAll = <button type="button" className="hl-link hl-seeall" data-testid="view-list" aria-pressed="false" onClick={p.onList}>{lens === 'items' && mine.length > 1 ? 'Open as a list' : mine.length > 1 && !bare ? `See all ${mine.length} waiting on you` : 'See the lists'}</button>;
   const filterWord = toneOnly ? TONE_WORD[toneOnly] : filter !== 'all' ? (filter === 'urgent' ? 'Critical' : FILTER_WORD[filter]) : trade ? TRADE_NAMES[trade] ?? trade : null;
   // The unit's one filled button: in the title block on a wide sheet, in a bar pinned to the bottom edge on a phone.
   // A unit with no item: the unit plan is the one way on (raise from it).
@@ -598,7 +603,7 @@ export default function Sheet(p: SheetProps) {
           ) : (
             <div className="hl-stage-tower" inert={(!!unitId && inside) || undefined}>
             <TowerBoard units={units} role={role} flat={p.flat} homes={p.homes} floor={floor} onFloor={(f) => p.onFloor(f)} hover={p.hover} onHover={p.onHover} onOpenUnit={pickOnTower} onSlow={p.onSlow} dragState={p.dragState} rotation={p.rotation}
-              paused={p.paused || (!!unitId && inside) || (agentsOn && !!agentView)} legend={false} solid={solid} focusUnit={unitId} selectedUnit={unitId} paint={paint} paintLine={paintLine} money={rework} rules={lens === 'rules' ? rules : undefined}
+              paused={p.paused || (!!unitId && inside) || (agentsOn && !!agentView)} legend={false} solid={stripOn ? mineUnits : solid} focusUnit={unitId} selectedUnit={unitId} paint={paint} paintLine={paintLine} money={rework} rules={lens === 'rules' ? rules : undefined}
               callout={unitId ? null : calloutUnit} onCallout={unitId ? undefined : drawLeader} railMarks={!noItemsNow} counts={cl && !unitId ? cl.counts : undefined}
               anchors={agentsOn && atRestNow ? agentAnchors : undefined} onAnchors={agentsOn && atRestNow ? onAgentAnchors : undefined} />
             </div>
@@ -624,6 +629,7 @@ export default function Sheet(p: SheetProps) {
               {!p.raising && <LensRow lens={lens} roles={roles} onLens={p.onLens} />}
             </div>
           )}
+          {stripOn && <Suspense fallback={null}><WaitingStrip items={mine} onHover={p.onHover} onOpen={(a) => p.onOpenUnit(a.unitId, a.issueKey)} onClose={() => setStrip(false)} /></Suspense>}
         </div>
 
         {/* Bottom: the proof strip of the unit (before the title block, so the tab order follows the page on a phone). */}
@@ -720,6 +726,7 @@ export default function Sheet(p: SheetProps) {
               {lens === 'items' && !noItemsNow && <p className="hl-sr" data-sr data-testid="rewalk-line">{rewalkLine(drawn)}</p>}
               {lens === 'items' && !noItemsNow && <ToneLegend units={drawn} picked={toneOnly} onPick={(t) => { setToneOnly(toneOnly === t ? null : t); setFilter('all'); }} />}
               {action && <button type="button" className="hl-btn primary" data-variant="primary" data-testid="sheet-open" onClick={action.go}>{action.word}</button>}
+              {lens === 'items' && mine.length > 1 && <button type="button" className="hl-link hl-seeall" data-testid="waiting-open" aria-expanded={stripOn} onClick={() => setStrip(!strip)}>See all {mine.length} waiting on you</button>}
               {seeAll}
             </>
           )}
