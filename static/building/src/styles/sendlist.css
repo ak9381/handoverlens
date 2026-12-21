@@ -19,3 +19,16 @@
 @media (max-width: 600px) {
   .hl-sendlist-acts .hl-btn { min-height: 44px; }
 }
+
+/* The crew's next job under the last step (NextJob.tsx): photo, a small tower with the floor lit, the key and place. */
+.hl-nextjob { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 10px 12px; min-height: 64px; border: 1px solid var(--hl-border); border-radius: 8px; background: var(--hl-raised); color: var(--hl-text); text-decoration: none; }
+.hl-nextjob:hover { border-color: var(--hl-border-bold); }
+.hl-nextjob:focus-visible { outline: 2px solid var(--hl-accent); outline-offset: 2px; }
+.hl-nextjob-photo { display: grid; place-items: center; flex: none; width: 64px; height: 48px; overflow: hidden; border: 1px solid var(--hl-photo-edge); background: var(--hl-sunken); color: var(--hl-subtle); }
+.hl-nextjob-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hl-nextjob-tower { flex: none; max-height: 64px; }
+.hl-nextjob-tower rect { fill: var(--hl-sunken); stroke: var(--hl-border); stroke-width: 0.5; }
+.hl-nextjob-tower rect.lit { fill: var(--hl-fixing); stroke: var(--hl-fixing-edge); }
+.hl-nextjob-words { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.hl-nextjob-words > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl-nextjob > .hl-ic:last-child { flex: none; color: var(--hl-subtle); }

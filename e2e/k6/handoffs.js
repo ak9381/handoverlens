@@ -169,6 +169,56 @@ async function costingLands() {
   }
 }
 
+/** F3. A crew screen with nothing to record leads to the next job: its photo, a small tower with the floor lit. */
+async function nextJob() {
+  const AQUA = '&role=contractor&company=AquaSeal%20Contractors';
+  // QA sends AquaSeal their list, which gives each open item its own request (the crew's way in to the next job).
+  const { context, page, errors } = await openPage(browser, '?mock&reset&portal&role=qa', '[data-testid="dashboard"]', { name: 'crew-portal' });
+  try {
+    const pv = await call(page, 'getContractorList', { company: 'AquaSeal Contractors' });
+    const sent = pv.ok ? await call(page, 'sendContractorList', { company: 'AquaSeal Contractors', sig: pv.data.sig }) : pv;
+    ok(sent.ok, `nextJob: QA sends AquaSeal their list (${sent.ok ? '' : sent.error.message})`);
+    await page.goto(BASE + `?mock&view=portal&request=DCP-6&snag=HL-6${AQUA}`, { waitUntil: 'load' });
+    ok(await seen(page, '[data-testid="portal-next-job"]', 15000), 'nextJob: HL-6 has nothing to record, so the next job shows');
+    const label = await page.evaluate(() => document.querySelector('[data-testid="portal-next-job"]').getAttribute('aria-label'));
+    ok(/^Next job: HL-\d+, Unit \d+, [A-Za-z ]+, floor \d+$/.test(label ?? ''), `nextJob: it names the job and its floor ("${label}")`);
+    ok((await count(page, '[data-testid="portal-next-job"] .hl-nextjob-tower rect.lit')) === 1, 'nextJob: the small tower lights one floor');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => document.querySelector('[data-testid="portal-next-job"]').scrollIntoView({ block: 'center' }));
+    await shot(page, '3-next-job');
+    const side = await sideways(page);
+    ok(side.scroll <= 0, `nextJob: no sideways scroll at 390 px (${side.scroll})`);
+    const want = await page.evaluate(() => document.querySelector('[data-testid="portal-next-job"]').getAttribute('href'));
+    await Promise.all([page.waitForNavigation({ timeout: 15000 }).catch(() => undefined), page.getByTestId('portal-next-job').click()]);
+    const at = await page.evaluate(() => location.search);
+    ok(at === want, `nextJob: a tap opens that job's request (${at})`);
+    const e = await errors();
+    ok(e.length === 0, `nextJob: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** F4. The crew sees their own record on their queue: a cell per closed item, green first time, red came back. */
+async function crewRecord() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&persona=contractor&company=AquaSeal%20Contractors', '[data-testid="contractor-queue"]', { name: 'queue' });
+  try {
+    ok(await seen(page, '[data-testid="crew-record"]', 15000), 'crewRecord: the queue shows the crew\'s record');
+    const card = await call(page, 'contractorScorecard', {});
+    const c = card.ok ? card.data.cards.find((x) => x.closed > 0) : undefined;
+    const row = c ? await page.evaluate((d) => { const li = document.querySelector(`[data-testid="crew-record-${d}"]`); return li ? { ok: li.querySelectorAll('i.ok').length, back: li.querySelectorAll('i.back').length, label: li.getAttribute('aria-label') } : null; }, c.discipline) : null;
+    ok(c && row && row.ok + row.back === c.closed && row.back === Math.min(c.comebacks.length, c.closed), `crewRecord: one cell per closed item, red for each that came back (${JSON.stringify(row)})`);
+    await shot(page, '4-crew-record');
+    await page.setViewportSize({ width: 390, height: 844 });
+    const side = await sideways(page);
+    ok(side.scroll <= 0, `crewRecord: no sideways scroll at 390 px (${side.scroll})`);
+    const e = await errors();
+    ok(e.length === 0, `crewRecord: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  await runGroups({ jiraKey, handBack, roles, changeCard, planBack, lineKeys, costingLands });
+  await runGroups({ jiraKey, handBack, roles, changeCard, planBack, lineKeys, costingLands, nextJob, crewRecord });
 }

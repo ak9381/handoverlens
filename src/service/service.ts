@@ -59,7 +59,7 @@ import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
 import { ACTIVITY_MAX, ACTIVITY_KEY, ACTIVITY_PREFIX, LOOK_ACTION, activityEntry, activityKey, activityTotals, groupRepeats, listActivity, lookActivity, type ActivityEntry, type ActivityTotals } from '../core/activity';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, DEMO_LEGAL_FLAG, PROCEDURES, SAMPLE_CLIP, SAMPLE_CLIP_URL, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
-import { seedOwnerPhotoKey, seedPhotoKey, seedRaiseSpot } from '../seed/illustrations';
+import { isSeedPhoto, seedOwnerPhotoKey, seedPhotoKey, seedRaiseSpot } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
 import { FIXER_TRADES, fixerName, fixerTradeKey, publicSearch, validZip, type PublicSearch } from '../core/fixer';
 import { ownerNext, type OwnerNext } from '../core/ownerNext';
@@ -3096,6 +3096,28 @@ export class HandoverService {
     return { v, key };
   }
 
+  /**
+   * The crew's next open job once nothing is left to record on this one: their oldest other open item that has its own
+   * portal request (the request is the crew's way in), with its unit, floor and first photo for the tile.
+   */
+  private async nextJobFor(company: string, current: string, s: Settings): Promise<PortalView['nextJob']> {
+    const wos = new Set((await this.store.listWorkOrders()).filter((w) => w.contractorName === company).map((w) => w.woId));
+    const sn = (await this.store.listSnags())
+      .filter((x) => x.issueKey !== current && wos.has(x.woId) && x.portalRequestKey && !DONE_STATES.includes(x.state) && x.state !== 'chain_complete' && x.triage !== 'pending' && x.triage !== 'rejected')
+      .sort((a, b) => a.raisedAt.localeCompare(b.raisedAt))[0];
+    if (!sn?.portalRequestKey) return undefined;
+    const [unit, units, c] = await Promise.all([this.store.getUnit(sn.unitId), this.store.listUnits(), this.loadChain(sn.issueKey)]);
+    const floors = Math.max(1, ...units.filter((u) => u.tower === unit?.tower).map((u) => u.floor));
+    // The row photo the lists use (the raise photo, else the latest step photo); a stored one is sent as is, since the
+    // crew on the portal cannot read photos by key.
+    const thumb = rowPhoto(sn, c?.plan ? stageStatuses(c) : []).photo;
+    const photo = thumb && !isSeedPhoto(thumb.key) ? await this.store.getPhoto(thumb.key) : undefined;
+    return {
+      issueKey: sn.issueKey, unitId: sn.unitId, unit: unitWords(unit, sn.unitId, s.property), room: sn.room, floor: unit?.floor ?? 1, floors, requestKey: sn.portalRequestKey,
+      ...(s.portal?.url ? { link: `${s.portal.url}/${sn.portalRequestKey}` } : {}), ...(photo ? { photo } : thumb ? { thumb } : {}),
+    };
+  }
+
   async portalView(caller: Caller, p: { requestKey: string }): Promise<Result<PortalView>> {
     return this.safe(async () => {
       const pc = await this.portalContractor(caller, p?.requestKey);
@@ -3109,11 +3131,14 @@ export class HandoverService {
           issueKey: pc.key, unitId: c.snag.unitId, room: c.snag.room, company: pc.v.company!, done: done ? 1 : 0, total: 1, waitingOnWitness: done && c.snag.state === 'chain_complete' ? [1] : [],
           next: done ? null : { seq: 1, name: 'After photo', kind: 'work', evidence: rec?.witnessDecision === 'rejected' ? `Sent back: ${rec.note ?? ''}` : 'A clear photo of the fixed area', limit: null, retry: rec?.witnessDecision === 'rejected' },
           planApproved: true, rules: rulesSummary(this.rulesOf(settings)), ...(await this.doorView(c.snag.unitId, pc.v.demoMode, pc.v.accountId)),
+          ...(done ? await this.nextJobFor(pc.v.company!, pc.key, settings).then((nextJob) => (nextJob ? { nextJob } : {})) : {}),
         });
       }
       const stages = stageStatuses(c);
       const next = stages.find((x) => x.status === 'open' || x.status === 'rejected');
+      const nextJob = next?.step ? undefined : await this.nextJobFor(pc.v.company!, pc.key, settings);
       return ok({
+        ...(nextJob ? { nextJob } : {}),
         issueKey: pc.key,
         unitId: c.snag.unitId,
         room: c.snag.room,
@@ -6421,6 +6446,8 @@ export type ProcedurePageView = {
   comebacks: number; pending: number; steps: ProcedureStepCell[]; vpLink?: string; /** The waiting change's card on the tower (Site list), when one waits. */ changeLink?: string;
 };
 export type PortalView = {
+  /** Nothing left to record here: the crew's next open job, for the tile under the last step. */
+  nextJob?: { issueKey: string; unitId: string; unit: string; room: string; floor: number; floors: number; requestKey: string; link?: string; /** A stored photo as a data URL, else a seeded sample to draw. */ photo?: string; thumb?: RowPhoto };
   issueKey: string; unitId: string; room: string; company: string; done: number; total: number; waitingOnWitness: number[];
   /** The procedure this item follows ("MS-WP-03") and the step numbers proven so far, for the wall drawing. */
   procedureId?: string; proven?: number[];
