@@ -16,6 +16,10 @@
 .hl-plist-next, .hl-plist-due { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
 .hl-plist-due.held { color: var(--hl-fixing-text); }
 .hl-plist-due.late { color: var(--hl-open-text); font-weight: 700; }
+/* The crew's list as job tiles (A5): the next job's own tile per item, no rules between them. */
+.hl-plist.hl-jobtiles { display: grid; gap: var(--hl-s-100); border-top: 0; }
+.hl-plist.hl-jobtiles li { border-bottom: 0; }
+.hl-plist.hl-jobtiles a.hl-nextjob { display: flex; gap: 12px; margin-top: 0; padding: 10px 12px; }
 @media (max-width: 600px) {
   .hl-sendlist-acts .hl-btn { min-height: 44px; }
 }
@@ -29,6 +33,7 @@
 .hl-nextjob-tower { flex: none; max-height: 64px; }
 .hl-nextjob-tower rect { fill: var(--hl-sunken); stroke: var(--hl-border); stroke-width: 0.5; }
 .hl-nextjob-tower rect.lit { fill: var(--hl-fixing); stroke: var(--hl-fixing-edge); }
+.hl-nextjob-tower rect.back { fill: var(--hl-open); stroke: var(--hl-open-text); }
 .hl-nextjob-words { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .hl-nextjob-words > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-nextjob > .hl-ic:last-child { flex: none; color: var(--hl-subtle); }

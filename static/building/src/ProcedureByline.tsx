@@ -36,7 +36,8 @@ export default function ProcedureByline({ pageId }: { pageId?: string }) {
         <ol className="hl-proc-rail" data-testid="procedure-rail" aria-label="Open items at each step">
           {d.steps.map((s) => {
             const back = s.cameBack > 0;
-            const to = back ? d.vpLink : linkOf(s.first);
+            // The red cell opens the change waiting on this procedure when there is one, else the Rework lens.
+            const to = back ? d.changeLink ?? d.vpLink : linkOf(s.first);
             const label = `Step ${s.n}, ${s.name}: ${s.atStep} open${back ? `, ${s.cameBack} came back` : ''}`;
             const body = (
               <>

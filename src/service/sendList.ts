@@ -12,7 +12,8 @@ import type { RulesPack } from '../core/rules';
 import { jobLine, type CrewMoney } from '../core/crewMoney';
 import { listCsv, listMessage, listSig, MAX_SENDS, nextStep, onList, oneLine, sentLine, sentToday, shortName, type ContractorList, type ListItem } from '../core/sendList';
 import type { Caller, Deps, Settings, Store } from './ports';
-import type { Viewer } from './service';
+import type { PortalView, Viewer } from './service';
+import { scorecards } from '../core/scorecard';
 
 export type SendListHost = {
   deps: Deps;
@@ -28,7 +29,14 @@ export type SendListHost = {
   portalRequest: (snag: Snag, contractor: string) => Promise<string | undefined>;
   /** Held money by punch item on each work order's open pay application (read only). */
   held: (wos: WorkOrder[], s: Settings) => Promise<CrewMoney>;
+  /** A punch item as the crew's job tile (unit, its floor of the tower, its row photo), as the next job draws it. */
+  tile: (sn: Snag, s: Settings) => Promise<JobTile>;
 };
+
+export type JobTile = NonNullable<PortalView['nextJob']>;
+/** The crew's record per trade on the portal list (CrewRecord.tsx draws it): proven the first time, came back, closed. */
+export type CrewRecordRow = { trade: string; discipline: string; closed: number; first: number; back: number };
+export type PortalListView = Pick<ContractorListView, 'company' | 'day' | 'sent'> & { items: (ListRow & { tile?: JobTile })[]; record: CrewRecordRow[] };
 
 export type ListRow = ListItem & { link?: string };
 export type ContractorListView = { company: string; short: string; /** The site day the list is read on. */ day: string; items: ListRow[]; message: string; csv: string; sig: string; sent?: string; sentToday?: boolean; listUrl?: string; noPortal?: boolean };
@@ -170,7 +178,7 @@ export class SendListDesk {
    * The crew's list in the portal: the request must be a contractor list, and the person must work for that company
    * (demo mode: any signed-in person, as that company), the same check as a repair request.
    */
-  async portalListView(caller: Caller, p: { requestKey?: unknown }): Promise<Result<Pick<ContractorListView, 'company' | 'day' | 'items' | 'sent'>>> {
+  async portalListView(caller: Caller, p: { requestKey?: unknown }): Promise<Result<PortalListView>> {
     return this.h.safe(async () => {
       if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Sign in to the portal first.');
       const key = String(p?.requestKey ?? '').trim().toUpperCase();
@@ -179,10 +187,17 @@ export class SendListDesk {
       const s = await this.h.store.getSettings();
       const mine = s.portalCompanyMap?.[caller.accountId] ?? s.companyMap?.[caller.accountId] ?? (s.demoMode ? company : undefined);
       if (mine !== company) return fail('FORBIDDEN_ROLE', 'This list is for another company.');
-      const [{ items }, list] = await Promise.all([this.build(company, s), this.h.store.getMeta<ContractorList>(listKey(company))]);
+      const [{ items, snags, wos }, list, all] = await Promise.all([this.build(company, s), this.h.store.getMeta<ContractorList>(listKey(company)), this.h.store.listSnags()]);
       // The crew read who sent it as the site team, never a staff member's account.
       const { items: rows, sent, day } = this.view(company, items, list, s, () => 'the site team');
-      return ok({ company, day, items: rows, ...(sent ? { sent } : {}) });
+      // Each row as the job tile the crew already know from the next job, and their own record on top (own work orders only).
+      const bySnag = new Map(snags.map((sn) => [sn.issueKey, sn]));
+      const tiled = await Promise.all(rows.map(async (r) => ({ ...r, ...(bySnag.has(r.issueKey) ? { tile: await this.h.tile(bySnag.get(r.issueKey)!, s) } : {}) })));
+      const record = scorecards(wos, all, [], s.currency ?? 'USD').filter((c) => c.closed > 0).map((c) => {
+        const back = Math.min(c.comebacks.length, c.closed);
+        return { trade: c.trade, discipline: c.discipline, closed: c.closed, first: c.closed - back, back };
+      });
+      return ok({ company, day, items: tiled, record, ...(sent ? { sent } : {}) });
     });
   }
 }

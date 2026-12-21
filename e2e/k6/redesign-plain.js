@@ -145,8 +145,8 @@ async function keyboard() {
       await page.keyboard.press('Tab');
       seen.push(await page.evaluate(() => (document.activeElement && document.activeElement.textContent || '').trim().slice(0, 30)));
     }
-    const ask = seen.findIndex((s) => /^Ask SmartSnagFix$/.test(s));
-    ok(ask >= 0, `keys 390px: Tab reaches the band's Ask SmartSnagFix (${seen.join(' | ')})`);
+    const ask = seen.findIndex((s) => /^Ask Penn$/.test(s));
+    ok(ask >= 0, `keys 390px: Tab reaches the band's Ask Penn (${seen.join(' | ')})`);
   } finally {
     await context.close();
   }

@@ -228,8 +228,12 @@ async function setupChecks() {
     ok(await seen(page, '.hl-adm-checks li', 15000), 'setupChecks: the checks show');
     const names = await page.evaluate(() => [...document.querySelectorAll('.hl-adm-checks li b')].map((b) => b.textContent.trim()));
     ok(names.includes('Validator attached') && names.includes('Contractor portal'), `setupChecks: the gate and the portal are checked (${names.join(', ')})`);
+    // B9: the ready checks are one row of marks; a check not ready drops under the row with its line.
+    const rows = await page.evaluate(() => new Set([...document.querySelectorAll('.hl-adm-checks li.ok')].map((l) => Math.round(l.getBoundingClientRect().top))).size);
+    ok(rows <= 2, `setupChecks: the ready checks sit as a row of marks (${rows} rows)`);
     await page.evaluate(() => document.querySelector('.hl-adm-checks').scrollIntoView({ block: 'center' }));
     await shot(page, '17-setup-checks');
+    if (__ENV.HL_SHOTS) await page.screenshot({ path: `${__ENV.HL_SHOTS}/J-setup-checks.png` });
     const e = await errors();
     ok(e.length === 0, `setupChecks: no console errors (${e.join(' | ')})`);
   } finally {

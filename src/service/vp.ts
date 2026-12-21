@@ -46,7 +46,7 @@ const BANNED_WORDS = /\b(best|worst|recommend|keep|stop)\b/i;
 
 /** Retainage held across work orders: the total, what the billing engineer can release now, one line per work order. Read only. */
 export type VpRetainage = { n: number; text: string; releasable: number; releasableText: string; lines: string[]; sources: string[] };
-export type VpSummaryView = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; /** Procedures Vera marked Needs review. */ review?: string[] };
+export type VpSummaryView = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; /** Procedures Vera marked Needs review. */ review?: string[]; /** The highest floor a work order covers: the gadget draws its mini tower this tall. */ floors?: number };
 
 export function retainageSummary(rs: WoRetention[], currency: string): VpRetainage {
   const n = Number(rs.reduce((t, r) => t + r.held, 0).toFixed(2));
@@ -164,6 +164,7 @@ export class VpDesk {
       projects,
       ...(retainage.length ? { retainage: retainageSummary(retainage, g.input.currency) } : {}),
       ...(review?.length ? { review } : {}),
+      ...(wos.length ? { floors: Math.max(0, ...wos.map((w) => w.floorTo ?? 0)) } : {}),
     };
   }
 
@@ -269,7 +270,10 @@ export class VpDesk {
       if (!s.spaceKey) return fail('VALIDATION', 'Set a Confluence space key on the setup page to write the weekly report.');
       const sum = await this.summary(s);
       const title = vpReportTitle(sum.week.from);
-      const body = vpReportPage(sum, { projectName: sum.projectName, writtenBy: this.h.nameOf(v.actorId, v) });
+      // One towerUrl call, made synchronous: the link it gives ends in the query, so a query swaps in at the end.
+      const probe = await this.h.deps.towerUrl?.('q').catch(() => undefined);
+      const tower = probe?.endsWith('?q') ? (q: string) => `${probe.slice(0, -1)}${q}` : undefined;
+      const body = vpReportPage(sum, { projectName: sum.projectName, writtenBy: this.h.nameOf(v.actorId, v), tower });
       const confluence = this.h.deps.confluence;
       try {
         // This week's page may carry the title used before 14 Dec 2026 (" · "): update it in place under the new title.

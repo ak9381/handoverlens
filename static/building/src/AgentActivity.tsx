@@ -101,7 +101,7 @@ export default function AgentActivity({ refreshKey, onOpenSnag }: { refreshKey: 
                   <span className="who">{r.byName}, {when(r.at)}</span>
                   <span className="item">
                     {r.issueKey && r.unitId ? (
-                      <button type="button" className="hl-link" onClick={() => onOpenSnag(r.issueKey!, r.unitId!)} aria-label={`Open ${r.issueKey}`}><HoldTag issueKey={r.issueKey} /></button>
+                      <HoldTag issueKey={r.issueKey} onOpen={() => onOpenSnag(r.issueKey!, r.unitId!)} jira />
                     ) : r.issueKey ? <HoldTag issueKey={r.issueKey} /> : null}
                     {r.citations[0] && (
                       <a className="hl-cite-tag" href={r.citations[0].url} target="_blank" rel="noreferrer" title={r.citations.map((x) => x.label).join('\n')}>

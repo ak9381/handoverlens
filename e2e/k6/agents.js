@@ -284,6 +284,76 @@ async function linkage() {
   }
 }
 
+/**
+ * Lane J (B1, B8): every open-screen an agent can make moves the open page, from the tower and from the list. The
+ * service's openScreen pushes the move (the preview's pushScreen plays window.__hlScreen), so the link words, the push
+ * and the page's handler run end to end. A lens goes back to the tower first; tab=site opens the list on the change card;
+ * change=<procedure> opens that card over the Rework lens with the failed step's red cell.
+ */
+const SCREEN_MOVES = [
+  ['tower', {}, '[data-testid="dashboard"][data-view="tower"][data-lens="items"]'],
+  ['unit', { unit: '1401' }, '.hl-sheet.is-unit'],
+  ['floor', { floor: '12' }, '.hl-sheet.is-floor'],
+  ['item', { issueKey: 'HL-3' }, '[data-testid="drawer"] [data-testid="chain"], [data-testid="drawer"] .hl-chain'],
+  ['replay', { issueKey: 'HL-3' }, '.hl-sheet.is-unit'],
+  ['money', {}, '[data-testid="dashboard"][data-view="tower"][data-lens="money"]'],
+  ['money-lines', {}, '[data-testid="bills-lines"]'],
+  ['rules', {}, '[data-testid="dashboard"][data-view="tower"][data-lens="rules"]'],
+  ['rework', {}, '[data-testid="dashboard"][data-view="tower"][data-lens="vp"]'],
+  ['agents', {}, '[data-testid="dashboard"][data-view="tower"][data-lens="agents"]'],
+  ['schedule', {}, '[data-testid="dashboard"][data-view="tower"][data-lens="schedule"]'],
+  ['crew', {}, '[data-testid="dashboard"][data-view="tower"][data-lens="crew"]'],
+  ['contractors', { contractor: 'AquaSeal' }, '[data-testid="dashboard"][data-view="tower"][data-lens="contractors"]'],
+  ['owners', {}, '[data-testid="dashboard"][data-view="tower"][data-lens="owners"]'],
+  ['door-codes', {}, '[data-testid="door-codes"]'],
+  ['settings', {}, '[data-testid="settings"]'],
+  ['procedure-changes', {}, '.hl-dash[data-tab="site"] [data-testid="procedure-changes"]'],
+  ['owner-next', { issueKey: 'HL-3' }, null],
+];
+
+async function screens() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"][data-view="tower"]', { name: 'screens' });
+  try {
+    for (const from of ['tower', 'list']) {
+      for (const [screen, target, sel] of SCREEN_MOVES) {
+        // Start each move from a clean page on the view under test: no drawer, no dialog.
+        await go(page, `?mock&role=qa${from === 'list' ? '&tab=overview' : ''}`);
+        await page.locator(from === 'list' ? '.hl-dash' : '[data-testid="dashboard"][data-view="tower"]').first().waitFor({ timeout: 10000 });
+        const r = await call(page, 'openScreen', { screen, agent: 'vera', ...target });
+        if (!sel) {
+          // owner-next is the owner's own portal page: a link, never a move of this page.
+          await chk(page, r.ok || /owner's report|portal/i.test(r.error && r.error.message), `screens from ${from}: ${screen} answers with a link or says why (${r.ok ? r.data.link : r.error.message})`);
+          continue;
+        }
+        await chk(page, r.ok, `screens from ${from}: ${screen} gives a link (${r.ok ? r.data.link : r.error.message})`);
+        const moved = await page.locator(sel).first().waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false);
+        await chk(page, moved, `screens from ${from}: the ${screen} move lands (${sel})`);
+      }
+    }
+    // B9: the Agents lens shows Archie's Teamwork Graph picture beside the chains (an admin, as the preview user is).
+    await go(page, '?mock&role=qa&tab=agents');
+    const graph = await page.locator('[data-testid="agents-graph"] [data-testid="graph-picture"]').waitFor({ timeout: 10000 }).then(() => true, () => false);
+    await chk(page, graph && (await text(page, '[data-testid="agents-graph"] figcaption')).includes('Archie'), 'screens: the Agents lens draws the Teamwork Graph picture under Archie\'s mark');
+    await snap(page, 'J-agents-graph');
+    // A change link: its card over the Rework lens, the failed step a red cell on the procedure's rail.
+    await go(page, '?mock&role=qa&tab=site&change=MS-WP-03');
+    await page.locator('[data-testid="drawer"] [data-testid="procedure-change-MS-WP-03"]').waitFor({ timeout: 10000 });
+    await chk(page, (await count(page, '[data-testid="dashboard"][data-view="tower"][data-lens="vp"]')) === 1, 'screens: change=MS-WP-03 opens over the Rework lens');
+    await chk(page, (await count(page, '[data-testid="drawer"] [data-testid="pc-rail"] li.back')) === 1, 'screens: the change card draws the failed step as one red cell');
+    await chk(page, (await count(page, '[data-testid="drawer"] [data-testid^="procedure-change-"]')) === 1, 'screens: only that procedure is in the card');
+    await screenOk(page, errors, 'screens change');
+    await snap(page, 'J-change-card');
+    // The same change as a move, from the list.
+    await go(page, '?mock&role=qa&tab=overview');
+    await page.locator('.hl-dash').first().waitFor({ timeout: 10000 });
+    await page.evaluate(() => window.__hlScreen('vera', 'tab=site&change=MS-WP-03'));
+    const over = await page.locator('[data-testid="drawer"] [data-testid="procedure-change-MS-WP-03"]').waitFor({ timeout: 10000 }).then(() => true, () => false);
+    await chk(page, over, 'screens: a change move from the list goes back to the tower and opens the card');
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  await runGroups({ engineer, refusal, how, phone, personas, linkage });
+  await runGroups({ engineer, refusal, how, phone, personas, linkage, screens });
 }

@@ -210,7 +210,7 @@ export interface Jira {
    */
   readCapture(issueKey: string): Promise<{ labels: string[]; capture?: unknown; photoDataUrl?: string; summary?: string; text?: string; clip?: { id: string; fileName: string }; /** The phone's crop around the pin (crop.jpg), never the raise photo. */ cropDataUrl?: string } | undefined>;
   /** One comment's plain text and author, read as the app: the photo read's answers and the phone's SSF1 blocks. */
-  readComment(issueKey: string, commentId: string): Promise<{ text: string; author?: string } | undefined>;
+  readComment(issueKey: string, commentId: string): Promise<{ text: string; author?: string; /** Jira's accountType: atlassian (a person), customer (portal), app (an agent or app). */ authorType?: string } | undefined>;
   /** A project property (the phone app reads the units list from here with the user's own token). */
   setProjectProperty(projectKey: string, propertyKey: string, value: unknown): Promise<void>;
   /** Publish a read-only JSON snapshot on the issue (handoverlens.gate). Nothing in the app reads it back. */

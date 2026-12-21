@@ -38,6 +38,7 @@ import { illustrationUrl, isSeedPhoto, seedSampleUrl } from '@app/seed/illustrat
 import { PlanThumb, pinOnImage } from './PlanImage';
 import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
+import { Mark } from './agentMarks';
 import { CheckVideo, FrameStrip, RecordVideo, panelVideo } from './Inspection';
 const ItemFixerJob = lazy(() => import('./ItemFixerJob'));
 import { markLine, rejectReason } from '@app/core/inspection';
@@ -355,7 +356,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
           {/* The same outlined button on every punch item, always last in the action row under the headline, so it
               never moves between roles or states. */}
           {/* With no plan, Ask would propose one: the box under the band already offers that, once. */}
-          {role !== 'contractor' && !quiet && !(!data.plan && snag.lane !== 'quick' && !closed) && <button className="hl-btn" data-testid="gate-ask" onClick={onAsk}>Ask SmartSnagFix</button>}
+          {role !== 'contractor' && !quiet && !(!data.plan && snag.lane !== 'quick' && !closed) && <button className="hl-btn" data-testid="gate-ask" onClick={onAsk}><Mark id="penn" size={16} />Ask Penn</button>}
           {/* The reason a locked close gives sits on its own line under the buttons. Once refused, the rule list above says it. */}
           {/* The locked close's reason is the band's own line above it: it names the steps left. */}
           {closeHere && stepsLeft && <span className="hl-sr" data-sr id={whyId}>Every step needs proof first.</span>}
@@ -729,7 +730,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   };
   const head = (
     <div className="hl-job-head">
-      <h2><HoldTag issueKey={snag.issueKey} proven={done} big refused={refused && showGate} onOpen={inJira ? undefined : openItem} /></h2>
+      <h2><HoldTag issueKey={snag.issueKey} proven={done} big refused={refused && showGate} jira={!inJira} /></h2>
       {!inJira && !recording && <StateLozenge state={snag.state} />}
       {snag.urgent && !done && <span className="hl-loz danger">Urgent</span>}
       {data.due.overdue && !done && <span className="hl-loz danger" data-testid="overdue">Overdue {-data.due.daysLeft} {-data.due.daysLeft === 1 ? 'day' : 'days'}</span>}
@@ -821,7 +822,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
           <div className={`hl-agent ${agent.kind === 'rovo' ? 'rovo' : 'rules'}`} data-testid="agent-reply">
             <div className="who">
               {/* Says honestly where the reply came from: Rovo drafted it, or the gate and the rule tables did. */}
-              {agent.kind === 'rovo' ? <span className="hl-agent-label rovo">Rovo draft</span> : <span className="hl-agent-label">Rule check, no AI</span>}
+              {agent.kind === 'rovo' ? <span className="hl-agent-label rovo"><Mark id="penn" size={16} />Penn's draft</span> : <span className="hl-agent-label"><Mark id="janus" size={16} />Janus, rule check, no AI</span>}
               <b>{agent.title}</b>
               <span className="hl-agent-from">{agent.from}</span>
             </div>
@@ -1270,7 +1271,7 @@ function WalkCard({ walk }: { walk: NonNullable<SnagChain['walk']> }) {
   return (
     <div className="hl-agent rovo" data-testid="walk-card">
       <div className="who">
-        <span className="hl-agent-label rovo">Rovo suggestion</span>
+        <span className="hl-agent-label rovo"><Mark id="penn" size={16} />Penn's suggestion</span>
         <b>Site walk</b>
       </div>
       <p>{walk.photoRead}</p>
@@ -1322,7 +1323,7 @@ function LookCard({ look }: { look: NonNullable<SnagChain['look']> }) {
   return (
     <div className="hl-agent hl-look" data-testid="look-card" data-status={look.status} aria-live="polite">
       <div className="who">
-        <span className="hl-agent-label">Photo read (a suggestion)</span>
+        <span className="hl-agent-label"><Mark id="iris" size={16} />Iris, photo read (a suggestion)</span>
         {look.hazard && !waiting && <span className="hl-loz danger">Hazard now</span>}
       </div>
       {waiting ? <p data-testid="look-pending">Reading the photo</p> : failed ? <p data-testid="look-error">The photo could not be read. Triage it from the words.</p> : (
@@ -1558,7 +1559,7 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
       <div className="hl-empty">
         <p>{plan?.status === 'returned' ? 'The plan was returned. Propose a new one.' : 'No fix plan yet.'}</p>
         <div className="hl-row" style={{ justifyContent: 'center' }}>
-          <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={onAgent}>Ask SmartSnagFix to propose</button>
+          <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={onAgent}><Mark id="penn" size={16} />Ask Penn to propose</button>
           <button className="hl-btn" disabled={busy} onClick={() => act('proposeFromProcedure', {}, 'Plan loaded from the procedure as a proposal.')}>Load steps from the procedure</button>
         </div>
       </div>
@@ -1574,7 +1575,7 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
           </b>
           <span className="hl-row hl-plan-marks">
             {/* Only where Rovo really drafted it: in mock mode the same proposal comes from the rule match, with no AI. */}
-            {isForge && plan.proposalSource === 'agent' && plan.status === 'proposed' && <span className="hl-agent-label rovo">Rovo draft</span>}
+            {isForge && plan.proposalSource === 'agent' && plan.status === 'proposed' && <span className="hl-agent-label rovo"><Mark id="penn" size={16} />Penn's draft</span>}
             <span className={`hl-loz ${plan.status === 'approved' ? 'success' : 'information'}`}>{plan.status === 'approved' ? 'Approved' : 'Proposed'}</span>
           </span>
         </div>

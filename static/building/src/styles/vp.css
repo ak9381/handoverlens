@@ -15,7 +15,7 @@
 .hl-kpis.strip.hl-vp-strip .hl-kpi { display: inline-flex; align-items: baseline; gap: var(--hl-s-075, 6px); padding: var(--hl-s-050) 0; background: none; }
 .hl-kpis.strip.hl-vp-strip .hl-kpi b { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
 .hl-kpis.strip.hl-vp-strip .hl-kpi span { font-size: var(--hl-fs-small); }
-.hl-vp-row .who .hl-stack { max-width: 16rem; height: 8px; margin: var(--hl-s-050) 0 0; }
+.hl-vp-row .who .hl-recbar { display: flex; margin: var(--hl-s-050) 0 0; font-weight: 400; }
 .hl-vp-strip button.hl-kpi { font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background-color var(--hl-dur-1) var(--hl-ease); }
 .hl-vp-strip button.hl-kpi:hover { background: color-mix(in srgb, var(--hl-surface), var(--hl-text) 5%); }
 .hl-vp-strip button.hl-kpi[aria-expanded='true']:not(:focus-visible) { background: color-mix(in srgb, var(--hl-surface), var(--hl-accent) 8%); outline: 2px solid var(--hl-accent); outline-offset: -2px; }
@@ -50,7 +50,7 @@
 .hl-vp-reply q { display: block; font-size: var(--hl-fs-body); }
 
 .hl-vp-rows { border-top: 1px solid var(--hl-border); }
-.hl-vp-row { display: grid; grid-template-columns: minmax(12rem, 2fr) repeat(4, minmax(4.5rem, 1fr)) 24px; gap: var(--hl-s-150); align-items: center; width: 100%; min-height: 40px; padding: var(--hl-s-100) 0; border: 0; border-bottom: 1px solid var(--hl-border); background: none; font: inherit; color: inherit; text-align: left; }
+.hl-vp-row { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(5rem, auto) 24px; gap: var(--hl-s-150); align-items: center; width: 100%; min-height: 40px; padding: var(--hl-s-100) 0; border: 0; border-bottom: 1px solid var(--hl-border); background: none; font: inherit; color: inherit; text-align: left; }
 button.hl-vp-row { cursor: pointer; transition: background-color var(--hl-dur-1) var(--hl-ease); }
 button.hl-vp-row:hover { background: color-mix(in srgb, transparent, var(--hl-text) 4%); }
 button.hl-vp-row[aria-expanded='true'] { background: var(--hl-selected); }
@@ -71,20 +71,12 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .hl-rollup { padding: var(--hl-s-150) var(--hl-s-200) var(--hl-s-200); border-bottom: 1px solid var(--hl-border); background: var(--hl-surface); display: grid; gap: var(--hl-s-150); }
 .hl-rollup-head { margin: 0; font-weight: 700; }
 .hl-rollup h4 { margin: var(--hl-s-100) 0 0; font-size: var(--hl-fs-body); }
-.hl-rollup .hl-vp-strip .hl-kpi b { font-size: var(--hl-fs-title); line-height: 24px; }
-.hl-rollup-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hl-s-050); }
-.hl-rollup-steps li { display: grid; grid-template-columns: 9rem minmax(0, 1fr) 6rem auto; gap: var(--hl-s-150); align-items: center; }
-.hl-rollup-steps .name { text-wrap: pretty; }
-.hl-rollup-steps .step { font-size: var(--hl-fs-caption); }
-.hl-rollup-facts .key { min-height: 24px; }
-.hl-rollup-steps .bar { height: 8px; background: var(--hl-sunken); display: block; }
-.hl-rollup-steps .bar i { display: block; height: 100%; background: var(--hl-text); }
-.hl-rollup-none { margin: 0; color: var(--hl-subtle); }
-.hl-rollup-facts { margin: 0; display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--hl-s-050) var(--hl-s-150); }
-.hl-rollup-facts dt { color: var(--hl-subtle); }
-.hl-rollup-facts dd { margin: 0; }
-.hl-rollup-facts .src { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
-.hl-rollup-payer { margin-right: var(--hl-s-150); }
+/* Failed steps as the procedure rail's red cells (planrail.css), the items that came back under each. */
+.hl-rollup-rail { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.hl-rollup-rail .hl-vp-keylist { display: flex; flex-wrap: wrap; gap: 0 var(--hl-s-050); }
+.hl-rollup-chips { display: flex; flex-wrap: wrap; gap: var(--hl-s-050); margin: 0; }
+.hl-payer-chip.done { border-color: var(--hl-verified); color: var(--hl-verified-text); }
+.hl-payer-chip.wait { border-color: var(--hl-fixing-edge); color: var(--hl-fixing-text); }
 
 /* ---------- Trail graph ---------- */
 .hl-trail-box > summary { display: flex; align-items: baseline; gap: var(--hl-s-100); cursor: pointer; list-style-position: outside; }
@@ -169,9 +161,6 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
   .hl-vp-row { position: relative; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--hl-s-050); padding-right: 28px; }
   .hl-vp-row .who { grid-column: 1 / -1; }
   .hl-vp-row .go { position: absolute; top: var(--hl-s-100); right: 0; }
-  .hl-rollup-steps li { grid-template-columns: minmax(0, 1fr) 5rem; }
-  .hl-rollup-steps .name { grid-column: 1 / -1; grid-row: 2; }
-  .hl-rollup-steps .hl-vp-keylist { grid-column: 1 / -1; }
   .hl-vp-keylist .key { min-height: 44px; }
 }
 /* The Rework list in the sheet's title block is a column as narrow as a phone: the same one-column rows, no side scroll. */
@@ -225,3 +214,9 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .hl-bells li { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); color: var(--hl-subtle); }
 .hl-bells li.late, .hl-thread li[data-action="owner_nudged"] .hl-bell { color: var(--hl-fixing-text); }
 .hl-bell { display: inline-flex; align-self: center; color: var(--hl-subtle); }
+/* The gadget: the small tower (floors where a repair came back, red) beside the contractor record bars. */
+.hl-vp-gadget-body { display: flex; align-items: flex-start; gap: var(--hl-s-200); min-width: 0; }
+.hl-vp-gadget-body > .hl-vp-by { flex: 1 1 auto; min-width: 0; }
+.hl-vp-gadget-pic { flex: none; padding: var(--hl-s-050); border: 0; border-radius: var(--hl-r-xs); background: none; cursor: pointer; }
+.hl-vp-gadget-pic:hover { background: color-mix(in srgb, transparent, var(--hl-text) 5%); }
+.hl-vp-gadget-pic .hl-nextjob-tower { max-height: 160px; display: block; }

@@ -11,7 +11,7 @@ import { TRADE_NAMES } from '@app/core/scope';
 import { SEVERITY_WORDS } from '@app/core/severity';
 import { severityKeep } from './Severity';
 import { TOWER } from '@app/core/layout';
-import { call, openItem, useAfterWrite } from './api';
+import { call, useAfterWrite } from './api';
 import { HoldTag, StatusGlyph } from './ui';
 import { BottomSheet } from './Prims';
 import { Icon } from './icons';
@@ -33,6 +33,7 @@ const ProofStrip = lazy(() => import('./ProofStrip'));
 const MoneyBlock = lazy(() => import('./MoneyTower'));
 const WaitingStrip = lazy(() => import('./WaitingStrip'));
 const OwnerUnitNext = lazy(() => import('./OwnerNext').then((m) => ({ default: m.OwnerUnitNext })));
+const GraphGlance = lazy(() => import('./GraphLine').then((m) => ({ default: m.GraphGlance })));
 import { AgentChains, AgentsSheet, lensSentence as agentsSentence, unitNo as agentUnitNo, useAgentsLens } from './AgentsLens';
 import { plural, unitNo } from './words';
 
@@ -666,7 +667,7 @@ export default function Sheet(p: SheetProps) {
               {picked ? (
                 <div className="hl-unit-card" data-testid={`unit-card-${picked.issueKey}`} data-state={picked.bucket}>
                   <h1 ref={sentenceRef} className={`hl-sentence${picked.rawText.length > 48 ? ' long' : ''}`}>{picked.room}: {picked.rawText}</h1>
-                  <p className="hl-support hl-marked"><StatusGlyph shape={SHAPE[picked.bucket]} /><span><HoldTag issueKey={picked.issueKey} proven={picked.bucket === 'verified'} onOpen={openItem} /> is at {WORD[picked.bucket]}, {picked.stateLabel.charAt(0).toLowerCase() + picked.stateLabel.slice(1)}.</span></p>
+                  <p className="hl-support hl-marked"><StatusGlyph shape={SHAPE[picked.bucket]} /><span><HoldTag issueKey={picked.issueKey} proven={picked.bucket === 'verified'} onOpen={(k) => p.onOpenItem(k, unitId)} jira /> is at {WORD[picked.bucket]}, {picked.stateLabel.charAt(0).toLowerCase() + picked.stateLabel.slice(1)}.</span></p>
                   {!narrow && unitAction}
                 </div>
               ) : (
@@ -713,6 +714,7 @@ export default function Sheet(p: SheetProps) {
               ) : (
                 <>
                   <h1 ref={sentenceRef} className="hl-sentence" data-testid="agents-sentence">{agents.units ? agentsSentence(agents.units, litUnit) : ' '}</h1>
+                  {agents.units && <Suspense fallback={null}><GraphGlance /></Suspense>}
                   {agents.units?.[0] && ((u) => <button type="button" className="hl-btn primary" data-variant="primary" data-testid="agents-open" onClick={() => setAgentView({ card: u.issueKey })}>Open Unit {agentUnitNo(u.unitId)}</button>)(litUnit ?? agents.units[0])}
                 </>
               )}

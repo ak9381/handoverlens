@@ -255,8 +255,12 @@
 .hl-adm-lead { margin: var(--hl-s-050) 0 var(--hl-s-200); color: var(--hl-subtle); text-wrap: pretty; max-width: 68ch; }
 .hl-adm-sec .hl-set-actions { margin-top: var(--hl-s-150); }
 .hl-adm-sub { margin: var(--hl-s-300) 0 var(--hl-s-050); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 700; color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
-.hl-adm-checks { list-style: none; margin: 0; padding: 0; }
-.hl-adm-checks li { display: grid; grid-template-columns: 16px minmax(120px, 168px) minmax(0, 1fr); align-items: center; gap: var(--hl-s-025) var(--hl-s-150); min-height: 36px; padding: var(--hl-s-100) 0; border-bottom: 1px solid var(--hl-border); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+/* The setup checks as a row of marks (B9): each ready one a filled mark over its name, its line on hover; one not
+   ready drops under the row with the line that says what to do. */
+.hl-adm-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--hl-s-150) var(--hl-s-100); }
+.hl-adm-checks li { position: relative; display: grid; justify-items: center; align-content: start; gap: var(--hl-s-050); width: 88px; text-align: center; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
+.hl-adm-checks li.ok .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hl-adm-checks li.todo { order: 1; flex-basis: 100%; width: auto; grid-template-columns: 16px auto minmax(0, 1fr); justify-items: start; align-items: center; gap: var(--hl-s-025) var(--hl-s-150); padding: var(--hl-s-100) 0; border-top: 1px solid var(--hl-border); text-align: left; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 .hl-adm-checks b { font-weight: 700; }
 .hl-adm-checks .hint { color: var(--hl-subtle); text-wrap: pretty; }
 .hl-adm-checks .todo b { color: var(--hl-subtle); }
@@ -311,8 +315,8 @@
 }
 @media (max-width: 600px) {
   .hl-set-grid.two, .hl-set-grid.three, .hl-set-grid.owners { grid-template-columns: minmax(0, 1fr); }
-  .hl-adm-checks li { grid-template-columns: 16px minmax(0, 1fr); }
-  .hl-adm-checks .hint { grid-column: 2; }
+  .hl-adm-checks li.todo { grid-template-columns: 16px minmax(0, 1fr); }
+  .hl-adm-checks li.todo .hint { grid-column: 2; }
   .hl-adm-story { grid-template-columns: minmax(0, 1fr); }
   .hl-layouts-list > li { grid-template-columns: minmax(0, 1fr); }
   .hl-copyfield-row { flex-direction: column; }

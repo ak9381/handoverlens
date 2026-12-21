@@ -218,7 +218,7 @@ export default function Admin() {
           {s.checks.map((c) => {
             const mine = CHECKS[c.id];
             return (
-              <li key={c.id} className={c.ok ? 'ok' : 'todo'}>
+              <li key={c.id} className={c.ok ? 'ok' : 'todo'} title={mine ? (c.ok ? mine.done(st, s.items) : mine.todo(st)) : c.hint}>
                 <span className="mark" aria-hidden="true" />
                 <b>{mine?.label ?? c.label}</b>
                 <span className="hl-sr" data-sr>{c.ok ? ', ready. ' : ', not ready. '}</span>

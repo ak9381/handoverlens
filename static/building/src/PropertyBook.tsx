@@ -5,6 +5,7 @@ import type { BookAnswer, BookChange, BookPage, BookPageChanges } from '@app/cor
 import type { PlanView } from '@app/service/service';
 import { askAgent, call } from './api';
 import { Icon } from './icons';
+import { Mark } from './agentMarks';
 
 type Msg = { kind: 'success' | 'error' | 'warning' | 'info'; text: string } | null;
 const words = (c: BookChange) => `${c.kind === 'add' ? 'Added' : 'Removed'} ${c.room}`;
@@ -98,7 +99,7 @@ export function PropertyBookCard({ manage }: { manage?: boolean } = {}) {
       {pages.length > 0 && (
         <div className="hl-row hl-book-actions">
           {manage && <button type="button" className="hl-btn" data-testid="book-check" disabled={busy === 'check'} onClick={check}>{busy === 'check' ? 'Checking…' : 'Check page changes'}</button>}
-          <button type="button" className="hl-btn" data-testid="book-ask" disabled={!unit || busy === 'ask'} onClick={ask}><Icon name="chat" size={16} />Ask Rovo about a room</button>
+          <button type="button" className="hl-btn" data-testid="book-ask" disabled={!unit || busy === 'ask'} onClick={ask}><Mark id="penn" size={16} />Ask Penn about a room</button>
         </div>
       )}
       {msg && <div className={`hl-msg ${msg.kind}`} role={msg.kind === 'error' ? 'alert' : 'status'}>{msg.text}</div>}
@@ -134,7 +135,7 @@ export function PropertyBookCard({ manage }: { manage?: boolean } = {}) {
       {askMsg && <div className="hl-msg info" role="status"><Icon name="info" size={14} />{askMsg}</div>}
       {answer && (
         <div className="hl-book-answer" data-testid="book-answer" role="status">
-          <span className="hl-agent-label rovo">Rovo action</span>
+          <span className="hl-agent-label rovo"><Mark id="penn" size={16} />Penn, Rovo action</span>
           <p>{answer.answer}</p>
           {answer.pendingEdits.map((e) => <p key={e.title} className="hl-book-pending">People changed {e.title}: {e.changes.map(words).join(', ')}. Not accepted yet.</p>)}
           {answer.citations.length > 0 && (

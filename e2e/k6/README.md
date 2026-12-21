@@ -295,9 +295,15 @@ run on the local preview (Chrome, k6 v2.4).
 # frame tagged, the camera fits the lit units), ownerSteps ("N of 8 steps done" = the bars, one count on the page, slider
 # labels clear of the handle, Unit 0504 asks "Is it fixed?", the reset message names it), rings (each seeded ring inside
 # the defect measured on its photo, HL-21 and the live site's re-created phone capture), eyebrows (no all-caps label, lens
-# heading or honesty pill), askRovo ("Ask Rovo now: why does step 8 come back?").
+# heading or honesty pill), askRovo ("Ask Vera now: why does step 8 come back?").
 HL_ONLY=towerTags k6 run e2e/k6/live10.js       # towerTags, ownerSteps, rings, eyebrows, askRovo
 # Send a contractor their list (17 Dec): sendlist.js send (the Overview record's "Send AquaSeal their list (4 items)",
 # the exact message, the send, each item's thread, the crew's list in the portal and every item's link), edges (the same
 # list twice a day is blocked, a changed list goes, a stale preview is refused) and phone (390 px); persona-contractor.js
 # list (the list arrives in the portal). The preview runs with ?portal (the site has the DCP portal).
+# Lane J (21 Dec, linkage round 2): agents.js screens plays every open-screen (openScreen pushes the move; the preview's
+# pushScreen plays window.__hlScreen) from the tower and from the list, a change link (?tab=site&change=MS-WP-03) opening
+# its card over the Rework lens with the failed step as a red rail cell, and Archie's Teamwork Graph picture on the
+# Agents lens; handoffs.js setupChecks (the checks as one row of marks); persona-vp.js day (the gadget's small tower and
+# record bars); sendlist.js (the crew's portal list as job tiles with their record on top).
+HL_ONLY=screens k6 run e2e/k6/agents.js         # screens (all 18 open-screens from tower and list, change card, Archie)

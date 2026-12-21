@@ -6,6 +6,7 @@ import { TRADE_NAMES } from '@app/core/scope';
 import { askAgent, call, isForge } from './api';
 import { draftSource } from './words';
 import { Icon } from './icons';
+import { Mark } from './agentMarks';
 
 type Act = (name: string, p: any, success?: string) => Promise<any>;
 
@@ -113,7 +114,7 @@ export default function ResidentBriefCard({ issueKey, busy, act }: { issueKey: s
       {b.draft.length > 0 && (
         <div className="hl-agent rovo" data-testid="triage-draft">
           <div className="who">
-            <span className="hl-agent-label rovo">{source.label}</span>
+            <span className="hl-agent-label rovo"><Mark id="penn" size={16} />Penn, {source.label}</span>
             <b>Proposed changes</b>
             <span className="hl-agent-from">{source.note}</span>
           </div>
@@ -133,7 +134,7 @@ export default function ResidentBriefCard({ issueKey, busy, act }: { issueKey: s
         </div>
       )}
       <div className="hl-row">
-        <button className="hl-btn" disabled={busy} data-testid="ask-resident" onClick={ask}>Ask SmartSnagFix about this request</button>
+        <button className="hl-btn" disabled={busy} data-testid="ask-resident" onClick={ask}><Mark id="penn" size={16} />Ask Penn about this request</button>
         {note && <span className="hl-why" role="status">{note}</span>}
       </div>
     </div>

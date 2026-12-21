@@ -11,7 +11,8 @@ import FixerPortal from './FixerPortal';
 import { ReplayButton } from './Replay';
 import { formatLimit } from '@app/core/limit';
 import { call, isForge, openUrl, portalRequestKey } from './api';
-import type { ContractorListView } from '@app/service/sendList';
+import type { PortalListView } from '@app/service/sendList';
+import { RecordList } from './CrewRecord';
 import { dueWords, heldWords } from '@app/core/sendList';
 import './styles/sendlist.css';
 import { preparePhoto } from './photo';
@@ -67,11 +68,14 @@ export default function PortalStep() {
   return <ContractorStep />;
 }
 
-type CrewList = Pick<ContractorListView, 'company' | 'day' | 'items' | 'sent'>;
+type CrewList = PortalListView;
 
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** The contractor's list request: every open item, each row opening that item's own step screen in the portal. */
+/**
+ * The contractor's list request: their record on top, then every open item as the job tile they know from the next job
+ * (photo, the tower with its floor lit), each opening that item's own step screen in the portal.
+ */
 function CrewListScreen({ v }: { v: CrewList }) {
   // In the preview the portal is this page, so a row opens the item's request here.
   const href = (i: CrewList['items'][number]) => (isForge ? i.link : i.requestKey ? `?mock&view=portal&request=${i.requestKey}` : undefined);
@@ -79,9 +83,17 @@ function CrewListScreen({ v }: { v: CrewList }) {
     <div className="hl-portal" data-testid="crew-list">
       <h1 className="hl-portal-title">{v.company}: {v.items.length} open {v.items.length === 1 ? 'item' : 'items'}</h1>
       {v.sent && <p className="hl-portal-lead" data-testid="crew-list-sent">{v.sent}</p>}
-      <ul className="hl-plist">
+      <RecordList rows={v.record ?? []} />
+      <ul className="hl-plist hl-jobtiles">
         {v.items.map((i) => (
           <li key={i.issueKey} data-testid={`crew-list-${i.issueKey}`}>
+            {i.tile ? (
+              <NextJob job={{ ...i.tile, ...(i.link ? { link: i.link } : {}) }} label={i.next} testid={`crew-job-${i.issueKey}`}>
+                <span className="hl-plist-what">{i.wrong}</span>
+                {i.due && <span className={`hl-plist-due${i.due < v.day ? ' late' : ''}`}>{upper(dueWords(i.due, v.day))}</span>}
+                {!!i.held && <span className="hl-plist-due held">{heldWords(i)}</span>}
+              </NextJob>
+            ) : (
             <a href={href(i)} onClick={isForge && i.link ? (e) => { e.preventDefault(); void openUrl(i.link!); } : undefined}>
               <span className="hl-plist-where"><HoldTag issueKey={i.issueKey} /> {i.unit}, {i.room}</span>
               <span className="hl-plist-what">{i.wrong}</span>
@@ -89,6 +101,7 @@ function CrewListScreen({ v }: { v: CrewList }) {
               {i.due && <span className={`hl-plist-due${i.due < v.day ? ' late' : ''}`}>{upper(dueWords(i.due, v.day))}</span>}
               {!!i.held && <span className="hl-plist-due held">{heldWords(i)}</span>}
             </a>
+            )}
           </li>
         ))}
       </ul>

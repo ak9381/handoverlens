@@ -875,10 +875,13 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
    Plain in lists: no fill, a 1 px rule, ink key, only the lock or the check carries color.
    Big in heads: filled amber while held, green once proven. Refused: red, while the band is refused. */
 .hl-holdtag { font-family: var(--hl-mono); font-variant-numeric: tabular-nums; vertical-align: middle; }
-.hl-holdtag-link { display: inline; color: var(--hl-link, var(--ds-link, #0C66E4)); text-decoration: none; border-radius: 3px; }
-.hl-holdtag-link > .hl-ic { margin-left: 4px; vertical-align: middle; }
+/* The key tag: the tag opens the item on the tower; the small external icon beside it is the way to Jira. */
+.hl-holdtag-pair { display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; }
+.hl-holdtag-link { display: inline; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; border-radius: 3px; }
 .hl-holdtag-link:hover .hl-holdtag, .hl-holdtag-link:focus-visible .hl-holdtag { text-decoration: underline; text-underline-offset: 3px; }
-.hl-holdtag-link:focus-visible { outline: 2px solid var(--ds-border-focused, #388BFF); outline-offset: 2px; }
+.hl-holdtag-jira { display: inline-grid; place-items: center; min-width: 24px; min-height: 24px; color: var(--hl-subtle); border-radius: 3px; }
+.hl-holdtag-jira:hover { color: var(--hl-text); }
+.hl-holdtag-link:focus-visible, .hl-holdtag-jira:focus-visible { outline: 2px solid var(--ds-border-focused, #388BFF); outline-offset: 2px; }
 .hl-holdtag.big { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; }
 
 /* ---------- place the rooms: a box per room on the plan image ---------- */
@@ -983,3 +986,6 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 .hl-acursor .tag { position: absolute; left: 20px; top: 24px; display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px 4px 8px; background: var(--hl-text); color: var(--hl-on-ink); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 700; white-space: nowrap; }
 .hl-acursor .tag .hl-ag { stroke: currentColor; fill: none; stroke-width: 1.5; }
 .hl-acursor.press .arrow { transform: scale(0.85); transform-origin: 2px 2px; transition: transform 120ms ease; }
+/* An agent mark anywhere (agentMarks.tsx): the Ask buttons and draft labels name their agent with it (B7). */
+.hl-ag { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; }
+.hl-ag.person .solid { fill: currentColor; }

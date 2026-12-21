@@ -1,8 +1,5 @@
 /* The Agents lens, its job card and How it runs (design-research/agents-page/v2/SPEC.md). Tokens only (tokens.css). */
 
-/* drawn marks: 24 px grid, 1.5 px ink line, square ends; the hard hat is the only solid one */
-.hl-ag { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; }
-.hl-ag.person .solid { fill: currentColor; }
 .hl-asq { display: inline-block; flex: none; width: var(--hl-mark); height: var(--hl-mark); background: var(--hl-subtlest); }
 .hl-asq.open { background: var(--hl-open); }
 .hl-asq.held { background: var(--hl-fixing-edge); }

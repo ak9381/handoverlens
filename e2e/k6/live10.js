@@ -304,7 +304,7 @@ async function askRovo() {
   const { context, page } = await openPage(browser, '?mock&reset&role=vp&tab=vp', '[data-testid="vp-cause-ask"]', { name: 'vp' });
   try {
     const t = (await page.getByTestId('vp-cause-ask').textContent()).trim();
-    ok(t === 'Ask Rovo now: why does step 8 come back?', `vp: the Rovo button says it asks now ("${t}")`);
+    ok(t === 'Ask Vera now: why does step 8 come back?', `vp: the Rovo button says it asks now ("${t}")`);
     await page.getByTestId('vp-cause-ask').click();
     const said = await page.getByTestId('vp-cause-reply').textContent();
     ok(/asks this question at once/.test(said), `vp: the preview says Jira sends the question at once ("${said.slice(0, 80)}")`);

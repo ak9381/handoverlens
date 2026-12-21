@@ -2,6 +2,10 @@
    the same shapes dashed. */
 .hl-adm-graph { display: grid; gap: var(--hl-s-100); }
 .hl-graph-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
+/* The Agents lens: Archie's mark over the same picture, at the title block's width. */
+.hl-graph-glance { display: grid; gap: var(--hl-s-050); margin: var(--hl-s-200) 0 0; }
+.hl-graph-glance figcaption { display: inline-flex; align-items: center; gap: var(--hl-s-050); font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+.hl-graph-glance figcaption b { color: var(--hl-text); }
 .hl-graph-pic { display: block; width: 100%; max-width: 620px; height: auto; font-size: 12px; font-family: inherit; }
 .hl-graph-pic text { fill: var(--hl-subtle); }
 .hl-graph-pic text.count { fill: var(--hl-subtle); }

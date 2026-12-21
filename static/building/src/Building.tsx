@@ -3,6 +3,7 @@ import type { Result, Role } from '@app/core/types';
 import { TOWER, typeFor } from '@app/core/layout';
 import type { PlanView } from '@app/service/service';
 import { drive } from './AgentCursor';
+import { screenMove } from '@app/core/screens';
 import { call, legalPart, loadDemoInParts, onScreen, useAfterWrite } from './api';
 import type { FlagView } from '@app/core/legalTypes';
 // The punch item drawer and the lists load after the tower: the landing paints without them.
@@ -10,6 +11,8 @@ const loadChain = () => import('./Chain');
 const Chain = lazy(loadChain);
 export const loadLists = () => import('./Dashboard');
 const Lists = lazy(loadLists);
+// A procedure change opened by its link (?change=, the byline or Vera): its card over the Rework lens.
+const ProcedureChanges = lazy(() => import('./ProcedureChanges'));
 const MoneyLines = lazy(() => import('./MoneyTower').then((m) => ({ default: m.MoneyLines })));
 import type { DashTab, HomeLegal } from './Dashboard';
 import FlatPlan from './FlatPlan';
@@ -44,7 +47,9 @@ const LIST_TABS: DashTab[] = ['site', 'overview', 'agent'];
 /** ?tab= names a lens or a list; the Money lens keeps its old link name, bills. */
 const lensOf = (q: string | null): SheetLens | null => (q === 'bills' ? 'money' : SHEET_LENSES.includes(q as SheetLens) ? (q as SheetLens) : null);
 const TAB_KEY = 'hl-dash-tab';
-const linked = () => new URLSearchParams(location.search).get('tab');
+/** The opening link's move (src/core/screens.ts): a change rides on the Rework lens; a list tab opens the list. */
+const opening = () => screenMove(location.search.slice(1));
+const linked = () => opening().tab ?? null;
 
 export default function Building() {
   const [view, setView] = useState<PlanView | null>(null);
@@ -78,7 +83,9 @@ export default function Building() {
     }
     return 'site';
   });
-  const [dashView, setDashView] = useState<DashView>(() => (LIST_TABS.includes(linked() as DashTab) ? 'list' : 'tower'));
+  const [dashView, setDashView] = useState<DashView>(() => opening().view);
+  // The procedure change whose card is open over the Rework lens (?change=<procedure id>).
+  const [change, setChange] = useState<string | null>(() => opening().change ?? null);
   // The unit on the stage: the sheet fills around it (context, detail, proof).
   // A link to a unit (?flat=, without &plan) opens on the unit from the first paint, so nothing moves into place.
   const [unitView, setUnitView] = useState<string | null>(() => { const q = new URLSearchParams(location.search); return q.get('plan') ? null : q.get('flat'); });
@@ -168,8 +175,15 @@ export default function Building() {
   // An agent's open-screen moves this page while it is open (the same words as the link it gives).
   useEffect(() => {
     let off: () => void = () => undefined;
-    void onScreen((q, agent) => void drive(agent, q, () => {
-      const l = lensOf(q.get('tab'));
+    void onScreen((q, agent) => {
+      // The page goes to the list or back to the tower before the cursor plays, so it aims at what is on screen.
+      const m = screenMove(q.toString());
+      setDashView(m.view);
+      if (m.view === 'list') setListTab(m.tab as DashTab);
+      setTimeout(() => void drive(agent, q, () => {
+      setChange(m.change ?? null);
+      if (m.view === 'list') return;
+      const l = lensOf(m.tab ?? null);
       if (l) setLens(l);
       if (q.get('pick')) setContractor(q.get('pick'));
       setLines(q.has('lines'));
@@ -184,7 +198,8 @@ export default function Building() {
       setSnag(q.has('replay') ? null : q.get('snag'));
       setDoorsOpen(q.has('doors'));
       setSettingsOpen(q.has('settings'));
-    })).then((f) => (off = f)).catch(() => undefined);
+      }), 60);
+    }).then((f) => (off = f)).catch(() => undefined);
     return () => off();
   }, []);
 
@@ -448,6 +463,13 @@ export default function Building() {
         <Suspense fallback={null}>
           <MoneyLines refreshKey={dashKey} onClose={(changed) => { setLines(false); if (changed) setDashKey((k) => k + 1); }} onOpenSnag={(k, u) => { setLines(false); void openSnagFrom(k, u); }} />
         </Suspense>
+      )}
+      {change && !snag && dashView === 'tower' && (
+        <Drawer label="Procedure change" onClose={() => setChange(null)} close="Close">
+          <Suspense fallback={<Skeleton lines={6} />}>
+            <ProcedureChanges only={change} refreshKey={dashKey} ownProperty={!isDemo} onOpenSnag={(k, u) => { setChange(null); void openSnagFrom(k, u); }} />
+          </Suspense>
+        </Drawer>
       )}
       {snag && (
         <Drawer label="Punch item" onClose={() => setSnag(null)} close={backTo ? <>Back to {((f) => (/^\d/.test(f) ? `unit ${f}` : f))(byId.get(backTo.unitId)?.flat ?? 'the unit')}</> : 'Close'}>

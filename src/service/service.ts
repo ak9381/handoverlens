@@ -944,7 +944,8 @@ export class HandoverService {
           const step = pr.steps.find((x) => x.stepId === g.stepId);
           return { stepId: g.stepId, stepNo: step?.stepNo ?? Number(g.stepId.split('#')[1]), stepName: step?.name ?? '', citation: step ? `[${pr.title}, step ${step.stepNo}](${pr.url})` : '', limits: step ? limitsOf(step) : [], common: g.common, comebacks: g.items.map(({ procedureId: _a, stepId: _b, pageId: _c, ...c }) => c) };
         });
-        return { procedureId: pr.procedureId, title: pr.title, pageId: pr.pageId, version: pr.version, url: pr.url, verdict: mine.some((g) => g.common) ? 'Common cause found' : 'No common cause found', groups: mine };
+        // steps: the procedure's rail, so the change card draws the failed step as its red cell (ProcedureChanges.tsx).
+        return { procedureId: pr.procedureId, title: pr.title, pageId: pr.pageId, version: pr.version, url: pr.url, verdict: mine.some((g) => g.common) ? 'Common cause found' : 'No common cause found', groups: mine, steps: pr.steps.map((s) => ({ seq: s.stepNo, name: s.name, witness: s.witness, limit: s.limit })) };
       });
     return { procedures, rule: `${COMMON_AT} or more comebacks on the same failed step in ${WINDOW_DAYS} days`, fictional: !(await this.store.getSettings()).property };
   }
@@ -3181,6 +3182,11 @@ export class HandoverService {
       .filter((x) => x.issueKey !== current && wos.has(x.woId) && x.portalRequestKey && !DONE_STATES.includes(x.state) && x.state !== 'chain_complete' && x.triage !== 'pending' && x.triage !== 'rejected')
       .sort((a, b) => a.raisedAt.localeCompare(b.raisedAt))[0];
     if (!sn?.portalRequestKey) return undefined;
+    return this.jobTile(sn, s);
+  }
+
+  /** A punch item as the crew's job tile (the next job, each row of the portal list): unit, floor of floors, row photo. */
+  private async jobTile(sn: Snag, s: Settings): Promise<NonNullable<PortalView['nextJob']>> {
     const [unit, units, c] = await Promise.all([this.store.getUnit(sn.unitId), this.store.listUnits(), this.loadChain(sn.issueKey)]);
     const floors = Math.max(1, ...units.filter((u) => u.tower === unit?.tower).map((u) => u.floor));
     // The row photo the lists use (the raise photo, else the latest step photo); a stored one is sent as is, since the
@@ -3188,7 +3194,7 @@ export class HandoverService {
     const thumb = rowPhoto(sn, c?.plan ? stageStatuses(c) : []).photo;
     const photo = thumb && !isSeedPhoto(thumb.key) ? await this.store.getPhoto(thumb.key) : undefined;
     return {
-      issueKey: sn.issueKey, unitId: sn.unitId, unit: unitWords(unit, sn.unitId, s.property), room: sn.room, floor: unit?.floor ?? 1, floors, requestKey: sn.portalRequestKey,
+      issueKey: sn.issueKey, unitId: sn.unitId, unit: unitWords(unit, sn.unitId, s.property), room: sn.room, floor: unit?.floor ?? 1, floors, requestKey: sn.portalRequestKey ?? '',
       ...(s.portal?.url ? { link: `${s.portal.url}/${sn.portalRequestKey}` } : {}), ...(photo ? { photo } : thumb ? { thumb } : {}),
     };
   }
@@ -4036,6 +4042,7 @@ export class HandoverService {
       audit: (k, a, act, d) => this.audit(k, a, act, d),
       portalRequest: (sn, contractor) => this.ensurePortalRequest(sn, contractor),
       held: (wos, s) => this.billing.crewMoneyFor(wos, s),
+      tile: (sn, s) => this.jobTile(sn, s),
     });
   }
   getContractorList(caller: Caller, p: { company?: unknown }) { return this.sendList.getContractorList(caller, p); }
@@ -6732,7 +6739,7 @@ export type ProcedureStepCell = { n: number; name: string; atStep: number; cameB
 export type ProcedurePageView = {
   procedure: { title: string; version: number; procedureId: string } | null;
   items: { issueKey: string; unitId: string; state: string; done: boolean; cameBack: boolean; link?: string }[];
-  comebacks: number; pending: number; steps: ProcedureStepCell[]; vpLink?: string; /** The waiting change's card on the tower (Site list), when one waits. */ changeLink?: string;
+  comebacks: number; pending: number; steps: ProcedureStepCell[]; vpLink?: string; /** The waiting change's card over the Rework lens (tab=site&change=), when one waits. */ changeLink?: string;
 };
 export type PortalView = {
   /** Nothing left to record here: the crew's next open job, for the tile under the last step. */

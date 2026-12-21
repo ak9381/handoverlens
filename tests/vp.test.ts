@@ -76,6 +76,13 @@ describe('VP summary', () => {
     expect(JSON.stringify(s)).not.toMatch(/[–—]|NaN/);
   });
 
+  it('floors: the highest floor a work order covers, for the gadget\'s mini tower (every rework unit sits under it)', async () => {
+    const m = await seeded();
+    const s = data(await m.vp.getVpSummary(me, {}));
+    expect(s.floors).toBeGreaterThan(0);
+    for (const u of s.rework.units) expect(Number(u.split('-')[1])).toBeLessThanOrEqual(s.floors!);
+  });
+
   it('headline: reopen rate with its n, rework dollars per trade from pay app lines, the units behind them', async () => {
     const m = await seeded();
     const r = data(await m.vp.getVpSummary(me, {})).rework;

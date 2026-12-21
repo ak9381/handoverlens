@@ -39,6 +39,14 @@ describe('Chain Auditor', () => {
     expect(plainAnswer('HL-3', { ...snap, towerUrl: 'javascript:alert(1)' })).not.toMatch(/on the tower/);
   });
 
+  it('each missing step links to that step on the tower (flat, snag, step), on its own line', () => {
+    const a = plainAnswer('HL-3', { ...snap, towerUrl: 'https://site/jira/apps/a/e?flat=A-14-1401&snag=HL-3' }).split('\n');
+    expect(a.find((l) => l.startsWith('- Step 3'))).toMatch(/ \[Step 3 on the tower\]\(https:\/\/site\/jira\/apps\/a\/e\?flat=A-14-1401&snag=HL-3&step=3\)$/);
+    expect(a.find((l) => l.startsWith('- Step 5'))).toMatch(/&step=5\)$/);
+    expect(plainAnswer('HL-3', snap)).not.toMatch(/on the tower/);
+    expect(plainAnswer('HL-3', { ...snap, missing: [{ ...snap.missing[0], step: null }], towerUrl: 'https://site/p?flat=A&snag=HL-3' })).not.toMatch(/step=/);
+  });
+
   it('no snapshot (a hand-made Jira item): says how to bring it in with the panel button, as Jira refuses Done', () => {
     const button = /data-testid="bring-in-go">([^<]+)</.exec(readFileSync('static/building/src/Chain.tsx', 'utf8'))![1];
     const a = noSnapshotAnswer('HL-54');

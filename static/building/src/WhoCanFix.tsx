@@ -9,6 +9,7 @@ import type { NearbyContractor } from '@app/core/nearby';
 import { RING_MILES, placeDots } from '@app/core/proofmap';
 import { Icon } from './icons';
 import { Skeleton } from './ui';
+import { RecordBar } from './CrewRecord';
 
 export type WhoCanFixProps = {
   /** The trade as the person reads it, for example "Plumbing". */
@@ -48,16 +49,9 @@ const C = SIZE / 2;
 const R = 88;
 const pct = (v: number) => `${(v / SIZE) * 100}%`;
 
-/** One segment per closed item up to ten (filled: proven first time), one continuous bar above that. Decoration: the line next to it says the same. */
-function ProofBar({ closed, proven, share }: { closed: number; proven: number; share: number }) {
-  if (closed > 10) {
-    return <span className="hl-nearby-bar whole" aria-hidden="true"><span style={{ width: `${Math.round(share * 100)}%` }} /></span>;
-  }
-  return (
-    <span className="hl-nearby-bar" aria-hidden="true">
-      {Array.from({ length: closed }, (_, i) => <span key={i} className={i < proven ? 'on' : undefined} />)}
-    </span>
-  );
+/** The contractor's record bar, the one look it has everywhere (CrewRecord.tsx): green proven first time, red came back. */
+function ProofBar({ closed, proven }: { closed: number; proven: number; share: number }) {
+  return <RecordBar proven={proven} back={Math.max(0, closed - proven)} label={`${proven} of ${closed} proven the first time`} />;
 }
 
 function Rings() {

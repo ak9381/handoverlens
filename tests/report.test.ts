@@ -57,6 +57,21 @@ describe('handover record as pictures', () => {
     expect(html).not.toContain('ac:image');
     expect(html).not.toContain('Before and after');
   });
+  it('Summary and Who pays are lozenge rows; the tables fold into the expand', () => {
+    const loz = (c: string, t: string) => `<ac:parameter ac:name="colour">${c}</ac:parameter><ac:parameter ac:name="title">${t}</ac:parameter>`;
+    const html = buildHandoverReport({ ...base, records: [], payer: { payer: 'AquaSeal Contractors', basis: 'Workmanship, rule W1', status: 'draft' } });
+    const summary = html.slice(html.indexOf('<h2>Summary</h2>'), html.indexOf('<h2>Who pays</h2>'));
+    for (const t of ['A-14-1401', 'Bath', 'WO-113']) expect(summary).toContain(loz('Grey', t));
+    expect(summary).toContain(loz('Red', 'Not signed'));
+    expect(summary).toContain('<blockquote><p>Leak</p></blockquote>');
+    expect(summary).not.toContain('<table>');
+    const pays = html.slice(html.indexOf('<h2>Who pays</h2>'), html.indexOf('ac:name="expand"'));
+    expect(pays).toContain(loz('Yellow', 'Draft'));
+    expect(pays).toContain(loz('Grey', 'AquaSeal Contractors'));
+    expect(pays).not.toContain('<table>');
+    expect(html.indexOf('<th>Payer</th>')).toBeGreaterThan(html.indexOf('ac:name="expand"'));
+    expect(buildHandoverReport({ ...base, records: [] })).toContain(loz('Grey', 'Not drafted'));
+  });
   it('a critical step carries its video check mark, and a step with a crew count its crew figures (lane F16)', () => {
     const video = { ...rec(2, 'ravi'), crew: 5, witnessCrew: 3, inspection: { frames: ['f'], report: { status: 'ready', mark: 'green', reasons: [], at: '2026-12-09T20:20:00Z' } } };
     const html = buildHandoverReport({ ...signed, records: [rec(1, 'ravi'), video] });

@@ -843,7 +843,7 @@ export async function walk() {
     await page.goto(BASE + '?mock&view=panel&issue=HL-27&role=qa', { waitUntil: 'load' });
     await page.getByTestId('walk-card').waitFor();
     const card = await text(page, '[data-testid="walk-card"]');
-    ok(/Rovo suggestion/.test(card) && card.includes(WALK.photoRead) && /Is it wet now, or a live hazard\?\s*yes, water on the floor/.test(card), 'walk: triage shows the photo read and each question and answer, labelled as a Rovo suggestion');
+    ok(/Penn's suggestion/.test(card) && card.includes(WALK.photoRead) && /Is it wet now, or a live hazard\?\s*yes, water on the floor/.test(card), 'walk: triage shows the photo read and each question and answer, labelled as a Rovo suggestion');
     ok(/Suggests Finishes, urgent/.test(await text(page, '[data-testid="walk-suggests"]')), `walk: the suggested trade and urgent flag are named (${await text(page, '[data-testid="walk-suggests"]')})`);
     const pre = await page.evaluate(() => ({ trade: document.getElementById('tri-d')?.value, urgent: document.querySelector('[data-testid="triage-urgent"] input')?.checked }));
     ok(pre.trade === 'architectural' && pre.urgent === true, `walk: trade and urgent come prefilled (${JSON.stringify(pre)})`);

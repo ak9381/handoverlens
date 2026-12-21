@@ -141,6 +141,12 @@ describe('sending AquaSeal their list', () => {
     const crew = await m.svc.portalListView({ accountId: CREW, customer: true }, { requestKey: key });
     expect(crew.ok && crew.data).toMatchObject({ company: CO, items: r.data.items.map((i) => ({ issueKey: i.issueKey, link: i.link })) });
     expect(crew.ok && crew.data.sent).toMatch(/^Sent Dec 6 by /);
+    // A5: each row comes as the crew's job tile (its floor of the tower, its photo) and the crew's record comes on top.
+    if (!crew.ok) throw new Error('no list');
+    for (const i of crew.data.items) expect(i.tile).toMatchObject({ issueKey: i.issueKey, floor: expect.any(Number), floors: expect.any(Number) });
+    expect(crew.data.items.every((i) => i.tile!.floor >= 1 && i.tile!.floor <= i.tile!.floors)).toBe(true);
+    expect(crew.data.record.length).toBeGreaterThan(0);
+    for (const c of crew.data.record) expect(c.first + c.back).toBe(c.closed);
     await m.store.putSettings({ ...(await m.store.getSettings()), demoMode: false, portalCompanyMap: { [CREW]: CO, other: 'VoltLine Electric' } });
     expect((await m.svc.portalListView({ accountId: 'other', customer: true }, { requestKey: key })).ok).toBe(false);
     expect((await m.svc.portalListView({ accountId: 'stranger', customer: true }, { requestKey: key })).ok).toBe(false);
