@@ -3084,6 +3084,8 @@ export class HandoverService {
         company: pc.v.company!,
         done: stages.filter((x) => x.status === 'verified').length,
         total: stages.length,
+        ...(c.procedure ? { procedureId: c.procedure.procedureId } : {}),
+        proven: stages.filter((x) => x.status === 'verified').map((x) => x.seq),
         waitingOnWitness: stages.filter((x) => x.status === 'witness_pending').map((x) => x.seq),
         next: next?.step
           ? {
@@ -6236,6 +6238,8 @@ export type SetupPhase = 'project' | 'space' | 'workflow' | 'portal' | 'data' | 
 const SEED_ISSUE_BATCH = 10;
 export type PortalView = {
   issueKey: string; unitId: string; room: string; company: string; done: number; total: number; waitingOnWitness: number[];
+  /** The procedure this item follows ("MS-WP-03") and the step numbers proven so far, for the wall drawing. */
+  procedureId?: string; proven?: number[];
   /** Critical steps recorded and waiting on the site engineer: sent once the video is in. */
   inspect?: { seq: number; name: string; sent: boolean }[];
   next: { seq: number; name: string; kind: string; evidence?: string; limit: import('../core/types').Step['limit']; retry: boolean; citation?: string; crewMax?: number; material?: Step['material']; sentBack?: string; /** The site engineer rejected this critical step: his reason. */ rejectedWhy?: string; numbersOnly?: boolean; keptPhoto?: string; /** Rules that bind the contractor or everyone on this step, and the site's work hours (src/service/legalDesk.ts stepLine). */ legal?: Finding[] } | null;

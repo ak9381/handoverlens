@@ -17,6 +17,8 @@ describe('contractor portal', () => {
     const { svc, store } = await portal(true);
     const v = await svc.portalView(sub, { requestKey: 'DCP-1' });
     expect(v.ok && v.data).toMatchObject({ issueKey: 'HL-3', company: 'AquaSeal Contractors', done: 2, total: 8, next: { seq: 3 } });
+    // The wall drawing on the phone reads which procedure this is and which steps are proven.
+    expect(v.ok && v.data).toMatchObject({ procedureId: 'MS-WP-03', proven: [1, 2] });
     const r = await svc.portalRecordStep(sub, { requestKey: 'DCP-1', seq: 3, dataUrl: jpeg('portal-3') });
     expect(r.ok && r.data.status).toBe('verified');
     const rec = (await store.listRecords('HL-3')).find((x) => x.seq === 3);
