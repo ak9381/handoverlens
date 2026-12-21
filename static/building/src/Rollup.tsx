@@ -9,6 +9,18 @@ export default function Rollup({ r, id, onKey }: { r: Data; id?: string; onKey: 
   return (
     <div className="hl-rollup" id={id} data-testid={`rollup-${r.woIds[0]}`}>
       <p className="hl-rollup-head">{r.contractor}, {r.trade}, <span className="mono">{r.woIds.join(', ')}</span></p>
+      {/* One rail across buildings: a segment per building as long as its items, its comebacks in red at the end. */}
+      {r.buildings && r.buildings.length > 0 && (
+        <div className="hl-rollup-bldgs" role="img" data-testid={`rollup-buildings-${r.woIds[0]}`}
+          aria-label={`Across buildings: ${r.buildings.map((b) => `building ${b.building}, ${b.items.length} items, ${b.comebacks.length} came back`).join('; ')}`}>
+          {r.buildings.map((b) => (
+            <span key={b.building} className="seg" style={{ flexGrow: Math.max(1, b.items.length) }} aria-hidden="true">
+              <i className="bar"><i className="back" style={{ width: `${barPct(b.comebacks.length, Math.max(b.items.length, b.comebacks.length))}%` }} /></i>
+              <b>Building {b.building}</b><span className="mono">{b.items.length}{b.comebacks.length > 0 && <>, <span className="n-back">{b.comebacks.length} back</span></>}</span>
+            </span>
+          ))}
+        </div>
+      )}
       <div className="hl-kpis strip hl-vp-strip small">
         <div className="hl-kpi"><b>{r.items.text}</b><span>items</span></div>
         <div className="hl-kpi"><b>{r.closed.text}</b><span>closed</span></div>

@@ -210,19 +210,26 @@ export function itemObject(f: ItemFact, now: string): GraphObject {
   );
 }
 
+/**
+ * A record's link where the eye finds it: on the tower page (home is .../jira/apps/<app>/<env>) the unit or the
+ * contractor itself; elsewhere (no tower link) the project page as given.
+ */
+export const towerAt = (home: string, query: string) => (/\/jira\/apps\//.test(home) ? `${home.split('?')[0]}?${query}` : home);
+const pickAt = (home: string, contractor: string) => towerAt(home, new URLSearchParams({ tab: 'contractors', pick: contractor }).toString());
+
 /** Units and buildings: places only. Never the owner's email or the handover date. */
 export function unitObject(u: Pick<Unit, 'unitId' | 'tower' | 'floor' | 'typeId'>, label: string, home: string, now: string): GraphObject {
-  return document(base(graphIds.unit(u.unitId), `${label}, building ${u.tower}`, `Floor ${u.floor}, type ${u.typeId}.`, home, now, now), 'FOLDER', `${label} in building ${u.tower}, floor ${u.floor}, unit type ${u.typeId}. Punch items for this unit are its child records.`, ['smartsnagfix', `building:${slug(u.tower)}`], { parentKey: docKey(graphIds.building(u.tower)) });
+  return document(base(graphIds.unit(u.unitId), `${label}, building ${u.tower}`, `Floor ${u.floor}, type ${u.typeId}.`, towerAt(home, `flat=${encodeURIComponent(u.unitId)}`), now, now), 'FOLDER', `${label} in building ${u.tower}, floor ${u.floor}, unit type ${u.typeId}. Punch items for this unit are its child records.`, ['smartsnagfix', `building:${slug(u.tower)}`], { parentKey: docKey(graphIds.building(u.tower)) });
 }
 
 export function buildingObject(building: string, home: string, now: string): GraphObject {
-  return document(base(graphIds.building(building), `Building ${building}`, 'SmartSnagFix building.', home, now, now), 'FOLDER', `Building ${building}. Its units, punch items and work orders are child records.`, ['smartsnagfix', `building:${slug(building)}`]);
+  return document(base(graphIds.building(building), `Building ${building}`, 'SmartSnagFix building.', towerAt(home, 'tab=items'), now, now), 'FOLDER', `Building ${building}. Its units, punch items and work orders are child records.`, ['smartsnagfix', `building:${slug(building)}`]);
 }
 
 /** Contractor company and trades only: no contact details, crew or rates. */
 export function contractorObject(name: string, trades: string[], woIds: string[], home: string, now: string): GraphObject {
   return {
-    ...base(graphIds.contractor(name), name, `Contractor. Trades: ${trades.join(', ')}. Work orders: ${woIds.join(', ')}.`, home, now, now),
+    ...base(graphIds.contractor(name), name, `Contractor. Trades: ${trades.join(', ')}. Work orders: ${woIds.join(', ')}.`, pickAt(home, name), now, now),
     'atlassian:customer-org': { key: slug(name), industry: 'Construction trade', accountType: 'Contractor', status: 'Active' },
   };
 }
@@ -242,7 +249,7 @@ export function workOrderObject(wo: Pick<WorkOrder, 'woId' | 'contractorName' | 
     ...legal,
   ].join('\n');
   return document(
-    base(graphIds.workOrder(wo.woId), `${wo.woId} ${wo.contractorName}, ${wo.trade}`, text.split('\n')[0], home, now, now),
+    base(graphIds.workOrder(wo.woId), `${wo.woId} ${wo.contractorName}, ${wo.trade}`, text.split('\n')[0], pickAt(home, wo.contractorName), now, now),
     'DOCUMENT',
     text,
     ['smartsnagfix', `trade:${slug(wo.trade)}`, `building:${slug(wo.tower)}`, `contractor:${slug(wo.contractorName)}`, ...[...new Set(crew.map((c) => `crew-evidence:${c.status}`))], ...(legal.length ? ['legal-flag'] : [])],
@@ -465,7 +472,7 @@ export function moneyLabels(m: MoneyFact): string[] {
 export function moneyObject(m: MoneyFact, home: string, now: string): GraphObject {
   const line = moneyLine(m);
   return document(
-    base(graphIds.money(m.woId, m.billNo), `${m.label} ${m.woId} ${m.contractor}, money status`, line, home, m.certifiedAt ?? now, now, BILLING_ONLY),
+    base(graphIds.money(m.woId, m.billNo), `${m.label} ${m.woId} ${m.contractor}, money status`, line, towerAt(home, 'tab=bills'), m.certifiedAt ?? now, now, BILLING_ONLY),
     'DOCUMENT',
     line,
     moneyLabels(m),

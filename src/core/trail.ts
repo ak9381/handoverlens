@@ -161,6 +161,9 @@ function causes(mine: ItemFacts[]): CauseBucket[] {
 }
 
 /** One roll-up per contractor and trade (its work orders together), in work order order, like the scorecards. */
+/** The building an item is in: the first part of its unit id (A-12-1204). */
+const bldg = (f: ItemFacts) => f.snag.unitId.split('-')[0];
+
 export function rollups(input: VpInput): Rollup[] {
   const live = input.facts.filter((f) => isLive(f.snag));
   const byKey = new Map(live.map((f) => [f.snag.issueKey, f]));
@@ -194,6 +197,7 @@ export function rollups(input: VpInput): Rollup[] {
       causes: causes(mine),
       held: heldOf(input.lines.filter((l) => ids.has(l.woId)), input.currency),
       payers: [...payers.values()],
+      buildings: [...new Set(mine.map(bldg))].sort().map((b) => ({ building: b, items: mine.filter((f) => bldg(f) === b).map((f) => f.snag.issueKey), comebacks: pc.comebackFacts.filter((f) => bldg(f) === b).map((f) => f.snag.issueKey) })),
     };
   });
 }

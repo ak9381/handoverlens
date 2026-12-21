@@ -212,3 +212,10 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .hl-vera-review:hover { background: var(--hl-open-soft); }
 .hl-vera-review:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
 .hl-vera-review .hl-ag { flex: none; }
+/* A contractor across buildings (Rollup): one rail, a segment per building sized by its items, comebacks in red. */
+.hl-rollup-bldgs { display: flex; gap: var(--hl-s-050); min-width: 0; }
+.hl-rollup-bldgs .seg { flex: 1 1 0; display: grid; grid-template-columns: auto 1fr; gap: 2px var(--hl-s-050); min-width: 48px; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
+.hl-rollup-bldgs .bar { grid-column: 1 / -1; display: flex; justify-content: flex-end; height: 8px; background: var(--hl-sunken); border-radius: 2px; overflow: hidden; }
+.hl-rollup-bldgs .back { display: block; height: 100%; background: var(--hl-open); }
+.hl-rollup-bldgs b { color: var(--hl-text); }
+.hl-rollup-bldgs .n-back { color: var(--hl-open-text); }

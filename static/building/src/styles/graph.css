@@ -20,3 +20,5 @@
 @media (prefers-reduced-motion: reduce) {
   .hl-graph-pic .dot { transition: none; }
 }
+.hl-graph-money { display: inline-flex; align-items: center; gap: var(--hl-s-050); font-size: var(--hl-fs-small, 13px); cursor: pointer; }
+.hl-graph-money input { width: 16px; height: 16px; margin: 0; accent-color: var(--hl-text); }

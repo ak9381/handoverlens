@@ -106,7 +106,8 @@ export class GraphDesk {
 
   private async ctx(): Promise<Ctx> {
     const [units, wos, steps, procs, s, site] = await Promise.all([this.h.store.listUnits(), this.h.store.listWorkOrders(), this.h.store.getMeta<Record<string, ComebackStep>>('comebackSteps'), this.h.store.listProcedureCache(), this.h.store.getSettings(), this.h.deps.jira.siteUrl().catch(() => '')]);
-    const home = (s.projectKey && (await this.h.deps.appPageUrl?.(s.projectKey).catch(() => undefined))) || site || 'https://www.atlassian.com';
+    // The tower page first: a unit's record opens that unit, a contractor's that contractor (graphMap towerAt).
+    const home = (await this.h.deps.towerUrl?.('').catch(() => undefined)) || (s.projectKey && (await this.h.deps.appPageUrl?.(s.projectKey).catch(() => undefined))) || site || 'https://www.atlassian.com';
     return { units: new Map(units.map((u) => [u.unitId, u])), wos, steps: steps ?? {}, procs, s, site, home };
   }
 
