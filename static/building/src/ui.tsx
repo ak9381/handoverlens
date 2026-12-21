@@ -3,6 +3,7 @@ import type { SnagChain } from '@app/service/service';
 import { statusBucket, statusWord } from '@app/core/state';
 import type { ReactNode } from 'react';
 import { Icon } from './icons';
+import { openItem, openTowerAt } from './api';
 
 /** The 10 px square status mark (DESIGN_SPEC 3) that goes before each status word; the word carries the meaning. */
 export type StatusShape = 'open' | 'fixing' | 'ready' | 'verified' | 'none';
@@ -61,18 +62,26 @@ export const WhyDisabled = ({ why }: { why?: string }) => (why ? <span className
  * SmartSnagFix's one signature mark: a punch item's key on a site-style hang tag. Plain in lists, filled (big) in
  * heads: amber with a lock while the gate holds it, green with a check once proven. `refused` turns it red with a
  * cross for the moment the band is refused. The key is the tag's only text, so it reads the same in Jira and in lists.
+ * One behaviour everywhere (A9): with onOpen the tag opens the item on the tower (onOpen 'tower' goes to the tower page
+ * from any surface); with jira a small external icon beside it is the only way to the Jira work item.
  */
-export const HoldTag = ({ issueKey, proven, big, refused, onOpen }: { issueKey: string; proven?: boolean; big?: boolean; refused?: boolean; onOpen?: (issueKey: string) => void }) => {
+export const HoldTag = ({ issueKey, proven, big, refused, onOpen, jira }: { issueKey: string; proven?: boolean; big?: boolean; refused?: boolean; onOpen?: ((issueKey: string) => void) | 'tower'; jira?: boolean }) => {
   const tag = (
     <span className={`hl-holdtag ${proven ? 'proven' : 'held'}${big ? ' big' : ''}${refused && !proven ? ' refused' : ''}`} data-testid={`hold-tag-${issueKey}`} title={proven ? `${issueKey}: proven, the hold is released` : `${issueKey}: held until every step is proven`}>
       <Icon name={proven ? 'check' : refused ? 'x' : 'lock'} size={big ? 16 : 12} />
       {issueKey}
     </span>
   );
-  // With onOpen the key is a link to the Jira work item, so anyone can try Jira's own Done and watch the gate refuse.
-  return onOpen ? (
-    <a className="hl-holdtag-link" href={`/browse/${issueKey}`} data-testid={`jira-link-${issueKey}`} aria-label={`Open ${issueKey} in Jira`} onClick={(e) => { e.preventDefault(); onOpen(issueKey); }}>{tag}<Icon name="external" size={12} /></a>
-  ) : tag;
+  const open = onOpen === 'tower' ? (k: string) => void openTowerAt(`snag=${encodeURIComponent(k)}`) : onOpen;
+  // The icon is the way to Jira, so anyone can try Jira's own Done there and watch the gate refuse.
+  const out = jira ? <a className="hl-holdtag-jira" href={`/browse/${issueKey}`} data-testid={`jira-link-${issueKey}`} aria-label={`Open ${issueKey} in Jira`} title={`Open ${issueKey} in Jira`} onClick={(e) => { e.preventDefault(); openItem(issueKey); }}><Icon name="external" size={12} /></a> : null;
+  if (!open && !out) return tag;
+  return (
+    <span className="hl-holdtag-pair">
+      {open ? <button type="button" className="hl-holdtag-link" data-testid={`tag-open-${issueKey}`} aria-label={`Show ${issueKey} on the tower`} onClick={() => open(issueKey)}>{tag}</button> : tag}
+      {out}
+    </span>
+  );
 };
 
 /** The decision waiting on the viewer, in the shape of the `waitingFor` resolver (src/service/loop.ts). */

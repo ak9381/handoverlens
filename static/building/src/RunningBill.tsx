@@ -212,7 +212,7 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides, clai
             {l.kind === 'labour' && l.day && trail?.(l.day)}
             <div className="hl-ra-line-foot">
               {/* The punch item behind the line, one tap away (in Jira its work item, where the steps are). */}
-              {l.issueKey && <HoldTag issueKey={l.issueKey} onOpen={openItem} />}
+              {l.issueKey && <HoldTag issueKey={l.issueKey} onOpen="tower" jira />}
               <ReasonChips reasons={lineReasons(l)} tone={l.noRate && !l.reasons.length ? 'none' : 'hold'} />
               {edit && !editing.includes(l.no) && <button type="button" className="hl-link hl-ra-ov-open" data-testid={`ra-ov-open-${l.no}`} onClick={() => setEditing([...editing, l.no])}>Override<span className="hl-sr" data-sr> line {l.no}</span></button>}
               {edit && editing.includes(l.no) && (

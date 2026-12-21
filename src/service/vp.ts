@@ -46,7 +46,7 @@ const BANNED_WORDS = /\b(best|worst|recommend|keep|stop)\b/i;
 
 /** Retainage held across work orders: the total, what the billing engineer can release now, one line per work order. Read only. */
 export type VpRetainage = { n: number; text: string; releasable: number; releasableText: string; lines: string[]; sources: string[] };
-export type VpSummaryView = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; /** Procedures Vera marked Needs review. */ review?: string[] };
+export type VpSummaryView = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; /** Procedures Vera marked Needs review. */ review?: string[]; /** The highest floor a work order covers: the gadget draws its mini tower this tall. */ floors?: number };
 
 export function retainageSummary(rs: WoRetention[], currency: string): VpRetainage {
   const n = Number(rs.reduce((t, r) => t + r.held, 0).toFixed(2));
@@ -164,6 +164,7 @@ export class VpDesk {
       projects,
       ...(retainage.length ? { retainage: retainageSummary(retainage, g.input.currency) } : {}),
       ...(review?.length ? { review } : {}),
+      ...(wos.length ? { floors: Math.max(0, ...wos.map((w) => w.floorTo ?? 0)) } : {}),
     };
   }
 

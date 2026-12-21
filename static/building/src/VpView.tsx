@@ -8,11 +8,11 @@ import type { VpRetainage } from '@app/service/vp';
 import type { Role } from '@app/core/types';
 import type { PlanUnit } from '@app/service/service';
 import { askAgent, call, openTowerAt } from './api';
-import { Mark } from './agentMarks';
+import { AGENTS, Mark } from './agentMarks';
 import { dayDate } from './clock';
 import { Icon } from './icons';
 import { Skeleton } from './ui';
-import { StackBar } from './viz';
+import { RecordBar } from './CrewRecord';
 import Rollup from './Rollup';
 import { requestThread } from './Trail';
 import { causeOf, citedLabel, gateLine, isIssueKey, projectsLine } from './vpMath';
@@ -20,7 +20,7 @@ import { causeOf, citedLabel, gateLine, isIssueKey, projectsLine } from './vpMat
 // The rework tower brings the 3D code with it: loaded only where it is drawn, so the VP gadget stays light.
 const ReworkTower = lazy(() => import('./ReworkTower'));
 
-export type Summary = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; review?: string[] };
+export type Summary = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; review?: string[]; floors?: number };
 export const REFUSED = 'The VP view is for the site team. Ask a Jira admin to add you in SmartSnagFix setup.';
 export const EMPTY = 'No punch items yet. Numbers appear when QA raises the first one.';
 
@@ -166,7 +166,7 @@ function VpCause({ s }: { s: Summary }) {
   };
   return (
     <div className="hl-vp-cause" data-testid="vp-cause">
-      <p>{c.text}{c.proof && <> <span data-testid="vp-cause-proof">{c.proof}</span></>} <button type="button" className="hl-link" onClick={ask} data-testid="vp-cause-ask">{c.button}</button></p>
+      <p>{c.text}{c.proof && <> <span data-testid="vp-cause-proof">{c.proof}</span></>} <button type="button" className="hl-link" onClick={ask} data-testid="vp-cause-ask"><Mark id="vera" size={16} />{c.button}</button></p>
       {shown && (
         <div className="hl-agent rules hl-vp-reply" role="status" data-testid="vp-cause-reply">
           <p>{shown === 'mock' ? 'In Jira this opens Rovo chat and asks this question at once. Copy it:' : 'Rovo is not on for this site. Ask the SmartSnagFix agent:'}</p>
@@ -187,6 +187,8 @@ const RULE: Record<Discrepancy['rule'], string> = {
 };
 
 type Reply = { kind: 'mock' | 'unavailable'; ask: string };
+/** Who a finding is asked of: Vera for a procedure's comebacks, Penn for the rest. */
+const askerOf = (d: Discrepancy) => (d.rule === 'comebacks_at_step' ? 'vera' : 'penn') as 'vera' | 'penn';
 /** More than two sources that are not punch items: a list long enough to fold. */
 const longSrc = (sources: string[]) => sources.filter((k) => !isIssueKey(k)).length > 2;
 
@@ -194,7 +196,7 @@ const longSrc = (sources: string[]) => sources.filter((k) => !isIssueKey(k)).len
 export function Discrepancies({ list, onKey, onNoRovo }: { list: Discrepancy[]; onKey: (k: string) => void; onNoRovo?: () => void }) {
   const [reply, setReply] = useState<Partial<Record<Discrepancy['rule'], Reply>>>({});
   const ask = async (d: Discrepancy) => {
-    const r = await askAgent(d.ask, d.rule === 'comebacks_at_step' ? 'vera' : 'penn');
+    const r = await askAgent(d.ask, askerOf(d));
     if (r === 'unavailable' && onNoRovo) return onNoRovo();
     setReply((m) => ({ ...m, [d.rule]: r === 'opened' ? undefined : { kind: r, ask: d.ask } }));
   };
@@ -220,10 +222,10 @@ export function Discrepancies({ list, onKey, onNoRovo }: { list: Discrepancy[]; 
                   </details>
                 )}
               </span>
-              <button type="button" className="hl-link ask" onClick={() => ask(d)} data-testid={`vp-ask-${d.rule}`}>Ask the agent about this</button>
+              <button type="button" className="hl-link ask" onClick={() => ask(d)} data-testid={`vp-ask-${d.rule}`}><Mark id={askerOf(d)} size={16} />Ask {AGENTS[askerOf(d)].name} about this</button>
               {r && (
                 <div className="hl-agent rules hl-vp-reply" role="status" data-testid="vp-agent-reply">
-                  <div className="who"><span className="hl-agent-label">{r.kind === 'mock' ? 'Rovo in Jira' : 'Rovo is not on'}</span></div>
+                  <div className="who"><span className="hl-agent-label"><Mark id={askerOf(d)} size={16} />{AGENTS[askerOf(d)].name}, {r.kind === 'mock' ? 'Rovo in Jira' : 'Rovo is not on'}</span></div>
                   <p>{r.kind === 'mock' ? 'In Jira this opens the SmartSnagFix agent in Rovo with the question written:' : 'Rovo is not on for this site. Ask the SmartSnagFix agent:'}</p>
                   <q>{r.ask}</q>
                 </div>
@@ -247,7 +249,7 @@ export function ContractorRows({ list, onKey, rollups, onRow }: { list: RollupDa
     <section className="hl-vp-by" aria-labelledby="vp-by-h">
       <h3 id="vp-by-h">By contractor</h3>
       <div className="hl-vp-rows" role="list">
-        <div className="hl-vp-row head" aria-hidden="true"><span className="who">Contractor</span><span>items</span><span>proven first</span><span>comebacks</span><span>held</span><span /></div>
+        <div className="hl-vp-row head" aria-hidden="true"><span className="who">Contractor</span><span>held</span><span /></div>
         {list.map((r) => {
           const wo = r.woIds[0];
           const isOpen = open === wo;
@@ -255,13 +257,10 @@ export function ContractorRows({ list, onKey, rollups, onRow }: { list: RollupDa
             <>
               <span className="who">
                 {r.contractor}, {r.trade}
-                {/* The items as one bar: proven the first time, came back, still open. The service counts them. */}
-                <StackBar label={`${r.items.text} items: ${r.provenFirstTime.n} proven the first time, ${r.comebacks.n} came back, ${Math.max(0, r.items.n - r.closed.n)} open`} total={r.items.n}
-                  segs={[{ value: r.provenFirstTime.n, tone: 'ok', label: 'proven the first time' }, { value: r.comebacks.n, tone: 'hold', label: 'came back' }, { value: r.items.n - r.closed.n, tone: 'wait', label: 'open' }]} />
+                {/* The record, drawn once (no number row beside it): proven the first time, came back, still open. */}
+                <RecordBar proven={r.provenFirstTime.n} back={r.comebacks.n} open={r.items.n - r.closed.n} closed={r.closed.n} testid={`vp-rec-${wo}`}
+                  label={`${r.items.text} items: ${r.provenFirstTime.n} proven the first time, ${comebackWords(r)} came back, ${Math.max(0, r.items.n - r.closed.n)} open`} />
               </span>
-              <span className="n"><span className="hl-sr" data-sr>items </span>{r.items.text}</span>
-              <span className="n"><span className="hl-sr" data-sr>proven first time </span>{r.provenFirstTime.text}</span>
-              <span className="n"><span className="hl-sr" data-sr>comebacks </span>{comebackWords(r)}</span>
               <span className="n"><span className="hl-sr" data-sr>held </span>{r.held.n || r.held.sources.length ? r.held.text : 'no pay app'}</span>
             </>
           );

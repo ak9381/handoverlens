@@ -29,6 +29,7 @@
 .hl-nextjob-tower { flex: none; max-height: 64px; }
 .hl-nextjob-tower rect { fill: var(--hl-sunken); stroke: var(--hl-border); stroke-width: 0.5; }
 .hl-nextjob-tower rect.lit { fill: var(--hl-fixing); stroke: var(--hl-fixing-edge); }
+.hl-nextjob-tower rect.back { fill: var(--hl-open); stroke: var(--hl-open-text); }
 .hl-nextjob-words { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .hl-nextjob-words > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-nextjob > .hl-ic:last-child { flex: none; color: var(--hl-subtle); }

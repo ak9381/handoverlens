@@ -1,11 +1,13 @@
-// One contractor's roll-up under its row on the VP tab: counts, comebacks by failed step, causes, who pays and money
-// held, every part with its punch items. Counted by the service; this only draws it. Never a rank or a verdict.
+// One contractor's roll-up under its row on the Rework list. The row above already draws the record (RecordBar), so
+// this adds only what the row cannot: the buildings rail, each failed step as a red rail cell with the items that came
+// back there, and the causes and who pays as chips. Counted by the service; this only draws it. Never a rank.
 import type { Rollup as Data } from '@app/core/vpTypes';
+import { Icon } from './icons';
 import { PAYER_WORDS, barPct, causeWord } from './vpMath';
 import { Keys } from './VpView';
+import './styles/planrail.css';
 
 export default function Rollup({ r, id, onKey }: { r: Data; id?: string; onKey: (issueKey: string) => void }) {
-  const max = Math.max(0, ...r.byStep.map((s) => s.keys.length));
   return (
     <div className="hl-rollup" id={id} data-testid={`rollup-${r.woIds[0]}`}>
       <p className="hl-rollup-head">{r.contractor}, {r.trade}, <span className="mono">{r.woIds.join(', ')}</span></p>
@@ -21,58 +23,29 @@ export default function Rollup({ r, id, onKey }: { r: Data; id?: string; onKey: 
           ))}
         </div>
       )}
-      <div className="hl-kpis strip hl-vp-strip small">
-        <div className="hl-kpi"><b>{r.items.text}</b><span>items</span></div>
-        <div className="hl-kpi"><b>{r.closed.text}</b><span>closed</span></div>
-        <div className="hl-kpi"><b>{r.provenFirstTime.text}</b><span>proven first time</span></div>
-        <div className="hl-kpi"><b>{r.comebacks.text}</b><span>comebacks</span></div>
-        <div className="hl-kpi"><b>{r.held.text}</b><span>held on pay apps{r.held.recommended ? ' (recommended)' : ''}</span></div>
-      </div>
-      <h4>Comebacks by failed step</h4>
-      {r.byStep.length ? (
-        <ul className="hl-rollup-steps">
+      {/* Each failed step as the procedure rail's red cell: its number, how many came back, the items under it. */}
+      {r.byStep.length > 0 && (
+        <ol className="hl-planrail-cells hl-rollup-rail" aria-label="Comebacks by failed step">
           {r.byStep.map((s) => (
-            <li key={`${s.procedureId}-${s.stepNo}`} data-testid={`rollup-step-${s.procedureId}-${s.stepNo}`}>
-              <span className="step mono">{s.procedureId} step {s.stepNo}</span>
-              <span className="name">{s.stepName}</span>
-              <span className="bar" role="img" aria-label={`${s.keys.length} came back at this step`}><i style={{ width: `${barPct(s.keys.length, max)}%` }} /></span>
+            <li key={`${s.procedureId}-${s.stepNo}`} className="back" data-testid={`rollup-step-${s.procedureId}-${s.stepNo}`} aria-label={`${s.procedureId} step ${s.stepNo}, ${s.stepName}: ${s.keys.length} came back`}>
+              <span className="cell" aria-hidden="true"><b>{s.stepNo}</b><Icon name="repeat" size={20} /><span className="came">x{s.keys.length}</span></span>
+              <span className="name" aria-hidden="true">{s.procedureId}, {s.stepName}</span>
               <Keys keys={s.keys} onKey={onKey} />
             </li>
           ))}
-        </ul>
-      ) : (
-        <p className="hl-rollup-none">No comebacks so far.</p>
+        </ol>
       )}
-      <dl className="hl-rollup-facts">
-        <dt>Cause</dt>
-        <dd>
-          {r.causes.length
-            ? r.causes.map((c, i) => (
-                <span key={c.cause}>
-                  {i > 0 && ', '}
-                  {causeWord(c.cause)} {c.keys.length}
-                  {c.keys.length <= 2 && <> <Keys keys={c.keys} onKey={onKey} /></>}
-                </span>
-              ))
-            : 'none recorded'}
-        </dd>
-        <dt>Who pays</dt>
-        <dd>
-          {r.payers.length
-            ? r.payers.map((p) => (
-                <span key={`${p.kind}-${p.status}`} className="hl-rollup-payer">
-                  {PAYER_WORDS[p.kind] ?? p.kind}, {p.status} <Keys keys={p.keys} onKey={onKey} />
-                </span>
-              ))
-            : 'nothing drafted'}
-        </dd>
-        <dt>Held</dt>
-        <dd>
-          <b className="mono">{r.held.text}</b>
-          {r.held.recommended ? ' recommended' : ''}
-          {r.held.sources.length > 0 && <span className="src">, {r.held.sources.join(', ')}</span>}
-        </dd>
-      </dl>
+      {(r.causes.length > 0 || r.payers.length > 0) && (
+        <p className="hl-rollup-chips">
+          {r.causes.map((c) => <span key={c.cause} className="hl-flag" title={c.keys.join(', ')}>{causeWord(c.cause)} {c.keys.length}</span>)}
+          {/* Who pays: confirmed is decided (green), a draft waits on the billing engineer (ochre). */}
+          {r.payers.map((p) => (
+            <span key={`${p.kind}-${p.status}`} className={`hl-flag hl-payer-chip ${p.status === 'confirmed' ? 'done' : 'wait'}`} title={p.keys.join(', ')}>
+              {PAYER_WORDS[p.kind] ?? p.kind}, {p.status} {p.keys.length}
+            </span>
+          ))}
+        </p>
+      )}
     </div>
   );
 }

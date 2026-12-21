@@ -43,7 +43,7 @@ async function day() {
     // Compete review 17 Dec (beats the Buildots and Procore dashboards): the cause is one line under the sentence, and
     // Ask Rovo now carries the question (in the preview, shown to copy).
     const cause = (await text(page, '[data-testid="vp-cause"]')).replace(/\s+/g, ' ').trim();
-    await chk(page, /^Most comebacks fail at step 8, .+ \(3 of 5\)\. Its only proof is a photo of the finished area\. Ask Rovo now: why does step 8 come back\?$/.test(cause), `vp rework: the cause line names step 8 by its own words, 3 of 5, and its weak proof ("${cause}")`);
+    await chk(page, /^Most comebacks fail at step 8, .+ \(3 of 5\)\. Its only proof is a photo of the finished area\. Ask Vera now: why does step 8 come back\?$/.test(cause), `vp rework: the cause line names step 8 by its own words, 3 of 5, and its weak proof ("${cause}")`);
     await page.getByTestId('vp-cause-ask').click();
     await chk(page, await until(page, () => /^Why did MS-WP-03 step 8 come back on HL-19, HL-23 and HL-24/.test(document.querySelector('[data-testid="vp-cause-prompt"]')?.textContent?.replace(/^\W+/, '') ?? '')), 'vp rework: Ask Rovo now shows the question, ready to copy');
     await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });
@@ -151,11 +151,13 @@ async function day() {
       const strip = document.querySelector('[data-testid="vp-gadget"] [data-testid="vp-strip"]');
       const tops = new Set([...strip.querySelectorAll('.hl-kpi')].map((k) => Math.round(k.getBoundingClientRect().top)));
       const rows = document.querySelectorAll('[data-testid="vp-gadget"] [data-testid^="vp-row-"]');
-      return { lines: tops.size, bg: getComputedStyle(strip).backgroundColor, rows: rows.length, bars: document.querySelectorAll('[data-testid="vp-gadget"] [data-testid^="vp-row-"] .hl-stack').length, buttons: [...rows].filter((r) => r.tagName === 'BUTTON').length };
+      return { lines: tops.size, bg: getComputedStyle(strip).backgroundColor, rows: rows.length, bars: document.querySelectorAll('[data-testid="vp-gadget"] [data-testid^="vp-row-"] .hl-recbar').length, mini: document.querySelectorAll('[data-testid="vp-gadget-mini"] rect.back').length, buttons: [...rows].filter((r) => r.tagName === 'BUTTON').length };
     });
     await chk(g.page, look.lines === 1 && /rgba\(0, 0, 0, 0\)|transparent/.test(look.bg), `vp gadget: the numbers sit on one line with no tile grid (${look.lines} lines, ${look.bg})`);
     await chk(g.page, look.rows > 0 && look.bars === look.rows && look.buttons === look.rows, `vp gadget: each contractor row is a bar and opens the tower (${look.bars} bars, ${look.buttons} buttons, ${look.rows} rows)`);
     await chk(g.page, await g.page.locator('[data-testid="vp-gadget-tower"]').isVisible(), 'vp gadget: one "Open the tower" link at the top');
+    await chk(g.page, look.mini > 0, `vp gadget: a small tower with the floors where a repair came back in red (${look.mini} floors)`);
+    await snap(g.page, 'J-gadget');
     await g.page.locator('[data-testid="vp-gadget"] [data-testid^="vp-row-"]').nth(2).click();
     await chk(g.page, await until(g.page, () => /tab=contractors&pick=/.test(location.search)), `vp gadget: a contractor row opens the Contractors lens with that contractor picked`);
     await g.page.locator('[data-testid="contractor-row"][aria-pressed="true"]').waitFor({ timeout: 15000 }).catch(() => undefined);

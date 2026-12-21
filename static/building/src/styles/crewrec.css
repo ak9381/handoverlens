@@ -8,3 +8,8 @@
 .hl-crewrec-cells i.back { background: var(--hl-open); }
 .hl-crewrec-n { flex: none; font-variant-numeric: tabular-nums; }
 .hl-crewrec-n em { font-style: normal; color: var(--hl-open-text); }
+/* RecordBar: the same record wherever a contractor is drawn; grey is still open. Many items: three lengths, not cells. */
+.hl-recbar { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.hl-crewrec-cells i.open { background: color-mix(in srgb, var(--hl-text) 22%, transparent); }
+.hl-crewrec-cells.whole { flex-wrap: nowrap; width: 12rem; max-width: 100%; }
+.hl-crewrec-cells.whole i { width: auto; min-width: 2px; }
