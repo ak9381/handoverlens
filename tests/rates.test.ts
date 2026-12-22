@@ -90,7 +90,7 @@ describe('rates in the bill check (service)', () => {
     const s = (await statements(m)).statements[0];
     const lines = billCsv(s).trimEnd().split('\r\n');
     expect(lines[0]).toMatch(/,Currency,Claimed amount,Certified amount,Held amount,Rate note$/);
-    expect(lines.find((l) => l.includes(`,${VARIANCE},`) && l.includes(',6,'))).toMatch(/,USD,\d+,\d+,\d+,$/);
+    expect(lines.find((l) => l.includes(`,${VARIANCE},`) && l.includes(',6,'))).toMatch(/,USD,[\d.]+,[\d.]+,[\d.]+,$/);
     expect(lines.some((l) => /,USD,,,,no rate for /.test(l))).toBe(true);
   });
 
@@ -142,7 +142,7 @@ describe('rates in the bill check (service)', () => {
     if (!r.ok) return;
     expect(r.data).toMatchObject({ currency: 'USD', canEdit: false });
     const wo113 = r.data.workorders.find((w) => w.woId === WO)!;
-    expect(wo113).toMatchObject({ contractor: 'AquaSeal Contractors', labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }] });
+    expect(wo113).toMatchObject({ contractor: 'AquaSeal Contractors', labourRate: 720, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 68 }] });
     expect(wo113.materials).toEqual(expect.arrayContaining([{ name: 'Membrane', unit: 'gal' }, { name: 'Thinset', unit: 'bag' }]));
     await m.svc.setActingRole(me, { role: 'approver' });
     expect((await m.svc.getRates(me)).ok && ((await m.svc.getRates(me)) as { data: { canEdit: boolean } }).data.canEdit).toBe(true);

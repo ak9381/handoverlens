@@ -106,10 +106,10 @@ describe('the service: the demo, release by the approver only, once', () => {
     expect(r.data.note).toMatch(/^Indicative, not legal advice\./);
     expect(r.data.url).toBe(TX_RETAINAGE.url);
     const wo = r.data.workorders.find((w) => w.woId === 'WO-122')!;
-    expect(wo).toMatchObject({ retained: 180, held: 180, releasable: 135, pct: 10 });
-    expect(wo.floors.map((f) => [f.floor, f.state, f.held])).toEqual([['A-20', 'releasable', 135], ['A-11', 'held', 45]]);
+    expect(wo).toMatchObject({ retained: 130, held: 130, releasable: 78, pct: 10 });
+    expect(wo.floors.map((f) => [f.floor, f.state, f.held])).toEqual([['A-20', 'releasable', 78], ['A-11', 'held', 52]]);
     expect(wo.floors[1].blockers).toEqual([expect.objectContaining({ why: 'open', unitId: 'A-11-1103' })]);
-    expect(wo.line).toMatch(/^VoltLine Electric, WO-122: retainage \$180 held \(10% of certified work\)\. Floor 20: \$135 can be released, every item proven\. Floor 11: \$45 held, HL-\d+ is open\.$/);
+    expect(wo.line).toMatch(/^VoltLine Electric, WO-122: retainage \$130 held \(10% of certified work\)\. Floor 20: \$78 can be released, every item proven\. Floor 11: \$52 held, HL-\d+ is open\.$/);
     // Nothing else retained yet: WO-113's pay apps are not certified.
     expect(r.data.workorders.map((w) => w.woId)).toEqual(['WO-122']);
   });
@@ -127,16 +127,16 @@ describe('the service: the demo, release by the approver only, once', () => {
     expect(c.ok || c.error.code).toBe('FORBIDDEN_ROLE');
     await m.svc.setActingRole(me, { role: 'approver' });
     const held = await m.svc.releaseRetainage(me, { woId: 'WO-122', floor: 'A-11' });
-    expect(held.ok || held.error).toMatchObject({ code: 'INVALID_STATE', message: expect.stringMatching(/^\$45 on floor 11 stays held: HL-\d+ is open\.$/) });
+    expect(held.ok || held.error).toMatchObject({ code: 'INVALID_STATE', message: expect.stringMatching(/^\$52 on floor 11 stays held: HL-\d+ is open\.$/) });
     expect((await m.svc.releaseRetainage(me, { woId: 'WO-122', floor: 'nonsense' })).ok).toBe(false);
     const first = await m.svc.releaseRetainage(me, { woId: 'WO-122', floor: 'a-20' });
-    expect(first.ok && first.data).toMatchObject({ floor: 'A-20', amount: 135, already: false });
+    expect(first.ok && first.data).toMatchObject({ floor: 'A-20', amount: 78, already: false });
     const again = await m.svc.releaseRetainage(me, { woId: 'WO-122', floor: 'A-20' });
     expect(again.ok && again.data).toMatchObject({ amount: 0, already: true });
     const audit = (await m.store.listAudit('bill:WO-122')).filter((e) => e.action === 'retainage_released');
     expect(audit).toHaveLength(1);
     const after = await m.svc.retainage(me);
-    expect(after.ok && after.data.workorders[0]).toMatchObject({ released: 135, held: 45, releasable: 0 });
+    expect(after.ok && after.data.workorders[0]).toMatchObject({ released: 78, held: 52, releasable: 0 });
   });
   it('the work order\'s own retainage wins over the pack: 0 means none on new pay apps', async () => {
     const m = await demo();

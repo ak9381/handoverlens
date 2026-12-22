@@ -39,6 +39,17 @@
   --hl-verified: #2F6B45;
   --hl-verified-text: #24553A;
   --hl-verified-soft: #D6E6DA;
+  /* Trade identity in charts only (VP gadget, 22 Dec, after an unslop pass): one ink blue, five value steps, the drawing
+     sheet's own ink, so no trade reads as a state (red, ochre, green stay states). Fixed per trade; every part is
+     direct-labelled. Checked as an ordinal ramp: monotone lightness, one hue, the lightest 2.17:1 on the white panel. */
+  --hl-trade-1: #1B3550;
+  --hl-trade-2: #2C5580;
+  --hl-trade-3: #3F74AD;
+  --hl-trade-4: #6B96C8;
+  --hl-trade-5: #93B3D8;
+  /* The VP gadget's panels: white on the paper page with a soft shadow (owner, 22 Dec: the dashboard mockup). */
+  --hl-panel: #FFFFFF;
+  --hl-panel-shadow: 0 1px 2px rgba(19, 23, 26, 0.08), 0 6px 18px rgba(19, 23, 26, 0.06);
   /* the 3D scene (colors.ts reads these at mount and on a theme change) */
   --scene-sky: #E9EDEF;
   --scene-ground: #DEE3E6;
@@ -104,6 +115,13 @@ html[data-color-mode='dark'] {
   --hl-verified: #7CC096;
   --hl-verified-text: #A9D8B9;
   --hl-verified-soft: #1B2D23;
+  --hl-trade-1: #D3E1F1;
+  --hl-trade-2: #A4C2E4;
+  --hl-trade-3: #759FD1;
+  --hl-trade-4: #4E7EB8;
+  --hl-trade-5: #36608F;
+  --hl-panel: #191D20;
+  --hl-panel-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
   --scene-sky: #111416;
   --scene-ground: #0B0D0F;
   --scene-slab: #A3ACB1;

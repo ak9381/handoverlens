@@ -1,7 +1,7 @@
 // The costing engineer's day in SmartSnagFix (Megan Shaw: the approver and billing role), clicked as a person would:
 // the Money lens (the pay app on the building, four reasons in dollars), a tap on each held piece down to the missing
 // proof, the crew evidence trail, the Lines table and its CSV; then QA accepts HL-10's crew evidence and its claim (QA
-// is another person: service calls) and the bill moves only when both are accepted ($640 workers not seen plus $320
+// is another person: service calls) and the bill moves only when both are accepted ($1,440 workers not seen plus $720
 // over the allowance); Certify takes the proven amount only; the back-charge ledger: no draft before the cure date,
 // drafted after, issued by the billing role, refused for anyone else. Then 390 px.
 // Run: k6 run e2e/k6/persona-costing.js (HL_ONLY=day|phone). HL_SHOTS=<folder> keeps screenshots.
@@ -57,24 +57,24 @@ async function day() {
     // 1. The Money lens: billed, proven and held in one sentence; four reasons with dollars; one decision.
     await page.locator(CERTIFY).waitFor({ timeout: 20000 });
     const head = (await text(page, '[data-testid="money-headline"]')).replace(/\s+/g, ' ');
-    await chk(page, /^\$2,060 is held of \$2,754 billed on pay app 1\.$/.test(head.trim()), `costing money: the sentence says withheld of billed ("${head}")`);
+    await chk(page, /^\$10,160 is held of \$11,681\.60 billed on pay app 1\.$/.test(head.trim()), `costing money: the sentence says withheld of billed ("${head}")`);
     const rs = await reasons(page);
-    await chk(page, JSON.stringify(rs) === JSON.stringify([['not_seen', 640], ['over_allowance', 320], ['came_back', 450], ['proof_missing', 650]]), `costing money: the four held reasons on the bar, each in dollars (${JSON.stringify(rs)})`);
-    await chk(page, rs.reduce((n, r) => n + r[1], 0) === 2060, 'costing money: the reasons add up to the $2,060 held');
-    await chk(page, (await text(page, CERTIFY)).trim() === 'Certify $694', `costing money: Certify offers the proven amount only ("${(await text(page, CERTIFY)).trim()}")`);
+    await chk(page, JSON.stringify(rs) === JSON.stringify([['not_seen', 1440], ['over_allowance', 720], ['came_back', 3800], ['proof_missing', 4200]]), `costing money: the four held reasons on the bar, each in dollars (${JSON.stringify(rs)})`);
+    await chk(page, rs.reduce((n, r) => n + r[1], 0) === 10160, 'costing money: the reasons add up to the $10,160 held');
+    await chk(page, (await text(page, CERTIFY)).trim() === 'Certify $1,521.60', `costing money: Certify offers the proven amount only ("${(await text(page, CERTIFY)).trim()}")`);
     await screenOk(page, errors, 'costing money', { shift: true });
 
     // 2. Each held piece, down to what is missing.
     await timed('cost-piece', () => tapUnit(page, '1302'), visible(page, '[data-testid="money-detail"]'));
-    await chk(page, /\$650 is held on Unit 1302 until HL-19 step 6 has a photo\./.test(await detail(page)), `costing piece: a tap on Unit 1302 names HL-19 step 6 ("${(await detail(page)).slice(0, 120)}")`);
+    await chk(page, /\$4,200 is held on Unit 1302 until HL-19 step 6 has a photo\./.test(await detail(page)), `costing piece: a tap on Unit 1302 names HL-19 step 6 ("${(await detail(page)).slice(0, 120)}")`);
     await chk(page, (await text(page, '[data-testid="money-slot"]')).replace(/\s+/g, ' ').trim() === 'Step 6 photo', 'costing piece: the missing proof is an empty slot named Step 6 photo');
     await page.getByTestId('money-piece-1302-came_back').click();
     await chk(page, /until HL-19 is proven\./.test(await detail(page)) && /HL-14 came back as HL-19\./.test(await detail(page)), 'costing piece: came back names the item that holds it');
     await page.getByTestId('money-detail-close').click();
     await page.getByTestId('money-reason-over_allowance').click();
-    await chk(page, /\$320 is held on Unit 1401: 1 crew claimed on step 6 is over the allowance\./.test(await detail(page)), `costing piece: over allowance on unit 1401 ("${(await detail(page)).slice(0, 120)}")`);
+    await chk(page, /\$720 is held on Unit 1401: 1 crew claimed on step 6 is over the allowance\./.test(await detail(page)), `costing piece: over allowance on unit 1401 ("${(await detail(page)).slice(0, 120)}")`);
     await page.getByTestId('money-piece-1401-not_seen').click();
-    await chk(page, /\$640 is held on Unit 1401/.test(await detail(page)) && /waits on the site engineer's review/.test(await detail(page)), 'costing piece: workers not seen says the crew evidence waits on QA');
+    await chk(page, /\$1,440 is held on Unit 1401/.test(await detail(page)) && /waits on the site engineer's review/.test(await detail(page)), 'costing piece: workers not seen says the crew evidence waits on QA');
     await chk(page, (await count(page, '[data-testid="money-review"]')) === 0, 'costing piece: the billing role reads the evidence and cannot review it');
     // The labor trail: what the crew sent for the day.
     await timed('cost-trail', () => page.getByTestId('money-trail').click(), () => until(page, () => document.querySelectorAll('[data-testid="money-detail"] [data-testid="labor-trail-photo"]').length > 0));
@@ -106,9 +106,9 @@ async function day() {
     const body = rows.filter((r, i) => i > 0 && !tail.includes(r));
     const sum = (name) => body.reduce((n, r) => n + Number(r[col(name)] || 0), 0);
     const all = ((await sheet(page)) || { sheet: { lines: [] } }).sheet.lines.length;
-    await chk(page, tail.length === 2 && Number(tail[0][col('Certified amount')]) === 69.4 && Number(tail[1][col('Certified amount')]) === 624.6, `costing csv: retainage 10% of $694 ($69.40) and the net ($624.60) close the CSV (${JSON.stringify(tail.map((r) => r[col('Certified amount')]))})`);
+    await chk(page, tail.length === 2 && Number(tail[0][col('Certified amount')]) === 152.16 && Number(tail[1][col('Certified amount')]) === 1369.44, `costing csv: retainage 10% of $1,521.60 ($152.16) and the net ($1,369.44) close the CSV (${JSON.stringify(tail.map((r) => r[col('Certified amount')]))})`);
     await chk(page, body.length === all && col('Certified amount') > 0 && col('Held amount') > 0, `costing csv: the download has a header and one row per line, folded ones too (${rows.length - 1} rows for ${all} lines, ${lines} shown)`);
-    await chk(page, sum('Certified amount') === 694 && sum('Held amount') === 2060, `costing csv: its amounts add up to the screen, $694 certifiable and $2,060 withheld (${sum('Certified amount')}, ${sum('Held amount')})`);
+    await chk(page, sum('Certified amount') === 1521.6 && sum('Held amount') === 10160, `costing csv: its amounts add up to the screen, $1,521.60 certifiable and $10,160 withheld (${sum('Certified amount')}, ${sum('Held amount')})`);
     await screenOk(page, errors, 'costing lines');
     await page.getByTestId('drawer-close').click();
     await page.locator(CERTIFY).waitFor();
@@ -146,29 +146,29 @@ async function day() {
     await chk(page, /^Charge issued: \$[\d,]+(\.\d\d)? to AquaSeal Contractors\.$/.test(await text(page, '[data-testid="ledger-line"]')), `costing ledger: the billing role issues it ("${await text(page, '[data-testid="ledger-line"]')}")`);
     await screenOk(page, errors, 'costing ledger');
 
-    // 5. Back on the money: QA (another person) accepts the crew evidence: the $640 moves to over allowance, still held.
+    // 5. Back on the money: QA (another person) accepts the crew evidence: the $1,440 moves to over allowance, still held.
     await call(page, 'setActingRole', { role: 'approver' });
     const d = await laborDay(page);
     const ev = await asRole(page, 'HL-10', 'qa', 'reviewLaborEvidence', { woId: 'WO-113', day: d.day, evidenceId: d.evidence[0].id, decision: 'accept', count: 2, reason: 'The gate log names all five' });
     await chk(page, ev.ok, `costing release: QA accepts the crew evidence (${ev.ok ? 'ok' : ev.error.message})`);
     await call(page, 'setActingRole', { role: 'approver' });
     const s1 = await sheet(page);
-    await chk(page, s1 && s1.money.byReason.not_seen === 0 && s1.money.byReason.over_allowance === 960 && s1.sheet.totals.hold === 2060, `costing release: with the evidence alone the $640 is still held, now over the allowance (${s1 ? JSON.stringify(s1.money.byReason) : '?'})`);
+    await chk(page, s1 && s1.money.byReason.not_seen === 0 && s1.money.byReason.over_allowance === 2160 && s1.sheet.totals.hold === 10160, `costing release: with the evidence alone the $1,440 is still held, now over the allowance (${s1 ? JSON.stringify(s1.money.byReason) : '?'})`);
     const first = await towerOn113(page);
     let onTower = first;
-    if (onTower) await chk(page, (await text(page, CERTIFY)).trim() === 'Certify $694', `costing release: Certify still offers $694 ("${(await text(page, CERTIFY)).trim()}")`);
-    // Then the claim over the allowance: both accepted, $640 and $320 are proven.
+    if (onTower) await chk(page, (await text(page, CERTIFY)).trim() === 'Certify $1,521.60', `costing release: Certify still offers $1,521.60 ("${(await text(page, CERTIFY)).trim()}")`);
+    // Then the claim over the allowance: both accepted, $1,440 and $720 are proven.
     const cl = await asRole(page, 'HL-10', 'qa', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra hand needed to carry the tiles up' });
     await chk(page, cl.ok, `costing release: QA accepts the claim on step 6 (${cl.ok ? 'ok' : cl.error.message})`);
     await call(page, 'setActingRole', { role: 'approver' });
     const s2 = await sheet(page);
-    await chk(page, s2 && s2.money.byReason.proven === 1654 && s2.money.byReason.not_seen === 0 && s2.money.byReason.over_allowance === 0 && s2.sheet.totals.hold === 1100, `costing release: claim and evidence accepted, the $640 and $320 are proven, $1,100 held (${s2 ? JSON.stringify(s2.money.byReason) : '?'})`);
+    await chk(page, s2 && s2.money.byReason.proven === 3681.6 && s2.money.byReason.not_seen === 0 && s2.money.byReason.over_allowance === 0 && s2.sheet.totals.hold === 8000, `costing release: claim and evidence accepted, the $1,440 and $720 are proven, $8,000 held (${s2 ? JSON.stringify(s2.money.byReason) : '?'})`);
     onTower = await towerOn113(page);
     // Seen on every run once both are accepted, and on some runs with the evidence alone.
-    await chk(page, first && onTower, `costing release: once QA accepts HL-10's crew evidence and claim, the Money lens still opens WO-113, whose Pay app #1 holds $1,100, never a work order with no pay app (evidence alone: ${first ? 'WO-113' : 'other'}, both: ${onTower ? 'WO-113' : 'other'})`);
+    await chk(page, first && onTower, `costing release: once QA accepts HL-10's crew evidence and claim, the Money lens still opens WO-113, whose Pay app #1 holds $8,000, never a work order with no pay app (evidence alone: ${first ? 'WO-113' : 'other'}, both: ${onTower ? 'WO-113' : 'other'})`);
     if (onTower) {
       const rs2 = await reasons(page);
-      await chk(page, JSON.stringify(rs2) === JSON.stringify([['came_back', 450], ['proof_missing', 650]]), `costing release: two held reasons are left on the bar (${JSON.stringify(rs2)})`);
+      await chk(page, JSON.stringify(rs2) === JSON.stringify([['came_back', 3800], ['proof_missing', 4200]]), `costing release: two held reasons are left on the bar (${JSON.stringify(rs2)})`);
     }
     // The labor line's trail on Lines says who accepted what.
     await linesSheet(page);
@@ -182,11 +182,11 @@ async function day() {
     const certify = onTower ? CERTIFY : '[data-testid="ra-certify"]';
     if (onTower) {
       await towerOn113(page);
-      await chk(page, (await text(page, CERTIFY)).trim() === 'Certify $1,654', `costing certify: Certify offers the new proven amount ("${(await text(page, CERTIFY)).trim()}")`);
+      await chk(page, (await text(page, CERTIFY)).trim() === 'Certify $3,681.60', `costing certify: Certify offers the new proven amount ("${(await text(page, CERTIFY)).trim()}")`);
     } else await page.locator(certify).waitFor();
     await timed('cost-certify', () => page.locator(certify).dblclick(), visible(page, onTower ? '[data-testid="money-page"]' : '[data-testid="ra-page"]'));
     const done = await sheet(page);
-    await chk(page, done && done.status === 'certified' && done.sheet.totals.certified === 1654 && done.sheet.totals.hold === 1100 && done.sheet.overrides === 0, `costing certify: $1,654 certified, $1,100 still held, no override (${done ? JSON.stringify(done.sheet.totals) : '?'})`);
+    await chk(page, done && done.status === 'certified' && done.sheet.totals.certified === 3681.6 && done.sheet.totals.hold === 8000 && done.sheet.overrides === 0, `costing certify: $3,681.60 certified, $8,000 still held, no override (${done ? JSON.stringify(done.sheet.totals) : '?'})`);
     await chk(page, /Certified by .*/.test(await text(page, onTower ? '[data-testid="money-status"]' : '[data-testid="ra-status"]')) && (await count(page, certify)) === 0, 'costing certify: the pay app says who certified it, and Certify is gone');
     const again = await call(page, 'certifyRunningBill', { woId: 'WO-113', billNo: 'RA-1' });
     await chk(page, !again.ok, 'costing certify: a certified pay app cannot be certified twice');
@@ -213,7 +213,7 @@ async function phone() {
     await page.getByTestId('retain-release-20').waitFor({ timeout: 15000 });
     await page.evaluate(() => document.querySelector('[data-testid="retain-release-20"]').scrollIntoView({ block: 'center' }));
     const r = await page.evaluate(() => { const b = document.querySelector('[data-testid="retain-release-20"]').getBoundingClientRect(); return { h: Math.round(b.height), right: Math.round(b.right), w: innerWidth, blk: document.querySelector('[data-testid="retain-blockers-11"]')?.innerText.trim() }; });
-    await chk(page, r.h >= 44 && r.right <= r.w && /^Held: HL-\d+ is open\.$/.test(r.blk ?? ''), `costing 390: Release $135 on floor 20 is a full tap target and floor 11 names its blocker (${JSON.stringify(r)})`);
+    await chk(page, r.h >= 44 && r.right <= r.w && /^Held: HL-\d+ is open\.$/.test(r.blk ?? ''), `costing 390: Release $78 on floor 20 is a full tap target and floor 11 names its blocker (${JSON.stringify(r)})`);
     await screenOk(page, errors, 'costing 390 money', { shift: true });
     await go(page, '?mock&role=approver&view=panel&issue=HL-21');
     await page.getByTestId('ledger').waitFor();
@@ -225,8 +225,8 @@ async function phone() {
 }
 
 /**
- * Retainage by floor (beats Procore Pay, whose retention release has no tie to punch proof): Megan sees VoltLine's $180
- * held on WO-122, releases floor 20 ($135, every item proven) once, and floor 11 stays held by the item she can open.
+ * Retainage by floor (beats Procore Pay, whose retention release has no tie to punch proof): Megan sees VoltLine's $130
+ * held on WO-122, releases floor 20 ($78, every item proven) once, and floor 11 stays held by the item she can open.
  * QA reads it (who may release is the server's check; the preview's person is a Jira admin, so tests/retention.test.ts
  * covers the refusal).
  */
@@ -236,15 +236,15 @@ async function retainage() {
     await page.locator(CERTIFY).waitFor({ timeout: 20000 });
     await page.getByTestId('bills-lines').click();
     await page.getByTestId('retainage').waitFor({ timeout: 20000 });
-    await chk(page, (await text(page, '[data-testid="retain-release-20"]')).trim() === 'Release $135 on floor 20', 'costing retainage: the releasable floor shows Release $135 on floor 20');
+    await chk(page, (await text(page, '[data-testid="retain-release-20"]')).trim() === 'Release $78 on floor 20', 'costing retainage: the releasable floor shows Release $78 on floor 20');
     const blk = (await text(page, '[data-testid="retain-blockers-11"]')).replace(/\s+/g, ' ').trim();
-    await chk(page, /^Held: HL-\d+ is open\.$/.test(blk), `costing retainage: floor 11 names the item that holds its $45 (${blk})`);
+    await chk(page, /^Held: HL-\d+ is open\.$/.test(blk), `costing retainage: floor 11 names the item that holds its $52 (${blk})`);
     await timed('cost-retain', () => page.getByTestId('retain-release-20').click(), visible(page, '[data-testid="retain-msg"]'));
-    await chk(page, /^\$135 released on floor 20\./.test((await text(page, '[data-testid="retain-msg"]')).trim()), 'costing retainage: $135 released on floor 20');
+    await chk(page, /^\$78 released on floor 20\./.test((await text(page, '[data-testid="retain-msg"]')).trim()), 'costing retainage: $78 released on floor 20');
     const again = await call(page, 'releaseRetainage', { woId: 'WO-122', floor: 'A-20' });
     await chk(page, again.ok && again.data.already && again.data.amount === 0, 'costing retainage: a second release moves nothing');
     const audit = await call(page, 'retainage', {});
-    await chk(page, audit.ok && audit.data.workorders[0].released === 135 && audit.data.workorders[0].held === 45, 'costing retainage: $135 released once, $45 still held');
+    await chk(page, audit.ok && audit.data.workorders[0].released === 78 && audit.data.workorders[0].held === 52, 'costing retainage: $78 released once, $52 still held');
     await call(page, 'setActingRole', { role: 'qa' });
     const qa = await call(page, 'retainage', {});
     await chk(page, qa.ok && qa.data.workorders.length === 1, 'costing retainage: QA reads the same retainage');

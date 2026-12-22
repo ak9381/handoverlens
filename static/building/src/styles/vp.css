@@ -16,7 +16,7 @@
 .hl-kpis.strip.hl-vp-strip .hl-kpi b { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
 .hl-kpis.strip.hl-vp-strip .hl-kpi span { font-size: var(--hl-fs-small); }
 .hl-vp-row .who .hl-recbar { display: flex; margin: var(--hl-s-050) 0 0; font-weight: 400; }
-.hl-vp-strip button.hl-kpi { font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background-color var(--hl-dur-1) var(--hl-ease); }
+.hl-vp-strip button.hl-kpi { font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .hl-vp-strip button.hl-kpi:hover { background: color-mix(in srgb, var(--hl-surface), var(--hl-text) 5%); }
 .hl-vp-strip button.hl-kpi[aria-expanded='true']:not(:focus-visible) { background: color-mix(in srgb, var(--hl-surface), var(--hl-accent) 8%); outline: 2px solid var(--hl-accent); outline-offset: -2px; }
 /* A number never breaks inside itself: "5 (56%)" may drop its share to a second line at the space, and a narrow strip
@@ -51,7 +51,7 @@
 
 .hl-vp-rows { border-top: 1px solid var(--hl-border); }
 .hl-vp-row { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(5rem, auto) 24px; gap: var(--hl-s-150); align-items: center; width: 100%; min-height: 40px; padding: var(--hl-s-100) 0; border: 0; border-bottom: 1px solid var(--hl-border); background: none; font: inherit; color: inherit; text-align: left; }
-button.hl-vp-row { cursor: pointer; transition: background-color var(--hl-dur-1) var(--hl-ease); }
+button.hl-vp-row { cursor: pointer; }
 button.hl-vp-row:hover { background: color-mix(in srgb, transparent, var(--hl-text) 4%); }
 button.hl-vp-row[aria-expanded='true'] { background: var(--hl-selected); }
 button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
@@ -63,9 +63,7 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
 
 .hl-vp-report { display: flex; flex-wrap: wrap; gap: var(--hl-s-150); align-items: center; }
 .hl-vp-how { margin: 0; flex-basis: 100%; order: -1; } /* first, on its own line: the report link that appears after a write never pushes it */
-.hl-vp-gadget { padding: var(--hl-s-150); gap: var(--hl-s-200); background: var(--hl-bg); min-height: 100%; }
-.hl-vp-gadget-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--hl-s-100); margin: 0; }
-.hl-vp-gadget-head .hl-link { text-decoration: underline; text-underline-offset: 3px; }
+.hl-vp-gadget { padding: var(--hl-s-300); gap: var(--hl-s-200); background: var(--hl-bg); min-height: 100%; }
 
 /* ---------- Contractor roll-up ---------- */
 .hl-rollup { padding: var(--hl-s-150) var(--hl-s-200) var(--hl-s-200); border-bottom: 1px solid var(--hl-border); background: var(--hl-surface); display: grid; gap: var(--hl-s-150); }
@@ -217,9 +215,3 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .hl-fixmarks li.priced { width: auto; grid-auto-flow: column; gap: 2px; padding: 0 6px; color: var(--hl-text); font-size: var(--hl-fs-micro); font-variant-numeric: tabular-nums; }
 .hl-fixmarks li.not { background: var(--hl-open-soft); color: var(--hl-open-text); }
 .hl-bell { display: inline-flex; align-self: center; color: var(--hl-subtle); }
-/* The gadget: the small tower (floors where a repair came back, red) beside the contractor record bars. */
-.hl-vp-gadget-body { display: flex; align-items: flex-start; gap: var(--hl-s-200); min-width: 0; }
-.hl-vp-gadget-body > .hl-vp-by { flex: 1 1 auto; min-width: 0; }
-.hl-vp-gadget-pic { flex: none; padding: var(--hl-s-050); border: 0; border-radius: var(--hl-r-xs); background: none; cursor: pointer; }
-.hl-vp-gadget-pic:hover { background: color-mix(in srgb, transparent, var(--hl-text) 5%); }
-.hl-vp-gadget-pic .hl-nextjob-tower { max-height: 160px; display: block; }

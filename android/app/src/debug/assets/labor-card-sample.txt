@@ -10,4 +10,4 @@ SSF1 card; step 5; state done; kind test; name Pressure test at 100 psi, held 15
 SSF1 card; step 6; state waiting; kind work; name Apply membrane, two coats, 4 in up the wall; photo Photo of both coats with the upturn visible; crew 2; material Membrane, 1.5, gal; qty Membrane area, sq ft
 SSF1 card; step 7; state done; kind test; name Ponding test; photo Photo of the marked water level at start and after 24 h; qty Membrane area, sq ft; reading in, max, 0.08; witness yes
 SSF1 card; step 8; state done; kind work; name Lay the mortar bed, retile, grout, photograph the finished area; photo Photo of the finished area; crew 2; material Thinset, 1, bag
-SSF1 labor; day 2026-11-25; notseen 2; withheld 640; currency USD; state rejected; reason Blurry
+SSF1 labor; day 2026-11-25; notseen 2; withheld 1440; currency USD; state rejected; reason Blurry

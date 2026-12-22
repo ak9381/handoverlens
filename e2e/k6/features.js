@@ -26,8 +26,8 @@ const ACTIONS = [
 // Bringing the demo back reloads 27 seeded punch items behind a progress line: a batch job a person watches, held to
 // the 3 s first-screen budget rather than the 1 s tap budget.
 const BATCH = ['demo-back'];
-// The gadget's Ask with Rovo off loads the whole SmartSnagFix page on its VP tab: a first screen, not a tap.
-const PAGE = ['vp-gadget-ask'];
+// The gadget's rules link loads the whole SmartSnagFix page on its Rework lens: a first screen, not a tap.
+const PAGE = ['vp-gadget-rules'];
 const t = thresholds(ACTIONS);
 for (const a of [...BATCH, ...PAGE]) t[`action_ms{action:${a}}`] = ['max<3000'];
 export const options = { scenarios: { features: browserScenario({ maxDuration: '6m' }) }, thresholds: t };
@@ -720,7 +720,7 @@ export async function vp() {
     // The headline (wave 2B): the reopen rate with its n and the rework dollars per trade, one sentence, the first thing on the page.
     const head = (await text(page, '[data-testid="vp-headline"]')).replace(/\s+/g, ' ').trim();
     const api = await call(page, 'getVpSummary', {});
-    ok(head === '5 of 8 proven items came back so far. All 5 were signed off with every step proven. Rework cost $1,100 in Plumbing.', `vp headline: under 30 closed the reopen rate is a count, said "so far", the gate at close from the items' history, the rework dollars by trade (${head})`);
+    ok(head === '5 of 8 proven items came back so far. All 5 were signed off with every step proven. Rework cost $8,000 in Plumbing.', `vp headline: under 30 closed the reopen rate is a count, said "so far", the gate at close from the items' history, the rework dollars by trade (${head})`);
     ok(api.ok && api.data.rework.gate.full.join() === 'HL-9,HL-14,HL-16,HL-21,HL-22' && !api.data.rework.gate.weak.length, `vp headline: the five that came back all closed with every step proven, from their own history (${api.ok ? JSON.stringify(api.data.rework.gate) : ''})`);
     // One demo clock: "as of" is today in the site's zone, the same day the asks, the headcount and the bills use.
     const asOf = (await text(page, '.hl-vp .asof, [data-testid="vp-view"] .asof')).trim();
@@ -728,7 +728,7 @@ export async function vp() {
     ok(api.ok && !!api.data.timeZone && asOf === `as of ${siteToday}`, `vp: "as of" is the site's today (${asOf}; site ${siteToday}, ${api.ok ? api.data.timeZone : ''})`);
     const proof = await text(page, '[data-testid="vp-cause-proof"]');
     ok(proof === 'Its only proof is a photo of the finished area.', `vp cause: the step 8 proof is said plainly, one photo and no witness or test (${proof})`);
-    ok(api.ok && api.data.rework.rate === '5 of 8' && api.data.rework.reopened.text === '5 of 8' && api.data.rework.byTrade.map((t) => `${t.text} ${t.trade}`).join() === '$1,100 Plumbing', `vp headline: the numbers are the service's own (${api.ok ? JSON.stringify([api.data.rework.rate, api.data.rework.reopened.text, api.data.rework.total.text]) : api.error.message})`);
+    ok(api.ok && api.data.rework.rate === '5 of 8' && api.data.rework.reopened.text === '5 of 8' && api.data.rework.byTrade.map((t) => `${t.text} ${t.trade}`).join() === '$8,000 Plumbing', `vp headline: the numbers are the service's own (${api.ok ? JSON.stringify([api.data.rework.rate, api.data.rework.reopened.text, api.data.rework.total.text]) : api.error.message})`);
     // The rework tower's code arrives after the numbers (the gadget never loads it); its frame holds the place.
     await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });
     const order = await page.evaluate(() => { const h = document.querySelector('[data-testid="vp-headline"]').getBoundingClientRect(); const t = document.querySelector('[data-testid="vp-tower"]').getBoundingClientRect(); const s = document.querySelector('[data-testid="vp-strip"]').getBoundingClientRect(); return h.bottom <= s.top + 1 && (t.right <= h.left + 1 || t.bottom <= h.top + 1) && h.top < innerHeight; });
@@ -736,7 +736,7 @@ export async function vp() {
     ok(order, 'vp headline: the building, the top line beside it, then the numbers');
     // Rework on the building: the five units where a repair came back are lit, 1302 with its dollars; a tap opens the item.
     const lit = await page.getByTestId('vp-tower').getAttribute('data-units');
-    ok(lit === '5' && (await until(page, () => /\$1,100/.test(document.querySelector('[data-testid="vp-tower"] [data-testid="money-tag-1302"], [data-testid="vp-tower"] [data-testid="money-cell-1302"]')?.textContent ?? ''), null, 15000)), `vp tower: 5 units lit, unit 1302 tagged $1,100 (${lit})`);
+    ok(lit === '5' && (await until(page, () => /\$8,000/.test(document.querySelector('[data-testid="vp-tower"] [data-testid="money-tag-1302"], [data-testid="vp-tower"] [data-testid="money-cell-1302"]')?.textContent ?? ''), null, 15000)), `vp tower: 5 units lit, unit 1302 tagged $8,000 (${lit})`);
     // Live 16 Dec: 1003's tag sat on 0903's (lit units on floors one above the other). They share one row now: no tag
     // covers another, and both units keep their own tag.
     const tags = await page.evaluate(() => [...document.querySelectorAll('[data-testid="vp-tower"] .hl-mtag')].map((b) => { const r = b.getBoundingClientRect(); return { f: b.dataset.testid.slice(10), l: r.left, r: r.right, t: r.top, b: r.bottom }; }));
@@ -749,7 +749,7 @@ export async function vp() {
     await page.getByTestId('drawer-close').click();
     const first = await text(page, '[data-testid="vp-num-provenFirstTime"]');
     const held = await text(page, '[data-testid="vp-num-held"]');
-    ok(/3 of 8/.test(first) && /\$4,340/.test(held) && /not yet certified/.test(held), `vp: the strip reads "3 of 8" proven first time and $4,340 held, recommended (${first.replace(/\s+/g, ' ')} | ${held.replace(/\s+/g, ' ')})`);
+    ok(/3 of 8/.test(first) && /\$21,360/.test(held) && /not yet certified/.test(held), `vp: the strip reads "3 of 8" proven first time and $21,360 held, recommended (${first.replace(/\s+/g, ' ')} | ${held.replace(/\s+/g, ' ')})`);
     const rules = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="vp-disc-"]')].map((l) => l.dataset.testid.slice(8)));
     ok(rules.filter((r) => r !== 'waiting_review').join(',') === 'comebacks_at_step,held_grew,crew_above_headcount', `vp: the rules find comebacks at one step, held money grew and crew above headcount, in rule order (${rules.join(', ')})`);
     await timed('vp-num-open', () => page.getByTestId('vp-num-provenFirstTime').click(), visible(page, '[data-testid="vp-num-items"] [data-testid="vp-key-HL-18"]'));
@@ -784,7 +784,7 @@ export async function vp() {
     await page.getByTestId('chain').waitFor();
     await openTrail(page, 'trail-open');
     const graph = await text(page, '[data-testid="trail"]');
-    ok((await count(page, '[data-testid="trail-node-HL-14"]')) === 1 && (await count(page, '[data-testid="trail-node-HL-19"]')) === 1 && /\$650 held/.test(graph) && (await count(page, '.hl-trail-svg .edge.dashed')) === 1, 'vp: HL-19\'s trail graph has HL-14 and HL-19, "$650 held" and one dashed comeback edge');
+    ok((await count(page, '[data-testid="trail-node-HL-14"]')) === 1 && (await count(page, '[data-testid="trail-node-HL-19"]')) === 1 && /\$4,200 held/.test(graph) && (await count(page, '.hl-trail-svg .edge.dashed')) === 1, 'vp: HL-19\'s trail graph has HL-14 and HL-19, "$4,200 held" and one dashed comeback edge');
     await timed('trail-pick', () => page.getByTestId('trail-node-HL-14').click(), () => until(page, () => {
       const b = document.querySelector('[data-testid="thread"] > li.picked[data-item="HL-14"]')?.getBoundingClientRect();
       return !!b && b.top >= 0 && b.bottom <= innerHeight;
@@ -796,11 +796,11 @@ export async function vp() {
     await context.close();
   }
 
-  // The gadget: the strip and the discrepancies, and none of the 3D code.
+  // The gadget (22 Dec): the project's estimate and a row per trade, and none of the 3D code.
   const g = await openPage(browser, '?mock&role=qa&view=gadget', '[data-testid="vp-gadget"]', { name: 'gadget' });
   try {
-    await timed('vp-gadget', async () => undefined, visible(g.page, '[data-testid="vp-gadget"] [data-testid="vp-strip"]'));
-    ok((await count(g.page, '[data-testid="vp-gadget"] [data-testid^="vp-disc-"]')) >= 3 && /3 of 8/.test(await text(g.page, '[data-testid="vp-num-provenFirstTime"]')), 'vp: the gadget shows the strip and the discrepancies');
+    await timed('vp-gadget', async () => undefined, visible(g.page, '[data-testid="vp-gadget"] [data-testid="vp-pf-HL"]'));
+    ok((await count(g.page, '[data-testid="vp-gadget"] [data-testid^="vp-gd-time-"]')) === 5 && /estimate/.test(await text(g.page, '[data-testid="vp-pf-estimate"]')), 'vp: the gadget shows the estimate and a bar per trade');
     const three = await loaded3d(g.page);
     ok(three.length === 0, `vp: the gadget loads no 3D code (${three.slice(0, 3).join(', ')})`);
     const errs = await g.errors();
@@ -809,12 +809,12 @@ export async function vp() {
     await g.context.close();
   }
 
-  // Rovo off (or not open in a gadget): Ask opens the VP tab instead.
+  // The rules link opens the Rework lens on the tower.
   const off = await openPage(browser, '?mock&role=qa&view=gadget&rovo=off', '[data-testid="vp-gadget"]', { name: 'gadget' });
   try {
-    await off.page.getByTestId('vp-ask-comebacks_at_step').waitFor();
-    await timed('vp-gadget-ask', () => off.page.getByTestId('vp-ask-comebacks_at_step').click(), visible(off.page, '[data-testid="dashboard"][data-tab="vp"] [data-testid="vp-strip"]'));
-    ok((await count(off.page, '[data-testid="vp-gadget"]')) === 0 && (await count(off.page, '[data-testid="dashboard"][data-tab="vp"]')) === 1, 'vp: with Rovo off the gadget\'s Ask opens the VP tab');
+    await off.page.getByTestId('vp-pf-rules').waitFor();
+    await timed('vp-gadget-rules', () => off.page.getByTestId('vp-pf-rules').click(), visible(off.page, '[data-testid="dashboard"][data-tab="vp"]'));
+    ok((await count(off.page, '[data-testid="vp-gadget"]')) === 0 && (await count(off.page, '[data-testid="dashboard"][data-tab="vp"]')) === 1, 'vp: the gadget\'s rules link opens the Rework lens');
     const errs = await off.errors();
     ok(errs.length === 0, `vp: no console errors on the gadget fallback (${errs.join(' | ')})`);
   } finally {

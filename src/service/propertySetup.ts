@@ -11,6 +11,7 @@ import { STARTER_PROCEDURES } from '../seed/starter';
 import { TRADE_NAMES } from '../core/scope';
 import type { Caller, Deps } from './ports';
 import type { BookPage } from '../core/propertyBook';
+import { DEFAULT_DEFECT_ALLOWANCE_PCT } from '../core/portfolio';
 
 export const PROCEDURE_LABEL = 'punchwalk-procedure';
 
@@ -26,6 +27,7 @@ export type PropertySummary = {
   procedures: { title: string; url: string }[];
   rulesPack?: string;
   serviceTargetDays: number;
+  defectAllowancePct: number;
   warranty?: { workmanship: number; systems: number; structural: number };
   /** Unit types that have a plan image (typeId to when it was added). */
   plans: Record<string, string>;
@@ -79,6 +81,7 @@ export class PropertySetup {
         procedures: procs.map((p) => ({ title: p.title, url: p.url })),
         rulesPack: s.rulesPack,
         serviceTargetDays: s.serviceTargetDays ?? 30,
+        defectAllowancePct: s.defectAllowancePct ?? DEFAULT_DEFECT_ALLOWANCE_PCT,
         ...(s.warranty ? { warranty: s.warranty } : {}),
         plans: Object.fromEntries(Object.entries(s.plans ?? {}).map(([t, r]) => [t, r.at])),
         crewMusters: s.crewMusters !== false,

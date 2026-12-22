@@ -69,7 +69,7 @@ async function b5() {
   }
 }
 
-/** B6: Unit 1401, HL-10: claimed 5, seen 3, allowed 2, and $960 held. */
+/** B6: Unit 1401, HL-10: claimed 5, seen 3, allowed 2, and $2,160 held. */
 async function b6() {
   const o = await openPage(browser, '?mock&reset&role=qa&view=panel&issue=HL-10', '[data-testid="chain"]', { name: 'b6' });
   const { page } = o;
@@ -77,7 +77,7 @@ async function b6() {
     await timed('b6-claim', () => page.getByTestId('decide-claim').waitFor({ timeout: 15000 }), visible(page, '[data-testid="claim-6"]'));
     const bars = await page.evaluate(() => [...document.querySelectorAll('[data-testid="claim-6"] [data-bar]')].map((b) => b.dataset.bar));
     ok(JSON.stringify(bars) === JSON.stringify(['Claimed', 'Seen on site', 'Allowed']), `b6: three bars, claimed, seen, allowed (${bars.join(', ')})`);
-    ok(/\$960/.test(await page.evaluate(() => document.querySelector('[data-testid="chain"]').innerText)), 'b6: the $960 held is on the block');
+    ok(/\$2,160/.test(await page.evaluate(() => document.querySelector('[data-testid="chain"]').innerText)), 'b6: the $2,160 held is on the block');
     const e = await closeAll(o);
     ok(e.length === 0, `b6: no console errors (${e.join(' | ')})`);
   } finally {
@@ -91,7 +91,7 @@ async function b7() {
   const { page } = o;
   try {
     await timed('b7-money', () => page.getByTestId('dash-tab-bills').click(), visible(page, '[data-testid="money-certify"]'));
-    ok((await words(page, '[data-testid="money-headline"]')) === '$2,060 is held of $2,754 billed on pay app 1.' && (await words(page, '[data-testid="money-certify"]')) === 'Certify $694', 'b7: $694 certifiable, $2,060 withheld of $2,754');
+    ok((await words(page, '[data-testid="money-headline"]')) === '$10,160 is held of $11,681.60 billed on pay app 1.' && (await words(page, '[data-testid="money-certify"]')) === 'Certify $1,521.60', 'b7: $1,521.60 certifiable, $10,160 withheld of $11,681.60');
     ok(await until(page, () => !!document.querySelector('[data-testid="money-tag-1302"], [data-testid="money-cell-1302"]'), null, 15000), 'b7: the building carries the dollars');
     await timed('b7-held', () => page.evaluate(() => document.querySelector('[data-testid="money-tag-1302"], [data-testid="money-cell-1302"]').click()), visible(page, '[data-testid="money-slot"]'));
     ok((await words(page, '[data-testid="money-slot"]')) === 'Step 6 photo', 'b7: the held unit shows the empty proof slot');
@@ -112,7 +112,7 @@ async function b8() {
   const { page } = o;
   try {
     const accept = page.getByTestId('decide-claim');
-    ok(/^Accept: pays 3 seen, \$320 over allowance/.test((await accept.textContent()).trim()), 'b8: the claim block leads with Accept, named for the money');
+    ok(/^Accept: pays 3 seen, \$720 over allowance/.test((await accept.textContent()).trim()), 'b8: the claim block leads with Accept, named for the money');
     await timed('b8-accept', () => accept.click(), () => visible(page, '[data-testid="decide-claim-why"]'));
     ok(true, 'b8: Accept asks for the reason on the same block');
     const e = await closeAll(o);

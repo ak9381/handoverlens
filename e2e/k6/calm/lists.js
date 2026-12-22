@@ -27,7 +27,9 @@ const BUDGET = {
   bills: { 390: [18, 33], 1440: [18, 33] },
   // 16 Dec: +1 control, the sixth row (the seeded phone capture's photo read is listed with the agent's calls).
   agent: { 390: [16, 6], 1440: [21, 10] },
-  'settings-contractors': { 390: [58, 55], 1440: [63, 59] },
+  // 22 Dec: +16 and +11 controls, every work order now has a schedule of values (WO-113's editor shows its four lines)
+  // and the defect allowance setting sits after the pay apps.
+  'settings-contractors': { 390: [74, 55], 1440: [74, 59] },
 };
 
 // innerText leaves out what a closed fold hides, so this is the text a person sees.
@@ -44,14 +46,14 @@ async function calmVp() {
       await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });
       ok((await count(page, '[data-testid="vp-strip"], [data-testid="vp-discrepancies"], [data-testid^="vp-row-"], [data-testid="vp-write-report"]')) === 0, `${w}px vp: no stat cells, rules list or table on the lens`);
       // The 3D tower draws its dollar tags a moment after its frame.
-      await until(page, () => /\$1,100/.test(document.querySelector('[data-testid="vp-tower"]')?.textContent ?? ''), null, 15000);
+      await until(page, () => /\$8,000/.test(document.querySelector('[data-testid="vp-tower"]')?.textContent ?? ''), null, 15000);
       const lens = await page.evaluate(() => {
         const r = (s) => document.querySelector(s)?.getBoundingClientRect();
         const [h, t, l] = [r('[data-testid="vp-headline"]'), r('[data-testid="vp-tower"]'), r('[data-testid="vp-list"]')];
         const scroller = [...document.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)).map((e) => e.scrollHeight - e.clientHeight);
         // The sheet (slice 1): the tower on the stage, the sentence and Rework list in the title block beside it (wide) or under it (narrow).
         // On a phone the stage keeps the other lenses' height (round 4): the sentence is on the first screen, Rework list after See all.
-        return { order: !!h && !!t && !!l && h.bottom <= l.top + 1 && (t.right <= h.left + 1 || t.bottom <= h.top + 1), bottom: Math.round((innerWidth < 1100 ? h : l)?.bottom ?? 9999), vh: innerHeight, extra: Math.max(0, document.scrollingElement.scrollHeight - innerHeight, ...scroller), money: /\$1,100/.test(document.querySelector('[data-testid="vp-tower"]')?.textContent ?? '') };
+        return { order: !!h && !!t && !!l && h.bottom <= l.top + 1 && (t.right <= h.left + 1 || t.bottom <= h.top + 1), bottom: Math.round((innerWidth < 1100 ? h : l)?.bottom ?? 9999), vh: innerHeight, extra: Math.max(0, document.scrollingElement.scrollHeight - innerHeight, ...scroller), money: /\$8,000/.test(document.querySelector('[data-testid="vp-tower"]')?.textContent ?? '') };
       });
       ok(lens.order && lens.money, `${w}px vp: the tower with the rework dollars, the sentence beside or under it, then Rework list`);
       ok(lens.bottom <= lens.vh && (w < 1100 || lens.extra <= lens.vh * 0.1), `${w}px vp: ${w < 1100 ? 'the sentence is on the first screen' : 'the lens fits about one screen'} (ends at ${lens.bottom} of ${lens.vh} px, ${lens.extra} px to scroll)`);
@@ -62,12 +64,12 @@ async function calmVp() {
       ok((await count(page, '[data-testid="vp-strip"] [data-testid^="vp-num-"]:not([data-testid="vp-num-retainage"])')) === 5, `${w}px vp: the five numbers are on screen`);
       // 17 Dec: the demo's retainage (VoltLine's certified Pay app #1) sits beside them, read only.
       const kept = (await text(page, '[data-testid="vp-num-retainage"]')).replace(/\s+/g, ' ').trim();
-      ok(kept === '$180 retainage, $135 can be released', `${w}px vp: retainage held and what can be released (${kept})`);
+      ok(kept === '$130 retainage, $78 can be released', `${w}px vp: retainage held and what can be released (${kept})`);
       ok((await count(page, '[data-testid="vp-discrepancies"] li .text')) === (await count(page, '[data-testid^="vp-disc-"]')), `${w}px vp: one sentence per out of line row`);
       const asks = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="vp-ask-"]')].map((b) => b.className));
       ok(asks.length >= 3 && asks.every((c) => /hl-link/.test(c) && !/hl-btn/.test(c)), `${w}px vp: one small text link per row to ask the agent, not a button (${asks.join(' | ')})`);
       ok(!/Pay app #1 line 3/.test(await drawnText(page, '[data-testid="vp-disc-held_grew"]')), `${w}px vp: held money's pay app lines are folded at first sight`);
-      ok(/^5 sources$/.test((await text(page, '[data-testid="vp-src-held_grew"] > summary')).trim()), `${w}px vp: the fold says how many sources (${await text(page, '[data-testid="vp-src-held_grew"] > summary')})`);
+      ok(/^6 sources$/.test((await text(page, '[data-testid="vp-src-held_grew"] > summary')).trim()), `${w}px vp: the fold says how many sources (${await text(page, '[data-testid="vp-src-held_grew"] > summary')})`);
       await foldOpens(page, `${w}px vp sources`, '[data-testid="vp-src-held_grew"] > summary', '[data-testid="vp-src-held_grew"] .src');
       ok(/WO-113 Pay app #1 line 3/.test(await drawnText(page, '[data-testid="vp-src-held_grew"]')), `${w}px vp: the open fold lists the pay app lines`);
       await noShift(page, `${w}px vp`);
@@ -87,7 +89,7 @@ async function calmBills() {
       await page.locator('[data-testid="ra-line-1"]').waitFor();
       withinBudget('bills', w, counts, BUDGET.bills, BEFORE.bills);
       const line = await drawnText(page, '[data-testid="ra-line-1"]');
-      ok(/\$640/.test(line) && /ready to certify/.test(line) && /held/.test(line) && (await count(page, '[data-testid="ra-line-1"] [data-testid="ra-linebar-1"]')) === 1, `${w}px bills: line 1 shows its amount, state and one bar (${line.replace(/\s+/g, ' ').slice(0, 120)})`);
+      ok(/\$1,440/.test(line) && /ready to certify/.test(line) && /held/.test(line) && (await count(page, '[data-testid="ra-line-1"] [data-testid="ra-linebar-1"]')) === 1, `${w}px bills: line 1 shows its amount, state and one bar (${line.replace(/\s+/g, ' ').slice(0, 120)})`);
       ok(!/not seen|Override|Accept/.test(line), `${w}px bills: reasons, Override and the claim are folded at first sight`);
       await foldOpens(page, `${w}px bills line 1`, '[data-testid="ra-fold-1"] > summary', '[data-testid="ra-ov-open-1"]');
       const open = await drawnText(page, '[data-testid="ra-line-1"]');

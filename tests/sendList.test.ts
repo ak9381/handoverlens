@@ -72,8 +72,8 @@ describe('sending AquaSeal their list', () => {
     const p = await m.svc.getContractorList(me, { company: CO });
     if (!p.ok) throw new Error(JSON.stringify(p));
     expect(p.data.items.map((i) => i.issueKey)).toEqual(['HL-2', 'HL-10', 'HL-19', 'HL-3']);
-    expect(p.data.items.find((i) => i.issueKey === 'HL-19')).toMatchObject({ held: 650, heldWhy: expect.stringMatching(/^\$650 waits for the step 6 photo(, late, was due [A-Z][a-z]{2} \d{1,2})?\.$/) });
-    expect(p.data.items.find((i) => i.issueKey === 'HL-10')?.held).toBe(960);
+    expect(p.data.items.find((i) => i.issueKey === 'HL-19')).toMatchObject({ held: 4200, heldWhy: expect.stringMatching(/^\$4,200 waits for the step 6 photo(, late, was due [A-Z][a-z]{2} \d{1,2})?\.$/) });
+    expect(p.data.items.find((i) => i.issueKey === 'HL-10')?.held).toBe(2160);
     // Items waiting on the builder's side with no money held are left off.
     expect(p.data.items.some((i) => i.issueKey === 'HL-17')).toBe(false);
     expect(p.data.sent).toBeUndefined();

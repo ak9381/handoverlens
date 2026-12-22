@@ -32,6 +32,8 @@ export type Settings = {
   possessionDate?: string;
   /** The builder's own response target for a warranty claim before any formal notice (days). Default 30. */
   serviceTargetDays?: number;
+  /** The defect-correction allowance, a percentage (0 to 25) of the project estimate (the BOQ). Default 5. */
+  defectAllowancePct?: number;
   /** The builder's warranty in years by kind of work (default 1/2/10). */
   warranty?: import('../core/rera').Warranty;
   /** The builder's own property (generated or from a unit list). Absent: the DemoDev tower, if seeded. */
