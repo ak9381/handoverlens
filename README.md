@@ -19,15 +19,16 @@ shows.
 
 ## Try it on your phone in one minute (no install, no account)
 
-Open **https://handoverlens-auditor.told-you-so.workers.dev** on your phone. Point the camera at a problem in a room,
-hold the button and say what is wrong, for example "water is coming out at the baseboard by the shower". You get:
+Open **https://handoverlens-auditor.told-you-so.workers.dev** on your phone and type a US ZIP code. Then point the
+camera at a problem in a room, hold the button and say what is wrong, for example "water is coming out at the baseboard by the shower". You get:
 
-- what the photo shows and whether it is safe right now, with one question if something is unclear
-- the trade it needs and the repair steps to ask the fixer for
-- fixers near you after you type a US ZIP code, nearest first
+- what the photo shows and whether it is safe right now, with up to two questions if something is unclear
+- the trade it needs and, for most trades, the repair steps to ask the fixer for
+- fixers near your ZIP code, nearest first (the fixers listed today are Skyline's made-up ones in Texas; other ZIP
+  codes get a map search)
 - for Texas and California ZIP codes, the owner's rights (information, not legal advice)
 
-Nothing you send is kept. The full product, with the Jira gate, the agents and the 3D tower, is the five-minute path below.
+Nothing you send is kept. The photo read has a daily limit, so if it says it is used up, try again tomorrow. The full product, with the Jira gate, the agents and the 3D tower, is the five-minute path below.
 
 ## Try it in five minutes
 
@@ -42,7 +43,7 @@ need to be its admin.
 3. Open the Jira work item **HL-3** and move it to **Done**, and Jira refuses with "Can't close HL-3: 6 of 8 steps
    left." If the HL project on your site already had items, the keys move up (on our site it is **HL-30**), so open
    the bathroom leak in Unit 1204 instead.
-4. Open **SmartSnagFix** in the right column under Details and press **Ask Penn**. Janus opens in Rovo chat and lists
+4. Open **SmartSnagFix** in the right column under Details and press **Ask Penn**. The button opens Janus in Rovo chat, which lists
    each missing step, with a link to the Confluence procedure.
 
 The full walk through every role is in [Try it, every role](#try-it-every-role-about-15-minutes).
@@ -325,8 +326,8 @@ without it crews and owners need a Jira seat.
     **Connections**, and connects **SmartSnagFix**. Until then the agents read the same record from the app and say so.
 
 **No install, on a phone.** A homeowner's page runs on the Worker at
-https://handoverlens-auditor.told-you-so.workers.dev. Point the camera at a problem, hold the button and say what is
-wrong, then type a US ZIP code to see fixers near it and the repair steps to ask for. Texas and California ZIP codes
+https://handoverlens-auditor.told-you-so.workers.dev. Type a US ZIP code, then point the camera at a problem, hold the
+button and say what is wrong, to see fixers near you and the repair steps to ask for. Texas and California ZIP codes
 also show the owner's rights (information, not legal advice). It needs no account and keeps nothing you send.
 
 ## How the film was made
@@ -341,7 +342,7 @@ app's own words and layout.
 | Check | Result |
 |---|---|
 | Unit tests (`npm test`) | **2,053 of 2,053 pass** |
-| Rovo action evals (`npm run evals`), fixed inputs through all 34 actions | **232 of 232 cases pass** |
+| Rovo action evals (`npm run evals`), fixed inputs through all 34 actions | **316 of 316 cases pass** |
 | Same input, same result (each action, 3 runs on 3 fresh sites) | identical, apart from clock times |
 | A caller with no SmartSnagFix role, naming the admin's account in the inputs | refused by every action |
 | Jira Done with a step missing, no plan, or a claim waiting | refused in every eval case |
