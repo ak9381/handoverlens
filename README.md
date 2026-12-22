@@ -40,7 +40,7 @@ walk through every role is in [Try it](#try-it-about-15-minutes).
 
 ## How it uses Atlassian
 
-Everything runs in one Forge app (Node 24 runtime), and each part sits where the work already happens.
+The core runs in one Forge app (Node 24 runtime), and each part sits where the work already happens. Two parts sit outside Forge: a Cloudflare Worker that runs the photo and video check (Google's open Gemma model) and serves the homeowner phone page, plus an Android capture app.
 
 - **Jira.** A Forge workflow validator on Done is the gate, so nothing that moves an item through this project's workflow can close an
   unproven repair.
@@ -199,7 +199,7 @@ Management is optional (without it, contractors and owners need a Jira seat).
 6. **Set up my own property** (link at the bottom of the Skyline sidebar). Pick **A building**, type a name, **Next**, **Use the Skyline drawings**, **Next** to see the rooms placed, and **Create**. Your property gets its own Confluence space. In **Rovo** pick **SmartSnagFix Penn** and ask "What rooms does unit 101 have?". To import a punch list, open **Settings**, then **Punch items**,, press **Download an example file**, then **Pick a CSV file** and **Import**. **Bring Skyline back** in **Settings** loads Skyline again.
 7. **The owner's view.** On Skyline, open the **Acting as** menu and pick the owner of **Unit 0504**: before and after photos, the steps done, and **Is it fixed?**.
 8. **The VP's view.** In Jira, open **Dashboards**, add the gadget **SmartSnagFix for the VP**, and read cost and days against the estimate by trade. Tap a trade, then a contractor, to drill down to its work orders. As the VP inside the app, the Rework lens on the tower names the step most comebacks fail at.
-9. **The phone pages.** A homeowner's page needs no account: open https://handoverlens-auditor.told-you-so.workers.dev on a phone, point at a problem, hold the button and say what is wrong, then type a ZIP code to see fixers near it. The crew's Android app (SmartSnagFix Capture) is in `android/` and signs in with the person's Atlassian account.
+9. **The phone pages.** A homeowner's page needs no account: open https://handoverlens-auditor.told-you-so.workers.dev on a phone, point at a problem, hold the button and say what is wrong, then type a ZIP code to see fixers near it. For Texas and California ZIP codes it also shows the rules that give owners rights (information, not legal advice); other ZIP codes get fixers and repair steps only. The crew's Android app (SmartSnagFix Capture) is in `android/` and signs in with the person's Atlassian account.
 10. **The agents by name.** In Rovo's agent list: **SmartSnagFix Penn**, **SmartSnagFix Janus**, **SmartSnagFix Iris**, **SmartSnagFix Portia**, **SmartSnagFix Vera** and **SmartSnagFix Tally** (see the table above). Each can open the matching screen on the SmartSnagFix page you have open.
 11. **Teamwork Graph memory.** A site admin opens **Atlassian Administration**, then **Connected apps**, then **Connections**, and connects **SmartSnagFix**. Until then the agents read the same record from the app and say so.
 
