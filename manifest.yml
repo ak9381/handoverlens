@@ -1552,8 +1552,8 @@ modules:
     - key: hl-graph
       name: SmartSnagFix
       icons:
-        light: https://raw.githubusercontent.com/ak9381/handoverlens/12bb4e6c51b39a09e688968bf8e0b84020e1ed26/static/building/public/hl-icon.svg
-        dark: https://raw.githubusercontent.com/ak9381/handoverlens/12bb4e6c51b39a09e688968bf8e0b84020e1ed26/static/building/public/hl-icon.svg
+        light: https://raw.githubusercontent.com/ak9381/smartsnagfix/12bb4e6c51b39a09e688968bf8e0b84020e1ed26/static/building/public/hl-icon.svg
+        dark: https://raw.githubusercontent.com/ak9381/smartsnagfix/12bb4e6c51b39a09e688968bf8e0b84020e1ed26/static/building/public/hl-icon.svg
       objectTypes:
         - atlassian:document
         - atlassian:customer-org
