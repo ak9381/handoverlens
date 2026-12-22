@@ -42,12 +42,6 @@ function PairRow({ n, est, act, estText, actText, actTone, onPick, testid, label
     <>
       <span className="who">
         <span className="name">{n.label}</span>
-        {(!!n.comebacks || !!n.provenFirstTime) && (
-          <span className="rec">
-            {!!n.comebacks && <span className="back">{n.comebacks} came back</span>}
-            {!!n.provenFirstTime && <span className="first">{n.provenFirstTime} proven first time</span>}
-          </span>
-        )}
       </span>
       <svg className="bars" aria-hidden="true" width="100%" height="40">
         {est !== undefined && <rect className={`tint t${n.slot}`} x="0" y="2" height="14" rx="3" width={w(est)} />}
@@ -134,7 +128,7 @@ function CostPie({ nodes, m, by, onPick }: { nodes: Node[]; m: (n: number) => st
 function TimeBars({ nodes, by, onPick }: { nodes: Node[]; by: string; onPick?: (n: Node) => void }) {
   const scale = Math.max(1, ...nodes.flatMap((n) => [n.plannedDays ?? 0, n.medianDays ?? 0]));
   const late = (n: Node) => n.medianDays !== undefined && n.plannedDays !== undefined && n.medianDays > n.plannedDays;
-  const words = (n: Node) => `${n.label}: ${n.plannedDays === undefined ? 'no planned days' : `planned ${days(n.plannedDays)}`}, ${n.medianDays === undefined ? 'no items yet' : `actual ${days(n.medianDays)}`}${late(n) ? ', late' : ''}${n.comebacks ? `, ${n.comebacks} came back` : ''}${n.provenFirstTime ? `, ${n.provenFirstTime} proven first time` : ''}`;
+  const words = (n: Node) => `${n.label}: ${n.plannedDays === undefined ? 'no planned days' : `planned ${days(n.plannedDays)}`}, ${n.medianDays === undefined ? 'no items yet' : `actual ${days(n.medianDays)}`}${late(n) ? ', late' : ''}`;
   return (
     <section className="hl-gd-panel" aria-label={`Days to fix by ${by}`} data-testid="vp-gd-time">
       <h3>Days to fix, estimated and actual</h3>

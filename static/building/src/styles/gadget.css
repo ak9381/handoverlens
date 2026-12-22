@@ -37,9 +37,6 @@ button.hl-gd-row { cursor: pointer; transition: background-color var(--hl-dur-1)
 button.hl-gd-row:hover { background: color-mix(in srgb, transparent, var(--hl-text) 5%); }
 .hl-gd-row .who { display: grid; gap: 2px; min-width: 0; }
 .hl-gd-row .name { font-weight: 600; font-size: 15px; line-height: 20px; overflow-wrap: anywhere; }
-.hl-gd-row .rec { display: grid; font-size: 12px; line-height: 16px; }
-.hl-gd-row .back { color: var(--hl-open-text); font-weight: 500; }
-.hl-gd-row .first { color: var(--hl-verified-text); font-weight: 500; }
 .hl-gd-row .bars { display: block; overflow: visible; }
 .hl-gd .val { font-size: 12px; fill: var(--hl-subtle); font-variant-numeric: tabular-nums; }
 .hl-gd .val.strong { fill: var(--hl-text); font-weight: 600; }
