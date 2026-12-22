@@ -292,8 +292,9 @@ export class FakeJira implements Jira {
   }
   /** Request descriptions the app rewrote (the phone's job card), by key. */
   descriptions = new Map<string, string>();
-  async setDescription(key: string, text: string) {
-    this.descriptions.set(key, text);
+  /** The text, then the folded lines as the phone reads them (the fold's own lines go away in plain text). */
+  async setDescription(key: string, text: string, folded?: string) {
+    this.descriptions.set(key, folded ? `${text}\n\n${folded}` : text);
   }
   /** Comments a customer posted on a request (the phone's SSF1 blocks), by comment id. */
   requestComments = new Map<string, { issueKey: string; author: string; body: string }>();

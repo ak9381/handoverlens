@@ -353,11 +353,15 @@ export class ForgeJira implements Jira {
   }
 
   /** Always as the app: the person whose write changed the chain may have no edit permission in the service project. */
-  async setDescription(issueKey: string, text: string) {
+  async setDescription(issueKey: string, text: string, folded?: string) {
+    const doc = adf(text);
+    // shortcut: the installed phone app reads the card from the description, so it stays there under a closed fold;
+    // move it to an issue property once the phone reads one.
+    if (folded) (doc.content as unknown[]).push({ type: 'expand', attrs: { title: 'For the SmartSnagFix phone app' }, content: adf(folded).content });
     const r = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}?notifyUsers=false`, {
       method: 'PUT',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fields: { description: adf(text) } }),
+      body: JSON.stringify({ fields: { description: doc } }),
     });
     if (!r.ok) throw new Error(`Description update failed (${r.status})`);
   }

@@ -102,10 +102,13 @@ export const DEFAULT_TENANT_UNIT = 'A-12-1204';
 const doorTodayKey = (accountId: string, unitId: string) => `doorToday:${accountId}:${unitId}`;
 const TENANT_ACTOR = (unitId: string) => `tenant:${unitId}`;
 /** The words at the top of a crew's repair request; the phone's job card follows them. */
-const portalIntro = (snag: Pick<Snag, 'issueKey' | 'lane'>) =>
-  snag.lane === 'quick'
-    ? `Fix it, then take an after photo here. Someone from the builder's team checks it.`
-    : `Record each repair step for ${snag.issueKey} here: a photo, and the reading where a step is a test. The approver approved the plan. Critical steps need a 30 second video.`;
+/** The one sentence the crew read above the step recorder: who, which item, where. The job card sits folded below it. */
+export const portalIntro = (snag: Pick<Snag, 'issueKey' | 'lane' | 'room'>, unit: string, contractor?: string) => {
+  const who = (s: string) => (contractor ? `${contractor}: ${s}` : s[0].toUpperCase() + s.slice(1));
+  return snag.lane === 'quick'
+    ? who(`fix ${snag.issueKey}, ${unit}, ${snag.room}, then add an after photo below. Someone from the builder's team checks it.`)
+    : who(`prove each step of ${snag.issueKey}, ${unit}, ${snag.room}, with a photo below. Critical steps need a short video.`);
+};
 /** The panel's button that brings an issue made straight in Jira into SmartSnagFix (static/building/src/Chain.tsx). */
 export const BRING_IN_BUTTON = 'Bring into SmartSnagFix';
 
@@ -246,10 +249,15 @@ export class HandoverService {
     const due = dueFor(externalView(c.snag), this.now(), unit?.handoverDate ?? s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
     const metaKey = `jobCard:${req}`;
     const stored = await this.store.getMeta<string>(metaKey);
-    const card = [chainCard(c, { unit: unitWords(unit, c.snag.unitId, s.property), due: due.dueAt?.slice(0, 10), door: !!s.doorCodes, done: DONE_STATES.includes(c.snag.state) || c.snag.state === 'signed' }), ...(labor ?? laborLinesOf(stored))].join('\n');
-    if (stored === card) return;
-    await this.deps.jira.setDescription(req, `${portalIntro(c.snag)}\n\n${card}`);
-    await this.store.putMeta(metaKey, card);
+    const words = unitWords(unit, c.snag.unitId, s.property);
+    const card = [chainCard(c, { unit: words, due: due.dueAt?.slice(0, 10), door: !!s.doorCodes, done: DONE_STATES.includes(c.snag.state) || c.snag.state === 'signed' }), ...(labor ?? laborLinesOf(stored))].join('\n');
+    const contractor = c.snag.woId ? (await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId)?.contractorName : undefined;
+    const intro = portalIntro(c.snag, words, contractor);
+    // Stored with the intro, so a card written before the intro changed is written again.
+    const text = `${intro}\n\n${card}`;
+    if (stored === text) return;
+    await this.deps.jira.setDescription(req, intro, card);
+    await this.store.putMeta(metaKey, text);
   }
 
   /** Owner reports: when the owner-facing status changes, post it on their portal request (JSM emails them). */
@@ -3157,7 +3165,7 @@ export class HandoverService {
         s.portal,
         snag.issueKey,
         `${snag.issueKey} ${snag.lane === 'quick' ? 'after photo' : 'repair steps'}, Unit ${snag.unitId.split('-').pop()} ${snag.room}${contractor ? ` (${contractor})` : ''}`,
-        portalIntro(snag),
+        portalIntro(snag, `Unit ${snag.unitId.split('-').pop()}`, contractor),
       );
       // The phone reads its job from the card under the intro.
       await this.refreshJobCard(snag.issueKey, key).catch(() => undefined);
@@ -3225,6 +3233,8 @@ export class HandoverService {
       const pc = await this.portalContractor(caller, p?.requestKey);
       if ('ok' in pc) return pc;
       const c = (await this.loadChain(pc.key))!;
+      // A request written before the short intro gets it now (a no-op when the card is current).
+      await this.refreshJobCard(pc.key, undefined, c).catch(() => undefined);
       const settings = await this.store.getSettings();
       if (c.snag.lane === 'quick') {
         const rec = latestRecords(c.records).get(1);

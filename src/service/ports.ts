@@ -241,8 +241,11 @@ export interface Jira {
   getIssueProperty(issueKey: string, propertyKey: string): Promise<unknown>;
   /** The work item's attachments and who added each (to check an iPhone scan's files belong to this item). */
   listAttachments(issueKey: string): Promise<JiraAttachment[]>;
-  /** Rewrites a work item's description only (the crew's repair request, with the phone's job card). As the app. */
-  setDescription(issueKey: string, text: string): Promise<void>;
+  /**
+   * Rewrites a work item's description only (the crew's repair request). As the app. folded: the phone's job card,
+   * kept in the description (the phone reads it there) but closed under a fold so the portal shows only the text.
+   */
+  setDescription(issueKey: string, text: string, folded?: string): Promise<void>;
 }
 
 export type JiraAttachment = { id: string; fileName: string; size: number; mimeType: string; author?: string };

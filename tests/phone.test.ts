@@ -2,7 +2,7 @@
 // Same record path as the portal (gates, photo checks, claims); the author comes from Jira, never from the block.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PhoneDesk } from '../src/service/phone';
 import { FakeConfluence, FakeJira, MemoryStore } from '../src/service/memory';
 import { formatBlock, frameName, parseBlock, photoName, readCard, type PhoneBlock } from '../src/core/phoneBlock';
@@ -218,7 +218,13 @@ describe('crew steps from the phone', () => {
     ctx.jira.descriptions.clear();
     await ctx.desk.getSnagChain(ADMIN, { issueKey: 'HL-3' });
     expect(ctx.jira.descriptions.size).toBe(0);
-    expect(before).toMatch(/^Record each repair step for HL-3 here/);
+    // The portal shows one sentence; the card is passed apart so the portal folds it away.
+    expect(before?.split('\n\n')[0]).toBe('AquaSeal Contractors: prove each step of HL-3, Unit 1204, Master bath, with a photo below. Critical steps need a short video.');
+    const set = vi.spyOn(ctx.jira, 'setDescription');
+    // A request written before the short sentence: opening it in the portal writes it again.
+    await ctx.store.putMeta('jobCard:DCP-1', 'old card');
+    expect((await ctx.desk.portalView({ accountId: CREW }, { requestKey: 'DCP-1' })).ok).toBe(true);
+    expect(set).toHaveBeenCalledWith('DCP-1', expect.not.stringContaining('SSF1'), expect.stringMatching(/^Phone job card/));
   });
 
   it('ignores ordinary comments, the app replies and other projects', async () => {
