@@ -1,11 +1,9 @@
 # SmartSnagFix
 
-**No proof, no close.** SmartSnagFix turns every defect found before handover (the day a builder gives the finished
+SmartSnagFix turns every defect found before handover (the day a builder gives the finished
 home to its owner) into a Jira item, a tracked task in Atlassian's work tracker. That item won't close until each step
 of the repair is proven against the company's own written procedure in Confluence, Atlassian's wiki. Jira refuses to
 mark it Done, Rovo agents (helpers built on Atlassian's AI assistant) explain why, and a person signs it off.
-
-*The phone captures the defect, Jira holds the gate, Rovo explains it, and a person signs.*
 
 I built it during Atlassian Codegeist 2026, starting on Mon Nov 30, 2026 with the first commit, as the commit history
 shows.
