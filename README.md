@@ -1,5 +1,11 @@
 # SmartSnagFix
 
+**SmartSnagFix makes Jira refuse to close a defect until every step of its repair is proven against the company's own
+procedure in Confluence and signed by someone who did none of the work, so the bill pays only for proven work and the
+VP can see what rework cost against the estimate.**
+
+*Rovo explains, the gate holds, and a person signs.*
+
 My family is in construction. My dad is a civil engineer and a developer, and before I became a software engineer I
 worked as a site engineer on a twenty-floor tower. Near the end of a building, every defect (a leak, a cracked tile, a
 socket in the wrong place) goes on the punch list, the list of repairs that must be done before owners move in. On my
@@ -18,13 +24,7 @@ of contract value before completion and about 0.76% once the corrections after c
 The people who carry this are the site engineers and approvers who sign repairs off, the costing engineer who pays the
 contractor's bill, the VP who answers for the budget, and the family living with the repair.
 
-**SmartSnagFix makes Jira refuse to close a defect until every step of its repair is proven against the company's own
-procedure in Confluence and signed by someone who did none of the work, so the bill pays only for proven work and the
-VP can see what rework cost against the estimate.**
-
-*Rovo explains, the gate holds, and a person signs.*
-
-## Try it in under three minutes
+## Try it first
 
 **No install, on a phone.** Open https://handoverlens-auditor.told-you-so.workers.dev as a homeowner would. Point the
 camera at something in your room, hold the button and say what is wrong, then type a US ZIP code. The page says how to
@@ -32,16 +32,18 @@ stay safe, what the state's rules give you (Texas and California), which fixers 
 ask the fixer for, so nobody pays for work that wasn't done. It needs no account and keeps nothing you send.
 
 **With the install link (in the submission).** Install on a site with Jira, Confluence and Rovo, open **Apps**, then
-**SmartSnagFix**, and press **Set up Skyline**. On a brand new site the setup takes a few minutes, once. Then open
-the Jira work item **HL-3** and move it to **Done**: Jira refuses with "Can't close HL-3: 6 of 8 steps left". Press
-**Ask SmartSnagFix** in the panel and Rovo lists each missing step with a link to the Confluence procedure. The full
+**SmartSnagFix**, and press **Set up Skyline**. Setup runs once and takes a few minutes on a new site, and after that
+the next two steps take about a minute. Open the Jira work item **HL-3** and move it to **Done**: Jira refuses with
+"Can't close HL-3: 6 of 8 steps left". If your keys differ, open the item for the bathroom leak in Unit 1204. Then
+press **Ask SmartSnagFix** in the panel and Rovo lists each missing step with a link to the Confluence procedure. The full
 walk through every role is in [Try it](#try-it-about-15-minutes).
 
 ## How it uses Atlassian
 
 Everything runs in one Forge app (Node 24 runtime), and each part sits where the work already happens.
 
-- **Jira.** A Forge workflow validator on Done is the gate, so no screen, script or agent can close an unproven repair.
+- **Jira.** A Forge workflow validator on Done is the gate, so nothing that moves an item through this project's workflow can close an
+  unproven repair.
   An issue panel and issue context show the steps; a project page and global page hold the 3D tower; a dashboard
   gadget, **SmartSnagFix for the VP**, shows cost and days against the estimate.
 - **Confluence.** Each repair procedure is a Confluence page, and every planned step quotes it. A content byline on the
@@ -49,8 +51,8 @@ Everything runs in one Forge app (Node 24 runtime), and each part sits where the
   handover records are written back as pages.
 - **Rovo agents.** Penn plans a repair from the procedure and cites each step. Janus explains why Jira refused Done and
   moves your open SmartSnagFix page to the item. Iris says what the photo and video check saw. Portia compares
-  contract terms with the rule they cite, for a person to review. Vera keeps each procedure page's status true to the
-  field. Tally is a Rovo agent connector: assign it to a Jira work item and it lists what the repair still needs.
+  contract terms with the rule they cite, for a person to review. Vera checks a procedure page on request and explains its
+  status, and never edits a step; a daily rule sets that status. Tally is a Rovo agent connector: assign it to a Jira work item and it lists what the repair still needs.
 - **Rovo skills and actions.** Three `rovo:skill` modules (closure playbook, procedure change from comebacks, site
   walk) and 34 actions any agent can call as tools.
 - **Jira Service Management.** Contractors and homeowners use a portal with no Jira seat to record steps and report
@@ -76,7 +78,7 @@ item and HL-37 is the HL-10 item in the steps below.</sub>
 
 - **HL-3** (bathroom leak, Unit 1204): move it to Done. Jira refuses: "Can't close HL-3: 6 of 8 steps left."
 - **SmartSnagFix Janus** in Rovo, with the SmartSnagFix page open beside it: ask why HL-3 can't close. The answer cites
-  each step of MS-WP-03, and a cursor named Janus moves the page to the unit.
+  each step of MS-WP-03 (the company's waterproofing repair procedure), and a cursor named Janus moves the page to the unit.
 - **HL-10** (Unit 1401): every step has a photo, but step 6 claims 5 crew against 3 seen on site and 2 allowed.
 - **MS-WP-03 in Confluence**: the SmartSnagFix byline lists the items fixed with it and which came back, and the
   page status says "Needs review" because 3 comebacks failed the same step.
@@ -100,7 +102,7 @@ The site engineer signs only what was proven. The costing engineer pays only for
 including the retainage, which is the share of every payment held back until the job is finished. The owner gets a
 repair that stays fixed, and when one does come back, the company's own procedure gets better.
 
-**What is different.** Punch list tools such as Procore and Fieldwire record who signed an item off. In our reading of
+**What is different.** Punch list tools such as Procore and Fieldwire record who signed an item off. In my reading of
 their public docs, they do not stop the system of record from closing the item until the company's own procedure is
 proven, they do not check a crew claim against a counted headcount before the bill is paid, and they do not price
 rework by trade against the defect allowance in the estimate.
@@ -113,7 +115,7 @@ flowchart TD
     B --> C["Rules sort it: unit, trade, severity, due date<br/>the site engineer accepts it"]
     C --> D["Routed to the contractor who covers that floor and trade<br/>Jira Service Management portal, no Jira seat"]
     D --> E["Penn in Rovo plans the repair from the Confluence procedure<br/>every step cited; an engineer approves"]
-    E --> F["Contractor records each step: photo, reading, crew, material<br/>critical steps: a 30 s video, read by the AI check"]
+    E --> F["Contractor records each step: photo, reading, crew, material<br/>critical steps: a 30 s video; a vision model reads six of its frames<br/>together with the contractor's spoken explanation"]
     F --> G["Site engineer approves, visits within 24 h, or rejects"]
     G --> H{"Jira Done<br/>(Forge workflow validator)"}
     H -- "a step unproven, a claim unchecked,<br/>or the signer did part of the work" --> I["Jira refuses, Janus in Rovo explains<br/>and moves your screen to the item"]
@@ -133,7 +135,7 @@ Agents explain, plan and move your screen. People approve, sign and pay.
 | SmartSnagFix Janus | Says why Jira refused Done and moves your screen to the item | Rovo, Jira, Forge Realtime |
 | SmartSnagFix Iris | Says what the photo and video check saw (Gemma 4 on Cloudflare Workers AI) | Rovo |
 | SmartSnagFix Portia | Compares contract terms and settings with the rule they cite, for a person to review (information only) | Rovo, Confluence rule pages |
-| SmartSnagFix Vera | Runs the procedure page check on request and explains it; never edits a step | Rovo, Confluence |
+| SmartSnagFix Vera | Runs the procedure page check on request and explains it; never edits a step, and a daily rule sets the status | Rovo, Confluence |
 | SmartSnagFix Tally | Assigned to a work item in Jira, lists what the repair still needs, by fixed rules | Rovo agent connector, Jira |
 
 Each item's record, its decisions and what each agent last said go into Teamwork Graph through a Forge connector, and
@@ -142,7 +144,9 @@ the agents read it back as their memory.
 ### The gate
 
 Every step of the company's Confluence procedure needs its proof: a stamped photo, a reading for tests, and a video
-check on the critical steps. Jira's own Done transition refuses anything less. Nobody approves or signs their own work,
+check on the critical steps. Jira's own Done transition refuses anything less. Small cosmetic items, which is anything that is not a leak, an
+electrical fault, a structural crack or a comeback, take a shorter lane: one after photo from the contractor, verified
+by someone who did not take it, and a site engineer can move any item to the full procedure before work starts. Nobody approves or signs their own work,
 and the server enforces that. In a repair, Jira moves twice: to In Progress when an engineer approves the plan, and to
 Done when someone who did none of the work signs. Rovo never decides and never sees the step photos: rules check those
 (the in-app time stamp, the capture time, a reuse fingerprint and the door code).
@@ -151,7 +155,7 @@ Done when someone who did none of the work signs. Rovo never decides and never s
 
 Crew and material claims are checked against the procedure's allowance and the headcount counted on site that day. An
 engineer accepts or rejects a claim with a reason before the item can close or the bill is paid. The contractor's pay
-application is checked line by line against what was proven, priced only at the customer's own rates. Retainage is
+application (the pay app, a contractor's monthly bill) is checked line by line against what was proven, priced only at the customer's own rates. Retainage is
 compared with the contract terms and the rule they cite, for a person to review.
 
 ### What the VP sees
@@ -187,16 +191,17 @@ Teamwork Graph scopes (Codegeist judge sites have Rovo). Step 1 and the refusals
 every Rovo answer needs Rovo, and the Confluence parts (procedure links, property book) need Confluence. Jira Service
 Management is optional (without it, contractors and owners need a Jira seat).
 
-1. Install from the install link (in the submission). In the install dialog, **tick Confluence** as well as Jira. A brand new site first shows Atlassian's own welcome screens (a welcome dialog, a cookie banner, "What kind of work do you do?"); they are Jira's, not the app's, so answer or close them. Open **Apps**, then **SmartSnagFix**, and press **Set up Skyline**: a 20-floor tower in Austin, Texas, with 27 punch items, the gate on Done and a contractor portal. While it loads, the line under the button says what it is doing; on a brand new site that takes a few minutes. If anything fails, press **Set up Skyline** again: it carries on where it stopped and never makes an item twice. You can also open **Jira settings → Apps → SmartSnagFix setup** and press **Run setup again**.
-2. Open the Jira work item **HL-3** and try to move it to **Done**. Jira refuses: "Can't close HL-3: 6 of 8 steps left." To see why, open **SmartSnagFix** in the right column under Details, then press **Ask SmartSnagFix**: Rovo lists each missing step, linked to the Confluence procedure page.
+1. Install from the install link (in the submission). In the install dialog, **tick Confluence** as well as Jira. A brand new site first shows Atlassian's own welcome screens (a welcome dialog, a cookie banner, "What kind of work do you do?"); they are Jira's, not the app's, so answer or close them. Open **Apps**, then **SmartSnagFix**, and press **Set up Skyline**: a 20-floor tower in Austin, Texas, with 27 punch items, the gate on Done and a contractor portal. While it loads, the line under the button says what it is doing; on a brand new site that takes a few minutes. If anything fails, press **Set up Skyline** again: it carries on where it stopped and never makes an item twice. You can also open **Jira settings**, then **Apps**, then **SmartSnagFix setup**, and press **Run setup again**.
+2. Open the Jira work item **HL-3** and try to move it to **Done**. Jira refuses: "Can't close HL-3: 6 of 8 steps left." If your keys differ, open the item for the bathroom leak in Unit 1204. To see why, open **SmartSnagFix** in the right column under Details, then press **Ask SmartSnagFix**: Rovo lists each missing step, linked to the Confluence procedure page.
 3. Open the work item **HL-10**. Every step has a photo, but step 6 claims **5 crew against an allowance of 2**, so Jira refuses Done again. In **Ask Rovo**, pick **SmartSnagFix Penn** and ask "Which claims are waiting for a check?", then accept the claim with a reason in the panel. On Skyline you act as the site engineer from the start. (The "Acting as" menu lets one person play every role; on your own property each person acts in their own role.) The item can now be signed.
 4. On HL-3, press the **Agents** button on the work item, search "SmartSnagFix Tally", press **Enable** if Jira asks: it lists what the repair is missing, by fixed rules with no AI model, and can't close anything. (Agents in Jira needs a paid Jira plan with Rovo.)
-5. In **Rovo**, pick **SmartSnagFix Penn**, attach a photo of something in your room and ask "Who fixes this?".
-6. **Set up my own property** (link at the bottom of the Skyline sidebar). Pick **A building**, type a name, **Next**, **Use the Skyline drawings**, **Next** to see the rooms placed, and **Create**. Your property gets its own Confluence space. In **Rovo** pick **SmartSnagFix Penn** and ask "What rooms does unit 101 have?". To import a punch list, open **Settings → Punch items**, press **Download an example file**, then **Pick a CSV file** and **Import**. **Bring Skyline back** in **Settings** loads Skyline again.
+5. In **Rovo**, pick **SmartSnagFix Penn**, attach a photo of something in your room and ask "Who fixes this?". This photo Rovo does read, unlike the step photos, which only rules check.
+6. **Set up my own property** (link at the bottom of the Skyline sidebar). Pick **A building**, type a name, **Next**, **Use the Skyline drawings**, **Next** to see the rooms placed, and **Create**. Your property gets its own Confluence space. In **Rovo** pick **SmartSnagFix Penn** and ask "What rooms does unit 101 have?". To import a punch list, open **Settings**, then **Punch items**,, press **Download an example file**, then **Pick a CSV file** and **Import**. **Bring Skyline back** in **Settings** loads Skyline again.
 7. **The owner's view.** On Skyline, open the **Acting as** menu and pick the owner of **Unit 0504**: before and after photos, the steps done, and **Is it fixed?**.
 8. **The VP's view.** In Jira, open **Dashboards**, add the gadget **SmartSnagFix for the VP**, and read cost and days against the estimate by trade. Tap a trade, then a contractor, to drill down to its work orders. As the VP inside the app, the Rework lens on the tower names the step most comebacks fail at.
 9. **The phone pages.** A homeowner's page needs no account: open https://handoverlens-auditor.told-you-so.workers.dev on a phone, point at a problem, hold the button and say what is wrong, then type a ZIP code to see fixers near it. The crew's Android app (SmartSnagFix Capture) is in `android/` and signs in with the person's Atlassian account.
 10. **The agents by name.** In Rovo's agent list: **SmartSnagFix Penn**, **SmartSnagFix Janus**, **SmartSnagFix Iris**, **SmartSnagFix Portia**, **SmartSnagFix Vera** and **SmartSnagFix Tally** (see the table above). Each can open the matching screen on the SmartSnagFix page you have open.
+11. **Teamwork Graph memory.** A site admin opens **Atlassian Administration**, then **Connected apps**, then **Connections**, and connects **SmartSnagFix**. Until then the agents read the same record from the app and say so.
 
 ## Evaluation
 
@@ -224,14 +229,14 @@ saved on a building site, and SmartSnagFix claims none.
 - `read:app-user-token`, `read:app-system-token`: so SmartSnagFix Tally reads as the person who asked.
 - A daily scheduled trigger (`hl-daily-nudge`): overdue items get a comment on their contractor's portal request, and each procedure page's status is checked against the field.
 - A web trigger (`hl-whatsapp`) for WhatsApp updates from contractors. Off unless a Jira admin sets it up; every call must carry a signature made with the shared secret from Settings.
-- Outside hosts, as listed on the [privacy page](https://smartsnagfix.told-you-so.workers.dev): the SmartSnagFix Worker on Cloudflare (the Auditor; it keeps reply text for 24 hours). The Auditor's reply is built by fixed rules; no AI model words it. The photo read goes through the same Worker (below). Room in 3D sends video frames to fal only with `ROOM_SCAN_VIDEO=on` and a fal key; it is off by default. WhatsApp (Meta, through a second Worker) is off unless set up. Because of the Worker, this version is not eligible for Runs on Atlassian.
+- Outside hosts, as listed on the [privacy page](https://smartsnagfix.told-you-so.workers.dev): the SmartSnagFix Worker on Cloudflare (it also answers for Tally and keeps reply text for 24 hours). Tally's reply is built by fixed rules; no AI model words it. The photo read goes through the same Worker (below). Room in 3D sends video frames to fal only with `ROOM_SCAN_VIDEO=on` and a fal key; it is off by default. WhatsApp (Meta, through a second Worker) is off unless set up. Because of the Worker, this version is not eligible for Runs on Atlassian.
 
 ### What leaves Atlassian
 
 | Service | What is sent | Why | Kept | When |
 |---|---|---|---|---|
-| Cloudflare Workers AI (Google's open Gemma 4 model; Mistral Small 3.1 if Gemma is busy), through our Worker "SmartSnagFix Auditor" | A cropped photo around the spot you pointed at, a small copy of the full frame, your spoken words, the room name. Later rounds: your answers as text, no photo | Says what it sees, which trade, any hazard, and asks one question | Nothing about the photo is kept by the Worker; Cloudflare states zero data retention for this model; the answer is saved on the Jira item (`handoverlens.look`) | On every phone capture with a photo (turn it off with the Forge variable `PHOTO_LOOK=off`) |
-| The same Worker (the Auditor) | The issue key; it reads `handoverlens.gate` or `handoverlens.look` with the asking user's token | Answers "what is missing" or "read the photo" | Reply text for 24 hours | When someone assigns or mentions the Auditor |
+| Cloudflare Workers AI (Google's open Gemma 4 model; Mistral Small 3.1 if Gemma is busy), through my Cloudflare Worker | A cropped photo around the spot you pointed at, a small copy of the full frame, your spoken words, the room name. Later rounds: your answers as text, no photo | Says what it sees, which trade, any hazard, and asks one question | Nothing about the photo is kept by the Worker; Cloudflare states zero data retention for this model; the answer is saved on the Jira item (`handoverlens.look`) | On every phone capture with a photo (turn it off with the Forge variable `PHOTO_LOOK=off`) |
+| The same Worker, answering for Tally | The issue key; it reads `handoverlens.gate` or `handoverlens.look` with the asking user's token | Answers "what is missing" or "read the photo" | Reply text for 24 hours | When someone assigns or mentions Tally |
 | fal.ai (Meta's VGGT), through the same Worker | 8 to 32 still frames from a room video | Builds a rough 3D room | A job ID for 24 hours | Off unless `ROOM_SCAN_VIDEO=on` and a fal key |
 
 The photo read needs nothing from a site admin: the Worker uses the app owner's own Workers AI and Images bindings, with no key. It uses no new Forge scope: the capture trigger calls the existing remote with `invokeRemote`, and the answer comes back on the comment trigger (`avi:jira:commented:issue`, read with `read:jira-work`). The phone contract is in [docs/photo-look-contract.md](docs/photo-look-contract.md).
@@ -255,11 +260,11 @@ Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/di
 
 - All data is made up: the Skyline property, people, contractors, fixers, bills, rates and numbers. Repair prices are set at typical US levels so every screen agrees, but they are invented, and so is each BOQ. The photos in the app and in the video, and the voice in the video, are AI-generated. Procedures name public codes only (ANSI A118.10, ASTM D5957, NFPA 70, the International Plumbing Code); no code text is copied, and limits are illustrative.
 - The 5% defect allowance is a default setting that each company changes to its own figure, not an industry number.
-- Rule numbers come from statute mirrors (texas.public.law, california.public.law); the official legislature pages did not load for us. Information only, not legal advice.
+- Rule numbers come from statute mirrors (texas.public.law, california.public.law); the official legislature pages did not load for me. Information only, not legal advice.
 - The photo read is a first read, never a diagnosis; a person confirms the trade. It uses Google's open Gemma 4 vision model (Apache 2.0) on Cloudflare Workers AI, with Mistral Small 3.1 (Apache 2.0) if Gemma is busy. No Claude or OpenAI model runs in the product. Rovo agents use the reading with Jira history; Rovo itself does not see the image.
 - Setup can't create the owner request type through the API (it needs rights the app doesn't ask for); setup says how to add "Report a problem in my home" by hand in one minute.
 - Crew and material allowances in the Skyline procedures are illustrative, not industry figures.
-- Scale: the bill check reads one precomputed snapshot per work order, kept current on every write. A load test on made-up data (500 punch items, 300 schedule of values lines, a 150-line pay application, 90 days of headcounts) keeps each bill request under 20 store reads.
+- Scale: the bill check reads one precomputed snapshot per work order, kept current on every write. A load test on made-up data (500 punch items, 300 schedule of values lines (the contract's priced list of work that each bill is measured against), a 150-line pay application, 90 days of headcounts) keeps each bill request under 20 store reads.
 - SmartSnagFix claims no savings. Amounts come only from rates the customer enters; withheld is the amount an engineer has not accepted yet. Contractor records are counts from stored items. "Who can fix this" orders contractors by those counts and by distance; a person picks.
 - The VP gadget shows one project today (Skyline, or your own property); more projects would show as more rows.
 - Two people acting on the same step of the same item in the same second: the last write wins, both are kept in the audit trail, and the gate still checks the full chain before anything closes.
