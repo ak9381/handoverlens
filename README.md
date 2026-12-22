@@ -8,7 +8,7 @@ mark it Done, Rovo agents (helpers built on Atlassian's AI assistant) explain wh
 I built it during Atlassian Codegeist 2026, starting on Mon Nov 30, 2026 with the first commit, as the commit history
 shows.
 
-- **Film (4:54):** [YOUTUBE_LINK](YOUTUBE_LINK)
+- **Film (4:54):** [https://youtu.be/juzOyzgS_GM](https://youtu.be/juzOyzgS_GM)
 - **Install:** the install link in the submission (a production Forge deployment for Jira and Confluence).
 - **Built for:** Codegeist 2026, Apps for Specialized Industries, Best Agents bonus.
 - **Atlassian:** Forge (Atlassian's platform for apps that run inside its products), Jira (a workflow validator, which
