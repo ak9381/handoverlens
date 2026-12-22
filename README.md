@@ -92,11 +92,17 @@ Price are site engineers, and Ray Kim runs AquaSeal, the plumbing contractor.
 2. **Sort.** Carter, a Jira trigger with fixed word rules, files it as plumbing and routes it to AquaSeal, which covers
    plumbing on floors 11 to 20. The word "seeping" puts it on the full repair lane, where every step needs proof, while
    "Paint is peeling" would take the quick lane, which needs only one after photo.
+
+   <img src="docs/screenshots/g16-01-capture.jpg" width="49%" alt="The capture app pins the spot the finger points at in unit 1204"> <img src="docs/screenshots/g16-02-carter.jpg" width="49%" alt="Carter files the new Jira item as plumbing for the contractor on floors 11 to 20">
+
 3. **Photo read.** Iris reads the photo and asks the one question it can't answer from the picture.
 4. **Plan.** In Rovo, Penn finds the leak repair procedure in Confluence and drafts the cause and all eight steps. If
    you ask it to skip the ponding test (flooding the shower floor to prove it holds water), it refuses, because every
    step on that page is required. The site engineer records the cause, prefilled from Penn's draft, and Morgan confirms
    it and approves the plan.
+
+   <img src="docs/screenshots/g16-03-penn.jpg" width="70%" alt="Penn in Rovo refuses to skip the ponding test">
+
 5. **Proof.** AquaSeal's crew works in the Jira Service Management portal, so they need no Jira seat, and each step
    needs a photo. A photo used before is refused by its SHA-256 hash (a fingerprint of the file), and its EXIF time
    (the time the camera writes inside the photo) is checked. The two tests carry limits. In the pressure test the pipe
@@ -106,22 +112,37 @@ Price are site engineers, and Ray Kim runs AquaSeal, the plumbing contractor.
 6. **Video check.** On critical steps the crew films a short clip and says what they did. Iris reads six frames along
    with the crew's words and marks the step green or suspicious, so when the gauge can't be read in the last frame, it
    marks it suspicious and points to that frame. The site engineer then approves, visits within 24 hours, or rejects.
+
+   <img src="docs/screenshots/g16-04-portal.jpg" width="49%" alt="The crew portal refuses a reused photo"> <img src="docs/screenshots/g16-05-video-check.jpg" width="49%" alt="Iris marks the pressure test video suspicious">
+
 7. **Rules.** If someone edits the procedure in Confluence and cuts the ponding test from 24 hours to 10 minutes,
    Portia flags it, because IPC §312.9 (the International Plumbing Code) asks for at least 15 minutes and clause 11.3
    of the Skyline subcontract terms asks for at least 24 hours. Morgan or a Jira admin must acknowledge the flag.
+
+   <img src="docs/screenshots/g16-06-portia.jpg" width="70%" alt="Portia flags the shortened ponding test against IPC 312.9 and clause 11.3">
+
 8. **Refusal.** Try to close the item early and Jira refuses with "Can't close HL-30: 6 of 8 steps left." Janus lists
    each step with its link, and Tally, which runs outside Atlassian, gives the same answer as a second check. Belle
    reminds the crew once a day on their portal request, and Archie writes every step and every agent's answer into
    Teamwork Graph.
 9. **Money.** Pay app #1 on WO-113 bills $11,681.60. Of that, $1,521.60 is ready to pay and $10,160 is held, for crew
    not seen on site, work not yet proven, and work that came back.
+
+   <img src="docs/screenshots/g16-09-money.jpg" width="70%" alt="Pay app 1 on WO-113: $1,521.60 ready, the rest held with a reason on each line">
+
 10. **Sign and hand over.** Once every step is proven, the site engineer signs, Jira closes the item, and its unit
     turns green on the 3D tower.
 11. **Comeback.** If the owner taps "Is it fixed? No", a linked item opens and the site engineer marks the step that
     failed. After 3 comebacks on the same step in 90 days, Vera marks the Confluence page Needs review, and once
     Morgan approves a new step, every future repair gets it.
+
+   <img src="docs/screenshots/g16-10-vera.jpg" width="70%" alt="Vera explains why the procedure is marked Needs review">
+
 12. **The VP.** A Jira dashboard gadget shows what rework cost against the estimate, by trade, contractor and work
     order.
+
+   <img src="docs/screenshots/g16-11-vp.jpg" width="70%" alt="The VP dashboard gadget with rework cost by trade and contractor">
+
 
 ## The agents
 
@@ -173,6 +194,8 @@ with a link for each step. Janus quotes that answer unchanged, so you read that 
 missing step linked to its Confluence page, and the call is written to the log.
 
 ## How it uses Atlassian
+
+![How SmartSnagFix fits together: phones on site feed a Jira item and the Jira Service Management portal; a workflow validator on Done holds the item; Confluence holds the procedures and rules; five Rovo agents call 34 fixed actions; rule helpers and Teamwork Graph sit beside them; only two calls leave Atlassian, to Cloudflare Workers for Iris and Tally](docs/screenshots/g16-00-architecture.png)
 
 The core is one Forge app running on Node 24 (the JavaScript server engine), and each part sits where the work already
 happens. Each Forge module below is one place the app plugs into an Atlassian product.
