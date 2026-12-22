@@ -17,6 +17,18 @@ shows.
   seat) and Teamwork Graph (Atlassian's shared map of work across its apps, fed by a connector).
 - **Run it locally:** `npm ci && npm test`, with no Atlassian site needed. See [Run it locally](#run-it-locally-no-atlassian-site-needed).
 
+## Try it on your phone in one minute (no install, no account)
+
+Open **https://handoverlens-auditor.told-you-so.workers.dev** on your phone. Point the camera at a problem in a room,
+hold the button and say what is wrong, for example "water is coming out at the baseboard by the shower". You get:
+
+- what the photo shows and whether it is safe right now, with one question if something is unclear
+- the trade it needs and the repair steps to ask the fixer for
+- fixers near you after you type a US ZIP code, nearest first
+- for Texas and California ZIP codes, the owner's rights (information, not legal advice)
+
+Nothing you send is kept. The full product, with the Jira gate, the agents and the 3D tower, is the five-minute path below.
+
 ## Try it in five minutes
 
 You need an Atlassian Cloud site (your company's online Atlassian workspace) with Jira, Confluence and Rovo, and you
