@@ -35,12 +35,12 @@ need to be its admin.
 
 The full walk through every role is in [Try it, every role](#try-it-every-role-about-15-minutes).
 
-| Jira refuses Done | Rovo says why, cited | Every agent call is logged |
+| Jira refuses Done | Janus says why, with links | Agents on the tower |
 |---|---|---|
-| ![Live on a Jira Cloud site, production install: Jira's transition fails on HL-30 (the HL-3 Skyline item) with "Can't close HL-30: 6 of 8 steps left", next to the SmartSnagFix panel showing two proven steps and six locked](docs/screenshots/live-jira-refuses.jpg) | ![Live on a Jira Cloud site, production install: asked "Why can't HL-30 close?", the SmartSnagFix agent in Rovo lists each missing step with a link to the Confluence procedure and ends "Waiting on AquaSeal Contractors: record step 3."](docs/screenshots/live-rovo-explains.jpg) | ![Live on a Jira Cloud site, production install: the Agent activity tab on the SmartSnagFix app page lists each Rovo call, here explain-block on HL-30 with the procedure step it cited](docs/screenshots/live-agent-activity.jpg) |
+| ![On the live Jira site: moving HL-30 to Done fails with "Can't close HL-30: 6 of 8 steps left"](docs/screenshots/g16-07-jira-refuses.jpg) | ![In Rovo, Janus answers "Why can't HL-30 close?" with each missing step linked to the Confluence procedure](docs/screenshots/g16-08-janus.jpg) | ![The Agents lens on the 3D tower shows which agent worked on which unit and what each filed in Teamwork Graph](docs/screenshots/g16-12-agents.jpg) |
 
-<sub>These come from a live Jira Cloud site with the production install. Skyline's keys there start at HL-30, so HL-30
-is the HL-3 item and HL-37 is the HL-10 item.</sub>
+<sub>From the live Jira Cloud site with the production install, captured on 22 Dec 2026. Skyline's keys there start at
+HL-30, so HL-30 is the HL-3 item.</sub>
 
 ### What to look at on Skyline
 
