@@ -118,7 +118,7 @@ resolver.define('doorCodes', async (req: Req) => service().doorCodes(caller(req)
 resolver.define('setDoorCodes', async (req: Req) => service().setDoorCodes(caller(req), req.payload));
 resolver.define('reviewClaim', async (req: Req) => service().reviewClaim(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('requestClose', async (req: Req) => service().requestClose(caller(req), { issueKey: issueKeyOf(req) }));
-resolver.define('signAndClose', async (req: Req) => service().signAndClose(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('signAndClose', async (req: Req) => service().signAndClose(caller(req), { issueKey: issueKeyOf(req), demoOverride: req.payload?.demoOverride === true }));
 resolver.define('draftPayer', async (req: Req) => service().draftPayerFor(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('reviewPayer', async (req: Req) => service().reviewPayer(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('createHandoverReport', async (req: Req) => service().createHandoverReport(caller(req), { issueKey: issueKeyOf(req) }));
