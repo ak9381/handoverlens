@@ -8,7 +8,7 @@ mark it Done, Rovo agents (helpers built on Atlassian's AI assistant) explain wh
 I built it during Atlassian Codegeist 2026, starting on Mon Nov 30, 2026 with the first commit, as the commit history
 shows.
 
-- **Film (4:54):** [https://youtu.be/juzOyzgS_GM](https://youtu.be/juzOyzgS_GM)
+- **Film (4:56):** [https://youtu.be/juzOyzgS_GM](https://youtu.be/juzOyzgS_GM)
 - **Install:** the install link in the submission (a production Forge deployment for Jira and Confluence).
 - **Built for:** Codegeist 2026, Apps for Specialized Industries, Best Agents bonus.
 - **Atlassian:** Forge (Atlassian's platform for apps that run inside its products), Jira (a workflow validator, which
@@ -331,7 +331,7 @@ also show the owner's rights (information, not legal advice). It needs no accoun
 
 ## How the film was made
 
-The film runs 4:54, and the voice is an AI voice from ElevenLabs. A few clips and images were generated with
+The film runs 4:56, and the voice is an AI voice from ElevenLabs. A few clips and images were generated with
 ElevenLabs (Veo 3.1 for video, Nano Banana for images), such as the shots of the building and the crew at work. The
 rest is live footage of the product on our Atlassian dev site, and the phone screens in the film are drawn using the
 app's own words and layout.
