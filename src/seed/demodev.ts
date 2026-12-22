@@ -96,6 +96,12 @@ export const PROCEDURES: ProcedureDef[] = [
   },
 ];
 
+// Planned days per step (22 Dec), typical durations for a repair in an occupied unit: the time estimate the VP's
+// dashboard holds each item to. MS-WP-03 comes to 7.5 days (the membrane and its cure take 2, the ponding test 1);
+// MS-EL-02 to 1.3 days. Written to the Planned days column of each procedure page.
+const PLANNED_DAYS: Record<string, number[]> = { 'MS-WP-03': [0.5, 1, 0.5, 0.5, 0.5, 2, 1, 1.5], 'MS-EL-02': [0.1, 0.1, 0.5, 0.1, 0.3, 0.1, 0.1] };
+for (const p of PROCEDURES) p.steps.forEach((st, i) => { const d = PLANNED_DAYS[p.procedureId]?.[i]; if (d !== undefined) st.plannedDays = d; });
+
 // Fictional demo rates (USD) at typical US loaded levels (22 Dec: a trade crew day near $90 an hour), labelled as
 // such wherever an amount shows: labor per
 // person-day, material per unit. Thinset has no rate on purpose, so the bill check shows "no rate" instead of guessing.

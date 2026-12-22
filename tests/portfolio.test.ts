@@ -1,6 +1,8 @@
 // The VP gadget's estimate, allowance per trade and days to sign-off (src/core/portfolio.ts).
 import { describe, expect, it } from 'vitest';
-import { allowanceByTrade, boqTotal, daysByTrade, heldByWo, issuedCharges, projectEstimate, tradeHealth } from '../src/core/portfolio';
+import { allowanceByTrade, boqTotal, daysByTrade, heldByWo, issuedCharges, plannedBy, projectEstimate, tradeHealth } from '../src/core/portfolio';
+import { parseProcedurePage, renderProcedurePage } from '../src/core/procedure';
+import { PROCEDURES } from '../src/seed/demodev';
 import type { Snag } from '../src/core/types';
 import type { LedgerEntry } from '../src/core/ledger';
 
@@ -65,8 +67,8 @@ describe('back charges and trade rows', () => {
       { ...WOS[3], contractorName: 'Air', floorFrom: 1, floorTo: 20 },
     ];
     const rows = tradeHealth({
-      wos: TREE, pct: 5, reworkByWo: { W1: 110, W2: 20 }, heldByWo: { W1: 40, W4: 200.5 }, now, targetDays: 30,
-      snags: [snag({ signedAt: '2026-12-03T00:00:00Z' }), snag({ woId: 'W2', signedAt: '2026-12-11T00:00:00Z' }), snag({ woId: 'W2', state: 'in_progress' })],
+      wos: TREE, pct: 5, reworkByWo: { W1: 110, W2: 20 }, heldByWo: { W1: 40, W4: 200.5 }, now, planned: { A: 7.5, B: 7.5, C: 1.3 },
+      snags: [snag({ issueKey: 'A', signedAt: '2026-12-03T00:00:00Z' }), snag({ issueKey: 'B', woId: 'W2', signedAt: '2026-12-11T00:00:00Z' }), snag({ issueKey: 'C', woId: 'W2', state: 'in_progress' })],
       rollups: [
         { trade: 'Plumbing', contractor: 'Aqua', comebacks: c(2), provenFirstTime: c(1) },
         { trade: 'Plumbing', contractor: 'Pipe', comebacks: c(1), provenFirstTime: c(3) },
@@ -75,14 +77,31 @@ describe('back charges and trade rows', () => {
     });
     // HVAC holds 200.50, more than Plumbing's 130 rework plus 40 held: it comes first.
     expect(rows.map((r) => r.trade)).toEqual(['HVAC', 'Plumbing', 'Electrical']);
-    // Plumbing's days: 2, 10 and 20 (open, counted to now): median 10.
-    expect(rows[1]).toMatchObject({ trade: 'Plumbing', boq: 1500, allowance: 75, actual: 130, held: 40, medianDays: 10, targetDays: 30, comebacks: 3, provenFirstTime: 4, contractor: 'Aqua' });
+    // Plumbing's days: 2, 10 and 20 (open, counted to now): median 10; planned 7.5, 7.5 and 1.3: median 7.5.
+    expect(rows[1]).toMatchObject({ trade: 'Plumbing', boq: 1500, allowance: 75, actual: 130, held: 40, medianDays: 10, plannedDays: 7.5, comebacks: 3, provenFirstTime: 4, contractor: 'Aqua' });
     expect(rows[1].contractors).toEqual([
-      { contractor: 'Aqua', boq: 1200, allowance: 60, actual: 110, held: 40, medianDays: 2, targetDays: 30, comebacks: 2, provenFirstTime: 1, wos: [{ woId: 'W1', floors: 'floors 1 to 10', boq: 1200, allowance: 60, actual: 110, held: 40, medianDays: 2, targetDays: 30 }] },
-      { contractor: 'Pipe', boq: 300, allowance: 15, actual: 20, held: 0, medianDays: 15, targetDays: 30, comebacks: 1, provenFirstTime: 3, wos: [{ woId: 'W2', floors: 'floors 11 to 20', boq: 300, allowance: 15, actual: 20, held: 0, medianDays: 15, targetDays: 30 }] },
+      { contractor: 'Aqua', boq: 1200, allowance: 60, actual: 110, held: 40, medianDays: 2, plannedDays: 7.5, comebacks: 2, provenFirstTime: 1, wos: [{ woId: 'W1', floors: 'floors 1 to 10', boq: 1200, allowance: 60, actual: 110, held: 40, medianDays: 2, plannedDays: 7.5 }] },
+      { contractor: 'Pipe', boq: 300, allowance: 15, actual: 20, held: 0, medianDays: 15, plannedDays: 4.4, comebacks: 1, provenFirstTime: 3, wos: [{ woId: 'W2', floors: 'floors 11 to 20', boq: 300, allowance: 15, actual: 20, held: 0, medianDays: 15, plannedDays: 4.4 }] },
     ]);
-    expect(rows[2]).toEqual({ trade: 'Electrical', boq: 500, allowance: 25, actual: 0, held: 0, targetDays: 30, comebacks: 0, provenFirstTime: 0, contractors: [{ contractor: 'Volt', boq: 500, allowance: 25, actual: 0, held: 0, targetDays: 30, comebacks: 0, provenFirstTime: 0, wos: [{ woId: 'W3', floors: 'all floors', boq: 500, allowance: 25, actual: 0, held: 0, targetDays: 30 }] }] });
+    expect(rows[2]).toEqual({ trade: 'Electrical', boq: 500, allowance: 25, actual: 0, held: 0, comebacks: 0, provenFirstTime: 0, contractors: [{ contractor: 'Volt', boq: 500, allowance: 25, actual: 0, held: 0, comebacks: 0, provenFirstTime: 0, wos: [{ woId: 'W3', floors: 'all floors', boq: 500, allowance: 25, actual: 0, held: 0 }] }] });
     // An empty project has no trades.
-    expect(tradeHealth({ wos: [], pct: 5, reworkByWo: {}, heldByWo: {}, snags: [], now, targetDays: 30, rollups: [] })).toEqual([]);
+    expect(tradeHealth({ wos: [], pct: 5, reworkByWo: {}, heldByWo: {}, snags: [], now, planned: {}, rollups: [] })).toEqual([]);
+  });
+});
+
+describe('planned days: the time estimate', () => {
+  it('the procedure page carries a Planned days column that parses back; a page without it parses as before', () => {
+    const wp = PROCEDURES.find((p) => p.procedureId === 'MS-WP-03')!;
+    const meta = { pageId: '1', title: wp.title, version: 1, url: 'u' };
+    const r = parseProcedurePage(renderProcedurePage(wp), meta);
+    expect(r.ok && r.procedure.steps.map((s) => s.plannedDays)).toEqual([0.5, 1, 0.5, 0.5, 0.5, 2, 1, 1.5]);
+    const bare = parseProcedurePage(renderProcedurePage({ ...wp, steps: wp.steps.map(({ plannedDays: _p, ...st }) => st) }), meta);
+    expect(bare.ok && bare.procedure.steps.every((s) => s.plannedDays === undefined)).toBe(true);
+    const bad = renderProcedurePage(wp).replace('<td>1.5</td></tr>', '<td>soon</td></tr>');
+    expect(parseProcedurePage(bad, meta)).toMatchObject({ ok: false, error: 'Step 8: planned days "soon" must be a number of days, like 0.5' });
+  });
+  it('per key, the median of the items\' planned days; items with no plan are left out', () => {
+    const snags = [snag({ issueKey: 'A' }), snag({ issueKey: 'B' }), snag({ issueKey: 'C', woId: 'W3' }), snag({ issueKey: 'D', triage: 'rejected' })];
+    expect(plannedBy(snags, { A: 7.5, B: 1.3, D: 9 }, (s) => s.woId)).toEqual({ W1: 4.4 });
   });
 });

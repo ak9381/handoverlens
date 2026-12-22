@@ -157,12 +157,12 @@ async function gadget() {
       layer: document.querySelector('[data-testid="vp-pf-HL"]')?.dataset.layer,
       crumbs: document.querySelector('[data-testid="vp-gd-crumbs"]')?.innerText.replace(/\s+/g, ' ').trim(),
       cost: ids('[data-testid^="vp-gd-cost-"]', 'vp-gd-cost-'), time: ids('[data-testid^="vp-gd-time-"]', 'vp-gd-time-'),
-      costText: [...document.querySelectorAll('[data-testid^="vp-gd-cost-"] .val')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()),
-      timeText: [...document.querySelectorAll('[data-testid^="vp-gd-time-"] .val')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()),
+      costText: [...document.querySelectorAll('[data-testid^="vp-gd-cost-"] svg text')].map((x) => x.textContent.trim()).join(' | '),
+      timeText: [...document.querySelectorAll('[data-testid^="vp-gd-time-"] svg text')].map((x) => x.textContent.trim()).join(' | '), late: [...document.querySelectorAll('[data-testid^="vp-gd-time-"]')].filter((r) => r.querySelector('rect.late')).map((r) => r.dataset.testid.replace('vp-gd-time-', '')).join(','),
       pieRole: pie?.getAttribute('role'), pieLabel: pie?.getAttribute('aria-label'),
       slices: [...document.querySelectorAll('[data-testid^="vp-gd-slice-"]')].map((c) => `${c.dataset.testid.replace('vp-gd-slice-', '')} ${getComputedStyle(c).fill === 'none' ? 'ring' : 'filled'}`),
       labels: [...document.querySelectorAll('[data-testid^="vp-gd-label-"]')].map((l) => l.innerText.replace(/\s+/g, ' ').trim()),
-      none: document.querySelector('[data-testid="vp-gd-none"]')?.innerText.trim(),
+      none: document.querySelector('[data-testid="vp-gd-nocost"]')?.innerText.trim(),
       imgs: [...document.querySelectorAll('[data-testid="vp-gadget"] [role="img"]')].map((x) => x.getAttribute('aria-label') ?? ''),
       tiles: [...document.querySelectorAll('[data-testid="vp-gd-tiles"] > div')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()),
       words: document.querySelector('[data-testid="vp-gadget"]').innerText,
@@ -177,9 +177,9 @@ async function gadget() {
     // Layer 1.
     let l = await look(g.page);
     await chk(g.page, l.layer === '1' && l.crumbs === 'Skyline' && l.tiles.join(' | ') === '$8K of $663.9K defect allowance used (1.2%), 5% of the $13.3M estimate | $29.4K at stake: rework and money held | 19 punch items left | 5 came back after a fix', `vp gadget L1: the four tiles (${l.tiles.join(' | ')})`);
-    await chk(g.page, l.cost.join(',') === 'Plumbing,Structure,Finishes,Electrical,HVAC' && l.time.join(',') === l.cost.join(',') && l.costText[0] === '$29.4K of $78.6K', `vp gadget L1: one cost and one time button per trade, money at stake first (${l.cost.join(',')}; "${l.costText[0]}")`);
-    await chk(g.page, l.pieRole === 'img' && /^Actual cost by trade, \$29\.4K in all\. Plumbing \$29\.4K, 100%\. Nothing yet: Structure, Finishes, Electrical, HVAC\.$/.test(l.pieLabel ?? '') && l.slices.join(',') === 'Plumbing ring' && l.labels.join('|') === 'Plumbing $29.4K' && l.none === 'Nothing yet: Structure, Finishes, Electrical, HVAC', `vp gadget L1: the donut, its label and its parts (${l.pieLabel}; ${l.slices}; ${l.labels})`);
-    await chk(g.page, l.timeText[0] === '5.3 d 4 came back 1 proven first time' || /^\d+(\.\d)? d 4 came back 1 proven first time$/.test(l.timeText[0]), `vp gadget L1: days with came back and proven first time ("${l.timeText[0]}")`);
+    await chk(g.page, l.cost.join(',') === 'Plumbing' && l.none === 'No cost yet: Structure, Finishes, Electrical, HVAC' && l.time.join(',') === 'Plumbing,Structure,Finishes,Electrical,HVAC' && l.costText === '$78.6K | $29.4K', `vp gadget L1: a cost row only for a trade with cost, the rest in one line; a time row per trade (${l.cost}; ${l.none}; ${l.time}; ${l.costText})`);
+    await chk(g.page, l.pieRole === 'img' && l.pieLabel === 'Actual cost by trade, $29.4K in all. Plumbing $29.4K, 100%.' && l.slices.join(',') === 'Plumbing ring' && l.labels.join('|') === 'Plumbing $29.4K 100%', `vp gadget L1: the donut, its label and its parts with their share (${l.pieLabel}; ${l.slices}; ${l.labels})`);
+    await chk(g.page, /^7\.5 d \| \d+(\.\d)? d \| no planned days \| /.test(l.timeText) && l.late === 'Electrical' && !/target/i.test(l.words), `vp gadget L1: days estimated from the procedure against actual, Electrical late, no service target (${l.timeText}; late ${l.late})`);
     await chk(g.page, l.imgs.filter((x) => /^(Cost by trade|Actual cost by trade|Days to fix by trade)/.test(x)).length === 3, `vp gadget L1: each chart has its numbers for a screen reader (${l.imgs.length})`);
     await chk(g.page, !/[–—·!]|\b(demo|sample|fictional|real|snag|witness|India)\b/i.test(l.words), 'vp gadget: no dashes, middle dots, exclamation marks or banned words');
     await chk(g.page, /\$21\.4K held/.test(await text(g.page, '[data-testid="vp-pf-saved"]')) && /\d+ found by rules/.test(await text(g.page, '[data-testid="vp-pf-rules"]')), 'vp gadget L1: saved line and the rules link');
@@ -190,12 +190,12 @@ async function gadget() {
     // Layer 2: a trade's slice label opens its contractors.
     await timed('vp-gadget-trade', () => g.page.getByTestId('vp-gd-label-Plumbing').click(), visible(g.page, '[data-testid="vp-pf-HL"][data-layer="2"]'));
     l = await look(g.page);
-    await chk(g.page, l.crumbs === 'Skyline / Plumbing' && l.cost.join(',') === 'AquaSeal Contractors' && l.costText[0] === '$29.4K of $78.6K' && (await count(g.page, '[data-testid="vp-pf-saved"], [data-testid="vp-gd-tiles"]')) === 0, `vp gadget L2: Plumbing by contractor, no tiles or saved line (${l.crumbs}; ${l.cost}; ${l.costText})`);
+    await chk(g.page, l.crumbs === 'Skyline / Plumbing' && l.cost.join(',') === 'AquaSeal Contractors' && l.costText === '$78.6K | $29.4K' && (await count(g.page, '[data-testid="vp-pf-saved"], [data-testid="vp-gd-tiles"]')) === 0, `vp gadget L2: Plumbing by contractor, no tiles or saved line (${l.crumbs}; ${l.cost}; ${l.costText})`);
     // Layer 3: a contractor's bar opens its work orders and the link to the tower.
     await g.page.getByTestId('vp-gd-time-AquaSeal Contractors').click();
     await g.page.locator('[data-testid="vp-pf-HL"][data-layer="3"]').waitFor();
     l = await look(g.page);
-    await chk(g.page, l.crumbs === 'Skyline / Plumbing / AquaSeal Contractors' && l.cost.join(',') === '!WO-113,!WO-114' && l.costText.join(' | ') === '$29.4K of $38.3K | $0 of $40.3K' && l.none === 'Nothing yet: WO-114, floors 1 to 10', `vp gadget L3: AquaSeal by work order (${l.crumbs}; ${l.cost}; ${l.costText.join(' | ')}; ${l.none})`);
+    await chk(g.page, l.crumbs === 'Skyline / Plumbing / AquaSeal Contractors' && l.cost.join(',') === '!WO-113' && l.costText === '$38.3K | $29.4K' && l.none === 'No cost yet: WO-114, floors 1 to 10', `vp gadget L3: AquaSeal by work order (${l.crumbs}; ${l.cost}; ${l.costText}; ${l.none})`);
     // Back up the breadcrumb, then down again by keyboard.
     await g.page.getByTestId('vp-gd-crumb-1').click();
     await chk(g.page, (await look(g.page)).layer === '2', 'vp gadget: the breadcrumb goes back to the trade');

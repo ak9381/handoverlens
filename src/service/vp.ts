@@ -147,7 +147,13 @@ export class VpDesk {
     const week = weekOf(siteDay(now, rules.timeZone));
     const changes = ((await this.h.store.getMeta<ProcedureChange[]>('procedureChanges')) ?? []).filter((c) => c.status === 'approved' && c.decidedAt).map((c) => ({ procedureId: c.procedureId, decidedAt: c.decidedAt! }));
     const input: VpInput = { facts, wos, lines, overdue, now, weekFrom: week.from, weekTo: week.to, currency: s.currency ?? 'USD', timeZone: rules.timeZone, changes };
-    return { input, waiting, headcount };
+    // Each item's planned days: the sum of its procedure's planned step days (the time estimate on the VP's dashboard).
+    const planned: Record<string, number> = {};
+    for (const c of chains) {
+      const days = c.procedure?.steps.filter((st) => st.plannedDays !== undefined) ?? [];
+      if (days.length) planned[c.snag.issueKey] = Number(days.reduce((n, st) => n + st.plannedDays!, 0).toFixed(1));
+    }
+    return { input, waiting, headcount, planned };
   }
 
   private async summary(s: Settings): Promise<VpSummaryView> {
@@ -169,7 +175,7 @@ export class VpDesk {
       key: projects[0]?.key ?? '',
       name,
       estimate: { total: est.total, allowance: est.allowance, pct: est.pct, used: rw.total.n },
-      trades: tradeHealth({ wos, pct: est.pct, reworkByWo: rw.byWo, heldByWo: heldByWo(lines), snags, now: g.input.now, targetDays: s.serviceTargetDays ?? 30, rollups: contractors }),
+      trades: tradeHealth({ wos, pct: est.pct, reworkByWo: rw.byWo, heldByWo: heldByWo(lines), snags, now: g.input.now, planned: g.planned, rollups: contractors }),
       saved: { held: numbers.held.n, retainageKept: ret?.n ?? 0, backCharges: issuedCharges(ledger.map((m) => m.value).filter(Boolean)) },
     }];
     return {

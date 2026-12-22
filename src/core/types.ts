@@ -81,6 +81,8 @@ export type Step = {
   material?: { name: string; max: number; unit: string };
   /** The quantity this step carries, e.g. Membrane area in sq ft: entered by the contractor on a work step, measured by the engineer on an inspection, test or witnessed step. */
   quantity?: { name: string; unit: string };
+  /** The step's planned duration in days (the procedure's Planned days column): the time estimate an item is held to. */
+  plannedDays?: number;
 };
 
 export type Procedure = {

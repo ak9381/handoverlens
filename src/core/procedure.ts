@@ -56,6 +56,7 @@ export function parseProcedurePage(
   const crewCol = header.findIndex((h, i) => i >= want.length && h.startsWith('crew'));
   const matCol = header.findIndex((h, i) => i >= want.length && h.startsWith('material'));
   const qtyCol = header.findIndex((h, i) => i >= want.length && h.startsWith('quantity'));
+  const daysCol = header.findIndex((h, i) => i >= want.length && h.startsWith('planned'));
   const procedureId = props['procedure id'];
   const steps: Step[] = [];
   for (let i = 1; i < rows.length; i++) {
@@ -79,6 +80,9 @@ export function parseProcedurePage(
     if (material === 'invalid') return { ok: false, error: `Step ${stepNo}: material allowance "${c[matCol]}" is not in the form "Membrane <= 1.5 gal"` };
     const quantity = qtyCol >= 0 ? parseQuantity(c[qtyCol] ?? '') : null;
     if (quantity === 'invalid') return { ok: false, error: `Step ${stepNo}: quantity "${c[qtyCol]}" is not in the form "Membrane area, sq ft"` };
+    const daysText = daysCol >= 0 ? (c[daysCol] ?? '').trim() : '';
+    const plannedDays = daysText ? Number(daysText) : undefined;
+    if (plannedDays !== undefined && !(plannedDays >= 0 && plannedDays <= 365)) return { ok: false, error: `Step ${stepNo}: planned days "${daysText}" must be a number of days, like 0.5` };
     steps.push({
       stepId: `${procedureId}#${stepNo}`,
       stepNo,
@@ -93,6 +97,7 @@ export function parseProcedurePage(
       ...(crewMax !== null ? { crewMax } : {}),
       ...(material ? { material } : {}),
       ...(quantity ? { quantity } : {}),
+      ...(plannedDays !== undefined ? { plannedDays } : {}),
     });
   }
   const version = Number(props['version']) || meta.version;
@@ -134,7 +139,9 @@ export function renderProcedurePage(p: {
   // Allowance columns only when a step has one, so older pages keep their exact layout.
   const allowances = p.steps.some((s) => s.crewMax !== undefined || s.material);
   const quantities = p.steps.some((s) => s.quantity);
-  const head = ['Step', 'Name', 'Trade', 'Kind', 'Required', 'Before closing', 'Video check', 'Evidence', 'Limit', ...(allowances ? ['Crew allowance', 'Material allowance'] : []), ...(quantities ? ['Quantity'] : [])]
+  // Planned days per step: the time estimate the VP's dashboard sets each item's actual days against.
+  const planned = p.steps.some((s) => s.plannedDays !== undefined);
+  const head = ['Step', 'Name', 'Trade', 'Kind', 'Required', 'Before closing', 'Video check', 'Evidence', 'Limit', ...(allowances ? ['Crew allowance', 'Material allowance'] : []), ...(quantities ? ['Quantity'] : []), ...(planned ? ['Planned days'] : [])]
     .map((h) => `<th>${h}</th>`)
     .join('');
   const rows = p.steps
@@ -144,7 +151,7 @@ export function renderProcedurePage(p: {
           s.beforeClosing,
         )}</td><td>${yn(s.witness)}</td><td>${esc(s.evidence)}</td><td>${esc(formatLimit(s.limit))}</td>${
           allowances ? `<td>${s.crewMax ?? ''}</td><td>${esc(formatMaterial(s.material))}</td>` : ''
-        }${quantities ? `<td>${esc(formatQuantity(s.quantity))}</td>` : ''}</tr>`,
+        }${quantities ? `<td>${esc(formatQuantity(s.quantity))}</td>` : ''}${planned ? `<td>${s.plannedDays ?? ''}</td>` : ''}</tr>`,
     )
     .join('');
   const refs = p.references.map((r) => `<li>${esc(r)}</li>`).join('');

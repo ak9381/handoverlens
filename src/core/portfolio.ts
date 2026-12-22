@@ -63,11 +63,24 @@ export function daysByTrade(snags: Snag[], wos: Pick<WorkOrder, 'woId' | 'trade'
 /** Back charges the billing engineer issued, in dollars. A drafted charge is not counted. */
 export const issuedCharges = (entries: LedgerEntry[]) => round2(entries.reduce((t, e) => t + (e.charge?.issuedAt ? e.charge.amount : 0), 0));
 
+/** Per key, the median of the items' planned days (the procedure's planned step days); items with no plan are left out. */
+export function plannedBy(snags: Snag[], planned: Record<string, number>, keyOf: (s: Snag) => string | undefined): Record<string, number> {
+  const days = new Map<string, number[]>();
+  for (const s of snags.filter(counted)) {
+    const k = keyOf(s);
+    const d = planned[s.issueKey];
+    if (!k || d === undefined) continue;
+    days.set(k, [...(days.get(k) ?? []), d]);
+  }
+  return Object.fromEntries([...days.entries()].map(([t, xs]) => [t, Number(median(xs)!.toFixed(1))]));
+}
+
 /**
  * One node of the drill-down, at any layer: estimate is its share of the defect allowance (by BOQ), actual is its
- * rework dollars, held what its pay apps hold; days to sign-off against the target.
+ * rework dollars, held what its pay apps hold. Days are medians per item: plannedDays from the procedure's planned step
+ * days (the estimate), medianDays from raised to signed (the actual).
  */
-export type CostNode = { boq: number; allowance: number; actual: number; held: number; medianDays?: number; targetDays: number };
+export type CostNode = { boq: number; allowance: number; actual: number; held: number; medianDays?: number; plannedDays?: number };
 export type WoHealth = CostNode & { woId: string; floors: string };
 export type ContractorHealth = CostNode & { contractor: string; comebacks: number; provenFirstTime: number; wos: WoHealth[] };
 export type TradeHealth = TradeAllowance & CostNode & { comebacks: number; provenFirstTime: number; contractor?: string; contractors: ContractorHealth[] };
@@ -80,7 +93,8 @@ export type HealthInput = {
   heldByWo: Record<string, number>;
   snags: Snag[];
   now: string;
-  targetDays: number;
+  /** Each item's planned days: the sum of its procedure's planned step days. */
+  planned: Record<string, number>;
   rollups: Pick<Rollup, 'trade' | 'contractor' | 'comebacks' | 'provenFirstTime'>[];
 };
 
@@ -95,25 +109,25 @@ const floorsOf = (w: Partial<Pick<WorkOrder, 'floorFrom' | 'floorTo'>>) => (w.fl
 export function tradeHealth(i: HealthInput): TradeHealth[] {
   const est = allowanceByTrade(i.wos, i.pct);
   const share = (boq: number) => (est.total > 0 ? round2((est.allowance * boq) / est.total) : 0);
-  const of = (ws: HealthInput['wos'], days?: number): CostNode => {
-    const boq = round2(ws.reduce((n, w) => n + boqTotal(w), 0));
-    return { boq, allowance: share(boq), actual: round2(ws.reduce((n, w) => n + (i.reworkByWo[w.woId] ?? 0), 0)), held: round2(ws.reduce((n, w) => n + (i.heldByWo[w.woId] ?? 0), 0)), ...(days !== undefined ? { medianDays: days } : {}), targetDays: i.targetDays };
-  };
   const woOf = new Map(i.wos.map((w) => [w.woId, w]));
-  const dTrade = daysBy(i.snags, (s) => woOf.get(s.woId)?.trade, i.now);
-  const dCo = daysBy(i.snags, (s) => { const w = woOf.get(s.woId); return w && `${w.trade}|${w.contractorName}`; }, i.now);
-  const dWo = daysBy(i.snags, (s) => s.woId, i.now);
+  const keys = { trade: (s: Snag) => woOf.get(s.woId)?.trade, co: (s: Snag) => { const w = woOf.get(s.woId); return w && `${w.trade}|${w.contractorName}`; }, wo: (s: Snag) => s.woId };
+  const actual = { trade: daysBy(i.snags, keys.trade, i.now), co: daysBy(i.snags, keys.co, i.now), wo: daysBy(i.snags, keys.wo, i.now) };
+  const plan = { trade: plannedBy(i.snags, i.planned, keys.trade), co: plannedBy(i.snags, i.planned, keys.co), wo: plannedBy(i.snags, i.planned, keys.wo) };
+  const of = (ws: HealthInput['wos'], layer: 'trade' | 'co' | 'wo', key: string): CostNode => {
+    const boq = round2(ws.reduce((n, w) => n + boqTotal(w), 0));
+    return { boq, allowance: share(boq), actual: round2(ws.reduce((n, w) => n + (i.reworkByWo[w.woId] ?? 0), 0)), held: round2(ws.reduce((n, w) => n + (i.heldByWo[w.woId] ?? 0), 0)), ...(actual[layer][key] !== undefined ? { medianDays: actual[layer][key] } : {}), ...(plan[layer][key] !== undefined ? { plannedDays: plan[layer][key] } : {}) };
+  };
   return byStake(est.trades.map((t) => {
     const tw = i.wos.filter((w) => w.trade === t.trade);
     const mine = i.rollups.filter((r) => r.trade === t.trade);
     const contractors = byStake([...new Set(tw.map((w) => w.contractorName))].map((c) => {
       const cw = tw.filter((w) => w.contractorName === c);
       const r = mine.filter((x) => x.contractor === c);
-      return { contractor: c, ...of(cw, dCo[`${t.trade}|${c}`]), comebacks: r.reduce((n, x) => n + x.comebacks.n, 0), provenFirstTime: r.reduce((n, x) => n + x.provenFirstTime.n, 0), wos: byStake(cw.map((w) => ({ woId: w.woId, floors: floorsOf(w), ...of([w], dWo[w.woId]) }))) };
+      return { contractor: c, ...of(cw, 'co', `${t.trade}|${c}`), comebacks: r.reduce((n, x) => n + x.comebacks.n, 0), provenFirstTime: r.reduce((n, x) => n + x.provenFirstTime.n, 0), wos: byStake(cw.map((w) => ({ woId: w.woId, floors: floorsOf(w), ...of([w], 'wo', w.woId) }))) };
     }));
     return {
       ...t,
-      ...of(tw, dTrade[t.trade]),
+      ...of(tw, 'trade', t.trade),
       allowance: t.allowance,
       comebacks: mine.reduce((n, r) => n + r.comebacks.n, 0),
       provenFirstTime: mine.reduce((n, r) => n + r.provenFirstTime.n, 0),

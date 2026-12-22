@@ -20,123 +20,135 @@ type Trade = ProjectHealth['trades'][number];
 /** Each trade keeps its own hue (tokens --hl-trade-1 to 5) on every chart and layer, whatever its rank. */
 const SLOT: Record<string, number> = { Structure: 1, Finishes: 2, Plumbing: 3, Electrical: 4, HVAC: 5 };
 
-/** One bar, slice or row at any layer. */
-type Node = { key: string; label: string; slot: number; estimate: number; actual: number; medianDays?: number; targetDays: number; comebacks?: number; provenFirstTime?: number };
+/** One bar, slice or row at any layer. Days are medians per item: planned (the procedure's planned step days) and actual. */
+type Node = { key: string; label: string; slot: number; estimate: number; actual: number; medianDays?: number; plannedDays?: number; comebacks?: number; provenFirstTime?: number };
 const stake = (t: { actual: number; held: number }) => t.actual + t.held;
 
 function tradeNodes(p: ProjectHealth): Node[] {
-  return p.trades.map((t) => ({ key: t.trade, label: t.trade, slot: SLOT[t.trade] ?? 0, estimate: t.allowance, actual: stake(t), medianDays: t.medianDays, targetDays: t.targetDays, comebacks: t.comebacks, provenFirstTime: t.provenFirstTime }));
+  return p.trades.map((t) => ({ key: t.trade, label: t.trade, slot: SLOT[t.trade] ?? 0, estimate: t.allowance, actual: stake(t), medianDays: t.medianDays, plannedDays: t.plannedDays, comebacks: t.comebacks, provenFirstTime: t.provenFirstTime }));
 }
 function contractorNodes(t: Trade): Node[] {
-  return t.contractors.map((c) => ({ key: c.contractor, label: c.contractor, slot: SLOT[t.trade] ?? 0, estimate: c.allowance, actual: stake(c), medianDays: c.medianDays, targetDays: c.targetDays, comebacks: c.comebacks, provenFirstTime: c.provenFirstTime }));
+  return t.contractors.map((c) => ({ key: c.contractor, label: c.contractor, slot: SLOT[t.trade] ?? 0, estimate: c.allowance, actual: stake(c), medianDays: c.medianDays, plannedDays: c.plannedDays, comebacks: c.comebacks, provenFirstTime: c.provenFirstTime }));
 }
 function woNodes(t: Trade, contractor: string): Node[] {
-  return (t.contractors.find((c) => c.contractor === contractor)?.wos ?? []).map((w) => ({ key: w.woId, label: `${w.woId}, ${w.floors}`, slot: SLOT[t.trade] ?? 0, estimate: w.allowance, actual: stake(w), medianDays: w.medianDays, targetDays: w.targetDays }));
+  return (t.contractors.find((c) => c.contractor === contractor)?.wos ?? []).map((w) => ({ key: w.woId, label: `${w.woId}, ${w.floors}`, slot: SLOT[t.trade] ?? 0, estimate: w.allowance, actual: stake(w), medianDays: w.medianDays, plannedDays: w.plannedDays }));
 }
 
-/** Estimate against actual per node: two bars each, actual in red past its estimate. */
+/** A row: the name (and its record) on the left, then two bars, the estimate as a tint and the actual solid, each with its value at the end. */
+function PairRow({ n, est, act, estText, actText, actTone, onPick, testid, label }: { n: Node; est?: number; act?: number; estText: string; actText: string; actTone: string; onPick?: (n: Node) => void; testid: string; label: string }) {
+  // Bars stop at 78% of the row so the value at the end always fits.
+  const w = (v: number) => `${Math.max(v > 0 ? 0.8 : 0, v * 78)}%`;
+  const body = (
+    <>
+      <span className="who">
+        <span className="name">{n.label}</span>
+        {(!!n.comebacks || !!n.provenFirstTime) && (
+          <span className="rec">
+            {!!n.comebacks && <span className="back">{n.comebacks} came back</span>}
+            {!!n.provenFirstTime && <span className="first">{n.provenFirstTime} proven first time</span>}
+          </span>
+        )}
+      </span>
+      <svg className="bars" aria-hidden="true" width="100%" height="40">
+        {est !== undefined && <rect className={`tint t${n.slot}`} x="0" y="2" height="14" rx="3" width={w(est)} />}
+        <text className={est === undefined ? 'val none' : 'val'} x={est === undefined ? '0' : w(est)} dx={est === undefined ? 0 : 8} y="13">{estText}</text>
+        {act !== undefined && <rect className={actTone} x="0" y="22" height="14" rx="3" width={w(act)} />}
+        <text className={`val strong${actTone === 'over' || actTone === 'late' ? ` ${actTone}` : ''}`} x={act === undefined ? '0' : w(act)} dx={act === undefined ? 0 : 8} y="33">{actText}</text>
+      </svg>
+    </>
+  );
+  return <li>{onPick ? <button type="button" className="hl-gd-row" data-testid={testid} aria-label={label} onClick={() => onPick(n)}>{body}</button> : <div className="hl-gd-row" data-testid={testid} aria-label={label}>{body}</div>}</li>;
+}
+
+/** Cost: estimate (the node's share of the defect allowance) against actual (rework plus held). Nodes with no cost are named in one line. */
 function CostBars({ nodes, m, by, onPick }: { nodes: Node[]; m: (n: number) => string; by: string; onPick?: (n: Node) => void }) {
-  const scale = Math.max(1, ...nodes.flatMap((n) => [n.estimate, n.actual]));
-  const w = (v: number) => `${Math.max(v > 0 ? 0.6 : 0, (v / scale) * 100)}%`;
-  const summary = `Cost by ${by}, estimate against actual. ${nodes.map((n) => `${n.label}: estimate ${m(n.estimate)}, actual ${m(n.actual)}${n.actual > n.estimate ? `, ${m(n.actual - n.estimate)} over` : ''}`).join('. ')}.`;
+  const at = nodes.filter((n) => n.actual > 0);
+  const none = nodes.filter((n) => !(n.actual > 0));
+  const scale = Math.max(1, ...at.flatMap((n) => [n.estimate, n.actual]));
+  const summary = `Cost by ${by}, estimate against actual. ${at.map((n) => `${n.label}: estimate ${m(n.estimate)}, actual ${m(n.actual)}${n.actual > n.estimate ? `, ${m(n.actual - n.estimate)} over` : ''}`).join('. ')}.${none.length ? ` No cost yet: ${none.map((n) => n.label).join(', ')}.` : ''}`;
   return (
     <section className="hl-gd-panel" aria-label={`Cost by ${by}`} data-testid="vp-gd-cost">
-      <h3>Cost by {by}: estimate and actual</h3>
-      <p className="hl-gd-key" aria-hidden="true"><i className="est" /> estimate <i className="act" /> actual</p>
-      <div role="img" aria-label={summary} className="hl-sr" />
-      <ul className="hl-gd-rows">
-        {nodes.map((n) => {
-          const over = n.actual > n.estimate;
-          const row = (
-            <>
-              <span className="name">{n.label}</span>
-              <svg className="bars" aria-hidden="true" width="100%" height="26">
-                <rect className="est" x="0" y="1" height="10" rx="2" width={w(n.estimate)} />
-                <rect className={over ? 'over' : `t${n.slot}`} x="0" y="15" height="10" rx="2" width={w(n.actual)} />
-              </svg>
-              <span className="val mono">{m(n.actual)} of {m(n.estimate)}{over && <b className="overtext"> +{m(n.actual - n.estimate)} over</b>}</span>
-            </>
-          );
-          return <li key={n.key}>{onPick ? <button type="button" className="hl-gd-row" data-testid={`vp-gd-cost-${n.key}`} aria-label={`${n.label}: estimate ${m(n.estimate)}, actual ${m(n.actual)}. Open ${n.label}`} onClick={() => onPick(n)}>{row}</button> : <div className="hl-gd-row" data-testid={`vp-gd-cost-${n.key}`}>{row}</div>}</li>;
-        })}
-      </ul>
+      <h3>Cost, estimated and actual</h3>
+      <p className="hl-gd-key" aria-hidden="true"><i className="tint" /> estimated <i className="solid" /> actual</p>
+      <span role="img" aria-label={summary} className="hl-sr" />
+      <div className="hl-gd-body">
+        {at.length ? (
+          <ul className="hl-gd-rows">
+            {at.map((n) => (
+              <PairRow key={n.key} n={n} est={n.estimate / scale} act={n.actual / scale} estText={m(n.estimate)} actText={n.actual > n.estimate ? `${m(n.actual)}, ${m(n.actual - n.estimate)} over` : m(n.actual)} actTone={n.actual > n.estimate ? 'over' : `t${n.slot}`} onPick={onPick} testid={`vp-gd-cost-${n.key}`}
+                label={`${n.label}: estimated ${m(n.estimate)}, actual ${m(n.actual)}${n.actual > n.estimate ? `, ${m(n.actual - n.estimate)} over` : ''}.${onPick ? ` Open ${n.label}` : ''}`} />
+            ))}
+          </ul>
+        ) : (
+          <p className="hl-gd-none">No cost yet.</p>
+        )}
+        {at.length > 0 && none.length > 0 && <p className="hl-gd-none" data-testid="vp-gd-nocost">No cost yet: {none.map((n) => n.label).join(', ')}</p>}
+      </div>
     </section>
   );
 }
 
 const R = 15.9;
 const C = 2 * Math.PI * R;
-/** Where the actual cost is: a donut with the total in the centre, each part named with its dollars beside it. */
+/** The breakdown: a donut of the actual cost with the total in the centre, each part named with its dollars and share. */
 function CostPie({ nodes, m, by, onPick }: { nodes: Node[]; m: (n: number) => string; by: string; onPick?: (n: Node) => void }) {
-  const at = nodes.filter((n) => n.actual > 0);
-  const none = nodes.filter((n) => !(n.actual > 0));
+  const at = nodes.filter((n) => n.actual > 0).sort((a, b) => a.slot - b.slot);
   const total = at.reduce((s, n) => s + n.actual, 0);
   const gap = at.length > 1 ? 0.6 : 0;
   let start = 0;
-  const label = at.length ? `Actual cost by ${by}, ${m(total)} in all. ${at.map((n) => `${n.label} ${m(n.actual)}, ${share(n.actual, total)}`).join('. ')}.${none.length ? ` Nothing yet: ${none.map((n) => n.label).join(', ')}.` : ''}` : `No actual cost by ${by} yet.`;
+  const label = at.length ? `Actual cost by ${by}, ${m(total)} in all. ${at.map((n) => `${n.label} ${m(n.actual)}, ${share(n.actual, total)}`).join('. ')}.` : `No actual cost by ${by} yet.`;
   return (
     <section className="hl-gd-panel" aria-label={`Where the cost is, by ${by}`} data-testid="vp-gd-pie">
       <h3>Where the cost is</h3>
-      {at.length ? (
-        <div className="hl-gd-donut">
-          <svg viewBox="0 0 42 42" role="img" aria-label={label}>
-            <g transform="rotate(-90 21 21)" fill="none" strokeWidth="6">
+      <div className="hl-gd-body">
+        {at.length ? (
+          <div className="hl-gd-donut">
+            <svg viewBox="0 0 42 42" role="img" aria-label={label}>
+              <g transform="rotate(-90 21 21)" fill="none" strokeWidth="5">
+                {at.map((n) => {
+                  const len = (n.actual / total) * C;
+                  const s0 = start;
+                  start += len;
+                  return <circle key={n.key} className={`t${n.slot}`} r={R} cx="21" cy="21" strokeDasharray={`${Math.max(0.2, len - gap)} ${C}`} strokeDashoffset={-s0} onClick={onPick ? () => onPick(n) : undefined} data-testid={`vp-gd-slice-${n.key}`} />;
+                })}
+              </g>
+              <text x="21" y="21.5" textAnchor="middle" className="sum">{m(total)}</text>
+              <text x="21" y="26.5" textAnchor="middle" className="cap">actual cost</text>
+            </svg>
+            <ul className="hl-gd-labels">
               {at.map((n) => {
-                const len = (n.actual / total) * C;
-                const s0 = start;
-                start += len;
-                return <circle key={n.key} className={`t${n.slot}`} r={R} cx="21" cy="21" strokeDasharray={`${Math.max(0.2, len - gap)} ${C}`} strokeDashoffset={-s0} onClick={onPick ? () => onPick(n) : undefined} data-testid={`vp-gd-slice-${n.key}`} />;
+                const body = <><i className={`sw t${n.slot}`} aria-hidden="true" /><span className="name">{n.label}</span><span className="mono">{m(n.actual)}</span><span className="pct">{share(n.actual, total)}</span></>;
+                return <li key={n.key}>{onPick ? <button type="button" data-testid={`vp-gd-label-${n.key}`} onClick={() => onPick(n)} aria-label={`${n.label} ${m(n.actual)}, ${share(n.actual, total)} of the actual cost. Open ${n.label}`}>{body}</button> : <span data-testid={`vp-gd-label-${n.key}`}>{body}</span>}</li>;
               })}
-            </g>
-            <text x="21" y="21" textAnchor="middle" className="sum">{m(total)}</text>
-            <text x="21" y="26" textAnchor="middle" className="cap">actual</text>
-          </svg>
-          <ul className="hl-gd-labels">
-            {at.map((n) => {
-              const body = <><i className={`sw t${n.slot}`} aria-hidden="true" /><span className="name">{n.label}</span><span className="mono">{m(n.actual)}</span></>;
-              return <li key={n.key}>{onPick ? <button type="button" data-testid={`vp-gd-label-${n.key}`} onClick={() => onPick(n)} aria-label={`${n.label} ${m(n.actual)}, ${share(n.actual, total)} of the actual cost. Open ${n.label}`}>{body}</button> : <span data-testid={`vp-gd-label-${n.key}`}>{body}</span>}</li>;
-            })}
-          </ul>
-        </div>
-      ) : (
-        <p className="hl-gd-none">No actual cost yet.</p>
-      )}
-      {at.length > 0 && none.length > 0 && <p className="hl-gd-none" data-testid="vp-gd-none">Nothing yet: {none.map((n) => n.label).join(', ')}</p>}
+            </ul>
+          </div>
+        ) : (
+          <p className="hl-gd-none">No cost yet.</p>
+        )}
+      </div>
     </section>
   );
 }
 
-/** Target days against actual median days per node, two bars each; past the target the actual turns amber. */
+/** Time: planned days (from the procedure's planned step days) against actual days, median per item; amber when late. */
 function TimeBars({ nodes, by, onPick }: { nodes: Node[]; by: string; onPick?: (n: Node) => void }) {
-  const target = nodes[0]?.targetDays ?? 0;
-  const scale = Math.max(1, target, ...nodes.map((n) => n.medianDays ?? 0));
-  const w = (v: number) => `${Math.max(v > 0 ? 0.6 : 0, (v / scale) * 100)}%`;
-  const summary = `Days to fix by ${by}, target ${target} days. ${nodes.map((n) => `${n.label}: ${n.medianDays === undefined ? 'no items yet' : days(n.medianDays)}`).join(', ')}.`;
+  const scale = Math.max(1, ...nodes.flatMap((n) => [n.plannedDays ?? 0, n.medianDays ?? 0]));
+  const late = (n: Node) => n.medianDays !== undefined && n.plannedDays !== undefined && n.medianDays > n.plannedDays;
+  const words = (n: Node) => `${n.label}: ${n.plannedDays === undefined ? 'no planned days' : `planned ${days(n.plannedDays)}`}, ${n.medianDays === undefined ? 'no items yet' : `actual ${days(n.medianDays)}`}${late(n) ? ', late' : ''}${n.comebacks ? `, ${n.comebacks} came back` : ''}${n.provenFirstTime ? `, ${n.provenFirstTime} proven first time` : ''}`;
   return (
     <section className="hl-gd-panel" aria-label={`Days to fix by ${by}`} data-testid="vp-gd-time">
-      <h3>Days to fix by {by}: target and actual</h3>
-      <p className="hl-gd-key" aria-hidden="true"><i className="est" /> target {target} d <i className="act" /> actual</p>
-      <div role="img" aria-label={summary} className="hl-sr" />
-      <ul className="hl-gd-rows">
-        {nodes.map((n) => {
-          const d = n.medianDays;
-          const row = (
-            <>
-              <span className="name">{n.label}</span>
-              <svg className="bars" aria-hidden="true" width="100%" height="26">
-                <rect className="est" x="0" y="1" height="10" rx="2" width={w(target)} />
-                {d !== undefined && <rect className={d > target ? 'late' : `t${n.slot}`} x="0" y="15" height="10" rx="2" width={w(d)} />}
-              </svg>
-              <span className="val">
-                <span className="mono">{d === undefined ? 'no items yet' : days(d)}</span>
-                {!!n.comebacks && <span className="back">{n.comebacks} came back</span>}
-                {!!n.provenFirstTime && <span className="first">{n.provenFirstTime} proven first time</span>}
-              </span>
-            </>
-          );
-          return <li key={n.key}>{onPick ? <button type="button" className="hl-gd-row" data-testid={`vp-gd-time-${n.key}`} aria-label={`${n.label}: ${d === undefined ? 'no items yet' : `${days(d)} to fix, target ${target} d`}${n.comebacks ? `, ${n.comebacks} came back` : ''}${n.provenFirstTime ? `, ${n.provenFirstTime} proven first time` : ''}. Open ${n.label}`} onClick={() => onPick(n)}>{row}</button> : <div className="hl-gd-row" data-testid={`vp-gd-time-${n.key}`}>{row}</div>}</li>;
-        })}
-      </ul>
+      <h3>Days to fix, estimated and actual</h3>
+      <p className="hl-gd-key" aria-hidden="true"><i className="tint" /> estimated from the procedure <i className="solid" /> actual, median per item</p>
+      <span role="img" aria-label={`Days to fix by ${by}, median per item. ${nodes.map(words).join('. ')}.`} className="hl-sr" />
+      <div className="hl-gd-body">
+        <ul className="hl-gd-rows">
+          {nodes.map((n) => (
+            <PairRow key={n.key} n={n} est={n.plannedDays === undefined ? undefined : n.plannedDays / scale} act={n.medianDays === undefined ? undefined : n.medianDays / scale}
+              estText={n.plannedDays === undefined ? 'no planned days' : days(n.plannedDays)} actText={n.medianDays === undefined ? 'no items yet' : days(n.medianDays)} actTone={late(n) ? 'late' : `t${n.slot}`}
+              onPick={onPick} testid={`vp-gd-time-${n.key}`} label={`${words(n)}.${onPick ? ` Open ${n.label}` : ''}`} />
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }
