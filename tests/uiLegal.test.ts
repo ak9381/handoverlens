@@ -62,8 +62,8 @@ describe('legalMath', () => {
     expect(NO_RULE).toBe('No checked rule here.');
     expect(lineOf([])).toBe(NO_RULE);
     expect(lineOf([f('info'), EXCEEDS])).toBe('Meets IPC §312.9 (shower liners): hold at least 15 min. This step holds 24 h.');
-    expect(lineOf([BELOW], 'Megan Shaw')).toMatch(/ Acknowledged by Megan Shaw\.$/);
-    expect(lineOf([EXCEEDS], 'Megan Shaw')).not.toMatch(/Acknowledged/);
+    expect(lineOf([BELOW], 'Morgan Shaw')).toMatch(/ Acknowledged by Morgan Shaw\.$/);
+    expect(lineOf([EXCEEDS], 'Morgan Shaw')).not.toMatch(/Acknowledged/);
   });
 
   it('lensSentence names one open flag, counts several, then acknowledged, then none', async () => {
@@ -71,7 +71,7 @@ describe('legalMath', () => {
     const floors = { 'WO-113': { from: 9, to: 13 } };
     expect(lensSentence([flag()], floors)).toBe('Retainage on WO-113 is off on floors 9 to 13.');
     expect(lensSentence([flag(), flag({ id: 'fl-2', key: 'pack:dueDays:tx' })], floors)).toBe('2 rules are off. Tap a floor.');
-    const acked = (id: string) => flag({ id, ack: { by: 'u2', at: '2026-12-17T11:00:00Z', reason: 'Checked with counsel.' }, ackName: 'Megan Shaw' });
+    const acked = (id: string) => flag({ id, ack: { by: 'u2', at: '2026-12-17T11:00:00Z', reason: 'Checked with counsel.' }, ackName: 'Morgan Shaw' });
     expect(lensSentence([acked('a')], floors)).toBe('1 of 1 legal flag is acknowledged.');
     expect(lensSentence([acked('a'), acked('b'), acked('c')], floors)).toBe('3 of 3 legal flags are acknowledged.');
     expect(lensSentence([], floors)).toBe('Every checked rule is met.');
@@ -109,8 +109,8 @@ describe('legal parts', () => {
     const h = await render(CARD, { flag: flag({ canAck: false }), onAck: async () => undefined });
     expect(h).toContain('data-testid="legal-flag"');
     expect(h).not.toContain('legal-ack');
-    const done = await render(CARD, { flag: flag({ ack: { by: 'u2', at: '2026-12-17T11:00:00Z', reason: 'Checked with counsel.' }, ackName: 'Megan Shaw' }), onAck: async () => undefined });
-    expect(done).toContain('Acknowledged by Megan Shaw: Checked with counsel.');
+    const done = await render(CARD, { flag: flag({ ack: { by: 'u2', at: '2026-12-17T11:00:00Z', reason: 'Checked with counsel.' }, ackName: 'Morgan Shaw' }), onAck: async () => undefined });
+    expect(done).toContain('Acknowledged by Morgan Shaw: Checked with counsel.');
     expect(done).not.toContain('legal-ack');
   });
 
@@ -138,7 +138,7 @@ describe('legal parts', () => {
     const { lensSentence, lineOf, LEGAL_LABEL, NO_RULE } = await math();
     const out = [
       lensSentence([flag()], {}), lensSentence([flag(), flag()], {}), lineOf([]), LEGAL_LABEL, NO_RULE,
-      await render(LINE, { findings: [BELOW], ack: 'Megan Shaw', open: true }),
+      await render(LINE, { findings: [BELOW], ack: 'Morgan Shaw', open: true }),
       await render(CARD, { flag: flag(), onAck: async () => undefined }),
       await render(SITE, { pins: [], onDraft: async () => undefined, onPin: async () => undefined }),
     ];

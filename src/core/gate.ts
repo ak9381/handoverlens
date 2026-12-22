@@ -217,7 +217,6 @@ function chainGate(input: GateInput, opts: { forSign?: string; now?: string }): 
   if (opts.forSign) {
     const conflicts = signerConflicts(opts.forSign, {
       raisedBy: snag.raisedBy,
-      rcaRecordedBy: rca?.recordedBy,
       planApprovedBy: plan?.approvedBy,
       stageRecorders: [...latest.values()].map((r) => r.recordedBy),
     });

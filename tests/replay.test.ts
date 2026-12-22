@@ -49,7 +49,7 @@ describe('buildReplay', () => {
     records: [{ key: 'r', issueKey: 'X-1', seq: 5, attempt: 1, stepId: 'P#5', pinRoom: 'Bath', reading: 0, readingUnit: 'psi drop', recordedBy: 'c:contractor', recordedAt: '2026-01-01T03:00:00Z', pass: true, crew: 2, photoKey: 'ph' }],
     steps: [{ stepId: 'P#5', stepNo: 5, name: 'Pressure test', limit: { op: '<=', value: 1.5, unit: 'psi drop' } }],
   };
-  const names: Record<string, string> = { 'q:qa': 'Paula Nash (the site engineer)', 'c:contractor': 'Ray Kim (contractor)', 'a:approver': 'Megan Shaw (approver)', 'w:witness': 'Aaron Price (witness)' };
+  const names: Record<string, string> = { 'q:qa': 'Paula Nash (the site engineer)', 'c:contractor': 'Ray Kim (contractor)', 'a:approver': 'Morgan Shaw (approver)', 'w:witness': 'Aaron Price (witness)' };
   it('sorts by time, leaves notices out and words a step as the caption says it', () => {
     const r = buildReplay('X-1', [item], { owner: false, nameOf: (a) => names[a] });
     expect(r.events.map((e) => [e.kind, e.state])).toEqual([['reported', 'open'], ['plan_approved', 'fixing'], ['step_recorded', 'fixing'], ['signed', 'proven']]);
@@ -60,7 +60,7 @@ describe('buildReplay', () => {
   it('an owner reads roles: no names, step names, readings or crew', () => {
     const r = buildReplay('X-1', [item], { owner: true, nameOf: (a) => names[a] });
     const text = JSON.stringify(r);
-    for (const n of ['Paula', 'Ray', 'Megan', 'Aaron', 'Pressure test', 'psi']) expect(text).not.toContain(n);
+    for (const n of ['Paula', 'Ray', 'Morgan', 'Aaron', 'Pressure test', 'psi']) expect(text).not.toContain(n);
     expect(r.events.every((e) => e.crew === undefined && e.name === undefined && e.reading === undefined)).toBe(true);
     expect(r.events[2].label).toBe('The contractor recorded repair step 5 with a photo.');
     expect(r.events[3].label).toBe('The site engineer signed it off as proven.');
@@ -101,7 +101,7 @@ describe('getItemReplay on the seeded demo', () => {
     const m = await seeded();
     await m.svc.setPersonaView(me, { persona: 'tenant', unitId: 'A-13-1302' });
     const r = data(await m.svc.getItemReplay(me, { issueKey: 'HL-19' }));
-    expect(JSON.stringify(r)).not.toMatch(/Paula|Ray Kim|Megan|Aaron|workmanship|psi/);
+    expect(JSON.stringify(r)).not.toMatch(/Paula|Ray Kim|Morgan|Aaron|workmanship|psi/);
     expect(r.events.some((e) => e.crew !== undefined)).toBe(false);
     const other = await m.svc.getItemReplay(me, { issueKey: 'HL-10' });
     expect(other.ok).toBe(false);

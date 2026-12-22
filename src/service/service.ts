@@ -2116,13 +2116,14 @@ export class HandoverService {
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const blockedR = await this.guard(v, c.snag);
       if (blockedR) return blockedR;
-      if (v.role !== 'contractor') return fail('FORBIDDEN_ROLE', "The contractor's engineer records the root cause. Switch to Contractor.");
+      if (v.role !== 'qa' && v.role !== 'contractor') return fail('FORBIDDEN_ROLE', 'The site engineer records the root cause. Switch to Site engineer.');
       if (c.snag.triage === 'pending') return fail('INVALID_STATE', 'The site engineer has to review this owner report first.');
       if (!canDo(c.snag.state, 'recordRca')) return fail('INVALID_STATE', `Can't record a cause while the punch item is ${STATE_LABEL[c.snag.state]}.`);
       if (!CAUSE_CLASSES.includes(p.causeClass as CauseClass)) return fail('VALIDATION', 'Pick a cause class.');
       if (!p.method?.trim()) return fail('VALIDATION', 'Say how you found the cause (for example "moisture reading").');
       if (!p.note?.trim() || p.note.length > 1000) return fail('VALIDATION', 'Add a short note (up to 1000 characters).');
-      const evidence = await this.storedPhoto(c.snag.issueKey, p.photoKey);
+      // No new photo: the item's own capture photo is the evidence.
+      const evidence = await this.storedPhoto(c.snag.issueKey, p.photoKey || c.snag.photoKey);
       if (!evidence) return fail('VALIDATION', 'Add one evidence photo.');
       // Damaged during another repair (R4): the repairing work order is the draft's other trade unless the engineer picks one.
       if (p.causeClass === 'other_trade' && !p.causedByWo && c.snag.causedBy) p = { ...p, causedByWo: c.snag.causedBy.woId };
@@ -2159,7 +2160,7 @@ export class HandoverService {
         const sod = canConfirmRca(v.actorId, c.rca.recordedBy);
         if (!sod.ok) return fail('SOD_VIOLATION', sod.message);
       }
-      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer confirms or returns the root cause. Switch to Site engineer.');
+      if (v.role !== 'qa' && v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approver confirms or returns the root cause. Switch to Approver.');
       if (c.rca) {
         const demo = await this.demoDutyCheck(v, [c.rca.recordedBy], 'confirm a cause you recorded', c.snag.issueKey, p.demoOverride);
         if (demo) return demo;

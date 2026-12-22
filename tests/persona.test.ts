@@ -91,7 +91,7 @@ describe('personas are views; roles stay the permissions', () => {
     expect((await svc.reviewRca(me, { issueKey: 'HL-6', decision: 'confirm' })).ok).toBe(false);
     expect((await svc.triageSnag(me, { issueKey: key, decision: 'accept' })).ok).toBe(false);
     const tvJson = JSON.stringify(tv);
-    expect(tvJson).not.toMatch(/WO-1|AquaSeal|payer|Paula Nash|Ray Kim|Megan Shaw|Aaron Price|demo:/);
+    expect(tvJson).not.toMatch(/WO-1|AquaSeal|payer|Paula Nash|Ray Kim|Morgan Shaw|Aaron Price|demo:/);
     expect(tv.ok && tv.data.snags.every((s) => true)).toBe(true);
 
     // contractor can't see an untriaged report
@@ -361,7 +361,7 @@ describe('the name shown for the viewer', () => {
     expect(svc.nameOf('me:contractor', demo)).toBe('Ray Kim (contractor)');
     expect(svc.nameOf('me:witness', demo)).toBe('Aaron Price (site engineer)');
     expect(svc.nameOf('me:qa', demo)).toBe('Paula Nash (site engineer)');
-    expect(svc.nameOf('me:approver', demo)).toBe('Megan Shaw (approver)');
+    expect(svc.nameOf('me:approver', demo)).toBe('Morgan Shaw (approver)');
     // Someone else on a demo site is still a teammate, never a persona.
     expect(svc.nameOf('other:qa', demo)).toBe('Teammate \u2026ther (qa)');
     // A real site: one account, one role, no role part on the actor.

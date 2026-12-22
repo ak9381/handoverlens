@@ -72,7 +72,7 @@ describe('retainage on a work order', () => {
     let l = await m.svc.getLegal(ME);
     const open = l.ok ? l.data.flags.filter((f) => !f.closed) : [];
     expect(open).toHaveLength(1);
-    expect(open[0]).toMatchObject({ gate: true, cite: 'Skyline subcontract terms, clause 7.2', reason: 'Trade posted a bond instead', canAck: false, who: 'Megan Shaw or a Jira admin' });
+    expect(open[0]).toMatchObject({ gate: true, cite: 'Skyline subcontract terms, clause 7.2', reason: 'Trade posted a bond instead', canAck: false, who: 'Morgan Shaw or a Jira admin' });
     expect((await m.store.listAudit('legal:wo:WO-113')).map((e) => e.action)).toContain('legal_flag_raised');
     const raised = (await m.store.listAudit('legal:wo:WO-113')).find((e) => e.action === 'legal_flag_raised')!;
     expect(auditWords(raised, () => '')).toBe('Flagged: Below Skyline subcontract terms, clause 7.2: at least 10%. This is 0%.');
@@ -177,7 +177,7 @@ describe('a procedure page edited in Confluence', () => {
     expect(await m.svc.validateClose('HL-1')).toEqual({ result: true });
     const held = await m.svc.validateClose('HL-13');
     expect(held.result).toBe(false);
-    expect(held.errorMessage).toBe("Can't close HL-13: step 7 holds 10 min, below Skyline subcontract terms, clause 11.3 (at least 24 h). Megan Shaw or a Jira admin can acknowledge.");
+    expect(held.errorMessage).toBe("Can't close HL-13: step 7 holds 10 min, below Skyline subcontract terms, clause 11.3 (at least 24 h). Morgan Shaw or a Jira admin can acknowledge.");
 
     const gate = open.find((f) => f.gate)!;
     const author = await m.svc.legalAcknowledge(U9, { flagId: gate.id, reason: 'I wrote it, it is fine' });

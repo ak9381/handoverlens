@@ -160,7 +160,7 @@ export const SEED_ACTORS = {
 export const SEED_NAMES: Record<string, string> = {
   'demo:priya:qa': 'Paula Nash (site engineer)',
   'demo:ravi:contractor': 'Ray Kim (contractor)',
-  'demo:meera:approver': 'Megan Shaw (approver)',
+  'demo:meera:approver': 'Morgan Shaw (approver)',
   'demo:arun:witness': 'Aaron Price (site engineer)',
   agent: 'SmartSnagFix agent',
 };

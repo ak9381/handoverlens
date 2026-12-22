@@ -27,7 +27,7 @@ describe('page words', () => {
       ...[...PROCEDURES, ...STARTER_PROCEDURES].map((d) => renderProcedurePage(d)),
       renderPolicyPage(DEMO_POLICY, 'Approved', ''),
       renderRulesPage(draftFromPack(RULES['US-TX']), 'Approved', 'In use on this site.'),
-      certPage(sheet, 'Megan Shaw (approver)', '2026-12-15', undefined, 'https://site/p?tab=bills'),
+      certPage(sheet, 'Morgan Shaw (approver)', '2026-12-15', undefined, 'https://site/p?tab=bills'),
     ];
     for (const b of bodies) expect(pageText(b)).not.toMatch(BANNED);
   });

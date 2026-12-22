@@ -162,7 +162,8 @@ function gateFor(data: SnagChain, role: Role | undefined) {
     else if (snag.state === 'raised' && data.plan) go = { label: 'Record the cause', to: 'cause' };
   }
   if ((role === 'qa' || role === 'approver') && claimSeq) go = { label: `Check the claim on step ${claimSeq}`, to: 'claim' };
-  else if (role === 'qa' && snag.state === 'rca_recorded') go = { label: 'Check the cause', to: 'cause' };
+  else if (role === 'qa' && snag.state === 'raised' && data.plan) go = { label: 'Record the cause', to: 'cause' };
+  else if (role === 'approver' && snag.state === 'rca_recorded') go = { label: 'Check the cause', to: 'cause' };
   else if (role === 'approver' && snag.state === 'rca_confirmed' && data.plan?.status === 'proposed') go = { label: 'Review the fix plan', to: 'plan' };
   if (role === 'qa' && crewSeq && !claimSeq) go = { label: `Confirm the crew on step ${crewSeq}`, to: 'crew' };
   if (role === 'qa' && witnessSeq && stages.find((s) => s.seq === witnessSeq)?.record?.inspection?.frames?.length) go = { label: `Check step ${witnessSeq}`, to: 'step' };
@@ -1124,7 +1125,7 @@ function DecisionCard({ data, role, w, act, goTo, sign, legal }: { data: SnagCha
       sentence: `Confirm the cause: ${String(rca.causeClass).replace(/_/g, ' ')}.`,
       who: data.names[rca.recordedBy] ? `${data.names[rca.recordedBy]} recorded it` : undefined,
       primary: { label: 'Confirm the cause', testid: 'decide-cause', disabledWhy: w.why, onClick: async () => { await act('reviewRca', { decision: 'confirm' }, 'The cause is confirmed.'); } },
-      secondary: { label: 'Return', testid: 'decide-cause-return', reasons: ['Photo does not show it', 'Wrong place', 'Other'], onSubmit: async (reason, note) => { await act('reviewRca', { decision: 'return', reason: reasonText(reason, note) }, 'Returned to the contractor.'); } },
+      secondary: { label: 'Return', testid: 'decide-cause-return', reasons: ['Photo does not show it', 'Wrong place', 'Other'], onSubmit: async (reason, note) => { await act('reviewRca', { decision: 'return', reason: reasonText(reason, note) }, 'The cause is returned.'); } },
     };
   } else if (w.decision === 'dispute' && data.payer?.dispute) {
     const d = data.payer.dispute;
@@ -1450,12 +1451,13 @@ function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean })
   const { snag, rca } = data;
   const [method, setMethod] = useState('moisture reading');
   // Damaged during another repair (R4): the draft is other trade against the repairing work order; the engineer may change it.
-  const [cause, setCause] = useState<CauseClass>(snag.causedBy ? 'other_trade' : 'workmanship');
+  // Penn's draft fills the form, so the engineer checks it rather than types it.
+  const [cause, setCause] = useState<CauseClass>(snag.causedBy ? 'other_trade' : data.plan?.proposedCause ?? 'workmanship');
   const [wo, setWo] = useState(snag.causedBy?.woId ?? '');
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(data.plan?.agentNote ?? '');
   const [reason, setReason] = useState('');
   const { photo, perr, onFile } = usePhoto(snag.issueKey);
-  const canRecord = role === 'contractor' && snag.state === 'raised';
+  const canRecord = (role === 'qa' || role === 'contractor') && snag.state === 'raised';
   return (
     <div>
       {rca && rca.status !== 'returned' && (
@@ -1467,11 +1469,11 @@ function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean })
           </div>
           {rca.status === 'recorded' && (
             <div className="hl-row" style={{ marginTop: 10 }}>
-              {role === 'qa' && (
+              {(role === 'qa' || role === 'approver') && !conf && (
                 <>
                   <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => act('reviewRca', { decision: 'confirm' }, 'The cause is confirmed.')}>Confirm cause</button>
                   <input className="hl-input" style={{ maxWidth: 220 }} placeholder="Reason to return" value={reason} onChange={(e) => setReason(e.target.value)} />
-                  <button className="hl-btn" disabled={busy} onClick={() => act('reviewRca', { decision: 'return', reason }, 'Returned to the contractor.')}>Return</button>
+                  <button className="hl-btn" disabled={busy} onClick={() => act('reviewRca', { decision: 'return', reason }, 'The cause is returned.')}>Return</button>
                 </>
               )}
               {conf && (
@@ -1513,16 +1515,16 @@ function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean })
           </div>
           <div className="hl-field">
             <label className="hl-btn" style={{ justifySelf: 'start' }}>
-              {photo ? 'Retake photo' : 'Take photo'}
+              {photo ? 'Retake photo' : snag.photoKey ? 'Use a new photo' : 'Take photo'}
               <input id="ph" type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
             </label>
-            {photo && <img className="hl-photo" src={photo.preview} alt="Evidence" />}
+            {photo ? <img className="hl-photo" src={photo.preview} alt="Evidence" /> : snag.photoKey && <span style={{ color: 'var(--hl-subtle)' }}>The capture photo is the evidence.</span>}
             {perr && <ErrorMsg message={perr} />}
           </div>
           <button className="hl-btn primary" data-variant="primary" disabled={busy} onClick={() => act('recordRca', { method, causeClass: cause, causedByWo: wo || undefined, note, photoKey: photo?.photoKey, photoSha: photo?.sha }, 'The cause is recorded, and the site engineer confirms it next.')}>Record cause</button>
         </div>
       ) : (
-        !rca && <div className="hl-empty">{role === 'contractor' ? 'The cause can be recorded while the punch item is raised.' : "The contractor's engineer records the root cause here."}</div>
+        !rca && <div className="hl-empty">{role === 'contractor' ? 'The cause can be recorded while the punch item is raised.' : "The site engineer records the root cause here."}</div>
       )}
     </div>
   );

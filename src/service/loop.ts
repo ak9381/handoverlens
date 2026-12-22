@@ -61,7 +61,7 @@ function nextDecision(c: Chain): Next | Next[] | undefined {
   if (snag.state === 'chain_complete') {
     const latest = [...latestRecords(c.records).values()].map((r) => r.recordedBy);
     return { decision: 'sign', roles: ['qa'], refuse: (a) => {
-      const why = signerConflicts(a, { raisedBy: snag.raisedBy, rcaRecordedBy: rca?.recordedBy, planApprovedBy: plan?.approvedBy, stageRecorders: latest });
+      const why = signerConflicts(a, { raisedBy: snag.raisedBy, planApprovedBy: plan?.approvedBy, stageRecorders: latest });
       return why.length ? `You can't sign: ${why.join(', ')}.` : undefined;
     } };
   }

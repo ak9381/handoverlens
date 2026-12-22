@@ -1295,7 +1295,7 @@ describe('graph-patterns', () => {
     const a: string[] = r.data.answer;
     console.log(a.join('\n'));
     expect(r.data.topic).toBe('approvals');
-    expect(a.find((l) => / approved \d+ fix plans?; \d+ came back \(/.test(l))).toMatch(/^Megan Shaw \(approver\) approved \d+ fix plans; [1-9]\d* came back \(HL-\d+ (as HL-\d+|on re-check)/);
+    expect(a.find((l) => / approved \d+ fix plans?; \d+ came back \(/.test(l))).toMatch(/^Morgan Shaw \(approver\) approved \d+ fix plans; [1-9]\d* came back \(HL-\d+ (as HL-\d+|on re-check)/);
     expect(a.some((l) => new RegExp(`^Step \\d+, .+: refused \\d+ times? \\(.*${open.issueKey}`).test(l))).toBe(true);
     expect(a.some((l) => /^.+ signed \d+ items?, median \d+ (hours?|days?) after the last step was proven\.$/.test(l))).toBe(true);
     expect(a.at(-1)).toBe(r.data.inTeamworkGraph);

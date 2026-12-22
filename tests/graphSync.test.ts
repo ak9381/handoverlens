@@ -34,17 +34,17 @@ describe('item memory read back', () => {
   it('parseItemText gives back the steps and every kind of decision itemText wrote', () => {
     const at = '2026-12-05T09:00:00.000Z';
     const decisions: Decision[] = [
-      { kind: 'plan_approved', by: 'Megan Shaw', at },
+      { kind: 'plan_approved', by: 'Morgan Shaw', at },
       { kind: 'step_recorded', by: 'Raj Patel', at, step: 3 },
-      { kind: 'step_witnessed', by: 'Megan Shaw', at, step: 3 },
-      { kind: 'step_witness_rejected', by: 'Megan Shaw', at, step: 5 },
+      { kind: 'step_witnessed', by: 'Morgan Shaw', at, step: 3 },
+      { kind: 'step_witness_rejected', by: 'Morgan Shaw', at, step: 5 },
       { kind: 'claim_accepted', by: 'Lena Ortiz', at, step: 6 },
       { kind: 'claim_sent_back', by: 'Lena Ortiz', at, step: 6 },
       { kind: 'signed', by: 'Lena Ortiz', at },
       { kind: 'close_refused', by: 'Raj Patel', at, missing: [{ no: 4, name: 'Flood test' }] },
       { kind: 'recheck_comeback', by: 'Owner on (unit)', at, comeback: 'HL-19' },
       { kind: 'legal_flag', by: 'Portia', at, line: 'Clause 7.2 asks 10%.' },
-      { kind: 'legal_ack', by: 'Megan Shaw', at, line: 'Clause 7.2: agreed.' },
+      { kind: 'legal_ack', by: 'Morgan Shaw', at, line: 'Clause 7.2: agreed.' },
       { kind: 'agent_note', by: 'Iris', at, line: 'Step 4 has no reading.' },
     ];
     const f = fact({ decisions, steps: [{ no: 1, name: 'Find the source', proven: true }, { no: 8, name: 'Flood test: 24 h', proven: false }] });
@@ -125,11 +125,11 @@ const WORKSPACE_ACL = [{ accessControls: [{ principals: [{ type: 'ATLASSIAN_WORK
 describe('graph mapping: decisions and money (owner, 15 Dec)', () => {
   const decided = fact({
     decisions: [
-      { kind: 'plan_approved', by: 'Megan Shaw', at: '2026-12-02T09:00:00.000Z' },
+      { kind: 'plan_approved', by: 'Morgan Shaw', at: '2026-12-02T09:00:00.000Z' },
       { kind: 'step_recorded', by: 'Ray Kim', at: '2026-12-03T09:00:00.000Z', step: 8 },
       { kind: 'step_witness_rejected', by: 'Aaron Price', at: '2026-12-03T10:00:00.000Z', step: 8 },
       { kind: 'close_refused', by: 'Paula Nash', at: '2026-12-03T11:00:00.000Z', missing: [{ no: 8, name: 'Flood test' }] },
-      { kind: 'claim_accepted', by: 'Megan Shaw', at: '2026-12-03T12:00:00.000Z', step: 8 },
+      { kind: 'claim_accepted', by: 'Morgan Shaw', at: '2026-12-03T12:00:00.000Z', step: 8 },
       { kind: 'step_witnessed', by: 'Aaron Price', at: '2026-12-04T09:00:00.000Z', step: 8 },
       { kind: 'signed', by: 'Aaron Price', at: '2026-12-04T15:00:00.000Z' },
       { kind: 'recheck_comeback', by: 'Paula Nash', at: '2026-12-09T09:00:00.000Z', comeback: 'HL-9' },
@@ -140,19 +140,19 @@ describe('graph mapping: decisions and money (owner, 15 Dec)', () => {
   it('every decision is a line and a label on the item record, by display name, workspace readable', () => {
     const o = itemObject(decided, NOW) as any;
     const text: string = o['atlassian:document'].content.text;
-    expect(text).toContain('Fix plan approved by Megan Shaw on 2026-12-02.');
+    expect(text).toContain('Fix plan approved by Morgan Shaw on 2026-12-02.');
     expect(text).toContain('Step 8 rejected at the video check by Aaron Price on 2026-12-03.');
     expect(text).toContain('Close refused for Paula Nash on 2026-12-03: missing step 8 Flood test.');
-    expect(text).toContain('Step 8 claim accepted by Megan Shaw on 2026-12-03.');
+    expect(text).toContain('Step 8 claim accepted by Morgan Shaw on 2026-12-03.');
     expect(text).toContain('Signed off by Aaron Price on 2026-12-04.');
     expect(text).toContain('Re-check by Paula Nash on 2026-12-09 found it not fixed, comeback HL-9 raised.');
-    expect(o['atlassian:document'].labels).toEqual(expect.arrayContaining(['approved-by:megan-shaw', 'signed-by:aaron-price', 'step-approved-by:aaron-price', 'refused:close', 'refused:recheck', 'step-8-failed']));
+    expect(o['atlassian:document'].labels).toEqual(expect.arrayContaining(['approved-by:morgan-shaw', 'signed-by:aaron-price', 'step-approved-by:aaron-price', 'refused:close', 'refused:recheck', 'step-8-failed']));
     expect(o.permissions).toEqual(WORKSPACE_ACL);
   });
 
   it('approval lines: plans that came back, steps refused most, the site engineer time to sign', () => {
     expect(approvalLines([decided])).toEqual([
-      'Megan Shaw approved 1 fix plan; 1 came back (HL-1 as HL-9).',
+      'Morgan Shaw approved 1 fix plan; 1 came back (HL-1 as HL-9).',
       'Step 8, Flood test (MS-WP-03, step 8): refused 2 times (HL-1).',
       'Aaron Price signed 1 item, median 6 hours after the last step was proven.',
     ]);
@@ -160,7 +160,7 @@ describe('graph mapping: decisions and money (owner, 15 Dec)', () => {
   });
 
   const m: MoneyFact = {
-    woId: 'WO-113', contractor: 'AquaSeal Contractors', trade: 'Plumbing', tower: 'A', billNo: 'RA-1', label: 'Pay app #1', certified: true, certifiedBy: 'Megan Shaw', certifiedAt: '2026-12-10T10:00:00.000Z', currency: 'USD', evidenceWaiting: 1,
+    woId: 'WO-113', contractor: 'AquaSeal Contractors', trade: 'Plumbing', tower: 'A', billNo: 'RA-1', label: 'Pay app #1', certified: true, certifiedBy: 'Morgan Shaw', certifiedAt: '2026-12-10T10:00:00.000Z', currency: 'USD', evidenceWaiting: 1,
     lines: [
       { amount: 960, hold: 640, reasons: ['2 not seen on site', 'billed at $480.00 per person-day, your rate is $320.00'] },
       { amount: 500, hold: 300, reasons: ['1 over allowance not accepted', '2 no matching proof'] },
@@ -175,7 +175,7 @@ describe('graph mapping: decisions and money (owner, 15 Dec)', () => {
     expect(o.permissions).toEqual([{ accessControls: [{ principals: [{ type: 'GROUP', id: BILLING_GROUP }] }] }]);
     expect(o.parentKey).toEqual({ type: 'atlassian:document', value: { entityId: graphIds.workOrder('WO-113') } });
     const text: string = o['atlassian:document'].content.text;
-    expect(text).toBe('AquaSeal Contractors, WO-113, Pay app #1 (certified by Megan Shaw on 2026-12-10): billed $2,760, certified $1,720, held $1,040. Held for crew not seen $640 (1 line); over allowance $100 (1 line); proof missing $200 (1 line); billed above the agreed price $100 (1 line). Crew evidence waiting for the site engineer on 1 day.');
+    expect(text).toBe('AquaSeal Contractors, WO-113, Pay app #1 (certified by Morgan Shaw on 2026-12-10): billed $2,760, certified $1,720, held $1,040. Held for crew not seen $640 (1 line); over allowance $100 (1 line); proof missing $200 (1 line); billed above the agreed price $100 (1 line). Crew evidence waiting for the site engineer on 1 day.');
     expect(JSON.stringify(o)).not.toMatch(/\$480|\$320\.00|per person-day|your rate|per lot/);
     expect(o['atlassian:document'].labels).toEqual(expect.arrayContaining(['money', 'certified', 'withheld:crew-not-seen', 'withheld:over-allowance', 'evidence-waiting']));
   });
@@ -297,7 +297,7 @@ describe('graph sync', () => {
     const { svc, graph } = await site();
     await svc.seedDemo({ accountId: ADMIN }, {});
     const json = JSON.stringify([...graph.objects.values()]);
-    expect(json).toMatch(/Fix plan approved by Megan Shaw \(approver\)/);
+    expect(json).toMatch(/Fix plan approved by Morgan Shaw \(approver\)/);
     expect(json).not.toMatch(/demo:|akash|@[a-z]/);
   });
 

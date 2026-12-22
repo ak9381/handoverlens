@@ -15,9 +15,11 @@ describe('separation of duties (person + role)', () => {
     expect(canConfirmRca('acc1:qa', 'acc1:contractor').ok).toBe(true);
     expect(canApprovePlan('a:approver', 'a:approver').ok).toBe(false);
     expect(canWitness('a:contractor', 'a:contractor').ok).toBe(false);
-    expect(signerConflicts('a:witness', { raisedBy: 'a:qa', rcaRecordedBy: 'a:contractor', planApprovedBy: 'a:approver', stageRecorders: ['a:contractor'] })).toEqual([]);
+    expect(signerConflicts('a:witness', { raisedBy: 'a:qa', planApprovedBy: 'a:approver', stageRecorders: ['a:contractor'] })).toEqual([]);
     // Raising the item is not fix work: the site engineer who raised it may sign it.
     expect(signerConflicts('a', { raisedBy: 'a', stageRecorders: [] })).toEqual([]);
+    // Nor is recording the cause: the site engineer who diagnosed it signs it off; approving the plan still conflicts.
+    expect(signerConflicts('a:qa', { raisedBy: 'a:qa', planApprovedBy: 'a:qa', stageRecorders: [] })).toEqual(['you approved the fix plan']);
   });
 });
 

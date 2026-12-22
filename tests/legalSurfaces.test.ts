@@ -73,7 +73,7 @@ describe('legal-check', () => {
     const flag = r.data.lines.find((l) => l.startsWith('Flagged: '))!;
     expect(flag).toContain('Skyline subcontract terms, clause 7.2');
     expect(flag).toContain('Trade posted a bond instead');
-    expect(flag).toContain('Megan Shaw or a Jira admin can acknowledge');
+    expect(flag).toContain('Morgan Shaw or a Jira admin can acknowledge');
     expect(r.data.lines.some((l) => l.startsWith('WO-113 retainage: Below Skyline subcontract terms, clause 7.2'))).toBe(true);
     expect(r.data.lines.some((l) => l.startsWith('Options: '))).toBe(true);
   });
@@ -112,7 +112,7 @@ describe('legal-flags', () => {
     expect(r.data.acknowledged).toBe(live.filter((f) => f.ack).length);
     expect(r.data.open).toBe(3);
     const wo = await m.svc.legalFlags(ME, { woId: 'WO-113' });
-    expect(wo.ok && wo.data.lines[0]).toMatch(/^Work order WO-113: Below Skyline subcontract terms, clause 7\.2.*Release and certify are held\. Megan Shaw or a Jira admin can acknowledge\.$/);
+    expect(wo.ok && wo.data.lines[0]).toMatch(/^Work order WO-113: Below Skyline subcontract terms, clause 7\.2.*Release and certify are held\. Morgan Shaw or a Jira admin can acknowledge\.$/);
     const none = await m.svc.legalFlags(ME, { tower: 'Z' });
     expect(none.ok && none.data).toMatchObject({ open: 0, acknowledged: 0, lines: ['No legal flags open or acknowledged here.', 'Indicative, not legal advice.'] });
     expect((await m.svc.legalFlags(ME, { floor: -1 }) as { error?: { code: string } }).error?.code).toBe('VALIDATION');
@@ -174,8 +174,8 @@ describe('the handoverlens.legal property and the graph', () => {
   });
 
   it('decision words and labels', () => {
-    expect(decisionLine({ kind: 'legal_flag', by: 'Megan Shaw', at: '2026-12-18T10:00:00Z', line: 'Below IPC §312.9.' })).toBe('Legal flag raised by Megan Shaw on 2026-12-18: Below IPC §312.9.');
-    expect(decisionLine({ kind: 'legal_ack', by: 'Megan Shaw', at: '2026-12-18T10:00:00Z', line: 'IPC §312.9. Agreed in writing.' })).toBe('Legal flag acknowledged by Megan Shaw on 2026-12-18: IPC §312.9. Agreed in writing.');
+    expect(decisionLine({ kind: 'legal_flag', by: 'Morgan Shaw', at: '2026-12-18T10:00:00Z', line: 'Below IPC §312.9.' })).toBe('Legal flag raised by Morgan Shaw on 2026-12-18: Below IPC §312.9.');
+    expect(decisionLine({ kind: 'legal_ack', by: 'Morgan Shaw', at: '2026-12-18T10:00:00Z', line: 'IPC §312.9. Agreed in writing.' })).toBe('Legal flag acknowledged by Morgan Shaw on 2026-12-18: IPC §312.9. Agreed in writing.');
     const fact = { issueKey: 'HL-1', link: 'l', building: 'A', unitId: 'u', unitLabel: 'Unit 1', room: 'Bath', trade: 'waterproofing', stateLabel: 'Open', done: false, steps: [], raisedAt: 'x' };
     expect(itemLabels({ ...fact, legalOpen: true })).toContain('legal-flag');
     expect(itemLabels(fact)).not.toContain('legal-flag');

@@ -25,7 +25,7 @@ const flag: LegalFlag = {
   ack: { by: 'u2', at: '2026-12-15T11:00:00Z', reason: 'Checked the signed letter on file.' },
 };
 
-const html = renderLegalRegister({ property: 'Skyline', packLabel: 'Texas, USA', rules: [statute, code, unchecked, site], flags: [flag], names: { u1: 'Jordan Lee', u2: 'Megan Shaw' }, at: '2026-12-17T09:00:00Z' });
+const html = renderLegalRegister({ property: 'Skyline', packLabel: 'Texas, USA', rules: [statute, code, unchecked, site], flags: [flag], names: { u1: 'Jordan Lee', u2: 'Morgan Shaw' }, at: '2026-12-17T09:00:00Z' });
 
 describe('legal register page', () => {
   it('has one row per rule with cite and link', () => {
@@ -43,7 +43,7 @@ describe('legal register page', () => {
     expect(html).toContain('2026-12-17');
   });
   it('lists each flag with both reasons and names', () => {
-    for (const s of ['Trade agreed a lower hold in writing.', 'Checked the signed letter on file.', 'Jordan Lee', 'Megan Shaw', 'WO-121']) expect(html).toContain(s);
+    for (const s of ['Trade agreed a lower hold in writing.', 'Checked the signed letter on file.', 'Jordan Lee', 'Morgan Shaw', 'WO-121']) expect(html).toContain(s);
     expect(html).not.toContain('u1<');
   });
   it('carries the legal label and never quotes a code summary', () => {

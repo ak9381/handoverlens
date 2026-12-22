@@ -90,9 +90,9 @@ export const STATE_LABEL: Record<SnagState, string> = {
 export function waitingOn(state: SnagState, hasProposal: boolean): string {
   switch (state) {
     case 'raised':
-      return hasProposal ? 'contractor: record cause' : 'QA: fix plan proposal';
+      return hasProposal ? 'QA: record cause' : 'QA: fix plan proposal';
     case 'rca_recorded':
-      return 'QA: confirm cause';
+      return 'approver: confirm cause';
     case 'rca_confirmed':
       return 'approver: approve plan';
     case 'plan_approved':

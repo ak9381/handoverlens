@@ -10,7 +10,7 @@ const TONE: Record<Mem['kind'], MemTick['tone']> = {
   step_witness_rejected: 'open', claim_sent_back: 'open', close_refused: 'open', recheck_comeback: 'open', legal_flag: 'open',
   step_recorded: 'ink', agent_note: 'ink',
 };
-/** "Megan Shaw" gives "MS", "Iris" gives "Ir". */
+/** "Morgan Shaw" gives "MS", "Iris" gives "Ir". */
 export const initials = (by: string) => {
   const w = by.trim().split(/\s+/).filter((x) => /^[A-Za-z]/.test(x));
   return w.length > 1 ? (w[0][0] + w[1][0]).toUpperCase() : (w[0] ?? '?').slice(0, 2);
