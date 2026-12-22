@@ -214,7 +214,7 @@ async function certify() {
     // A double click certifies once.
     await timed('money-certify', () => page.locator(CERTIFY).dblclick(), visible(page, '[data-testid="money-page"]'));
     const status = (await text(page, '[data-testid="money-status"]')).replace(/\s+/g, ' ');
-    ok(/Certified by Megan Shaw \(approver\) on /.test(status) && (await count(page, CERTIFY)) === 0, `certify: the pay app is certified once, by the billing role, and Certify is gone (${status})`);
+    ok(/Certified by Morgan Shaw \(approver\) on /.test(status) && (await count(page, CERTIFY)) === 0, `certify: the pay app is certified once, by the billing role, and Certify is gone (${status})`);
     ok(/\$1,521\.60 of \$11,681\.60 is certified on pay app 1\./.test(await text(page, '[data-testid="money-headline"]')), 'certify: the sentence says what is certified');
     ok(/Pay app #1 certified and written to Confluence\./.test(await text(page, '[data-testid="money-msg"]')), 'certify: it says the pay app was certified and written to Confluence');
     const sheet = await call(page, 'runningBillSheet', { woId: 'WO-113', billNo: 'RA-1' });

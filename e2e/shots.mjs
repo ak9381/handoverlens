@@ -495,7 +495,7 @@ if (!ONLY || ONLY === 'loop') {
   await persona(page, 'tenant');
   check(await page.getByTestId('tenant-home').isVisible(), 'tenant persona shows the flat owner view');
   const tenantText0 = await page.innerText('body');
-  check(!/AquaSeal|WO-1\d\d|Ray Kim|Paula Nash|Megan Shaw|Aaron Price|payer|back charge/i.test(tenantText0), 'tenant view hides contractor names, work orders, people and who-pays');
+  check(!/AquaSeal|WO-1\d\d|Ray Kim|Paula Nash|Morgan Shaw|Aaron Price|payer|back charge/i.test(tenantText0), 'tenant view hides contractor names, work orders, people and who-pays');
   const before = await page.locator('[data-testid^="tsnag-"]').count();
   await page.getByTestId('tenant-report-open').click();
   await page.locator('.hl-chips button', { hasText: 'Hall bath' }).click();
@@ -1009,7 +1009,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.getByTestId('ra-certify').click();
   await page.getByTestId('ra-page').waitFor();
   const status = await text(page, '[data-testid="ra-status"]');
-  check(/Certified by Megan Shaw \(approver\) on .*Read only\./.test(status) && (await page.getByTestId('ra-certify').count()) === 0 && (await page.getByTestId('ra-ov-1').count()) === 0, `certified: who and when, read only, a Confluence page link (${status})`);
+  check(/Certified by Morgan Shaw \(approver\) on .*Read only\./.test(status) && (await page.getByTestId('ra-certify').count()) === 0 && (await page.getByTestId('ra-ov-1').count()) === 0, `certified: who and when, read only, a Confluence page link (${status})`);
   await openLines(page);
   check(/Certified \$1,014; (Pay app #1 )?[Hh]eld \$1,740/.test(await text(page, '[data-testid="ra-totals"]')) && /override: Third man signed in late/.test(await text(page, '[data-testid="ra-line-1"]')), 'the override and its reason show on the certified sheet');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('ra-csv').click()]);

@@ -98,7 +98,7 @@ async function b7() {
     await page.getByTestId('money-detail-close').click();
     await timed('b7-rules', () => page.getByTestId('lens-rules').click(), visible(page, '[data-testid="legal-flag"]'));
     const flag = await words(page, '[data-testid="legal-flag"]');
-    ok(/clause 7\.2/.test(flag) && /Acknowledged by Megan Shaw \(approver\): Read the owner letter\./.test(flag), `b7: the WO-121 flag card, acknowledged, with its reason ("${flag.slice(0, 160)}")`);
+    ok(/clause 7\.2/.test(flag) && /Acknowledged by Morgan Shaw \(approver\): Read the owner letter\./.test(flag), `b7: the WO-121 flag card, acknowledged, with its reason ("${flag.slice(0, 160)}")`);
     const e = await closeAll(o);
     ok(e.length === 0, `b7: no console errors (${e.join(' | ')})`);
   } finally {

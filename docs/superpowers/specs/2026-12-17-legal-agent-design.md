@@ -169,7 +169,7 @@ deadline value has exactly one server writer, and each writer calls the check.
 Acknowledgment: the approver or a Jira admin, never the person who made the change, and for a flag raised by a
 Confluence edit never the author of that page version (`SOD_VIOLATION`, the existing
 `demoDutyCheck` covers a demo team of one and audits `demo_override`). It needs its own reason. It lifts the hold and
-never the flag: the flag stays on the tower, the item and the register as "Acknowledged by Megan Shaw", with both
+never the flag: the flag stays on the tower, the item and the register as "Acknowledged by Morgan Shaw", with both
 reasons. Restoring the value closes the flag as restored. The agent has no action that does either.
 
 ### Audit trail
@@ -182,7 +182,7 @@ thread. Each row keeps rule id, cite, from, to, bound, reason, actor. A refused 
 
 - **Per step (panel and portal):** one line under the step tile with a small scale icon: "Meets IPC §312.9 (shower
   liners): hold at least 15 min. This step holds 24 h." or "Below IPC §312.9." or, once a second person has
-  acknowledged, "Below IPC §312.9. Acknowledged by Megan Shaw." or "No checked rule here." Tap opens the detail: the
+  acknowledged, "Below IPC §312.9. Acknowledged by Morgan Shaw." or "No checked rule here." Tap opens the detail: the
   rule in one line, who it binds, source link, edition, last checked, "Indicative, not legal advice."
 - **Per setting change (Rates, Local rules):** the line sits under the field and updates as the number is typed
   (the pure core check runs in the page). On a deviation Save becomes "Save with a reason"; after saving the card

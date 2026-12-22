@@ -16,7 +16,7 @@ export const options = { scenarios: { replay: browserScenario({ maxDuration: '15
 
 const R = '[data-testid="replay"]';
 const PANEL = (key, role = 'qa') => `?mock&reset&view=panel&issue=${key}&role=${role}`;
-const NAMES = /Paula|Ray Kim|Megan|Aaron|Nash|Shaw|Price/;
+const NAMES = /Paula|Ray Kim|Morgan|Aaron|Nash|Shaw|Price/;
 const BANNED = /[–—·]|\breal\b/i;
 const errs = (page) => page.evaluate(() => window.__errs);
 const idx = (page) => page.evaluate(() => Number(document.querySelector('[data-testid="replay"]')?.getAttribute('data-index') ?? -1));

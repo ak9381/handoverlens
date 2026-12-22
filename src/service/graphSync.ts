@@ -1,6 +1,6 @@
 // Teamwork Graph sync: every chain write pushes that punch item's record (and its unit, building, contractor and work
 // order) to the graph as a Forge connector, so Rovo Search, Rovo Chat and any agent on the site can read the proof chain
-// across buildings. Output only: nothing in the app reads the graph back, and a failed push never blocks the chain.
+// across buildings. The graph-memory action reads an item's record back for the agents; a failed push never blocks the chain.
 // It is a no-op until a site admin connects SmartSnagFix in Atlassian Administration (Connected apps > Connections).
 import { DONE_STATES, STATE_LABEL } from '../core/state';
 import { stageStatuses } from '../core/gate';

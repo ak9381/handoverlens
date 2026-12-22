@@ -19,7 +19,7 @@
 - Money held is `holdAmount` on pay app lines from the existing sheet builder; uncertified bills say "recommended". No amount on who pays.
 - Never rank or recommend a contractor; rows keep work order order; discrepancies keep rule order.
 - Never notify the actor of the event or anyone whose work the decision reviews; notifying never fails or undoes the event.
-- Example names: Paula Nash (QA), Ray Kim (contractor), Megan Shaw (approver, costing), Aaron Price (witness). Tests read names through `SEED_NAMES`, never hard-code the old or new names (a separate builder renames the seed).
+- Example names: Paula Nash (QA), Ray Kim (contractor), Morgan Shaw (approver, costing), Aaron Price (witness). Tests read names through `SEED_NAMES`, never hard-code the old or new names (a separate builder renames the seed).
 - Copy: sentence case, no em or en dashes, middle dot, "punch item", US words; "Fictional demo rates".
 - UI: `DESIGN.md` tokens, square cards, 2 px controls, no shadow, gradient, glass, pure white, emoji, Lucide-like icon, three boxed cards in a row or check bullets; icons from `icons.tsx`.
 - Roles: VP numbers for QA, approver or Jira admin; trail and thread for site staff, Jira admin, and a contractor on its own work orders; owners and witnesses refused (witnesses see the thread of items they witnessed through the existing panel only).

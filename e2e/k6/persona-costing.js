@@ -1,4 +1,4 @@
-// The costing engineer's day in SmartSnagFix (Megan Shaw: the approver and billing role), clicked as a person would:
+// The costing engineer's day in SmartSnagFix (Morgan Shaw: the approver and billing role), clicked as a person would:
 // the Money lens (the pay app on the building, four reasons in dollars), a tap on each held piece down to the missing
 // proof, the crew evidence trail, the Lines table and its CSV; then QA accepts HL-10's crew evidence and its claim (QA
 // is another person: service calls) and the bill moves only when both are accepted ($1,440 workers not seen plus $720
@@ -225,7 +225,7 @@ async function phone() {
 }
 
 /**
- * Retainage by floor (beats Procore Pay, whose retention release has no tie to punch proof): Megan sees VoltLine's $130
+ * Retainage by floor (beats Procore Pay, whose retention release has no tie to punch proof): Morgan sees VoltLine's $130
  * held on WO-122, releases floor 20 ($78, every item proven) once, and floor 11 stays held by the item she can open.
  * QA reads it (who may release is the server's check; the preview's person is a Jira admin, so tests/retention.test.ts
  * covers the refusal).

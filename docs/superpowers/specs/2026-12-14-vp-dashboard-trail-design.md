@@ -70,7 +70,7 @@ It hangs off the core flow at steps 5 (contractor records), 6 (the gate), 7 (QA 
 - **Cite or say nothing.** Every number and discrepancy carries `sources` (issue keys, or `WO-113 Pay app #1 line 4`).
 - **Separation of duties.** The notified reviewer is never the person who did the event; the server still checks it on Approve.
 - **Small numbers stay counts** (`comebackRate`, `SMALL_N = 5`).
-- **Fictional data.** DemoDev only; "Fictional demo rates". Examples use the fictional people **Paula Nash** (QA), **Ray Kim** (contractor crew lead), **Megan Shaw** (approver and costing engineer) and **Aaron Price** (witness). A separate builder renames the seed (`SEED_NAMES` in `src/seed/demodev.ts`); nothing here depends on the old names.
+- **Fictional data.** DemoDev only; "Fictional demo rates". Examples use the fictional people **Paula Nash** (QA), **Ray Kim** (contractor crew lead), **Morgan Shaw** (approver and costing engineer) and **Aaron Price** (witness). A separate builder renames the seed (`SEED_NAMES` in `src/seed/demodev.ts`); nothing here depends on the old names.
 - **Copy.** Sentence case, no em or en dashes, middle dot separator, "punch item" not "snag", US words.
 - **Design system.** `DESIGN.md`: paper and ink, state color at item level only, aggregates in ink, square cards, 2 px controls, one ruled KPI strip, drawn icons from `icons.tsx` (`warning`, `repeat`, `witness`, `crew`, `scale`, `doc`, `chat`, `spark`), no new font.
 - **Time.** Resolver 25 s, Rovo action 55 s. Summary for 500 items under 10 s in the fake store.
@@ -153,7 +153,7 @@ Nov 25  9:04 AM  Paula Nash · QA        Marked step 8 as failed  MS-WP-03 v1 ·
 Nov 25  2:10 PM  Ray Kim · contractor   Recorded cause: workmanship · moisture reading and opening up
 Nov 25  2:30 PM  Paula Nash · QA        Confirmed the cause
 Nov 26  8:15 AM  Paula Nash · QA        Proposed the plan  MS-WP-03 v1 · 8 steps
-Nov 26  9:40 AM  Megan Shaw · approver  Approved the plan
+Nov 26  9:40 AM  Morgan Shaw · approver  Approved the plan
 Nov 27  ...      Ray Kim · contractor   Recorded steps 1 to 4  [photo][photo][photo][photo]
                                         step 2: 2 crew, allowance 2
 Nov 28 10:01 AM  Ray Kim · contractor   Recorded step 5  [photo]  0 psi drop, limit <= 1.5  MS-WP-03 · step 5

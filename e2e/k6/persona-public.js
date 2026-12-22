@@ -17,7 +17,7 @@ export const options = { scenarios: { public: browserScenario({ maxDuration: '8m
 
 const PHOTO = { problem: seedPhoto(open, 'resident-wall-stain'), finished: seedPhoto(open, 'tiles-e'), again: seedPhoto(open, 'damp-b') };
 const JOIN = { name: 'Northgate Roof Care', zip: '78727', miles: '30', licence: 'RC-20931', state: 'TX', contact: '512-555-0142' };
-const PEOPLE = /Paula|Ray Kim|Megan|Aaron|Nash|Shaw|Price|resident|Unit \d{4}/;
+const PEOPLE = /Paula|Ray Kim|Morgan|Aaron|Nash|Shaw|Price|resident|Unit \d{4}/;
 
 /** The fixer's whole run, at the given width. */
 async function run(width) {

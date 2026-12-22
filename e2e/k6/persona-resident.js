@@ -15,7 +15,7 @@ t['action_ms{action:owner-replay-open}'] = ['max<1500'];
 export const options = { scenarios: { resident: browserScenario({ maxDuration: '10m' }) }, thresholds: t };
 
 const PHOTO = { report: seedPhoto(open, 'resident-wall-stain'), phone: seedPhoto(open, 'resident-tile-crack') };
-const NAMES = /Paula|Ray Kim|Megan|Aaron|Nash|Shaw|Price|Meera|Priya/;
+const NAMES = /Paula|Ray Kim|Morgan|Aaron|Nash|Shaw|Price|Meera|Priya/;
 const HOME = '?mock&persona=tenant&unit=A-14-1401';
 
 /** The site team closes HL-10 (Unit 1401) before the owner's day: QA accepts the claim, another site engineer signs. */
