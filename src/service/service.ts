@@ -64,7 +64,7 @@ import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
 import { ACTIVITY_MAX, ACTIVITY_KEY, ACTIVITY_PREFIX, LOOK_ACTION, activityEntry, activityKey, activityTotals, groupRepeats, listActivity, lookActivity, type ActivityEntry, type ActivityTotals } from '../core/activity';
-import { DEMO_DIRECTORY, DEMO_HOME_ZIP, DEMO_LEGAL_FLAG, PROCEDURES, SAMPLE_CLIP, SAMPLE_CLIP_URL, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
+import { DEMO_DIRECTORY, DEMO_HOME_ZIP, DEMO_LEGAL_FLAG, PROCEDURES, SAMPLE_CLIP, SAMPLE_CLIP_URL, SEED_ACTORS, SEED_ENGINEER_AREAS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { isSeedPhoto, seedOwnerPhotoKey, seedPhotoKey, seedRaiseSpot } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
 import { FIXER_TRADES, fixerName, fixerTradeKey, publicSearch, validZip, type PublicSearch } from '../core/fixer';
@@ -5709,6 +5709,12 @@ export class HandoverService {
         if (!(Number.isFinite(n) && n >= 0 && n <= MAX_DEFECT_ALLOWANCE_PCT)) return fail('VALIDATION', `Defect allowance must be 0 to ${MAX_DEFECT_ALLOWANCE_PCT} percent.`);
         next.defectAllowancePct = Number(n.toFixed(1));
       }
+      if (p.engineerAreas !== undefined) {
+        const list = Array.isArray(p.engineerAreas) ? p.engineerAreas : null;
+        const okArea = (a: { accountId?: unknown; floorFrom?: unknown; floorTo?: unknown }) => typeof a?.accountId === 'string' && !!a.accountId.trim() && Number.isInteger(a.floorFrom) && Number.isInteger(a.floorTo) && (a.floorFrom as number) >= 0 && (a.floorFrom as number) <= (a.floorTo as number) && (a.floorTo as number) <= 300;
+        if (!list || list.length > 50 || !list.every(okArea)) return fail('VALIDATION', 'Each site engineer needs an account and a floor range, like floors 1 to 10.');
+        next.engineerAreas = list.map((a) => ({ accountId: a.accountId.trim(), floorFrom: a.floorFrom, floorTo: a.floorTo }));
+      }
       if (p.possessionDate !== undefined) {
         const d = new Date(String(p.possessionDate));
         if (Number.isNaN(d.getTime())) return fail('VALIDATION', 'Closing date looks wrong (for example 2026-10-07).');
@@ -5973,6 +5979,7 @@ export class HandoverService {
       if (first) {
         const policy = await this.materials.demoPolicy(s, true, await this.towerLine('', 'Open the tower in Jira'));
         const flags = s.crewMusters === false || !s.doorCodes;
+        if (!s.engineerAreas) await this.store.putSettings({ ...(await this.store.getSettings()), engineerAreas: SEED_ENGINEER_AREAS });
         if (flags) await this.doorSecret();
         if (policy.materialsPolicy || flags) await this.store.putSettings({ ...(await this.store.getSettings()), ...policy, ...(flags ? { crewMusters: undefined, doorCodes: true } : {}) });
       }
@@ -6520,7 +6527,7 @@ export class HandoverService {
       // The demo tower has door codes on, so the sheet and the check can be tried.
       await this.doorSecret();
       // The demo's Materials policy page sits next to the procedure pages, approved like the rest of the seeded chain.
-      const s: Settings = { ...s0, doorCodes: true, ...(await this.materials.demoPolicy(s0, false, await this.towerLine('', 'Open the tower in Jira'))) };
+      const s: Settings = { ...s0, doorCodes: true, engineerAreas: s0.engineerAreas ?? SEED_ENGINEER_AREAS, ...(await this.materials.demoPolicy(s0, false, await this.towerLine('', 'Open the tower in Jira'))) };
       await this.store.putSettings(s);
       // The demo was here before a property replaced it: bring back the same Jira issues instead of creating new ones.
       // Put away with an older, shorter seed, it also gets the items the seed has gained since (new issues at its end).

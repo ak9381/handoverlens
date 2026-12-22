@@ -1,6 +1,6 @@
 // The VP gadget's estimate, allowance per trade and days to sign-off (src/core/portfolio.ts).
 import { describe, expect, it } from 'vitest';
-import { allowanceByTrade, boqTotal, daysByTrade, heldByWo, issuedCharges, plannedBy, projectEstimate, tradeHealth } from '../src/core/portfolio';
+import { allowanceByTrade, boqTotal, daysByTrade, heldByWo, issuedCharges, openByEngineer, plannedBy, projectEstimate, tradeHealth } from '../src/core/portfolio';
 import { parseProcedurePage, renderProcedurePage } from '../src/core/procedure';
 import { PROCEDURES } from '../src/seed/demodev';
 import type { Snag } from '../src/core/types';
@@ -103,5 +103,14 @@ describe('planned days: the time estimate', () => {
   it('per key, the median of the items\' planned days; items with no plan are left out', () => {
     const snags = [snag({ issueKey: 'A' }), snag({ issueKey: 'B' }), snag({ issueKey: 'C', woId: 'W3' }), snag({ issueKey: 'D', triage: 'rejected' })];
     expect(plannedBy(snags, { A: 7.5, B: 1.3, D: 9 }, (s) => s.woId)).toEqual({ W1: 4.4 });
+  });
+});
+
+describe('open punch items by site engineer', () => {
+  it('counts each open item for the engineer whose floors hold its unit, most first; none still shows', () => {
+    const areas = [{ accountId: 'paula', floorFrom: 1, floorTo: 10 }, { accountId: 'aaron', floorFrom: 11, floorTo: 20 }, { accountId: 'zoe', floorFrom: 21, floorTo: 30 }];
+    const snags = [snag({ issueKey: 'A', unitId: 'A-3-301', state: 'raised' }), snag({ issueKey: 'B', unitId: 'A-12-1201', state: 'raised' }), snag({ issueKey: 'C', unitId: 'A-14-1401', state: 'in_progress' }), snag({ issueKey: 'D', unitId: 'A-15-1501', state: 'signed' }), snag({ issueKey: 'E', unitId: 'B-40-4001', state: 'raised' })];
+    expect(openByEngineer(snags, areas, (s) => s.state !== 'signed')).toEqual([{ accountId: 'aaron', n: 2, keys: ['B', 'C'] }, { accountId: 'paula', n: 1, keys: ['A'] }, { accountId: 'zoe', n: 0, keys: [] }]);
+    expect(openByEngineer(snags, [], () => true)).toEqual([]);
   });
 });

@@ -4,7 +4,7 @@
 // same charts by its contractors; a contractor opens layer 3, by its work orders, with a link to the tower. The
 // estimate is a node's share of the defect allowance (by its BOQ), actual is its rework plus what its pay apps hold.
 // Every number comes from getVpSummary's portfolio (src/core/portfolio.ts); the UI only draws them. No 3D code.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { openTowerAt } from './api';
 import { Skeleton } from './ui';
 import { REFUSED, EMPTY, useVpSummary, type Summary } from './VpView';
@@ -147,12 +147,44 @@ function TimeBars({ nodes, by, onPick }: { nodes: Node[]; by: string; onPick?: (
   );
 }
 
-function Charts({ nodes, m, by, onPick }: { nodes: Node[]; m: (n: number) => string; by: string; onPick?: (n: Node) => void }) {
+/**
+ * Open punch items per site engineer, by the floors each is in charge of. The tower has no filter by engineer, so the
+ * bars open nothing.
+ */
+function EngineerBars({ list }: { list: ProjectHealth['engineers'] }) {
+  const max = Math.max(1, ...list.map((e) => e.n));
+  const items = (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`;
   return (
-    <div className="hl-gd-charts">
+    <section className="hl-gd-panel" aria-label="Open punch items by site engineer" data-testid="vp-gd-engineers">
+      <h3>Open punch items by site engineer</h3>
+      <p className="hl-gd-key">Each engineer is in charge of their floors</p>
+      <span role="img" aria-label={`Open punch items by site engineer. ${list.map((e) => `${e.name}: ${items(e.n)}`).join('. ')}.`} className="hl-sr" />
+      <div className="hl-gd-body">
+        <ul className="hl-gd-rows">
+          {list.map((e) => (
+            <li key={e.accountId}>
+              <div className="hl-gd-row one" data-testid={`vp-gd-eng-${e.accountId}`}>
+                <span className="who"><span className="name">{e.name}</span></span>
+                <svg className="bars" aria-hidden="true" width="100%" height="20">
+                  <rect className="t3" x="0" y="3" height="14" rx="3" width={`${Math.max(e.n > 0 ? 0.8 : 0, (e.n / max) * 78)}%`} />
+                  <text className="val strong" x={`${(e.n / max) * 78}%`} dx="8" y="14">{items(e.n)}</text>
+                </svg>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function Charts({ nodes, m, by, onPick, extra }: { nodes: Node[]; m: (n: number) => string; by: string; onPick?: (n: Node) => void; /** A fourth panel (layer 1): the charts go two by two. */ extra?: ReactNode }) {
+  return (
+    <div className={`hl-gd-charts${extra ? ' four' : ''}`}>
       <CostBars nodes={nodes} m={m} by={by} onPick={onPick} />
       <CostPie nodes={nodes} m={m} by={by} onPick={onPick} />
       <TimeBars nodes={nodes} by={by} onPick={onPick} />
+      {extra}
     </div>
   );
 }
@@ -204,7 +236,7 @@ function Project({ p, s, first }: { p: ProjectHealth; s: Summary; first: boolean
       ) : (
         <>
           <Tiles p={p} s={s} m={m} />
-          <Charts nodes={tradeNodes(p)} m={m} by="trade" onPick={(n) => setAt({ trade: n.key })} />
+          <Charts nodes={tradeNodes(p)} m={m} by="trade" onPick={(n) => setAt({ trade: n.key })} extra={p.engineers?.length ? <EngineerBars list={p.engineers} /> : undefined} />
           <p className="hl-gd-saved" data-testid="vp-pf-saved">
             <span><b className="mono">{m(p.saved.held)}</b> held</span>
             <span><b className="mono">{m(p.saved.retainageKept)}</b> retainage kept</span>
