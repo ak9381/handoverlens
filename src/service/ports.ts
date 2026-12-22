@@ -57,6 +57,8 @@ export type Settings = {
   plans?: Record<string, PlanImageRef>;
   /** Steps need the unit's door code (printed on a sheet for each door). Off by default; on for the demo tower. */
   doorCodes?: boolean;
+  /** The floors each site engineer is in charge of: an item belongs to the engineer covering its floor (the VP gadget). */
+  engineerAreas?: import('../core/portfolio').EngineerArea[];
   /** ISO currency code for the property's rates (default USD). Shown as a symbol; nothing is converted. */
   currency?: string;
   /** Daily crew musters drive labour on the bill check. On unless set to false (then each step is one day of its crew). */

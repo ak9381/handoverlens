@@ -164,6 +164,11 @@ export const SEED_NAMES: Record<string, string> = {
   'demo:arun:witness': 'Aaron Price (site engineer)',
   agent: 'SmartSnagFix agent',
 };
+/** Which site engineer is in charge of which floors (Settings engineerAreas): Paula the lower half, Aaron the upper. */
+export const SEED_ENGINEER_AREAS = [
+  { accountId: SEED_ACTORS.qa, floorFrom: 1, floorTo: 10 },
+  { accountId: SEED_ACTORS.witness, floorFrom: 11, floorTo: 20 },
+];
 
 /**
  * The demo's one legal flag (fictional): WO-121's retainage lowered to 5% below the pinned DemoDev subcontract clause

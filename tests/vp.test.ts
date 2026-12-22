@@ -194,6 +194,9 @@ describe('portfolio (the VP gadget)', () => {
       ['HVAC', 1541200, 77060, 0, 0, 0.8, undefined, 0, 0, 'AirFlow MEP'],
     ]);
     expect(p.trades.reduce((n, t) => n + t.held, 0)).toBe(s.numbers.held.n);
+    // Open punch items by site engineer: Paula has floors 1 to 10, Aaron 11 to 20; together they are the strip's left count.
+    expect(p.engineers.map((e) => [e.name, e.n])).toEqual([['Aaron Price', 11], ['Paula Nash', 8]]);
+    expect(p.engineers.reduce((n, e) => n + e.n, 0)).toBe(s.numbers.open.n);
     // Layer 2 and 3: Plumbing is AquaSeal alone; its money sits on WO-113 (floors 11 to 20), none on WO-114.
     const plumb = p.trades[0];
     expect(plumb.contractors.map((c) => [c.contractor, c.allowance, c.actual, c.held, c.comebacks, c.provenFirstTime])).toEqual([['AquaSeal Contractors', 78589, 8000, 21360, 4, 1]]);
@@ -392,5 +395,16 @@ describe('wired in the service', () => {
     expect(new Set(r.thread.map((row) => row.key.split('#')[0]))).toEqual(new Set(r.trail.items.map((i) => i.issueKey)));
     expect(data(await m.svc.getVpSummary(me, {})).numbers.held.n).toBeGreaterThan(0);
     expect(data(await m.svc.vpBrief(me, {})).lines.length).toBeGreaterThan(0);
+  });
+});
+
+describe('site engineers in charge of floors (Settings engineerAreas)', () => {
+  it('a Jira admin sets the floors; bad ranges are refused; the gadget counts by them', async () => {
+    const m = await seeded();
+    expect((await m.store.getSettings()).engineerAreas).toEqual([{ accountId: SEED_ACTORS.qa, floorFrom: 1, floorTo: 10 }, { accountId: SEED_ACTORS.witness, floorFrom: 11, floorTo: 20 }]);
+    for (const bad of [[{ accountId: 'x', floorFrom: 5, floorTo: 2 }], [{ accountId: '', floorFrom: 1, floorTo: 2 }], [{ accountId: 'x', floorFrom: 1.5, floorTo: 2 }], 'x']) expect((await m.svc.saveSetup(me, { engineerAreas: bad as never })).ok).toBe(false);
+    expect((await m.svc.saveSetup(me, { engineerAreas: [{ accountId: SEED_ACTORS.qa, floorFrom: 1, floorTo: 20 }] })).ok).toBe(true);
+    const [p] = data(await m.vp.getVpSummary(me, {})).portfolio;
+    expect(p.engineers.map((e) => [e.name, e.n])).toEqual([['Paula Nash', 19]]);
   });
 });

@@ -143,3 +143,24 @@ export function heldByWo(lines: { woId: string; hold: number }[]): Record<string
   for (const l of lines) if (l.hold > 0) out[l.woId] = round2((out[l.woId] ?? 0) + l.hold);
   return out;
 }
+
+/** The floors a site engineer is in charge of (Settings engineerAreas, like a work order's floors). */
+export type EngineerArea = { accountId: string; floorFrom: number; floorTo: number };
+export type EngineerLoad = { accountId: string; n: number; keys: string[] };
+
+/**
+ * Open punch items per site engineer: an item belongs to the engineer whose floors hold its unit ("A-13-1302" is floor
+ * 13). Open is the strip's left count (not turned down, not proven). Most items first; an engineer with none still shows.
+ */
+export function openByEngineer(snags: Snag[], areas: EngineerArea[], isOpen: (s: Snag) => boolean): EngineerLoad[] {
+  const floorOf = (unitId: string) => Number(/^[^-]+-(\d+)-/.exec(unitId)?.[1] ?? NaN);
+  const out = areas.map((a) => ({ accountId: a.accountId, n: 0, keys: [] as string[] }));
+  for (const s of snags.filter(isOpen)) {
+    const f = floorOf(s.unitId);
+    const i = areas.findIndex((a) => f >= a.floorFrom && f <= a.floorTo);
+    if (i < 0) continue;
+    out[i].n += 1;
+    out[i].keys.push(s.issueKey);
+  }
+  return out.sort((a, b) => b.n - a.n);
+}

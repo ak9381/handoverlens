@@ -17,7 +17,8 @@ import type { RulesPack } from '../core/rules';
 import type { LedgerEntry } from '../core/ledger';
 import type { BillingDesk } from './billing';
 import { retainageLine, type WoRetention } from '../core/retention';
-import { allowanceByTrade, DEFAULT_DEFECT_ALLOWANCE_PCT, heldByWo, issuedCharges, tradeHealth, type TradeHealth } from '../core/portfolio';
+import { allowanceByTrade, DEFAULT_DEFECT_ALLOWANCE_PCT, heldByWo, issuedCharges, openByEngineer, tradeHealth, type EngineerLoad, type TradeHealth } from '../core/portfolio';
+import { statusBucket } from '../core/state';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
 
@@ -54,7 +55,7 @@ export type VpRetainage = { n: number; text: string; releasable: number; releasa
  * One project at a glance (the VP gadget): the estimate is the BOQ, the defect allowance a share of it, each trade's
  * rework and days against its part; saved is what the pay apps held back, retainage kept and back charges issued.
  */
-export type ProjectHealth = { key: string; name: string; estimate: { total: number; allowance: number; pct: number; used: number }; trades: TradeHealth[]; saved: { held: number; retainageKept: number; backCharges: number } };
+export type ProjectHealth = { key: string; name: string; estimate: { total: number; allowance: number; pct: number; used: number }; trades: TradeHealth[]; saved: { held: number; retainageKept: number; backCharges: number }; /** Open punch items per site engineer, by the floors each is in charge of (Settings engineerAreas). */ engineers: (EngineerLoad & { name: string })[] };
 export type VpSummaryView = VpSummary & { portfolio: ProjectHealth[]; projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; /** Procedures Vera marked Needs review. */ review?: string[]; /** The highest floor a work order covers: the gadget draws its mini tower this tall. */ floors?: number };
 
 export function retainageSummary(rs: WoRetention[], currency: string): VpRetainage {
@@ -177,6 +178,7 @@ export class VpDesk {
       estimate: { total: est.total, allowance: est.allowance, pct: est.pct, used: rw.total.n },
       trades: tradeHealth({ wos, pct: est.pct, reworkByWo: rw.byWo, heldByWo: heldByWo(lines), snags, now: g.input.now, planned: g.planned, rollups: contractors }),
       saved: { held: numbers.held.n, retainageKept: ret?.n ?? 0, backCharges: issuedCharges(ledger.map((m) => m.value).filter(Boolean)) },
+      engineers: openByEngineer(snags, s.engineerAreas ?? [], (x) => x.triage !== 'rejected' && statusBucket(x.state) !== 'verified').map((e) => ({ ...e, name: this.h.nameOf(e.accountId).replace(/ \([^)]*\)$/, '') })),
     }];
     return {
       asOf: g.input.now,
